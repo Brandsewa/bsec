@@ -32,10 +32,11 @@ const config: NextConfig = {
           { key: "Strict-Transport-Security", value: "max-age=31536000" },
         ],
       },
-      {
-        source: "/((?!api/|media/|_next/).*)",
-        headers: [{ key: "Content-Security-Policy-Report-Only", value: storefrontCspReportOnly() }],
-      },
+      // Production builds only: `next dev` evaluates code with eval and writes many inline scripts, which floods the console
+      // with reports that never happen in production.
+      ...(process.env.NODE_ENV === "production"
+        ? [{ source: "/((?!api/|media/|_next/).*)", headers: [{ key: "Content-Security-Policy-Report-Only", value: storefrontCspReportOnly() }] }]
+        : []),
     ];
   },
   async rewrites() {

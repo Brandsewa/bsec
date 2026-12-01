@@ -67,8 +67,9 @@
 .bsb-grid { display: grid; grid-template-columns: repeat(var(--cols-m, 1), minmax(0, 1fr)); }
 /* Card grids pick their column count from the space they get, not the screen (Modern Web Guidance size-aware-styling,
    plan B1.1): a 4-column grid dropped into a half-width column on a desktop now shows the tablet or phone count instead of
-   four squeezed cards. The grid's parent is the query container. The thresholds are the old screen breakpoints less the
-   2rem of side padding a full-width widget has (768 -> 736, 640 -> 608, 1024 -> 992), so full-width blocks look as before.
+   four squeezed cards. The grid's parent is the query container. The thresholds are the old screen breakpoints less 4rem
+   (768 -> 704, 640 -> 576, 1024 -> 960): a full-width widget loses 2rem of side padding and up to about 1rem of scrollbar,
+   so full-width blocks keep the column count they had at each screen width (checked at 1024px in a browser).
    Size containment gives a container no intrinsic width; "auto 40rem" stands in for it (then the last real size) so a grid
    inside an auto-width item of a row layout does not collapse. */
 :where(:has(> .bsb-grid, > .bsb-mc-grid, > .bsb-psc-track, > .bsb-section-head)) {
@@ -90,7 +91,7 @@
 .bsb-spacer-lg { height: 4rem; }
 .bsb-spacer-xl { height: 6rem; }
 .bsb-divider { border: 0; border-top: 1px solid var(--b); margin-block: 0; }
-@container (min-width: 736px) {
+@container (min-width: 704px) {
   .bsb-grid { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); }
 }
 @media (min-width: 768px) {
@@ -199,7 +200,7 @@
 .bsb-section-head { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: end; gap: 1rem 1.5rem; margin-bottom: 1.5rem; }
 .bsb-section-head > :first-child:only-child { grid-column: 1 / -1; }
 .bsb-section-head > :nth-child(2) { justify-self: end; text-align: right; }
-@container (max-width: 607px) { .bsb-section-head { grid-template-columns: minmax(0, 1fr); } .bsb-section-head > :nth-child(2) { justify-self: start; text-align: left; } }
+@container (max-width: 575px) { .bsb-section-head { grid-template-columns: minmax(0, 1fr); } .bsb-section-head > :nth-child(2) { justify-self: start; text-align: left; } }
 .bsb-carousel { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 0.5rem; scrollbar-width: thin; }
 .bsb-carousel > * { flex: 0 0 min(70%, 16rem); scroll-snap-align: start; }
 @media (min-width: 768px) {
@@ -211,8 +212,8 @@
 .bs-block-collection-grid .bsb-section-head.bsb-align-center > div:first-child, .bs-block-collection-grid .bsb-section-head.bsb-align-right > div:first-child { grid-column: 1 / -1; }
 .bsb-ccards { row-gap: 2.5rem; column-gap: 1.5rem; padding-top: 1.5rem; }
 /* Cards per row: phone (--cols-m), tablet (--cols-t), desktop (--cols). Doubled class so it beats the generic grid breakpoint. */
-@container (min-width: 608px) { .bsb-grid.bsb-ccards { grid-template-columns: repeat(var(--cols-t, 2), minmax(0, 1fr)); } }
-@container (min-width: 992px) { .bsb-grid.bsb-ccards { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); } }
+@container (min-width: 576px) { .bsb-grid.bsb-ccards { grid-template-columns: repeat(var(--cols-t, 2), minmax(0, 1fr)); } }
+@container (min-width: 960px) { .bsb-grid.bsb-ccards { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); } }
 @media (max-width: 639px) { .bsb-ccards { column-gap: 1rem; row-gap: 2rem; } .bsb-ccard-title { font-size: 1rem; } }
 .bsb-ccard { display: block; text-decoration: none; color: inherit; }
 .bsb-ccard-media { aspect-ratio: 4 / 5; border-radius: var(--r); overflow: hidden; }
@@ -634,8 +635,8 @@ dialog.bsb-mobile-drawer::backdrop {
 .bsb-psc-viewport { position: relative; }
 .bsb-psc-track { --n: var(--psc-m, 2); display: flex; gap: var(--psc-gap); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; padding-bottom: 2px; outline-offset: 4px; }
 .bsb-psc-track::-webkit-scrollbar { display: none; }
-@container (min-width: 736px) { .bsb-psc-track { --n: var(--psc-t, 3); } }
-@container (min-width: 992px) { .bsb-psc-track { --n: var(--psc-d, 4); } }
+@container (min-width: 704px) { .bsb-psc-track { --n: var(--psc-t, 3); } }
+@container (min-width: 960px) { .bsb-psc-track { --n: var(--psc-d, 4); } }
 @media (prefers-reduced-motion: no-preference) { .bsb-psc-track { scroll-behavior: smooth; } }
 .bsb-psc-item { flex: 0 0 calc((100% - (var(--n) - 1) * var(--psc-gap)) / var(--n)); min-width: 0; scroll-snap-align: start; }
 .bsb-psc-arrows { inset: 0; }
@@ -1445,8 +1446,8 @@ dialog.bsb-mobile-drawer::backdrop {
 
 /* Blog (ADR-033): post cards, the Recent Posts widget, the archive and the single post. */
 .bsb-blog-grid { row-gap: 2.5rem; column-gap: 1.5rem; }
-@container (min-width: 608px) { .bsb-grid.bsb-blog-grid { grid-template-columns: repeat(var(--cols-t, 2), minmax(0, 1fr)); } }
-@container (min-width: 992px) { .bsb-grid.bsb-blog-grid { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); } }
+@container (min-width: 576px) { .bsb-grid.bsb-blog-grid { grid-template-columns: repeat(var(--cols-t, 2), minmax(0, 1fr)); } }
+@container (min-width: 960px) { .bsb-grid.bsb-blog-grid { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); } }
 .bsb-blog-list { display: flex; flex-direction: column; gap: 2rem; }
 .bsb-blog-card { display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; }
 /* Picture placeholders: while an image is still downloading its box shows a soft moving shimmer (a skeleton) instead of an empty hole. The loaded image simply covers it. */
@@ -1935,8 +1936,8 @@ dialog.bsb-mobile-drawer::backdrop {
 .bsb-mc-head { margin-bottom: 1.5rem; }
 .bsb-mc-head p { margin: 0.5rem 0 0; }
 .bsb-mc-grid { display: grid; grid-template-columns: repeat(var(--psc-m, 1), minmax(0, 1fr)); gap: var(--psc-gap, 16px); }
-@container (min-width: 736px) { .bsb-mc-grid { grid-template-columns: repeat(var(--psc-t, 2), minmax(0, 1fr)); } }
-@container (min-width: 992px) { .bsb-mc-grid { grid-template-columns: repeat(var(--psc-d, 3), minmax(0, 1fr)); } }
+@container (min-width: 704px) { .bsb-mc-grid { grid-template-columns: repeat(var(--psc-t, 2), minmax(0, 1fr)); } }
+@container (min-width: 960px) { .bsb-mc-grid { grid-template-columns: repeat(var(--psc-d, 3), minmax(0, 1fr)); } }
 /* Desktop is always a grid, even when the block has the slider markup for tablets and phones. */
 @media (min-width: 1024px) {
   .bsb-mc-track.bsb-psc-track { display: grid; grid-template-columns: repeat(var(--psc-d, 3), minmax(0, 1fr)); overflow: visible; }

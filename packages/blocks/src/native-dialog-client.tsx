@@ -77,7 +77,11 @@ export function ModalDialog({ open, onClose, label, labelledBy, lightDismiss = t
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const handleClose = () => onCloseRef.current();
+    // The "close" event is queued, so it can arrive after the dialog was opened again (React's development StrictMode runs
+    // the unmount cleanup, which closes it, and then the open effect again). Only report a close that still stands.
+    const handleClose = () => {
+      if (!el.open) onCloseRef.current();
+    };
     el.addEventListener("close", handleClose);
     if (!lightDismiss || supportsClosedBy()) return () => el.removeEventListener("close", handleClose);
     // Test the pointer position, not the event target: the dialog is also the target for its own padding.
