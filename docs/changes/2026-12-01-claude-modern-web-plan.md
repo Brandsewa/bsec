@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-01
 - **Agent:** claude
-- **Branch:** `feat/modern-web-platform` (not merged yet)
+- **Branch:** `feat/modern-web-platform` (merged in #347, 0401bb30)
 - **Area:** docs
 - **Type:** docs
 - **Supersedes:** none

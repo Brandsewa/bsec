@@ -1,6 +1,6 @@
 # Modern web platform plan
 
-Status: **phases 1 to 9 built on `feat/modern-web-platform`, not merged** (2026-12-01); see "Build status" at the end. Owner: Claude Code.
+Status: **phases 1 to 9 live in production** (#347 and #348, 2026-12-01); see "Build status" at the end. Owner: Claude Code.
 
 Source: [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance) (Chrome, Edge, Firefox and MDN teams), skill version `2026_11_26-0b45137d`, installed for Claude Code as the `modern-web-guidance@googlechrome` plugin. Each finding names the guide id; read it with `npx -y modern-web-guidance@latest retrieve "<id>"` (on Windows, if `npx` fails with a `C:\Program` error, run the cached `modern-web.mjs` with `node`).
 
@@ -124,7 +124,7 @@ Not checked in this pass: the marketing-site blocks (`views-marketing.tsx`, `mar
 - Walked locally at 375 px and desktop, keyboard only and with a screen reader for overlay and form work.
 - Change record in `docs/changes/` names the findings closed (by id from this plan).
 
-## Build status (2026-12-01, branch `feat/modern-web-platform`, committed locally, not pushed)
+## Build status (2026-12-01, live: #347 and #348)
 
 | Finding | Status | Where |
 |---|---|---|

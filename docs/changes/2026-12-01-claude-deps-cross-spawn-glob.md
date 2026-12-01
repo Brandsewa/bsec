@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-01
 - **Agent:** claude
-- **Branch:** `fix/deps-cross-spawn-glob` (not merged yet)
+- **Branch:** `fix/deps-cross-spawn-glob` (merged in #349, 287f1987; deployed 2026-12-01, both alerts closed)
 - **Area:** config
 - **Type:** fix
 - **Supersedes:** none
