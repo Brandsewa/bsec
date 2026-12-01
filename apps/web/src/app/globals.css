@@ -232,3 +232,20 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+/* Field errors show only after the shopper has changed and left a field, or tried to submit (Modern Web Guidance
+   validate-input-after-interaction). Border and text together, never colour alone. useUserInvalidAria() keeps
+   aria-invalid and aria-describedby in step for screen readers. */
+.bs-field:user-invalid {
+  border-color: var(--color-destructive, #dc2626);
+}
+.bs-field-error {
+  display: none;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--color-destructive, #dc2626);
+}
+.bs-field:user-invalid ~ .bs-field-error,
+:is(input, select, textarea):user-invalid ~ .bs-field-error {
+  display: block;
+}

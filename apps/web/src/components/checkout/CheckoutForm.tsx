@@ -1,6 +1,7 @@
 "use client";
 
 import { ModalDialog } from "@bs/blocks/native-dialog";
+import { useUserInvalidAria } from "@/lib/user-invalid-aria.ts";
 import { payWithRazorpay } from "@/lib/razorpay-client.ts";
 import type { StripeConfig, StripePaymentApi } from "@/lib/stripe-client.ts";
 import { StripePaymentElement } from "./StripePaymentElement.tsx";
@@ -187,6 +188,8 @@ export function CheckoutForm({
   // Stripe's card fields (Payment Element). Once the order is placed its payment is kept here, so a declined card can be retried
   // without placing a second order.
   const stripeApi = useRef<StripePaymentApi | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  useUserInvalidAria(formRef);
   const [pendingStripe, setPendingStripe] = useState<{ clientSecret: string; orderToken: string } | null>(null);
 
   // Contact
@@ -499,7 +502,7 @@ export function CheckoutForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
+    <form ref={formRef} onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
       {/* 1. Contact, with an optional business block */}
       <section className={CARD}>
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -949,6 +952,8 @@ function TextField({
   autoComplete,
   name,
   inputMode,
+  pattern,
+  error,
 }: {
   id: string;
   label: string;
@@ -962,13 +967,22 @@ function TextField({
   autoComplete?: string;
   name?: string;
   inputMode?: "text" | "numeric";
+  /** Pattern the value must match (shown to the shopper through `error`). */
+  pattern?: string | undefined;
+  /** Shown under the field once it is invalid after interaction; a default is built from the label. */
+  error?: string | undefined;
 }) {
+  const message = error ?? (type === "email" ? "Enter an email address, like name@example.com." : `Enter your ${label.replace(/\s*\*$/, "").replace(/,? optional$/i, "").toLowerCase()}.`);
   return (
     <div className="relative">
-      <input id={id} name={name} type={type} autoComplete={autoComplete} inputMode={inputMode} required={required} maxLength={maxLength} value={value} onChange={(e) => onChange(e.target.value)} placeholder=" " className={FIELD_CLASS} />
+      <input id={id} name={name} type={type} autoComplete={autoComplete} inputMode={inputMode} pattern={pattern} data-error={`${id}-error`} required={required} maxLength={maxLength} value={value} onChange={(e) => onChange(e.target.value)} placeholder=" " className={FIELD_CLASS} />
       <label htmlFor={id} className={FLOAT_LABEL}>
         {label}
       </label>
+      <p id={`${id}-error`} className="bs-field-error">
+        <span aria-hidden="true">⚠ </span>
+        {message}
+      </p>
     </div>
   );
 }
@@ -980,10 +994,14 @@ function PhoneField({ id, label, value, onChange, required = true, country = "IN
   return (
     <div className="relative">
       {prefix ? <span className="pointer-events-none absolute bottom-[0.55rem] left-3 text-sm font-medium text-muted-foreground">{prefix}</span> : null}
-      <input id={id} name={token} type="tel" autoComplete={token} required={required} maxLength={country === "IN" ? 10 : 15} value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))} placeholder=" " className={`${FIELD_CLASS} ${prefix ? (prefix.length > 2 ? "pl-11" : "pl-9") : ""}`} />
+      <input id={id} name={token} type="tel" autoComplete={token} required={required} minLength={country === "IN" ? 10 : 6} maxLength={country === "IN" ? 10 : 15} data-error={`${id}-error`} value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))} placeholder=" " className={`${FIELD_CLASS} ${prefix ? (prefix.length > 2 ? "pl-11" : "pl-9") : ""}`} />
       <label htmlFor={id} className={LABEL_TOP}>
         {label}
       </label>
+      <p id={`${id}-error`} className="bs-field-error">
+        <span aria-hidden="true">⚠ </span>
+        {country === "IN" ? "Enter your 10-digit mobile number." : "Enter your phone number."}
+      </p>
     </div>
   );
 }
@@ -1077,6 +1095,8 @@ function AddressFields({
           label={postalLabel}
           required
           maxLength={indian ? 6 : 10}
+          pattern={indian ? "[1-9][0-9]{5}" : undefined}
+          error={indian ? "Enter a 6-digit pincode." : undefined}
           value={values.pincode}
           onChange={(v) => onChange("pincode", indian ? v.replace(/\D/g, "") : v.toUpperCase())}
         />
