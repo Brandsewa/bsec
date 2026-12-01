@@ -1,6 +1,6 @@
 # Modern web platform plan
 
-Status: **audit done, nothing built yet** (2026-12-01). Owner: Claude Code (plans and verifies); builders are assigned per phase.
+Status: **phases 1 to 9 built on `feat/modern-web-platform`, not merged** (2026-12-01); see "Build status" at the end. Owner: Claude Code.
 
 Source: [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance) (Chrome, Edge, Firefox and MDN teams), skill version `2026_11_26-0b45137d`, installed for Claude Code as the `modern-web-guidance@googlechrome` plugin. Each finding names the guide id; read it with `npx -y modern-web-guidance@latest retrieve "<id>"` (on Windows, if `npx` fails with a `C:\Program` error, run the cached `modern-web.mjs` with `node`).
 
@@ -123,3 +123,35 @@ Not checked in this pass: the marketing-site blocks (`views-marketing.tsx`, `mar
 - Gate passes (`AGENTS.md` section 4); product page stays within its JS budget.
 - Walked locally at 375 px and desktop, keyboard only and with a screen reader for overlay and form work.
 - Change record in `docs/changes/` names the findings closed (by id from this plan).
+
+## Build status (2026-12-01, branch `feat/modern-web-platform`, committed locally, not pushed)
+
+| Finding | Status | Where |
+|---|---|---|
+| A1.1 checkout autofill | done, test | `CheckoutForm.tsx` (sectioned tokens, pincode number pad) |
+| A1.2 native dialogs | done | `ModalDialog` (`@bs/blocks/native-dialog`); 10 overlays converted. Kept: Stripe pay panel (Stripe's 3-D Secure overlay renders outside it and would be inert), pincode gate (server-only, no JS by design), account menu (a menu, not a dialog) |
+| A1.3 Ruttl SRI | done | pinned commit + sha384 in `RuttlWidget.tsx` |
+| A1.4 IME-safe Enter | done | 8 handlers |
+| A2.1 CSP | stage 1 done: Report-Only | `apps/web/src/lib/csp.ts`; enforcing needs nonces, owner decision D2 |
+| A2.2 speculation rules | done, test | `apps/web/src/lib/speculation-rules.ts` (prefetch, moderate, block links only) |
+| A2.3 deferred form errors | done for checkout, registration, contact form | `useUserInvalidAria` |
+| A2.4 carousel overscroll / scrollend | no change needed | both tracks already contain overscroll; per-frame scroll sync is kept on purpose |
+| A2.5 viewport units | done | svh/dvh; marketing px type and the text-scale meta not done |
+| A2.6 scrollbars | done | `packages/ui/src/styles/base.css` |
+| A2.7 store password autocomplete | done | |
+| A3.1 toSorted / toReversed | done | |
+| A3.2 anchor positioning in the editor | not done | needs a fallback; low value |
+| A3.3 select-none review | not done | |
+| A3.4 tabs accordion as details | not done | |
+| B1.1 container queries | done, test | `blocks.css`; needs a browser check in a row layout |
+| B1.2 video | done | iframe title, click-to-load facade, autoplay only without reduced motion / Data Saver |
+| B1.3 header dropdowns | done, test | disclosure button; mobile menu in A1.2 |
+| B2.1 newsletter | done, test | |
+| B2.2 coupon copy | done, test | |
+| B2.3 slider pause / dots | done | pause/play button, 24px dot targets |
+| B2.4 announcement pause | done | hover/focus pause |
+| B2.5 radio pickers | done | variant pills and cards, quick buy, review stars |
+| B2.6 text-wrap | done | |
+| B2.7 content-visibility | deferred | measure first |
+| B3.2 image dimensions | no change needed | all in aspect-ratio or fixed-height boxes |
+| B3.4 contact form errors | done | |
