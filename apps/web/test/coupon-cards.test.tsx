@@ -34,3 +34,12 @@ describe("coupon cards", () => {
     expect(h.match(/Ends /g)?.length).toBe(1);
   });
 });
+
+describe("coupon copy button (Modern Web Guidance copy-button)", () => {
+  it("names the code it copies and has a status bubble outside the button", () => {
+    const h = html();
+    expect(h).toContain('aria-label="Copy code DEMOWELCOME10"');
+    expect(h).toMatch(/<\/button><span role="status" class="bs-copy-tip"/);
+    expect(h).not.toContain("disabled");
+  });
+});

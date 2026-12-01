@@ -21,7 +21,7 @@ import { SvgIcon } from "./svg-icon.tsx";
 import type * as R from "./registry.ts";
 import { ProductDetailSample } from "./views-product.tsx";
 import { MobileMenu, NavDropdownCloser } from "./views-mobile-menu-client.tsx";
-import { BgVideo } from "./views-bg-video-client.tsx";
+import { AutoplayVideo, BgVideo } from "./views-bg-video-client.tsx";
 import { ShowcaseTabsPreview } from "./views-showcase-tabs-client.tsx";
 import type { LogoSize } from "./common.ts";
 import { NewsletterForm } from "./newsletter-form.tsx";
@@ -750,29 +750,31 @@ export function VideoView({ props, ctx }: A<R.VideoProps>): ReactNode {
   const showControls = props.controls !== false && !props.autoplayLoop;
   const videoFit = (props.objectFit || "cover") as CSSProperties["objectFit"];
   const videoPos = props.objectPosition || "center center";
+  const mediaStyle: CSSProperties = { width: "100%", height: "100%", objectFit: videoFit, objectPosition: videoPos, borderRadius: "inherit" };
 
   if (props.mediaId || tabletMediaUrl || mobileMediaUrl) {
     const activeUrl = desktopMediaUrl || tabletMediaUrl || mobileMediaUrl;
     if (!activeUrl) {
       return <div className="bsb bsb-placeholder">Video not found</div>;
     }
+    const sources = (
+      <>
+        {mobileMediaUrl ? <source media="(max-width: 767px)" src={mobileMediaUrl} /> : null}
+        {tabletMediaUrl ? <source media="(max-width: 1023px)" src={tabletMediaUrl} /> : null}
+        {desktopMediaUrl ? <source src={desktopMediaUrl} /> : null}
+      </>
+    );
     return (
       <div className="bsb brxe-video brx-resp" style={customStyle}>
-        <video
-          className="bsb-video"
-          poster={posterUrl ?? undefined}
-          controls={showControls}
-          autoPlay={props.autoplayLoop}
-          loop={props.autoplayLoop}
-          muted={props.autoplayLoop}
-          playsInline
-          preload="none"
-          style={{ width: "100%", height: "100%", objectFit: videoFit, objectPosition: videoPos, borderRadius: "inherit" }}
-        >
-          {mobileMediaUrl ? <source media="(max-width: 767px)" src={mobileMediaUrl} /> : null}
-          {tabletMediaUrl ? <source media="(max-width: 1023px)" src={tabletMediaUrl} /> : null}
-          {desktopMediaUrl ? <source src={desktopMediaUrl} /> : null}
-        </video>
+        {props.autoplayLoop ? (
+          <AutoplayVideo className="bsb-video" poster={posterUrl ?? undefined} controls={showControls} style={mediaStyle}>
+            {sources}
+          </AutoplayVideo>
+        ) : (
+          <video className="bsb-video" poster={posterUrl ?? undefined} controls={showControls} playsInline preload="none" style={mediaStyle}>
+            {sources}
+          </video>
+        )}
       </div>
     );
   }
@@ -786,23 +788,19 @@ export function VideoView({ props, ctx }: A<R.VideoProps>): ReactNode {
   if (!e) return <div className="bsb bsb-placeholder">Add a video from media or a link</div>;
 
   const renderSingleVideoOrIframe = (embedData: { kind: "iframe" | "video"; src: string }) => {
-    return embedData.kind === "video" ? (
-      <video
-        className="bsb-video"
-        src={embedData.src}
-        poster={posterUrl ?? undefined}
-        controls={showControls}
-        autoPlay={props.autoplayLoop}
-        loop={props.autoplayLoop}
-        muted={props.autoplayLoop}
-        preload="none"
-        playsInline
-        style={{ width: "100%", height: "100%", objectFit: videoFit, objectPosition: videoPos, borderRadius: "inherit" }}
-      />
-    ) : (
+    if (embedData.kind === "video") {
+      return props.autoplayLoop ? (
+        <AutoplayVideo className="bsb-video" src={embedData.src} poster={posterUrl ?? undefined} controls={showControls} style={mediaStyle} />
+      ) : (
+        <video className="bsb-video" src={embedData.src} poster={posterUrl ?? undefined} controls={showControls} preload="none" playsInline style={mediaStyle} />
+      );
+    }
+    return (
       <iframe
         className="bsb-video"
         src={embedData.src}
+        // Every frame needs an accessible name (WCAG 4.1.2); the block has no title field, so name the player.
+        title={embedData.src.includes("vimeo") ? "Vimeo video player" : "YouTube video player"}
         loading="lazy"
         allowFullScreen
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"

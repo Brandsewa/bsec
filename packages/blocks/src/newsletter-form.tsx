@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 
 /**
  * The one newsletter form: footer, Newsletter block, blog archive and blog post all use it. It posts to the store's newsletter
@@ -19,10 +19,15 @@ export function NewsletterForm({
   className?: string | undefined;
   style?: CSSProperties | undefined;
 }): ReactNode {
+  const inputId = useId();
   return (
     <form className={className} action="/api/storefront/newsletter/subscribe" method="post" style={style}>
       {source ? <input type="hidden" name="source" value={source} /> : null}
-      <input className="bsb-input" type="email" name="email" required placeholder={placeholder} aria-label="Email address" />
+      {/* A real label (visually hidden: the design shows only the field) and the email autofill token (Modern Web Guidance forms). */}
+      <label className="bsb-sr-only" htmlFor={inputId}>
+        Email address
+      </label>
+      <input id={inputId} className="bsb-input" type="email" name="email" autoComplete="email" required placeholder={placeholder} />
       <button className="bsb-btn bsb-btn-primary bsb-btn-sm" type="submit">
         {buttonLabel}
       </button>
