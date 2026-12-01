@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useState } from "react";
+import { ModalDialog } from "@bs/blocks/native-dialog";
 import Link from "next/link";
-import { createPortal } from "react-dom";
 import { addVariantToCart } from "@/components/product/AddToCartButton.tsx";
 import { PLACEHOLDER_IMAGE_URL } from "@/lib/placeholder.ts";
 import { useMoney } from "@/components/market/MarketProvider.tsx";
@@ -105,7 +105,6 @@ export function QuickBuyDialog({ product, showViewProduct, onClose }: { product:
   const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState<"cart" | "buy" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
 
   const selected = variants.find((v) => Object.entries(picked).every(([k, val]) => v.optionValues[k] === val)) ?? (options.length === 0 ? variants[0] : undefined);
   const canBuy = Boolean(selected?.inStock);
@@ -115,36 +114,6 @@ export function QuickBuyDialog({ product, showViewProduct, onClose }: { product:
     (optionName: string, value: string) => variants.some((v) => v.inStock && v.optionValues[optionName] === value && Object.entries(picked).every(([k, val]) => k === optionName || v.optionValues[k] === val)),
     [variants, picked],
   );
-
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const panel = panelRef.current;
-    const focusables = () => Array.from(panel?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input, [tabindex]:not([tabindex="-1"])') ?? []);
-    focusables()[0]?.focus();
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return onClose();
-      if (e.key !== "Tab") return;
-      const list = focusables();
-      const first = list[0];
-      const last = list[list.length - 1];
-      if (!first || !last) return;
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-      opener?.focus?.();
-    };
-  }, [onClose]);
 
   const submit = async (mode: "cart" | "buy") => {
     if (!selected || !canBuy) return;
@@ -167,19 +136,17 @@ export function QuickBuyDialog({ product, showViewProduct, onClose }: { product:
   const hasSale = selected?.compareAtPrice !== undefined && selected.compareAtPrice > selected.price;
   const money = useMoney();
 
-  // Portalled to <body>: inside a card or carousel, a transformed or stacked ancestor traps the dialog's z-index and
-  // lets later page sections paint over it.
-  if (typeof document === "undefined") return null;
-  return createPortal(
-    <div className="fixed inset-0 z-[1000] flex items-end justify-center sm:items-center sm:p-4" data-testid="quick-buy">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden />
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Quick buy: ${product.title}`}
-        className="bs-skin relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl bg-background text-foreground shadow-xl sm:rounded-2xl"
-      >
+  // A native modal in the top layer (Modern Web Guidance `dialog`): no z-index fight with a transformed card or carousel,
+  // and the browser handles the inert page, focus containment, Escape, the back gesture and focus return.
+  return (
+    <ModalDialog
+      open
+      onClose={onClose}
+      label={`Quick buy: ${product.title}`}
+      testId="quick-buy"
+      className="bs-skin mx-auto mb-0 mt-auto w-full max-w-4xl overflow-hidden rounded-t-2xl border-0 bg-background p-0 text-foreground shadow-xl backdrop:bg-black/50 sm:m-auto sm:w-[calc(100%-2rem)] sm:rounded-2xl"
+    >
+      <div className="relative flex max-h-[92dvh] flex-col">
         <button type="button" onClick={onClose} aria-label="Close" className="absolute right-2 top-2 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-muted">
           <svg aria-hidden className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -260,7 +227,6 @@ export function QuickBuyDialog({ product, showViewProduct, onClose }: { product:
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </ModalDialog>
   );
 }

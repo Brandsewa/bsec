@@ -1,12 +1,15 @@
 "use client";
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { ModalDialog } from "./native-dialog-client.tsx";
 
 /**
- * Phone navigation: a side drawer that opens under the header (so the logo stays visible) and covers most of the screen,
- * with a dimmed backdrop. It closes on Escape, on a tap outside or on a link. The storefront's bottom bar opens it too,
- * through the "bs:toggle-menu" window event. The links themselves are drawn by the server and passed in as children.
+ * Phone navigation: a side drawer that opens under the header (so the logo stays visible) and covers most of the screen.
+ * It is a native modal `<dialog>` (Modern Web Guidance `navigation-drawer`, `dialog`): the page behind is inert, focus stays
+ * inside, and Escape, the back gesture, a tap outside or a link close it. The backdrop is clear over the header and the
+ * bottom bar, so they stay visible, and a tap there closes the menu. The storefront's bottom bar opens it through the
+ * "bs:toggle-menu" window event. The links themselves are drawn by the server and passed in as children.
  */
 
 const HamburgerIcon = (
@@ -34,16 +37,13 @@ interface BrowserEnv {
   innerWidth: number;
   addEventListener(type: string, listener: () => void): void;
   removeEventListener(type: string, listener: () => void): void;
-  document: {
-    body: { style: { overflow: string } };
-    addEventListener(type: "keydown", listener: (e: { key: string }) => void): void;
-    removeEventListener(type: "keydown", listener: (e: { key: string }) => void): void;
-  };
 }
 const browser = (): BrowserEnv => globalThis as unknown as BrowserEnv;
 
 export function MobileMenu({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  // The dialog mounts on first open (server HTML stays small) and then stays, so closing returns focus to the opener.
+  const [mounted, setMounted] = useState(false);
   const [top, setTop] = useState(56);
   const anchor = useRef<HTMLSpanElement>(null);
 
@@ -52,13 +52,18 @@ export function MobileMenu({ children }: { children: ReactNode }) {
     const header = (anchor.current as unknown as { closest?: (selector: string) => { getBoundingClientRect(): { bottom: number } } | null } | null)?.closest?.("header");
     if (header) setTop(Math.max(0, Math.round(header.getBoundingClientRect().bottom)));
   };
+  const show = () => {
+    measure();
+    setMounted(true);
+    setOpen(true);
+  };
 
   useEffect(() => {
-    const toggle = () =>
-      setOpen((wasOpen) => {
-        if (!wasOpen) measure();
-        return !wasOpen;
-      });
+    const toggle = () => {
+      measure();
+      setMounted(true);
+      setOpen((wasOpen) => !wasOpen);
+    };
     browser().addEventListener(MOBILE_MENU_EVENT, toggle);
     return () => browser().removeEventListener(MOBILE_MENU_EVENT, toggle);
   }, []);
@@ -66,48 +71,37 @@ export function MobileMenu({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!open) return;
     const env = browser();
-    const previous = env.document.body.style.overflow;
-    env.document.body.style.overflow = "hidden";
-    const onKey = (e: { key: string }) => {
-      if (e.key === "Escape") setOpen(false);
-    };
     // Rotating the phone or growing past the phone layout leaves nothing to show.
-    const onResize = () => (env.innerWidth >= 768 ? setOpen(false) : measure());
-    env.document.addEventListener("keydown", onKey);
+    const onResize = () => (env.innerWidth >= 1024 ? setOpen(false) : measure());
     env.addEventListener("resize", onResize);
-    return () => {
-      env.document.body.style.overflow = previous;
-      env.document.removeEventListener("keydown", onKey);
-      env.removeEventListener("resize", onResize);
-    };
+    return () => env.removeEventListener("resize", onResize);
   }, [open]);
 
-  const onDrawerClick = (e: MouseEvent<HTMLDivElement>) => {
+  const onDrawerClick = (e: MouseEvent<HTMLElement>) => {
     if ((e.target as { closest?: (selector: string) => unknown }).closest?.("a")) setOpen(false);
   };
 
   return (
     <div className="bsb-mobile-menu">
       <span ref={anchor} hidden />
-      <button
-        type="button"
-        className="bsb-site-icon bsb-mobile-toggle"
-        aria-label={open ? "Close menu" : "Open menu"}
-        aria-expanded={open}
-        onClick={() => {
-          if (!open) measure();
-          setOpen(!open);
-        }}
-      >
-        {open ? CloseIcon : HamburgerIcon}
+      <button type="button" className="bsb-site-icon bsb-mobile-toggle" aria-label="Open menu" aria-expanded={open} onClick={show}>
+        {HamburgerIcon}
       </button>
-      {open ? (
-        <>
-          <div className="bsb-mobile-scrim" style={{ top }} onClick={() => setOpen(false)} aria-hidden="true" />
-          <div className="bsb-mobile-drawer" style={{ top }} onClick={onDrawerClick} role="dialog" aria-label="Menu">
+      {mounted ? (
+        <ModalDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          label="Menu"
+          className="bsb-mobile-drawer"
+          style={{ "--bsb-menu-top": `${top}px` } as CSSProperties}
+        >
+          <div className="bsb-mobile-drawer-body" onClick={onDrawerClick}>
+            <button type="button" className="bsb-site-icon bsb-mobile-close" aria-label="Close menu" onClick={() => setOpen(false)}>
+              {CloseIcon}
+            </button>
             {children}
           </div>
-        </>
+        </ModalDialog>
       ) : null}
     </div>
   );

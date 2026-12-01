@@ -222,3 +222,13 @@ button.bsb-site-account[aria-expanded="true"]::after { transform: rotate(225deg)
 .bs-account .bg-muted {
   background-color: var(--acct-surface);
 }
+
+/* Every native modal: scrolling inside it or over its backdrop never scrolls the page behind (Modern Web Guidance
+   prevent-page-scroll-under-modal-dialog). Replaces body { overflow: hidden } locks. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

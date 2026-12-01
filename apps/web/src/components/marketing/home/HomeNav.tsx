@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useState } from "react";
 // Narrow path on purpose: the package barrel would pull every block into this client bundle (50 KB budget).
 import { BrandLogoImg } from "@bs/blocks/brand-logo";
+import { ModalDialog } from "@bs/blocks/native-dialog";
 import { useTheme } from "@bs/ui";
 import { CloseIcon, MenuIcon, MoonIcon, SunIcon } from "./icons.tsx";
 import { SiteNavContext } from "./site-nav.tsx";
@@ -35,25 +36,13 @@ export function HomeNav() {
   const brand = h?.brand ?? "BCOM";
   const loginHref = h?.loginHref ?? "https://admin.bcom.si";
 
-  // The drawer closes on Escape and holds the page still while it is open.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [open]);
 
   return (
     <>
     {nav?.announcement}
     <header className="top">
       <div className={`wrap top-in lay-${h?.layout ?? "left"}`}>
-        <button type="button" className="iconbtn menu" aria-label="Open menu" aria-expanded={open} aria-controls="mk-menu" onClick={() => setOpen(true)}>
+        <button type="button" className="iconbtn menu" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}>
           <MenuIcon />
         </button>
         <Link className="logo" href="/" aria-label={`${brand} home`}>
@@ -71,8 +60,8 @@ export function HomeNav() {
         </div>
       </div>
     </header>
-    <div className="mdrawer-bg" data-open={open} onClick={() => setOpen(false)} aria-hidden="true" />
-    <aside id="mk-menu" className="mdrawer" data-open={open} aria-label="Menu">
+    {/* A native modal: Escape, the back gesture and a tap outside close it, and the page behind is inert. */}
+    <ModalDialog open={open} onClose={() => setOpen(false)} label="Menu" className="mdrawer">
       <div className="mdrawer-top">
         <Link className="logo" href="/" onClick={() => setOpen(false)}><BrandLogoImg logo={nav?.brandLogo} name={brand} fallback={<><i>{brand.slice(0, 1)}</i>{brand}</>} /></Link>
         <button type="button" className="iconbtn" aria-label="Close menu" onClick={() => setOpen(false)}><CloseIcon /></button>
@@ -83,7 +72,7 @@ export function HomeNav() {
         ))}
       </nav>
       <a className="mdrawer-login" href={loginHref}>{h?.loginLabel ?? "Log in"}</a>
-    </aside>
+    </ModalDialog>
     </>
   );
 }

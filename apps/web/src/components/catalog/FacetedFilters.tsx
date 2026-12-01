@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { ModalDialog } from "@bs/blocks/native-dialog";
 import type { StorefrontFacetedResult, StorefrontFacet } from "@bs/domain";
 import { ViewToggle, ProductsSkeleton } from "./ListingView.tsx";
 import { PriceSlider } from "./PriceSlider.tsx";
@@ -380,21 +381,15 @@ export function FacetedFilters({
         </button>
       </div>
 
-      {/* Mobile Drawer / Bottom Sheet: at least half the screen, over the bottom navigation */}
+      {/* Mobile bottom sheet: a native modal (Modern Web Guidance `dialog`), at least half the screen, over the bottom navigation.
+          Escape, the back gesture and a tap outside close it; focus returns to the Filter button. */}
       {isMobileOpen ? (
-        <div className="fixed inset-0 z-[70] flex flex-col justify-end lg:hidden" role="dialog" aria-modal="true">
-          {/* Backdrop */}
-          <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
-            onClick={() => setIsMobileOpen(false)}
-          />
-
-          {/* Sheet Content */}
-          <div className="relative z-10 min-h-[50dvh] max-h-[85dvh] w-full rounded-t-2xl bg-background shadow-xl flex flex-col">
+        <ModalDialog open onClose={() => setIsMobileOpen(false)} labelledBy="mobile-filters-title" className="mx-0 mb-0 mt-auto w-full max-w-none rounded-t-2xl border-0 bg-background p-0 text-foreground shadow-xl backdrop:bg-black/60 backdrop:backdrop-blur-xs">
+          <div className="min-h-[50dvh] max-h-[85dvh] w-full flex flex-col">
             {/* Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-border">
               <div className="flex items-center gap-2">
-                <h2 className="text-lg font-semibold text-foreground">Filters</h2>
+                <h1 id="mobile-filters-title" className="text-lg font-semibold text-foreground">Filters</h1>
                 {filterData.activeFilterCount > 0 ? (
                   <span className="inline-flex items-center justify-center rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
                     {filterData.activeFilterCount}
@@ -439,16 +434,15 @@ export function FacetedFilters({
               </button>
             </div>
           </div>
-        </div>
+        </ModalDialog>
       ) : null}
 
       {/* Phone sort sheet */}
       {isSortOpen ? (
-        <div className="fixed inset-0 z-[70] flex flex-col justify-end md:hidden" role="dialog" aria-modal="true" aria-label="Sort products">
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-xs" onClick={() => setIsSortOpen(false)} />
-          <div className="relative z-10 min-h-[50dvh] w-full rounded-t-2xl bg-background shadow-xl">
+        <ModalDialog open onClose={() => setIsSortOpen(false)} labelledBy="mobile-sort-title" className="mx-0 mb-0 mt-auto w-full max-w-none rounded-t-2xl border-0 bg-background p-0 text-foreground shadow-xl backdrop:bg-black/60 backdrop:backdrop-blur-xs">
+          <div className="min-h-[50dvh] w-full">
             <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-              <h2 className="text-lg font-semibold text-foreground">Sort by</h2>
+              <h1 id="mobile-sort-title" className="text-lg font-semibold text-foreground">Sort by</h1>
               <button type="button" onClick={() => setIsSortOpen(false)} className="rounded-full p-1.5 text-muted-foreground hover:bg-muted transition-colors" aria-label="Close sort">
                 ✕
               </button>
@@ -477,7 +471,7 @@ export function FacetedFilters({
               ))}
             </ul>
           </div>
-        </div>
+        </ModalDialog>
       ) : null}
     </>
   );

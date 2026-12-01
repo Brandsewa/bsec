@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { ModalDialog } from "@bs/blocks/native-dialog";
 import { paragraphs } from "@/lib/description-text.ts";
 
 /**
@@ -44,42 +45,18 @@ export function ProductDescription({ title, short, full, clamp }: { title: strin
 }
 
 function DescriptionDialog({ title, text, onClose }: { title: string; text: string; onClose: () => void }) {
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    panelRef.current?.querySelector<HTMLElement>("button")?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return onClose();
-      if (e.key !== "Tab") return;
-      const f = Array.from(panelRef.current?.querySelectorAll<HTMLElement>("button, a[href]") ?? []);
-      const first = f[0];
-      const last = f[f.length - 1];
-      if (!first || !last) return;
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-      opener?.focus?.();
-    };
-  }, [onClose]);
-
+  // A native modal (Modern Web Guidance `dialog`): inert page, focus containment, Escape, the back gesture, a tap outside
+  // and focus return come from the browser.
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden />
-      <div ref={panelRef} role="dialog" aria-modal="true" aria-label={`About ${title}`} className="bs-skin relative flex max-h-[85vh] w-full max-w-xl flex-col rounded-t-2xl bg-background text-foreground shadow-xl sm:rounded-2xl">
+    <ModalDialog
+      open
+      onClose={onClose}
+      label={`About ${title}`}
+      className="bs-skin mx-auto mb-0 mt-auto w-full max-w-xl rounded-t-2xl border-0 bg-background p-0 text-foreground shadow-xl backdrop:bg-black/50 sm:m-auto sm:w-[calc(100%-2rem)] sm:rounded-2xl"
+    >
+      <div className="flex max-h-[85dvh] flex-col">
         <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
-          <h2 className="text-lg font-semibold leading-snug">{title}</h2>
+          <h1 className="text-lg font-semibold leading-snug">{title}</h1>
           <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 -mt-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-muted">
             <svg aria-hidden className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -94,6 +71,6 @@ function DescriptionDialog({ title, text, onClose }: { title: string; text: stri
           ))}
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

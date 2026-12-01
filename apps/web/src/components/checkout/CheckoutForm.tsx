@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalDialog } from "@bs/blocks/native-dialog";
 import { payWithRazorpay } from "@/lib/razorpay-client.ts";
 import type { StripeConfig, StripePaymentApi } from "@/lib/stripe-client.ts";
 import { StripePaymentElement } from "./StripePaymentElement.tsx";
@@ -604,11 +605,16 @@ export function CheckoutForm({
               </a>
             </div>
             {chooseOpen ? (
-              <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-                <div className="absolute inset-0 bg-black/50" onClick={() => setChooseOpen(false)} aria-hidden />
-                <div role="dialog" aria-modal="true" aria-label="Choose an address" className="bs-skin relative flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-2xl bg-background p-4 text-foreground shadow-xl sm:rounded-2xl">
+              // Native modal (Modern Web Guidance `dialog`): Escape, the back gesture and a tap outside close it.
+              <ModalDialog
+                open
+                onClose={() => setChooseOpen(false)}
+                labelledBy="checkout-choose-address-title"
+                className="bs-skin mx-auto mb-0 mt-auto w-full max-w-lg rounded-t-2xl border-0 bg-background p-0 text-foreground shadow-xl backdrop:bg-black/50 sm:m-auto sm:w-[calc(100%-2rem)] sm:rounded-2xl"
+              >
+                <div className="flex max-h-[85dvh] flex-col p-4">
                   <div className="mb-3 flex items-center justify-between">
-                    <h3 className="text-base font-semibold">Choose an address</h3>
+                    <h1 id="checkout-choose-address-title" className="text-base font-semibold">Choose an address</h1>
                     <button type="button" onClick={() => setChooseOpen(false)} aria-label="Close" className="rounded-full px-2 py-1 text-lg leading-none hover:bg-muted">
                       ×
                     </button>
@@ -627,7 +633,7 @@ export function CheckoutForm({
                     </a>
                   </div>
                 </div>
-              </div>
+              </ModalDialog>
             ) : null}
           </div>
         ) : (

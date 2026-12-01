@@ -3,21 +3,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import type { GalleryViewerImage } from "@bs/blocks";
+import { ModalDialog } from "@bs/blocks/native-dialog";
 
 /**
  * The gallery's viewer. The grid stays server-rendered; one delegated handler opens the picture that was clicked in a full-screen
- * viewer with previous / next, a thumbnail strip, the keyboard (Esc, left, right) and a swipe on touch screens.
+ * viewer with previous / next, a thumbnail strip, the keyboard (Esc, left, right) and a swipe on touch screens. The viewer is a
+ * native modal `<dialog>` (Modern Web Guidance `dialog`): the browser handles the inert page, Escape, the back gesture and
+ * returning focus to the picture that opened it.
  */
 export function GalleryViewer({ images, children, initialOpen = null }: { images: GalleryViewerImage[]; children: ReactNode; initialOpen?: number | null }) {
   const [open, setOpen] = useState<number | null>(initialOpen);
-  const opener = useRef<HTMLElement | null>(null);
   const touchX = useRef<number | null>(null);
   const count = images.length;
 
   const show = (target: EventTarget | null) => {
     const item = (target as HTMLElement | null)?.closest<HTMLElement>("[data-gal-i]");
     if (!item) return false;
-    opener.current = item;
     setOpen(Number(item.dataset.galI));
     return true;
   };
@@ -28,27 +29,18 @@ export function GalleryViewer({ images, children, initialOpen = null }: { images
     if ((e.key === "Enter" || e.key === " ") && show(e.target)) e.preventDefault();
   };
 
-  const close = useCallback(() => {
-    setOpen(null);
-    opener.current?.focus();
-  }, []);
+  const close = useCallback(() => setOpen(null), []);
   const step = useCallback((d: number) => setOpen((i) => (i === null ? i : (i + d + count) % count)), [count]);
 
   useEffect(() => {
     if (open === null) return;
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") close();
-      else if (e.key === "ArrowLeft") step(-1);
+      if (e.key === "ArrowLeft") step(-1);
       else if (e.key === "ArrowRight") step(1);
     };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [open, close, step]);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, step]);
 
   const current = open === null ? null : images[open];
 
@@ -58,11 +50,15 @@ export function GalleryViewer({ images, children, initialOpen = null }: { images
         {children}
       </div>
       {current ? (
+        <ModalDialog
+          open
+          onClose={close}
+          label="Image viewer"
+          lightDismiss={false}
+          className="m-0 h-dvh max-h-none w-dvw max-w-none border-0 bg-black/90 p-0 text-white backdrop:bg-transparent"
+        >
         <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Image viewer"
-          className="fixed inset-0 z-[1000] flex flex-col bg-black/90 text-white"
+          className="flex h-full flex-col"
           onClick={(e) => {
             if (e.target === e.currentTarget) close();
           }}
@@ -122,6 +118,7 @@ export function GalleryViewer({ images, children, initialOpen = null }: { images
             </div>
           ) : null}
         </div>
+        </ModalDialog>
       ) : null}
     </>
   );

@@ -2,7 +2,7 @@
 
 import { PLACEHOLDER_IMAGE_URL } from "@/lib/placeholder.ts";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { ModalDialog } from "@bs/blocks/native-dialog";
 import type { StorefrontMedia } from "@bs/domain";
 // Subpath import: this is a client component. The package barrel would put every block, zod schema and view into the
 // browser bundle (the /products/[slug] budget in perf-budget-bundle.int.test.ts is 100 KB gzipped).
@@ -242,47 +242,25 @@ export function ProductGallery({ media, title, thumbPosition = "bottom" }: Produ
   );
 }
 
-/** Full-screen view of the pictures and videos: arrows, keyboard (Left, Right, Escape), swipe, focus kept inside, counter. */
+/**
+ * Full-screen view of the pictures and videos: arrows, keyboard (Left, Right, Escape), swipe, counter. A native modal
+ * `<dialog>` in the top layer (Modern Web Guidance `dialog`): no transformed or sticky ancestor can trap it, and the browser
+ * keeps focus inside, closes on Escape or the back gesture, and returns focus to the picture that opened it.
+ */
 function Lightbox({ items, index, title, onIndex, onClose }: { items: StorefrontMedia[]; index: number; title: string; onIndex: (i: number) => void; onClose: () => void }) {
   const count = items.length;
   const item = items[index] ?? items[0];
-  const panelRef = useRef<HTMLDivElement>(null);
   const touchX = useRef<number | null>(null);
   const step = useCallback((d: number) => onIndex((index + d + count) % count), [index, count, onIndex]);
 
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    panelRef.current?.querySelector<HTMLElement>("button")?.focus();
-    return () => {
-      document.body.style.overflow = previous;
-      opener?.focus?.();
-    };
-  }, []);
-
-  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      else if (e.key === "ArrowRight") step(1);
+      if (e.key === "ArrowRight") step(1);
       else if (e.key === "ArrowLeft") step(-1);
-      else if (e.key === "Tab") {
-        const f = Array.from(panelRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), video") ?? []);
-        const first = f[0];
-        const last = f[f.length - 1];
-        if (!first || !last) return;
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, step]);
+  }, [step]);
 
   // Load the neighbours so the arrows feel instant.
   useEffect(() => {
@@ -295,15 +273,16 @@ function Lightbox({ items, index, title, onIndex, onClose }: { items: Storefront
     }
   }, [index, items, count]);
 
-  // Rendered on <body>: inside the page a transformed or sticky ancestor becomes the "fixed" box, which put the viewer
-  // under the header with the product details showing through.
-  return createPortal(
+  return (
+    <ModalDialog
+      open
+      onClose={onClose}
+      label={`${title}, enlarged pictures`}
+      lightDismiss={false}
+      className="m-0 h-dvh max-h-none w-dvw max-w-none border-0 bg-black/90 p-0 backdrop:bg-transparent"
+    >
     <div
-      ref={panelRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${title}, enlarged pictures`}
-      className="fixed inset-0 z-[1000] flex h-dvh w-screen flex-col bg-black/90"
+      className="flex h-full flex-col"
       onTouchStart={(e) => {
         touchX.current = e.touches[0]?.clientX ?? null;
       }}
@@ -343,7 +322,7 @@ function Lightbox({ items, index, title, onIndex, onClose }: { items: Storefront
           </>
         ) : null}
       </div>
-    </div>,
-    document.body,
+    </div>
+    </ModalDialog>
   );
 }
