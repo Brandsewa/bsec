@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { storefrontSpeculationRulesJson } from "@/lib/speculation-rules.ts";
 import { RuttlWidget } from "@/components/RuttlWidget.tsx";
 import { cookies, headers } from "next/headers";
 import { cacheTag } from "next/cache";
@@ -271,6 +272,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
         <script dangerouslySetInnerHTML={{ __html: newsletterScript }} />
+        <script type="speculationrules" dangerouslySetInnerHTML={{ __html: storefrontSpeculationRulesJson() }} />
         <script src="/bsa.js" async />
         {consentConfig ? (
           <>
