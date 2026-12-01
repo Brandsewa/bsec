@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-01
 - **Agent:** claude
-- **Branch:** `feat/modern-web-platform` (not merged yet; committed locally, not pushed)
+- **Branch:** `feat/modern-web-platform` (merged in #347, 0401bb30; deployed with #348, 8cf1b632, 2026-12-01)
 - **Area:** web, blocks, block-editor, admin, superadmin, ui, docs
 - **Type:** feature
 - **Supersedes:** none

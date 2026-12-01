@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-01
 - **Agent:** claude
-- **Branch:** `fix/csp-media-origin` (not merged yet)
+- **Branch:** `fix/csp-media-origin` (merged in #348, 8cf1b632; the `main` run passed the staging smoke test and deployed #347 and #348 to production)
 - **Area:** web
 - **Type:** fix
 - **Supersedes:** none
