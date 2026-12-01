@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import type { StorefrontProductDetail, StorefrontVariant } from "@bs/domain";
+import { ModalDialog } from "@bs/blocks/native-dialog";
 
 export interface RequestQuoteDialogProps {
   product: StorefrontProductDetail;
@@ -73,16 +74,14 @@ export function RequestQuoteDialog({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="quote-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+    // Native modal (Modern Web Guidance `dialog`): Escape, the back gesture and a click outside close it.
+    <ModalDialog
+      open
+      onClose={handleReset}
+      labelledBy="quote-modal-title"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-border bg-card p-0 text-foreground shadow-xl backdrop:bg-black/60 backdrop:backdrop-blur-xs"
     >
-      <div
-        className="relative w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-xl max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="relative max-h-[90dvh] overflow-y-auto p-6">
         <button
           type="button"
           onClick={handleReset}
@@ -101,9 +100,9 @@ export function RequestQuoteDialog({
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
             </div>
-            <h2 id="quote-modal-title" className="text-xl font-bold text-foreground">
+            <h1 id="quote-modal-title" className="text-xl font-bold text-foreground">
               Quote Request Received
-            </h2>
+            </h1>
             <p className="mt-2 text-sm text-muted-foreground">
               Thank you, {name}! We have received your request for{" "}
               <strong className="text-foreground">{product.title}</strong>
@@ -124,9 +123,9 @@ export function RequestQuoteDialog({
           </div>
         ) : (
           <div>
-            <h2 id="quote-modal-title" className="text-xl font-bold text-foreground">
+            <h1 id="quote-modal-title" className="text-xl font-bold text-foreground">
               Request a Custom Quote
-            </h2>
+            </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Submit your inquiry for <strong className="text-foreground">{product.title}</strong>
               {selectedVariant?.title && selectedVariant.title !== "Default"
@@ -254,6 +253,6 @@ export function RequestQuoteDialog({
           </div>
         )}
       </div>
-    </div>
+    </ModalDialog>
   );
 }

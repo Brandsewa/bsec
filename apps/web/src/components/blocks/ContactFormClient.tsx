@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { useUserInvalidAria } from "@/lib/user-invalid-aria.ts";
 import type { FormEvent } from "react";
 import type { ContactFormOptions } from "@bs/blocks";
 
@@ -16,6 +17,9 @@ export function ContactFormClient({ options }: { options: ContactFormOptions }) 
   const uid = useId();
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [error, setError] = useState("");
+  // Errors show under a field only after interaction (:user-invalid); the bridge keeps screen readers in step.
+  const formRef = useRef<HTMLFormElement>(null);
+  useUserInvalidAria(formRef);
   const choices = options.dropdownOptions.split(",").map((c) => c.trim()).filter(Boolean);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -60,14 +64,20 @@ export function ContactFormClient({ options }: { options: ContactFormOptions }) 
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="mt-4 grid gap-3" noValidate={false} style={{ textAlign: options.fieldAlign ?? "left" }}>
+    <form ref={formRef} onSubmit={(e) => void submit(e)} className="mt-4 grid gap-3" noValidate={false} style={{ textAlign: options.fieldAlign ?? "left" }}>
       <div className="relative">
-        <input id={`${uid}-name`} name="name" required maxLength={120} autoComplete="name" placeholder=" " className={FIELD} />
+        <input id={`${uid}-name`} name="name" required maxLength={120} autoComplete="name" placeholder=" " data-error={`${uid}-name-error`} className={FIELD} />
         <label htmlFor={`${uid}-name`} className={FLOAT_LABEL}>Name *</label>
+        <p id={`${uid}-name-error`} className="bs-field-error">
+          <span aria-hidden="true">⚠ </span>Enter your name.
+        </p>
       </div>
       <div className="relative">
-        <input id={`${uid}-email`} name="email" type="email" required maxLength={254} autoComplete="email" placeholder=" " className={FIELD} />
+        <input id={`${uid}-email`} name="email" type="email" required maxLength={254} autoComplete="email" placeholder=" " data-error={`${uid}-email-error`} className={FIELD} />
         <label htmlFor={`${uid}-email`} className={FLOAT_LABEL}>Email *</label>
+        <p id={`${uid}-email-error`} className="bs-field-error">
+          <span aria-hidden="true">⚠ </span>Enter an email address, like name@example.com.
+        </p>
       </div>
       {options.showPhone ? (
         <div className="relative">

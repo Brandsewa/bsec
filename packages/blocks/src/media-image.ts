@@ -126,7 +126,7 @@ export function mediaImage(
 
   // 1. Worker derivatives exist
   if (derivatives && derivatives.length > 0) {
-    const sorted = [...derivatives].sort((a, b) => a.w - b.w);
+    const sorted = derivatives.toSorted((a, b) => a.w - b.w);
     const srcSet = sorted
       .map((d) => {
         const dUrl = d.url || buildDerivativeUrl(d.key, originalUrl);

@@ -137,7 +137,7 @@ function StoreAccess({ access }: { access: Access }) {
         <summary className="cursor-pointer text-sm font-semibold text-foreground">Advanced permission details</summary>
         <p className="mt-2 text-xs text-muted-foreground">Raw permission identifiers for {access.storeName}. Only useful for support and debugging.</p>
         <ul className="mt-3 flex flex-wrap gap-1.5">
-          {[...access.permissions].sort().map((p) => (
+          {access.permissions.toSorted().map((p) => (
             <li key={p}>
               <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{p}</code>
             </li>

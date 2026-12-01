@@ -50,7 +50,7 @@ export function SettingsShell({ children }: { children: ReactNode }) {
   }
   const active = SECTIONS.find((s) => pathname.startsWith(s.to));
   return (
-    <div className="flex min-h-[calc(100vh-3rem)] w-full flex-col lg:flex-row">
+    <div className="flex min-h-[calc(100svh-3rem)] w-full flex-col lg:flex-row">
       <div className="border-b border-border bg-background p-4 lg:hidden">
         <SimpleSelect
           ariaLabel="Settings section"

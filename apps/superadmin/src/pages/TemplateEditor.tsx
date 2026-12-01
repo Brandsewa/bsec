@@ -125,7 +125,7 @@ function Workspace({
 
   if (tab === "defaults") {
     return (
-      <div className="h-screen bg-[var(--background)]">
+      <div className="h-dvh bg-[var(--background)]">
         <DefaultPagesForm
           value={defaultPages}
           onChange={(v) => {
@@ -143,7 +143,7 @@ function Workspace({
   }
 
   return (
-    <div className="h-screen flex flex-col bg-[var(--background)]">
+    <div className="h-dvh flex flex-col bg-[var(--background)]">
       <div className="flex-1 min-h-0">
           <BlockEditor
             key={tab}

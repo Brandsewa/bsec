@@ -23,7 +23,7 @@ export interface VariantCardStyle {
  * Two cards fit the row on a phone and on desktop, three on a tablet; more become a swipe row, with arrows on
  * desktop that appear on hover or keyboard focus.
  */
-export function VariantCards({ optionName, values, card }: { optionName: string; values: string[]; card?: VariantCardStyle | undefined }) {
+export function VariantCards({ optionName, values, card, labelledBy }: { optionName: string; values: string[]; card?: VariantCardStyle | undefined; labelledBy?: string | undefined }) {
   const { product, variants, selectedOptions, pick } = useBuy();
   const money = useMoney();
   const rowRef = useRef<HTMLDivElement>(null);
@@ -46,7 +46,7 @@ export function VariantCards({ optionName, values, card }: { optionName: string;
   // Keep the chosen card in view (deep links, keyboard).
   const selected = selectedOptions[optionName];
   useEffect(() => {
-    const el = rowRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    const el = rowRef.current?.querySelector<HTMLElement>("label:has(input:checked)");
     if (!el || !rowRef.current) return;
     const row = rowRef.current;
     if (el.offsetLeft < row.scrollLeft || el.offsetLeft + el.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollTo({ left: el.offsetLeft - 4, behavior: "smooth" });
@@ -60,8 +60,8 @@ export function VariantCards({ optionName, values, card }: { optionName: string;
       <div
         ref={rowRef}
         onScroll={measure}
-        role="group"
-        aria-label={optionName}
+        role="radiogroup"
+        {...(labelledBy ? { "aria-labelledby": labelledBy } : { "aria-label": optionName })}
         className="-mx-0.5 grid auto-cols-[calc(50%-0.25rem)] grid-flow-col gap-2 overflow-x-auto scroll-smooth px-0.5 pb-0.5 pt-2.5 [scrollbar-width:none] snap-x snap-mandatory sm:max-lg:auto-cols-[calc(33.333%-0.34rem)] [&::-webkit-scrollbar]:hidden"
       >
         {values.map((val) => {
@@ -75,17 +75,16 @@ export function VariantCards({ optionName, values, card }: { optionName: string;
           const save = compare && v ? Math.round(((compare - v.price) / compare) * 100) : 0;
           const isSelected = selectedOptions[optionName] === val;
           return (
-            <button
+            // A native radio in a styled card (Modern Web Guidance forms): one choice per option.
+            <label
               key={val}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() => pick(optionName, val)}
               style={{
                 ...(card?.bg ? { backgroundColor: card.bg } : null),
                 ...(isSelected && card?.active ? { borderColor: card.active, boxShadow: `0 0 0 1px ${card.active}` } : null),
               }}
-              className={`relative flex min-w-0 snap-start items-center gap-2 rounded-lg border ${card?.bg ? "" : "bg-surface"} p-1.5 text-left transition ${isSelected ? `${card?.active ? "" : "border-primary ring-1 ring-primary"}` : "border-border/80 hover:border-foreground/40"} ${available ? "" : "opacity-50"}`}
+              className={`relative flex min-w-0 cursor-pointer snap-start items-center gap-2 rounded-lg border has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary ${card?.bg ? "" : "bg-surface"} p-1.5 text-left transition ${isSelected ? `${card?.active ? "" : "border-primary ring-1 ring-primary"}` : "border-border/80 hover:border-foreground/40"} ${available ? "" : "opacity-50"}`}
             >
+              <input type="radio" name={`card-${optionName}`} value={val} checked={isSelected} onChange={() => pick(optionName, val)} className="sr-only" />
               {save > 0 && card?.showBadge !== false ? (
                 <span
                   style={{ ...(card?.badgeBg ? { backgroundColor: card.badgeBg } : null), ...(card?.badgeText ? { color: card.badgeText } : null) }}
@@ -107,7 +106,8 @@ export function VariantCards({ optionName, values, card }: { optionName: string;
                   </span>
                 ) : null}
               </span>
-            </button>
+              {available ? null : <span className="sr-only"> (sold out)</span>}
+            </label>
           );
         })}
       </div>

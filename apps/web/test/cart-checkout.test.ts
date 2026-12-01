@@ -229,6 +229,20 @@ const noConsent = { termsRequired: false, marketing: null };
       expect(html).not.toContain("₹120");
     });
 
+    it("lets the browser autofill every contact and address field (Modern Web Guidance autofill-address-form)", () => {
+      const html = renderToString(React.createElement(CheckoutForm, { cart: mockCart, shippingRates: storeRates, paymentOptions: codOnly, consent: noConsent }));
+      for (const token of ["name", "email", "shipping tel-national", "shipping address-line1", "shipping address-level2", "shipping address-level1", "shipping postal-code"]) {
+        // HTML attribute names are case-insensitive; React's server render keeps the camelCase spelling.
+        expect(html.toLowerCase()).toContain(`autocomplete="${token}"`);
+      }
+      // Each field names a hidden error message that CSS shows only once the field is :user-invalid.
+      expect(html).toContain('data-error="checkout-pincode-error"');
+      expect(html).toContain('id="checkout-pincode-error"');
+      expect(html).toContain("Enter a 6-digit pincode.");
+      // Indian pincodes get the number pad.
+      expect(html).toMatch(/id="checkout-pincode"[^>]*inputMode="numeric"|inputMode="numeric"[^>]*id="checkout-pincode"/i);
+    });
+
     it("asks for one terms box that also covers order emails when the store requires it", () => {
       const html = renderToString(
         React.createElement(CheckoutForm, { cart: mockCart, shippingRates: storeRates, paymentOptions: codOnly, consent: { termsRequired: true, marketing: null } }),

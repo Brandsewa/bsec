@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { GoogleSignIn } from "@/components/account/GoogleSignIn.tsx";
 import { AuthShell, Button, Field, FieldLabel, Input, Checkbox, Alert, AlertDescription } from "@bs/ui";
+import { useUserInvalidAria } from "@/lib/user-invalid-aria.ts";
 
 export default function RegisterPage() {
   const [name, setName] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
+  useUserInvalidAria(formRef);
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [acceptsMarketing, setAcceptsMarketing] = useState(false);
@@ -73,7 +76,7 @@ export default function RegisterPage() {
             </Button>
           </div>
         ) : (
-          <form onSubmit={handleRegister} className="space-y-4">
+          <form ref={formRef} onSubmit={handleRegister} className="space-y-4">
             {error ? (
               <Alert variant="destructive" role="alert">
                 <AlertDescription className="text-xs">{error}</AlertDescription>
@@ -103,8 +106,12 @@ export default function RegisterPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email"
                 placeholder="you@example.com"
+                data-error="register-email-error"
                 className="h-10 sm:h-9"
               />
+              <p id="register-email-error" className="bs-field-error">
+                <span aria-hidden="true">⚠ </span>Enter an email address, like name@example.com.
+              </p>
             </Field>
 
             <Field className="space-y-1.5">
@@ -118,8 +125,12 @@ export default function RegisterPage() {
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
                 autoComplete="tel-national"
                 placeholder="10-digit number"
+                data-error="register-phone-error"
                 className="h-10 sm:h-9"
               />
+              <p id="register-phone-error" className="bs-field-error">
+                <span aria-hidden="true">⚠ </span>Enter a 10-digit mobile number starting with 6, 7, 8 or 9.
+              </p>
               <span className="block text-[11px] text-[var(--muted-foreground)]">Mandatory only at checkout for delivery.</span>
             </Field>
 

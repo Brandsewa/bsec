@@ -108,6 +108,20 @@ describe("GET /challenge-frame", () => {
     expect(html).not.toMatch(/postMessage\([^)]*"\*"/);
   });
 
+  it("runs under its own nonce-based policy, with no inline event-handler attributes", async () => {
+    keys();
+    const res = get("?parent=" + encodeURIComponent("https://darjeelinghoney.com"));
+    const csp = res.headers.get("content-security-policy") ?? "";
+    const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
+    expect(nonce).toBeTruthy();
+    expect(csp).toContain("'strict-dynamic'");
+    expect(csp).toContain("frame-ancestors *");
+    const html = await res.text();
+    expect(html.match(/<script nonce="[^"]+">/g)).toHaveLength(2);
+    expect(html).toContain(`<script nonce="${nonce}">`);
+    expect(html).not.toMatch(/\son(error|load)=/);
+  });
+
   it("answers 404 when the bot check is off or the parent is missing or not an origin", () => {
     keys();
     expect(get("").status).toBe(404);

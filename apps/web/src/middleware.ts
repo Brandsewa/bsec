@@ -4,11 +4,62 @@ import { isPlatformMarketingHost } from "./server/hosts.ts";
 import { BOT_UA, decideMarket, type MarketEntry } from "./lib/market-detect.ts";
 import { MARKET_COOKIE, MARKET_PREFIX_HEADER, PATH_HEADER } from "./lib/market-constants.ts";
 import { legacyStorefrontPath } from "./lib/legacy-paths.ts";
+import { TRUSTED_TYPES_REPORT_ONLY, adminFrameAncestors, createNonce, storefrontCsp } from "./lib/csp.ts";
 
 /** Last market list the evaluation endpoint returned per host, for a moment when it cannot be reached. */
 const lastMarketPrefixes = new Map<string, MarketEntry[]>();
 
+/**
+ * Every page request gets a fresh nonce and the enforced strict Content-Security-Policy (src/lib/csp.ts). The policy also
+ * travels on the request, which is how Next.js finds the nonce for its own scripts; `x-nonce` hands it to our layout.
+ * Values a visitor sends in those two request headers are always replaced or removed, never trusted.
+ */
 export async function middleware(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const base = new Headers(request.headers);
+  base.delete("x-nonce");
+  base.delete("content-security-policy");
+  const isPage =
+    !pathname.startsWith("/_next") &&
+    !pathname.startsWith("/api/") &&
+    !pathname.startsWith("/media/") &&
+    // The checkout bot-check frame is a hand-written page that sets its own nonce-based policy (route.ts).
+    pathname !== "/challenge-frame" &&
+    !pathname.includes(".");
+  if (!isPage) return route(request, base);
+
+  const nonce = createNonce();
+  const csp = storefrontCsp({
+    nonce,
+    dev: process.env.NODE_ENV !== "production",
+    frameAncestors: adminFrameAncestors(process.env.ADMIN_ORIGINS),
+    extraFrameSources: platformOrigin(process.env.BETTER_AUTH_URL),
+    https: request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https",
+  });
+  base.set("x-nonce", nonce);
+  base.set("content-security-policy", csp);
+  const response = await route(request, base);
+  // Redirects carry no document; everything else (pages, rewrites, the status screens) gets the policy.
+  if (response.status < 300 || response.status >= 400) {
+    response.headers.set("Content-Security-Policy", csp);
+    response.headers.set("Content-Security-Policy-Report-Only", TRUSTED_TYPES_REPORT_ONLY);
+  }
+  return response;
+}
+
+/** The platform's own origin (from BETTER_AUTH_URL): stores on their own domain frame its bot-check page. */
+function platformOrigin(raw: string | undefined): string[] {
+  try {
+    return raw ? [new URL(raw).origin] : [];
+  } catch {
+    return [];
+  }
+}
+
+const escapeHtml = (value: string): string =>
+  value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
+
+async function route(request: NextRequest, base: Headers): Promise<NextResponse> {
   const pathname = request.nextUrl.pathname;
 
   // Skip static assets, Next.js internal routes, health check, and internal status check
@@ -18,7 +69,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/storefront/status/evaluate") ||
     pathname.includes(".") // static assets like .ico, .css, .png, etc.
   ) {
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: base } });
   }
 
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "localhost";
@@ -39,7 +90,7 @@ export async function middleware(request: NextRequest) {
     if (!isMarketingHost) {
       return new NextResponse("Not Found", { status: 404 });
     }
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: base } });
   }
 
   // The storefront gate (store status, unknown host) must not apply to calls that are not about a storefront
@@ -63,16 +114,16 @@ export async function middleware(request: NextRequest) {
     // The checkout bot-check frame (audit A3-04): served from the platform host for stores on their own domain, about no store.
     pathname === "/challenge-frame"
   ) {
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: base } });
   }
 
   // Theme previews (Super Admin > theme editor > Preview) are served on the marketing host, outside any store.
   if (isMarketingHost && pathname.startsWith("/preview/")) {
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: base } });
   }
 
   if (isMarketingHost && pathname === "/") {
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: base } });
   }
 
   // Pages built in Super Admin > Marketing (ADR-042).
@@ -83,17 +134,17 @@ export async function middleware(request: NextRequest) {
       about.pathname = "/about";
       return NextResponse.redirect(about, 308);
     }
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: base } });
   }
 
   // The marketing site's plain pages (about, contact, pricing, legal). Each page itself 404s on any non-marketing host.
   if (isMarketingHost && MARKETING_PAGES.some((p) => p.path === pathname)) {
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: base } });
   }
 
   // bcom.si's own blog (ADR-042). `/blog` on a store still goes through the gate below.
   if (isPlatformMarketingHost(hostname) && (pathname === "/blog" || pathname.startsWith("/blog/"))) {
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: base } });
   }
 
   // Why the market list may be missing, shown in the x-bs-eval response header (no secrets: a status or an error name).
@@ -192,9 +243,9 @@ export async function middleware(request: NextRequest) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <title>${title}</title>
+  <title>${escapeHtml(title)}</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; display: flex; min-height: 100vh; align-items: center; justify-content: center; margin: 0; background-color: #f8fafc; color: #0f172a; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; display: flex; min-height: 100svh; align-items: center; justify-content: center; margin: 0; background-color: #f8fafc; color: #0f172a; }
     .card { max-width: 28rem; padding: 2.5rem; background: #ffffff; border-radius: 1rem; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); text-align: center; }
     h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.75rem; }
     p { font-size: 0.95rem; color: #475569; line-height: 1.5; margin: 0; }
@@ -202,8 +253,8 @@ export async function middleware(request: NextRequest) {
 </head>
 <body>
   <div class="card">
-    <h1>${title}</h1>
-    <p>${message}</p>
+    <h1>${escapeHtml(title)}</h1>
+    <p>${escapeHtml(message)}</p>
   </div>
 </body>
 </html>`;
@@ -223,7 +274,7 @@ export async function middleware(request: NextRequest) {
     }
 
     // Modes like coming_soon or password_required continue with status 200 but set X-Robots-Tag
-    const response = NextResponse.next();
+    const response = NextResponse.next({ request: { headers: base } });
     if (access.noindex) {
       response.headers.set("X-Robots-Tag", "noindex, nofollow");
     }
@@ -262,7 +313,7 @@ export async function middleware(request: NextRequest) {
     to.pathname = `${matchedMarket ? requestedPrefix : ""}${legacyTarget}`;
     return NextResponse.redirect(to, 308);
   }
-  const forwarded = new Headers(request.headers);
+  const forwarded = new Headers(base);
   forwarded.delete(MARKET_PREFIX_HEADER);
   const hasMarkets = (access.marketPrefixes?.length ?? 0) > 1;
   if (matchedMarket) {

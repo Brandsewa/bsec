@@ -489,7 +489,7 @@ function SizeInput({ value, label, disabled, min = MIN_HEADING_PX, max = MAX_HEA
         onChange={(e) => setText(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
         onBlur={apply}
         onKeyDown={(e) => {
-          if (e.key === "Enter") apply();
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) apply();
           if (e.key === "ArrowUp" || e.key === "ArrowDown") {
             e.preventDefault();
             const n = Math.min(max, Math.max(min, (Number(text) || value) + (e.key === "ArrowUp" ? 1 : -1)));
@@ -674,7 +674,7 @@ function LengthInput({
       onChange={(e) => setDraft(e.target.value)}
       onBlur={(e) => commit(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") commit(e.currentTarget.value);
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) commit(e.currentTarget.value);
         if (e.key === "Escape") setDraft(null);
       }}
       style={style}

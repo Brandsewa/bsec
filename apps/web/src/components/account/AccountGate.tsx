@@ -36,7 +36,7 @@ export async function AccountGate({ children }: { children: React.ReactNode }) {
   return (
     <div className="bs-account mx-auto w-full px-4 py-5 sm:px-6 sm:py-8 lg:max-w-[calc(var(--bs-site-w-d,1200px)+5rem)] lg:px-10">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-8">
-        <aside className="min-w-0 lg:sticky lg:top-6 lg:flex lg:h-[calc(100vh-3rem)] lg:max-h-[48rem] lg:flex-col lg:self-start lg:rounded-lg lg:border lg:border-[var(--border)] lg:bg-[var(--muted)] lg:p-3">
+        <aside className="min-w-0 lg:sticky lg:top-6 lg:flex lg:h-[calc(100dvh-3rem)] lg:max-h-[48rem] lg:flex-col lg:self-start lg:rounded-lg lg:border lg:border-[var(--border)] lg:bg-[var(--muted)] lg:p-3">
           <div className="mb-3 flex items-center gap-3 lg:mb-4 lg:px-2 lg:pt-1">
             <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--foreground)] text-sm font-semibold uppercase text-[var(--background)]">
               {initials}

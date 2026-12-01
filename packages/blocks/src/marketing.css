@@ -6,7 +6,7 @@
 [data-theme=dark] .mk{--bg:#0e0f10;--surface:#151618;--soft:#121315;--ink:#ededed;--mut:#a3a5a8;--dim:#8b8e92;--line:#26282b;--line2:#37393d;
   --pri:#ededed;--pri-ink:#111214;--ok:#5bc08b;--bad:#ff8a8a;--warn:#e0b45c}
 
-.mk{min-height:100vh;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:clip}
+.mk{min-height:100svh;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:clip}
 /* In the base layer so Tailwind utilities on the signup form still apply. */
 @layer base{.mk h1,.mk h2,.mk h3,.mk h4,.mk p,.mk ul,.mk ol{margin:0;padding:0}.mk ul,.mk ol{list-style:none}}
 .mk *{box-sizing:border-box}
@@ -53,7 +53,6 @@
 .mk .links a:hover{color:var(--ink)}
 .mk .top-acts{display:flex;align-items:center;gap:8px;margin-left:auto}
 .mk .iconbtn.menu{display:none}
-.mk .mdrawer,.mk .mdrawer-bg{display:none}
 
 /* hero */
 .mk .hero{border-bottom:1px solid var(--line)}
@@ -373,7 +372,6 @@
   .mk .links,.mk .btn.login{display:none}
   .mk .iconbtn.menu{display:grid}
   .mk .iconbtn.menu{order:-1}
-  .mk .mdrawer,.mk .mdrawer-bg{display:block}
   .mk .plans{grid-template-columns:minmax(0,1fr)}
   .mk .tabpanel{grid-template-columns:minmax(0,1fr)}
   .mk .tab-copy{padding:28px 24px}
@@ -462,14 +460,18 @@
 }
 
 /* Mobile menu: a drawer sliding in from the left. */
-.mk .mdrawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .25s;z-index:60}
-.mk .mdrawer-bg[data-open=true]{opacity:1;pointer-events:auto}
-.mk .mdrawer{position:fixed;top:0;bottom:0;left:0;width:min(86vw,340px);padding:14px 16px 24px;overflow-y:auto;background:var(--bg);border-right:1px solid var(--line);transform:translateX(-100%);visibility:hidden;transition:transform .28s ease,visibility 0s .28s;z-index:61}
-.mk .mdrawer[data-open=true]{transform:none;visibility:visible;transition:transform .28s ease}
+/* Phone menu: a native modal <dialog> that slides in from the left (Modern Web Guidance navigation-drawer,
+   animate-to-from-top-layer). The browser shows and hides it; display is never set here, so the closed state wins. */
+.mk dialog.mdrawer{position:fixed;inset:0 auto 0 0;margin:0;height:100dvh;max-height:none;width:min(86vw,340px);max-width:none;padding:14px 16px 24px;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);color:var(--ink);border:0;border-right:1px solid var(--line);transform:translateX(-100%);transition:transform .28s ease,overlay .28s,display .28s;transition-behavior:allow-discrete}
+.mk dialog.mdrawer[open]{transform:none}
+@starting-style{.mk dialog.mdrawer[open]{transform:translateX(-100%)}}
+.mk dialog.mdrawer::backdrop{background:rgba(0,0,0,0);overflow:hidden;overscroll-behavior:contain;transition:background .25s,overlay .25s,display .25s;transition-behavior:allow-discrete}
+.mk dialog.mdrawer[open]::backdrop{background:rgba(0,0,0,.45)}
+@starting-style{.mk dialog.mdrawer[open]::backdrop{background:rgba(0,0,0,0)}}
 .mk .mdrawer-top{display:flex;align-items:center;justify-content:space-between;height:48px;margin-bottom:8px}
 .mk .mdrawer nav{display:grid;gap:2px}
 .mk .mdrawer nav a,.mk .mdrawer-login{display:block;padding:12px 8px;font-size:16px;font-weight:500;color:var(--ink)}
-@media(prefers-reduced-motion:reduce){.mk .mdrawer,.mk .mdrawer-bg{transition:none}}
+@media(prefers-reduced-motion:reduce){.mk dialog.mdrawer,.mk dialog.mdrawer::backdrop{transition:none}}
 
 /* Feature grid: icon above the heading; on phones each card folds to its title. */
 .mk .cell-ic{display:inline-flex;margin-bottom:12px;color:var(--ink)}

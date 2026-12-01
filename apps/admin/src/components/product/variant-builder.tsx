@@ -59,7 +59,7 @@ export function ValueChips({ values, onChange, label, onEnter }: { values: strin
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" || e.key === ",") {
+    if ((e.key === "Enter" || e.key === ",") && !e.nativeEvent.isComposing) {
       e.preventDefault();
       const next = commit(text);
       if (next) onEnter?.(next);

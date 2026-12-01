@@ -21,7 +21,7 @@ import { SvgIcon } from "./svg-icon.tsx";
 import type * as R from "./registry.ts";
 import { ProductDetailSample } from "./views-product.tsx";
 import { MobileMenu, NavDropdownCloser } from "./views-mobile-menu-client.tsx";
-import { BgVideo } from "./views-bg-video-client.tsx";
+import { AutoplayVideo, BgVideo, VideoEmbedFacade } from "./views-bg-video-client.tsx";
 import { ShowcaseTabsPreview } from "./views-showcase-tabs-client.tsx";
 import type { LogoSize } from "./common.ts";
 import { NewsletterForm } from "./newsletter-form.tsx";
@@ -750,29 +750,31 @@ export function VideoView({ props, ctx }: A<R.VideoProps>): ReactNode {
   const showControls = props.controls !== false && !props.autoplayLoop;
   const videoFit = (props.objectFit || "cover") as CSSProperties["objectFit"];
   const videoPos = props.objectPosition || "center center";
+  const mediaStyle: CSSProperties = { width: "100%", height: "100%", objectFit: videoFit, objectPosition: videoPos, borderRadius: "inherit" };
 
   if (props.mediaId || tabletMediaUrl || mobileMediaUrl) {
     const activeUrl = desktopMediaUrl || tabletMediaUrl || mobileMediaUrl;
     if (!activeUrl) {
       return <div className="bsb bsb-placeholder">Video not found</div>;
     }
+    const sources = (
+      <>
+        {mobileMediaUrl ? <source media="(max-width: 767px)" src={mobileMediaUrl} /> : null}
+        {tabletMediaUrl ? <source media="(max-width: 1023px)" src={tabletMediaUrl} /> : null}
+        {desktopMediaUrl ? <source src={desktopMediaUrl} /> : null}
+      </>
+    );
     return (
       <div className="bsb brxe-video brx-resp" style={customStyle}>
-        <video
-          className="bsb-video"
-          poster={posterUrl ?? undefined}
-          controls={showControls}
-          autoPlay={props.autoplayLoop}
-          loop={props.autoplayLoop}
-          muted={props.autoplayLoop}
-          playsInline
-          preload="none"
-          style={{ width: "100%", height: "100%", objectFit: videoFit, objectPosition: videoPos, borderRadius: "inherit" }}
-        >
-          {mobileMediaUrl ? <source media="(max-width: 767px)" src={mobileMediaUrl} /> : null}
-          {tabletMediaUrl ? <source media="(max-width: 1023px)" src={tabletMediaUrl} /> : null}
-          {desktopMediaUrl ? <source src={desktopMediaUrl} /> : null}
-        </video>
+        {props.autoplayLoop ? (
+          <AutoplayVideo className="bsb-video" poster={posterUrl ?? undefined} controls={showControls} style={mediaStyle}>
+            {sources}
+          </AutoplayVideo>
+        ) : (
+          <video className="bsb-video" poster={posterUrl ?? undefined} controls={showControls} playsInline preload="none" style={mediaStyle}>
+            {sources}
+          </video>
+        )}
       </div>
     );
   }
@@ -786,27 +788,22 @@ export function VideoView({ props, ctx }: A<R.VideoProps>): ReactNode {
   if (!e) return <div className="bsb bsb-placeholder">Add a video from media or a link</div>;
 
   const renderSingleVideoOrIframe = (embedData: { kind: "iframe" | "video"; src: string }) => {
-    return embedData.kind === "video" ? (
-      <video
+    if (embedData.kind === "video") {
+      return props.autoplayLoop ? (
+        <AutoplayVideo className="bsb-video" src={embedData.src} poster={posterUrl ?? undefined} controls={showControls} style={mediaStyle} />
+      ) : (
+        <video className="bsb-video" src={embedData.src} poster={posterUrl ?? undefined} controls={showControls} preload="none" playsInline style={mediaStyle} />
+      );
+    }
+    // A poster and a play button; the player itself loads on click (plan B1.2). Every frame needs an accessible name
+    // (WCAG 4.1.2) and the block has no title field, so the player is named after its provider.
+    return (
+      <VideoEmbedFacade
         className="bsb-video"
         src={embedData.src}
+        title={embedData.src.includes("vimeo") ? "Vimeo video player" : "YouTube video player"}
         poster={posterUrl ?? undefined}
-        controls={showControls}
-        autoPlay={props.autoplayLoop}
-        loop={props.autoplayLoop}
-        muted={props.autoplayLoop}
-        preload="none"
-        playsInline
-        style={{ width: "100%", height: "100%", objectFit: videoFit, objectPosition: videoPos, borderRadius: "inherit" }}
-      />
-    ) : (
-      <iframe
-        className="bsb-video"
-        src={embedData.src}
-        loading="lazy"
-        allowFullScreen
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        style={{ width: "100%", height: "100%", objectFit: videoFit, border: 0, borderRadius: "inherit" }}
+        style={{ width: "100%", height: "100%", borderRadius: "inherit" }}
       />
     );
   };
@@ -1002,13 +999,17 @@ export function SiteHeaderView({ props, ctx }: A<R.SiteHeaderProps>): ReactNode 
             menuData.map((item) =>
               item.children && item.children.length > 0 ? (
                 <div key={item.id} className={`bsb-nav-item bsb-has-dropdown${item.children.some((c) => c.children && c.children.length > 0) ? " bsb-has-mega" : ""}`}>
+                  {/* Disclosure pattern (Modern Web Guidance navbar, menu): the label stays a link; the chevron is a button
+                      that opens the panel for keyboard and touch, with aria-expanded. Hover still opens it for a mouse. */}
                   <NavLink ctx={ctx} href={item.url} className="bsb-nav-link">
                     <span>{item.label}</span>
+                  </NavLink>
+                  <button type="button" className="bsb-dd-toggle" aria-expanded="false" aria-controls={`dd-${item.id}`} aria-label={`${item.label} menu`}>
                     <svg className="bsb-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="m6 9 6 6 6-6" />
                     </svg>
-                  </NavLink>
-                  <div className="bsb-dropdown-menu">
+                  </button>
+                  <div className="bsb-dropdown-menu" id={`dd-${item.id}`}>
                     <ul className="bsb-dropdown-list">
                       {item.children.map((child) => (
                         <li key={child.id} className="bsb-dropdown-item">
@@ -1520,6 +1521,19 @@ export function HeroSliderView({ props, ctx }: A<R.HeroSliderProps>): ReactNode 
             <button key={i} type="button" className="bsb-hs-dotbtn" data-hs-dot="" aria-label={`Go to slide ${i + 1}`} {...(i === 0 ? { "aria-current": "true" as const } : null)} />
           ))}
         </div>
+      ) : null}
+      {n > 1 && props.autoplay ? (
+        // Moving content needs a way to stop it (WCAG 2.2.2, Modern Web Guidance carousel). Hidden until the client island
+        // knows autoplay will actually run (not for reduced-motion visitors).
+        <button type="button" className="bsb-hs-pause" data-hs-pause="" aria-label="Pause slideshow" hidden>
+          <svg className="bsb-hs-pause-i" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="5" width="4" height="14" rx="1" />
+            <rect x="14" y="5" width="4" height="14" rx="1" />
+          </svg>
+          <svg className="bsb-hs-play-i" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+        </button>
       ) : null}
     </section>
     </div>

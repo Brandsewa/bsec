@@ -15,9 +15,8 @@ const config: NextConfig = {
   serverExternalPackages: ["pg", "pino", "pg-boss", "pdfkit"],
   // IndexNow proves site ownership by fetching /<key>.txt from the root of the host (docs/SEO-GEO-AEO-PLAN.md Phase 2).
   // The key is 32 hex characters; the route answers only for the requesting store's own key.
-  // Browser hardening that is safe without per-page tuning (audit A7-01; docs/audit/2026-11-A7-attack-surface.md). A Content-Security-Policy
-  // and frame-ancestors are NOT set here: the admin page editor frames the storefront, and the checkout loads Stripe, Razorpay, GA4,
-  // Meta and Turnstile, so they need a staged report-only rollout checked in a browser first (see the audit decisions log).
+  // Browser hardening that is safe without per-page tuning (audit A7-01; docs/audit/2026-11-A5-A15-findings.md). The
+  // Content-Security-Policy is per request (it carries a fresh nonce), so the middleware sets it: src/middleware.ts, src/lib/csp.ts.
   async headers() {
     return [
       {

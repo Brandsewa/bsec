@@ -58,5 +58,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [049](049-account-security-model.md) | Account and sign-in security model (profile, sessions, authenticator, security trail) | Proposed |
 | [050](050-ai-access-mcp.md) | AI access for stores over MCP: layered capabilities, OAuth connections, a permission matrix | Accepted |
 | [051](051-store-redirects.md) | Store redirects: a tenant table answered from the storefront gate | Accepted |
+| [052](052-strict-content-security-policy.md) | Enforced, nonce-based strict Content-Security-Policy on the storefront | Accepted |
 
-**Next number: 052.**
+**Next number: 053.**

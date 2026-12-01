@@ -119,6 +119,8 @@ describe("header, footer, product and collection blocks", () => {
     expect(html).toContain("bsb-dropdown-menu");
     expect(html).toContain('href="/collections/t-shirts"');
     expect(html).toContain("T-Shirts");
+    // Disclosure pattern: a separate button with aria-expanded that controls the panel (Modern Web Guidance navbar).
+    expect(html).toMatch(/<button type="button" class="bsb-dd-toggle" aria-expanded="false" aria-controls="(dd-[^"]+)"[^>]*>[\s\S]*?<\/button><div class="bsb-dropdown-menu" id="\1">/);
 
     // Phone menu: a toggle button; the drawer itself is drawn only while it is open (client component), so its links
     // are not part of the static markup.
