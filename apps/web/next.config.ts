@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
+import { storefrontCspReportOnly } from "./src/lib/csp.ts";
 
 const config: NextConfig = {
   // PLAN §2: Cache Components; every cacheTag is tenant-prefixed (lint rule bs/tenant-cache-tag).
@@ -15,9 +16,9 @@ const config: NextConfig = {
   serverExternalPackages: ["pg", "pino", "pg-boss", "pdfkit"],
   // IndexNow proves site ownership by fetching /<key>.txt from the root of the host (docs/SEO-GEO-AEO-PLAN.md Phase 2).
   // The key is 32 hex characters; the route answers only for the requesting store's own key.
-  // Browser hardening that is safe without per-page tuning (audit A7-01; docs/audit/2026-11-A7-attack-surface.md). A Content-Security-Policy
-  // and frame-ancestors are NOT set here: the admin page editor frames the storefront, and the checkout loads Stripe, Razorpay, GA4,
-  // Meta and Turnstile, so they need a staged report-only rollout checked in a browser first (see the audit decisions log).
+  // Browser hardening that is safe without per-page tuning (audit A7-01; docs/audit/2026-11-A5-A15-findings.md). The
+  // Content-Security-Policy (with frame-ancestors) is sent as Report-Only (decision D2: report first, then enforce); see src/lib/csp.ts.
+  // API routes and media downloads are left out: they return data, and media sets its own sandboxing policy.
   async headers() {
     return [
       {
@@ -30,6 +31,10 @@ const config: NextConfig = {
           // live on many subdomains and custom domains, each of which must opt in by being served over HTTPS (Cloudflare does).
           { key: "Strict-Transport-Security", value: "max-age=31536000" },
         ],
+      },
+      {
+        source: "/((?!api/|media/|_next/).*)",
+        headers: [{ key: "Content-Security-Policy-Report-Only", value: storefrontCspReportOnly() }],
       },
     ];
   },
