@@ -11,7 +11,7 @@ How the audit was done:
 
 Nothing here has been run in a browser yet. Every phase below needs its own branch, change record, gate, and a local walkthrough at 375 px and desktop.
 
-## Browser support policy (proposed, owner to confirm)
+## Browser support policy (owner decision 2026-12-01, now in `AGENTS.md` section 3)
 
 The guides assume "Baseline widely available" features need no fallback and newer ones do. Proposed line for `AGENTS.md`:
 
@@ -129,10 +129,10 @@ Not checked in this pass: the marketing-site blocks (`views-marketing.tsx`, `mar
 | Finding | Status | Where |
 |---|---|---|
 | A1.1 checkout autofill | done, test | `CheckoutForm.tsx` (sectioned tokens, pincode number pad) |
-| A1.2 native dialogs | done | `ModalDialog` (`@bs/blocks/native-dialog`); 10 overlays converted. Kept: Stripe pay panel (Stripe's 3-D Secure overlay renders outside it and would be inert), pincode gate (server-only, no JS by design), account menu (a menu, not a dialog) |
+| A1.2 native dialogs | done; the phone menu is now the guide's swipeable drawer (full-page dim, swipe, tap outside, Close, Escape) | `ModalDialog` (`@bs/blocks/native-dialog`); 10 overlays converted. Kept: Stripe pay panel (Stripe's 3-D Secure overlay renders outside it and would be inert), pincode gate (server-only, no JS by design), account menu (a menu, not a dialog) |
 | A1.3 Ruttl SRI | done | pinned commit + sha384 in `RuttlWidget.tsx` |
 | A1.4 IME-safe Enter | done | 8 handlers |
-| A2.1 CSP | stage 1 done: Report-Only | `apps/web/src/lib/csp.ts`; enforcing needs nonces, owner decision D2 |
+| A2.1 CSP | done: enforced, nonce-based strict policy (ADR-052); Trusted Types report-only | `apps/web/src/lib/csp.ts`, `src/middleware.ts`; checked in a production build |
 | A2.2 speculation rules | done, test | `apps/web/src/lib/speculation-rules.ts` (prefetch, moderate, block links only) |
 | A2.3 deferred form errors | done for checkout, registration, contact form | `useUserInvalidAria` |
 | A2.4 carousel overscroll / scrollend | no change needed | both tracks already contain overscroll; per-frame scroll sync is kept on purpose |
