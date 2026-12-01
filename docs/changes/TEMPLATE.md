@@ -22,6 +22,7 @@ Anything non-obvious a later reader would otherwise have to rediscover. Link the
 - Ran: exact commands and results (`pnpm typecheck` pass, `pnpm --filter @bs/domain test:heavy` 930 pass ...).
 - Exercised by hand: what screen or flow you drove, in which environment.
 - NOT verified: what you only read, or could not run.
+- Modern Web Guidance (UI, CSS or browser JS changes; `AGENTS.md` section 3a): guides followed (ids), `legacy-scan` result for the touched folders, deviations and why. Write "not applicable" for backend-only work.
 
 ## Docs updated
 - [ ] `docs/ARCHITECTURE.md` (sections: ...)
