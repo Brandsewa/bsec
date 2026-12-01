@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-27
 - **Agent:** antigravity
-- **Branch:** `fix_merchant_footer_legal_links` (not merged yet)
+- **Branch:** `fix_merchant_footer_legal_links` (merged in #346, `0fe132da`)
 - **Area:** contracts, domain, content-admin, web, docs
 - **Type:** fix
 - **Supersedes:** none
