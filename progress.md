@@ -3,7 +3,7 @@
 Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md`). Items are ticked only after verification; the evidence is noted next to each. "From code" means it was read in the repo but not exercised live.
 
 ## In flight
-- Antigravity · `fix_merchant_footer_legal_links` · Footer menu policy link picker, storefront policy link resolution, and `/policies` index · 2026-11-27
+_Nothing in flight._
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 
@@ -424,6 +424,7 @@ Cached "not found" never cleared after a draft product was published; Add to Car
 - Hardening and load testing: after all phases are built (2026-09-29).
 - Shipping rates are per store, never hardcoded.
 - No legacy dataset to migrate: store #1 is the platform's own first tenant (PLAN §16 does not apply).
+- Web platform (owner, 2026-12-01, `docs/MODERN-WEB-PLAN.md`): **browser support** follows Baseline (widely available features freely; newer only with feature detection and a small fallback; no polyfill packages), now in `AGENTS.md` section 3. The storefront **Content-Security-Policy is enforced, nonce-based and strict** even though pages render per request (ADR-052); Trusted Types stays report-only. The phone menu follows the Modern Web Guidance swipeable drawer (whole page dimmed while open).
 
 ---
 
