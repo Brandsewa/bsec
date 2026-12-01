@@ -19,7 +19,8 @@ export const STOREFRONT_SPECULATION_RULES = {
           { or: SECTIONS.flatMap((s) => [{ href_matches: `/${s}/*` }, { href_matches: `/*/${s}/*` }]) },
           { selector_matches: ".bsb a" },
           { not: { href_matches: "/api/*" } },
-          { not: { href_matches: "/*\?*" } },
+          // Any URL with a query string (filters, sorts, variants): the backslash makes "?" literal in the URL pattern.
+          { not: { href_matches: "/*\\?*" } },
           { not: { selector_matches: "[rel~=nofollow]" } },
         ],
       },

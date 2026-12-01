@@ -24,3 +24,9 @@ describe("storefront speculation rules", () => {
     expect(() => JSON.parse(text)).not.toThrow();
   });
 });
+
+describe("query strings", () => {
+  it("excludes any URL with a query string, with the ? escaped for URL patterns", () => {
+    expect(STOREFRONT_SPECULATION_RULES.prefetch[0].where.and).toContainEqual({ not: { href_matches: String.raw`/*\?*` } });
+  });
+});
