@@ -7,7 +7,7 @@ const RUTTL_SRI = "sha384-lNeC+0WWo0ZfHFYEnLf4QKEIeID/Sg1VcN9/cVZKfFdcMKPrinIol+
 /** Ruttl bug tracking runs only on the platform site and the one review store, never on other tenants. */
 const RUTTL_HOSTS = ["bcom.si", "www.bcom.si", "brandsewa.bcom.si"];
 
-export function RuttlWidget({ host }: { host: string }) {
+export function RuttlWidget({ host, nonce }: { host: string; nonce?: string | undefined }) {
   if (!RUTTL_HOSTS.includes((host.split(":")[0] ?? "").toLowerCase())) return null;
   return (
     <>
@@ -18,6 +18,7 @@ export function RuttlWidget({ host }: { host: string }) {
       <script
         src={`https://cdn.jsdelivr.net/gh/ruttl/scripts@${RUTTL_COMMIT}/ruttl.min.js`}
         integrity={RUTTL_SRI}
+        nonce={nonce}
         crossOrigin="anonymous"
         referrerPolicy="no-referrer"
         async

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { storefrontSpeculationRulesJson } from "@/lib/speculation-rules.ts";
+import { getNonce } from "@/lib/nonce.ts";
 import { RuttlWidget } from "@/components/RuttlWidget.tsx";
 import { cookies, headers } from "next/headers";
 import { cacheTag } from "next/cache";
@@ -116,6 +117,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
+  // The Content-Security-Policy nonce for this request (src/lib/csp.ts): every script we render carries it.
+  const nonce = await getNonce();
   // bcom.si and www.bcom.si are the platform's marketing site and signup, not a store: no store gate,
   // header, footer or "coming soon" screen. (Without this the page was always hidden behind "Opening Soon".)
   let isMarketing = false;
@@ -141,7 +144,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     return (
       <html lang="en" suppressHydrationWarning className={`${fontSans.variable} ${fontMono.variable}`}>
         <head>
-          <script dangerouslySetInnerHTML={{ __html: marketingThemeBootScript }} />
+          <script nonce={nonce} dangerouslySetInnerHTML={{ __html: marketingThemeBootScript }} />
           {/* The store widgets read --bs-*; on the website they follow its own palette (light and dark). */}
           <style dangerouslySetInnerHTML={{ __html: websiteBlockCss + design.css + brandCss }} />
           {design.fontsHref ? <link rel="stylesheet" href={design.fontsHref} /> : null}
@@ -150,7 +153,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <WebThemeProvider always>
             <SiteNavProvider links={navLinks} header={chrome.header} announcement={announcement} brandLogo={brand?.explicit ? brandLogoPair(brand.tokens) : null}>{children}</SiteNavProvider>
           </WebThemeProvider>
-          <RuttlWidget host={marketingHost} />
+          <RuttlWidget host={marketingHost} nonce={nonce} />
         </body>
       </html>
     );
@@ -256,7 +259,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     return (
       <html lang="en" suppressHydrationWarning className={`${fontSans.variable} ${fontMono.variable}`} style={themeVars as React.CSSProperties}>
         <head>
-          <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+          <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeBootScript }} />
         </head>
         <body className="min-h-dvh antialiased">
           <WebThemeProvider>{screenContent}</WebThemeProvider>
@@ -270,15 +273,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning className={`${fontSans.variable} ${fontMono.variable}`} style={themeVars as React.CSSProperties}>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
-        <script dangerouslySetInnerHTML={{ __html: newsletterScript }} />
-        <script type="speculationrules" dangerouslySetInnerHTML={{ __html: storefrontSpeculationRulesJson() }} />
-        <script src="/bsa.js" async />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: newsletterScript }} />
+        <script type="speculationrules" nonce={nonce} dangerouslySetInnerHTML={{ __html: storefrontSpeculationRulesJson() }} />
+        <script src="/bsa.js" nonce={nonce} async />
         {consentConfig ? (
           <>
             {/* The store's cookie banner (ADR-047). The JSON is escaped so merchant text can never close the tag. */}
             <script id="bs-consent-cfg" type="application/json" dangerouslySetInnerHTML={{ __html: JSON.stringify(consentConfig).replace(/</g, "\\u003c") }} />
-            <script src="/bsc.js" async />
+            <script src="/bsc.js" nonce={nonce} async />
           </>
         ) : null}
         {fontsHref ? (
@@ -322,7 +325,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </MiniCartConfigProvider>
           </MarketProvider>
         </WebThemeProvider>
-        <RuttlWidget host={requestHost} />
+        <RuttlWidget host={requestHost} nonce={nonce} />
       </body>
     </html>
   );

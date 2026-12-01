@@ -1,6 +1,5 @@
 import path from "node:path";
 import type { NextConfig } from "next";
-import { storefrontCspReportOnly } from "./src/lib/csp.ts";
 
 const config: NextConfig = {
   // PLAN §2: Cache Components; every cacheTag is tenant-prefixed (lint rule bs/tenant-cache-tag).
@@ -17,8 +16,7 @@ const config: NextConfig = {
   // IndexNow proves site ownership by fetching /<key>.txt from the root of the host (docs/SEO-GEO-AEO-PLAN.md Phase 2).
   // The key is 32 hex characters; the route answers only for the requesting store's own key.
   // Browser hardening that is safe without per-page tuning (audit A7-01; docs/audit/2026-11-A5-A15-findings.md). The
-  // Content-Security-Policy (with frame-ancestors) is sent as Report-Only (decision D2: report first, then enforce); see src/lib/csp.ts.
-  // API routes and media downloads are left out: they return data, and media sets its own sandboxing policy.
+  // Content-Security-Policy is per request (it carries a fresh nonce), so the middleware sets it: src/middleware.ts, src/lib/csp.ts.
   async headers() {
     return [
       {
@@ -32,11 +30,6 @@ const config: NextConfig = {
           { key: "Strict-Transport-Security", value: "max-age=31536000" },
         ],
       },
-      // Production builds only: `next dev` evaluates code with eval and writes many inline scripts, which floods the console
-      // with reports that never happen in production.
-      ...(process.env.NODE_ENV === "production"
-        ? [{ source: "/((?!api/|media/|_next/).*)", headers: [{ key: "Content-Security-Policy-Report-Only", value: storefrontCspReportOnly() }] }]
-        : []),
     ];
   },
   async rewrites() {

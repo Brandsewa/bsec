@@ -1,5 +1,6 @@
 import { getCheckoutTurnstileSiteKey } from "@bs/domain";
 import { BRIDGE_MESSAGE_TYPE, toOrigin } from "@/lib/turnstile-bridge.ts";
+import { createNonce } from "@/lib/csp.ts";
 
 /**
  * The Turnstile challenge for stores on their own domain (audit A3-04). A store's checkout frames this page; it renders
@@ -21,11 +22,26 @@ export function GET(req: Request) {
   if (!siteKey || !parent) {
     return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   }
+  // Its own strict policy (src/lib/csp.ts explains the pattern): only scripts with this response's nonce run, and
+  // Cloudflare's script loads the rest. Framing stays open to any origin, for the reason above.
+  const nonce = createNonce();
+  const csp = [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}' 'strict-dynamic' https: 'unsafe-inline'`,
+    "style-src 'unsafe-inline'",
+    "frame-src https://challenges.cloudflare.com",
+    "connect-src https://challenges.cloudflare.com",
+    "img-src https://challenges.cloudflare.com data:",
+    "base-uri 'none'",
+    "object-src 'none'",
+    "form-action 'none'",
+    "frame-ancestors *",
+  ].join("; ");
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>Security check</title><style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}</style></head>
 <body><div id="w"></div>
-<script>
+<script nonce="${nonce}">
 (function () {
   var PARENT = ${js(parent)}, KEY = ${js(siteKey)}, TYPE = ${js(BRIDGE_MESSAGE_TYPE)};
   function send(m) { m.type = TYPE; try { window.parent.postMessage(m, PARENT); } catch (e) {} }
@@ -44,7 +60,16 @@ export function GET(req: Request) {
   window.__bsTurnstileFailed = function () { send({ kind: "failed" }); };
 })();
 </script>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=__bsTurnstileReady" async defer onerror="__bsTurnstileFailed()"></script>
+<script nonce="${nonce}">
+(function () {
+  // Loaded from script, not with an inline error-handler attribute: the policy blocks those.
+  var s = document.createElement("script");
+  s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=__bsTurnstileReady";
+  s.async = true;
+  s.onerror = function () { window.__bsTurnstileFailed(); };
+  document.head.appendChild(s);
+})();
+</script>
 </body></html>`;
   return new Response(html, {
     status: 200,
@@ -52,6 +77,7 @@ export function GET(req: Request) {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Robots-Tag": "noindex",
+      "Content-Security-Policy": csp,
     },
   });
 }
