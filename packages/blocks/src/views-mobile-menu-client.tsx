@@ -1,15 +1,16 @@
 "use client";
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { ModalDialog } from "./native-dialog-client.tsx";
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 /**
- * Phone navigation: a side drawer that opens under the header (so the logo stays visible) and covers most of the screen.
- * It is a native modal `<dialog>` (Modern Web Guidance `navigation-drawer`, `dialog`): the page behind is inert, focus stays
- * inside, and Escape, the back gesture, a tap outside or a link close it. The backdrop is clear over the header and the
- * bottom bar, so they stay visible, and a tap there closes the menu. The storefront's bottom bar opens it through the
- * "bs:toggle-menu" window event. The links themselves are drawn by the server and passed in as children.
+ * Phone navigation: a swipeable side drawer (Modern Web Guidance `navigation-drawer`). It is a native modal `<dialog>` that
+ * fills the screen, so the page behind (header and bottom bar included) is dimmed and inert, focus stays inside and returns
+ * to the opener on close. Inside, a horizontal scroll-snap track has two stops, "open" (the sheet) and "closed" (an empty
+ * spacer): the finger drives the sheet, and an IntersectionObserver closes the dialog once the sheet has left the screen.
+ * The backdrop fades with the swipe (a scroll-driven animation, with a scroll listener where that is unsupported). It
+ * closes on a swipe, a tap on the dimmed area, the Close button, Escape, the back gesture or a link. The storefront's bottom
+ * bar opens it through the "bs:toggle-menu" window event. The links are drawn by the server and passed in as children.
  */
 
 const HamburgerIcon = (
@@ -37,30 +38,115 @@ interface BrowserEnv {
   innerWidth: number;
   addEventListener(type: string, listener: () => void): void;
   removeEventListener(type: string, listener: () => void): void;
+  requestAnimationFrame(cb: () => void): number;
+  CSS?: { supports(condition: string, value?: string): boolean };
+  IntersectionObserver: new (
+    cb: (entries: Array<{ intersectionRatio: number }>) => void,
+    opts: { root: unknown; threshold: number[] },
+  ) => { observe(el: unknown): void; disconnect(): void };
+}
+interface DrawerDialog {
+  open: boolean;
+  showModal(): void;
+  close(): void;
+  style: { setProperty(name: string, value: string): void };
+  addEventListener(type: string, listener: (e: { preventDefault(): void; cancelable: boolean }) => void): void;
+  removeEventListener(type: string, listener: (e: { preventDefault(): void; cancelable: boolean }) => void): void;
+}
+interface Scroller {
+  offsetWidth: number;
+  scrollLeft: number;
+  scrollTo(opts: { left: number; behavior: "auto" | "instant" }): void;
+  addEventListener(type: string, listener: () => void, opts?: { passive: boolean }): void;
+  removeEventListener(type: string, listener: () => void): void;
+}
+interface Sheet {
+  offsetWidth: number;
+  contains(other: unknown): boolean;
 }
 const browser = (): BrowserEnv => globalThis as unknown as BrowserEnv;
+const supports = (condition: string, value?: string) => Boolean(browser().CSS?.supports(condition, value));
 
 export function MobileMenu({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  // The dialog mounts on first open (server HTML stays small) and then stays, so closing returns focus to the opener.
+  // The drawer mounts on first open (server HTML stays small) and then stays, so it can slide out and return focus.
   const [mounted, setMounted] = useState(false);
-  const [top, setTop] = useState(56);
-  const anchor = useRef<HTMLSpanElement>(null);
+  const id = useId();
+  const dialogRef = useRef<DrawerDialog | null>(null);
+  const scrollerRef = useRef<Scroller | null>(null);
+  const sheetRef = useRef<Sheet | null>(null);
+  const closeRef = useRef<{ focus(opts: { preventScroll: boolean }): void } | null>(null);
+  // True from showModal() until the sheet is fully on screen: the observer must not read the "closed" start as a close.
+  const opening = useRef(false);
 
-  /** The drawer starts where the header ends, wherever the page is scrolled to. */
-  const measure = () => {
-    const header = (anchor.current as unknown as { closest?: (selector: string) => { getBoundingClientRect(): { bottom: number } } | null } | null)?.closest?.("header");
-    if (header) setTop(Math.max(0, Math.round(header.getBoundingClientRect().bottom)));
+  const slideOut = () => {
+    const scroller = scrollerRef.current;
+    if (scroller) scroller.scrollTo({ left: scroller.offsetWidth, behavior: "auto" });
   };
-  const show = () => {
-    measure();
-    setMounted(true);
-    setOpen(true);
-  };
+
+  // Open and close follow `open`: showModal() and slide the sheet in; to close, slide it out and let the observer close.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const scroller = scrollerRef.current;
+    if (!dialog || !scroller) return;
+    if (open && !dialog.open) {
+      opening.current = true;
+      dialog.showModal();
+      // The guide's autofocus on Close: React does not write the attribute, and without it the scroll track (focusable as a
+      // scroll container) would take focus first. preventScroll keeps the track at its closed stop for the slide-in.
+      closeRef.current?.focus({ preventScroll: true });
+      const slideIn = () => scroller.scrollTo({ left: 0, behavior: "auto" });
+      if (supports("scroll-initial-target", "nearest")) slideIn();
+      else {
+        // Start from the closed stop so the sheet slides in; two frames let the jump commit first.
+        scroller.scrollTo({ left: scroller.offsetWidth, behavior: "instant" });
+        browser().requestAnimationFrame(() => browser().requestAnimationFrame(slideIn));
+      }
+    } else if (!open && dialog.open) slideOut();
+  }, [open, mounted]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const scroller = scrollerRef.current;
+    const sheet = sheetRef.current;
+    if (!dialog || !scroller || !sheet) return;
+    const env = browser();
+    const visible = 1 / Math.max(1, env.innerWidth);
+    const observer = new env.IntersectionObserver(
+      (entries) => {
+        const ratio = entries[entries.length - 1]?.intersectionRatio ?? 0;
+        if (ratio === 1) opening.current = false;
+        else if (ratio < visible && !opening.current && dialog.open) {
+          dialog.close();
+          setOpen(false);
+        }
+      },
+      { root: dialog, threshold: [visible, 1] },
+    );
+    observer.observe(sheet);
+    // Escape and the back gesture: slide out instead of vanishing (a repeated Escape may not be cancelable).
+    const onCancel = (e: { preventDefault(): void; cancelable: boolean }) => {
+      if (!e.cancelable) return;
+      e.preventDefault();
+      setOpen(false);
+    };
+    const onClose = () => setOpen(false);
+    dialog.addEventListener("cancel", onCancel);
+    dialog.addEventListener("close", onClose);
+    // Backdrop fade where scroll-driven animations are not supported: the same mapping as the keyframes.
+    const fade = () => dialog.style.setProperty("--drawer-backdrop", String(Math.max(0, 1 - scroller.scrollLeft / Math.max(1, sheet.offsetWidth))));
+    const fallbackFade = !supports("animation-timeline: scroll()");
+    if (fallbackFade) scroller.addEventListener("scroll", fade, { passive: true });
+    return () => {
+      observer.disconnect();
+      dialog.removeEventListener("cancel", onCancel);
+      dialog.removeEventListener("close", onClose);
+      if (fallbackFade) scroller.removeEventListener("scroll", fade);
+    };
+  }, [mounted]);
 
   useEffect(() => {
     const toggle = () => {
-      measure();
       setMounted(true);
       setOpen((wasOpen) => !wasOpen);
     };
@@ -71,37 +157,45 @@ export function MobileMenu({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!open) return;
     const env = browser();
-    // Rotating the phone or growing past the phone layout leaves nothing to show.
-    const onResize = () => (env.innerWidth >= 1024 ? setOpen(false) : measure());
+    // Growing past the phone layout leaves nothing to show.
+    const onResize = () => env.innerWidth >= 1024 && setOpen(false);
     env.addEventListener("resize", onResize);
     return () => env.removeEventListener("resize", onResize);
   }, [open]);
 
-  const onDrawerClick = (e: MouseEvent<HTMLElement>) => {
-    if ((e.target as { closest?: (selector: string) => unknown }).closest?.("a")) setOpen(false);
+  // A tap on the dimmed area (inside the dialog, outside the sheet) or on a link closes it. Not closedby="any": the dialog
+  // fills the screen, so taps land on it rather than on ::backdrop, and the sheet should slide out, not vanish.
+  const onDialogClick = (e: MouseEvent<HTMLElement>) => {
+    const target = e.target as { closest?: (selector: string) => unknown };
+    if (!sheetRef.current?.contains(e.target) || target.closest?.("a")) setOpen(false);
   };
 
   return (
     <div className="bsb-mobile-menu">
-      <span ref={anchor} hidden />
-      <button type="button" className="bsb-site-icon bsb-mobile-toggle" aria-label="Open menu" aria-expanded={open} onClick={show}>
+      <button
+        type="button"
+        className="bsb-site-icon bsb-mobile-toggle"
+        aria-label="Open menu"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => {
+          setMounted(true);
+          setOpen(true);
+        }}
+      >
         {HamburgerIcon}
       </button>
       {mounted ? (
-        <ModalDialog
-          open={open}
-          onClose={() => setOpen(false)}
-          label="Menu"
-          className="bsb-mobile-drawer"
-          style={{ "--bsb-menu-top": `${top}px` } as CSSProperties}
-        >
-          <div className="bsb-mobile-drawer-body" onClick={onDrawerClick}>
-            <button type="button" className="bsb-site-icon bsb-mobile-close" aria-label="Close menu" onClick={() => setOpen(false)}>
-              {CloseIcon}
-            </button>
-            {children}
+        <dialog ref={dialogRef as never} id={id} className="bsb-drawer" aria-label="Menu" onClick={onDialogClick}>
+          <div ref={scrollerRef as never} className="bsb-drawer-scroller">
+            <div ref={sheetRef as never} className="bsb-drawer-sheet">
+              <button ref={closeRef as never} type="button" className="bsb-site-icon bsb-mobile-close" aria-label="Close menu" onClick={() => setOpen(false)}>
+                {CloseIcon}
+              </button>
+              {children}
+            </div>
           </div>
-        </ModalDialog>
+        </dialog>
       ) : null}
     </div>
   );

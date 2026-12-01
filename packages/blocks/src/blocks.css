@@ -319,35 +319,52 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .bsb-mobile-menu { display: block; position: relative; }
 @media (min-width: 1024px) { .bsb-mobile-menu { display: none; } }
 .bsb-mobile-toggle { cursor: pointer; list-style: none; border: 0; background: transparent; padding: 0; }
-/* Side drawer under the header: a native modal <dialog> (Modern Web Guidance navigation-drawer). Most of the screen
-   wide; the backdrop dims only the page between the header and the bottom bar, so both stay visible (a tap there closes it). */
-dialog.bsb-mobile-drawer {
-  position: fixed;
-  inset: var(--bsb-menu-top, 56px) auto var(--bottom-nav-h, 0px) 0;
-  margin: 0;
-  width: 82vw;
-  max-width: 26rem;
+/* Phone menu drawer (Modern Web Guidance navigation-drawer): a modal <dialog> that fills the screen; a horizontal
+   scroll-snap track with the sheet and an empty spacer gives the native swipe. The backdrop dims the whole page. */
+dialog.bsb-drawer {
+  --drawer-width: min(26rem, 82dvw, 100dvw - 24px);
+  --drawer-backdrop: 0;
+  inset: 0;
+  width: auto;
   height: auto;
+  max-width: none;
   max-height: none;
-  border: 0;
-  border-right: 1px solid var(--b);
-  background: var(--bg);
-  color: var(--t);
-  box-shadow: 8px 0 24px rgba(0, 0, 0, 0.14);
+  margin: 0;
   padding: 0;
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backdrop) * 0.5); }
+.bsb-drawer-scroller {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--drawer-width) 100%;
+  overflow-x: scroll;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+}
+@media (prefers-reduced-motion: no-preference) { .bsb-drawer-scroller { scroll-behavior: smooth; } }
+.bsb-drawer-scroller::after { content: ""; scroll-snap-align: end; scroll-initial-target: nearest; }
+.bsb-drawer-sheet {
+  height: 100svh;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-snap-align: start;
+  background: var(--bg);
+  color: var(--t);
+  border-right: 1px solid var(--b);
+  box-shadow: 8px 0 24px rgba(0, 0, 0, 0.14);
+  padding: 0.75rem 1.25rem 2rem;
 }
-dialog.bsb-mobile-drawer::backdrop {
-  background: linear-gradient(
-    to bottom,
-    transparent var(--bsb-menu-top, 56px),
-    rgba(0, 0, 0, 0.45) var(--bsb-menu-top, 56px),
-    rgba(0, 0, 0, 0.45) calc(100% - var(--bottom-nav-h, 0px)),
-    transparent calc(100% - var(--bottom-nav-h, 0px))
-  );
+/* MANDATORY @supports: without it, browsers that parse the keyframes but cannot run them would keep the backdrop fully dark. */
+@supports (animation-timeline: scroll()) {
+  dialog.bsb-drawer { timeline-scope: --bsb-drawer-fade; animation: bsb-drawer-fade linear both; animation-timeline: --bsb-drawer-fade; }
+  .bsb-drawer-scroller { scroll-timeline: --bsb-drawer-fade x; }
+  @property --drawer-backdrop { syntax: "<number>"; inherits: true; initial-value: 0; }
+  @keyframes bsb-drawer-fade { 0% { --drawer-backdrop: 1; } 100% { --drawer-backdrop: 0; } }
 }
-.bsb-mobile-drawer-body { padding: 0.5rem 1.25rem 2rem; }
 .bsb-mobile-close { display: flex; margin: 0 -0.5rem 0.5rem auto; cursor: pointer; border: 0; background: transparent; padding: 0.5rem; color: inherit; }
 .bsb-mobile-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
 .bsb-mobile-link { display: block; padding: 0.4rem 0; font-size: 1rem; font-weight: 500; color: inherit; text-decoration: none; }
