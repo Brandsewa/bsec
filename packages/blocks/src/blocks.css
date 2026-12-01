@@ -262,8 +262,9 @@
 .bsb-nav-item { position: relative; display: flex; align-items: center; }
 .bsb-nav-link { display: inline-flex; align-items: center; gap: 0.25rem; }
 .bsb-chevron { transition: transform 0.15s ease; }
-.bsb-has-dropdown:hover > .bsb-nav-link .bsb-chevron,
-.bsb-has-dropdown:focus-within > .bsb-nav-link .bsb-chevron { transform: rotate(180deg); }
+.bsb-dd-toggle { display: inline-flex; align-items: center; justify-content: center; min-inline-size: 24px; min-block-size: 24px; margin-inline-start: -0.25rem; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.bsb-has-dropdown:hover > .bsb-dd-toggle .bsb-chevron,
+.bsb-has-dropdown.bsb-dd-open > .bsb-dd-toggle .bsb-chevron { transform: rotate(180deg); }
 .bsb-dropdown-menu {
   position: absolute;
   /* Sits a little under the header's bottom line; the ::before strip keeps the hover alive across the gap. */
@@ -282,8 +283,11 @@
   z-index: 50;
 }
 .bsb-dropdown-menu::before { content: ""; position: absolute; left: 0; right: 0; top: -1.2rem; height: 1.2rem; }
+/* Opens on hover (mouse), from its button (keyboard, touch: .bsb-dd-open), and stays open while focus is inside the panel.
+   Focusing the top link alone no longer opens it, so Tab moves along the menu bar instead of through every panel. */
 .bsb-has-dropdown:hover > .bsb-dropdown-menu,
-.bsb-has-dropdown:focus-within > .bsb-dropdown-menu {
+.bsb-has-dropdown.bsb-dd-open > .bsb-dropdown-menu,
+.bsb-has-dropdown > .bsb-dropdown-menu:focus-within {
   visibility: visible;
   opacity: 1;
   transition-delay: 0s;
@@ -408,6 +412,8 @@ dialog.bsb-mobile-drawer::backdrop {
 .bsb-ann-n6 .bsb-ann-msg { animation-name: bsb-ann-6; }
 @keyframes bsb-ann-6 { 0% { opacity: 0; } 2% { opacity: 1; } 14.67% { opacity: 1; } 16.67% { opacity: 0; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .bsb-ann-rotate .bsb-ann-msg { animation: none; opacity: 0; } .bsb-ann-rotate .bsb-ann-msg:first-child { opacity: 1; } }
+/* Rotating messages hold still while the pointer or keyboard focus is on the bar (WCAG 2.2.2); the arrows stop it for good. */
+.bsb-ann-rotate:hover .bsb-ann-msg, .bsb-ann-rotate:focus-within .bsb-ann-msg { animation-play-state: paused; }
 
 /* Header layouts (SiteHeader.layout) and the account icon */
 .bsb-hl-navCenter .bsb-site-nav { justify-content: center; }

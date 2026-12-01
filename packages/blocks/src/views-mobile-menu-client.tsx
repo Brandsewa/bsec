@@ -109,30 +109,76 @@ export function MobileMenu({ children }: { children: ReactNode }) {
 
 interface DropEl {
   closest(selector: string): DropEl | null;
-  classList: { add(c: string): void; remove(c: string): void };
+  classList: { add(c: string): void; remove(c: string): void; contains(c: string): boolean };
   contains(other: unknown): boolean;
+  querySelector(selector: string): DropEl | null;
+  setAttribute(name: string, value: string): void;
+  focus?(): void;
   blur?(): void;
 }
 interface DropDoc {
   activeElement: DropEl | null;
   querySelectorAll(selector: string): ArrayLike<DropEl>;
-  addEventListener(type: string, listener: (e: { target: unknown }) => void, capture?: boolean): void;
-  removeEventListener(type: string, listener: (e: { target: unknown }) => void, capture?: boolean): void;
+  addEventListener(type: string, listener: (e: { target: unknown; key?: string }) => void, capture?: boolean): void;
+  removeEventListener(type: string, listener: (e: { target: unknown; key?: string }) => void, capture?: boolean): void;
 }
 
 /**
- * Desktop dropdowns open on hover or focus, and a client-side page change keeps the header (and the pointer) where it was, so a menu
- * stayed open after a click. This closes it on any click inside it and lets it open again once the pointer or focus moves elsewhere.
- * Renders nothing.
+ * Desktop dropdowns (disclosure pattern, Modern Web Guidance navbar / menu). Each parent item is a link plus a chevron
+ * button; the button opens and closes the panel (.bsb-dd-open) and keeps aria-expanded true to what is shown. Escape closes
+ * the open panel and returns focus to its button; a click or focus outside closes it. Hover still opens panels for a mouse.
+ * A client-side page change keeps the header (and the pointer) where it was, so a click on a link inside a panel also closes
+ * it until the pointer or focus moves elsewhere (.bsb-dd-closed). Renders nothing.
  */
 export function NavDropdownCloser() {
   useEffect(() => {
     const doc = (globalThis as unknown as { document: DropDoc }).document;
+    const setOpen = (item: DropEl, open: boolean) => {
+      if (open) item.classList.add("bsb-dd-open");
+      else item.classList.remove("bsb-dd-open");
+      item.querySelector(".bsb-dd-toggle")?.setAttribute("aria-expanded", String(open));
+    };
+    const closeAll = (except?: DropEl | null) => {
+      const open = doc.querySelectorAll(".bsb-has-dropdown.bsb-dd-open");
+      for (let i = 0; i < open.length; i++) {
+        const el = open[i];
+        if (el && el !== except) setOpen(el, false);
+      }
+    };
     const onClick = (e: { target: unknown }) => {
+      const target = e.target as DropEl;
+      const toggle = target.closest?.(".bsb-dd-toggle");
+      const item = target.closest?.(".bsb-has-dropdown");
+      if (toggle && item) {
+        const opening = !item.classList.contains("bsb-dd-open");
+        closeAll(item);
+        item.classList.remove("bsb-dd-closed");
+        setOpen(item, opening);
+        return;
+      }
+      if (item && target.closest?.(".bsb-dropdown-menu")) {
+        item.classList.add("bsb-dd-closed");
+        setOpen(item, false);
+        doc.activeElement?.blur?.();
+        return;
+      }
+      if (!item) closeAll();
+    };
+    const onKey = (e: { target: unknown; key?: string }) => {
+      if (e.key !== "Escape") return;
       const item = (e.target as DropEl).closest?.(".bsb-has-dropdown");
-      if (!item || !(e.target as DropEl).closest?.(".bsb-dropdown-menu")) return;
-      item.classList.add("bsb-dd-closed");
-      doc.activeElement?.blur?.();
+      if (!item || !item.classList.contains("bsb-dd-open")) return;
+      setOpen(item, false);
+      item.querySelector(".bsb-dd-toggle")?.focus?.();
+    };
+    const onFocus = (e: { target: unknown }) => {
+      const closed = doc.querySelectorAll(".bsb-dd-closed");
+      for (let i = 0; i < closed.length; i++) {
+        const el = closed[i];
+        if (el && !el.contains(e.target)) el.classList.remove("bsb-dd-closed");
+      }
+      // Focus moved out of an open panel and its button: close it.
+      closeAll((e.target as DropEl).closest?.(".bsb-has-dropdown") ?? null);
     };
     const reopen = (e: { target: unknown }) => {
       const closed = doc.querySelectorAll(".bsb-dd-closed");
@@ -142,12 +188,14 @@ export function NavDropdownCloser() {
       }
     };
     doc.addEventListener("click", onClick, true);
+    doc.addEventListener("keydown", onKey);
     doc.addEventListener("mouseover", reopen);
-    doc.addEventListener("focusin", reopen);
+    doc.addEventListener("focusin", onFocus);
     return () => {
       doc.removeEventListener("click", onClick, true);
+      doc.removeEventListener("keydown", onKey);
       doc.removeEventListener("mouseover", reopen);
-      doc.removeEventListener("focusin", reopen);
+      doc.removeEventListener("focusin", onFocus);
     };
   }, []);
   return null;
