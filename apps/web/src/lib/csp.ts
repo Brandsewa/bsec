@@ -56,18 +56,23 @@ export interface CspOptions {
   extraFrameSources?: string[];
   /** The page itself came over https (always in production): only then ask the browser to upgrade http subresources. */
   https?: boolean;
+  /**
+   * Origins that serve store media (R2_PUBLIC_URL in production, MEDIA_PUBLIC_URL on local and staging stacks, where it is
+   * plain http on another origin than the store host). Named explicitly so pictures and videos load wherever they live.
+   */
+  mediaOrigins?: string[];
 }
 
-export function storefrontCspDirectives({ nonce, dev, frameAncestors, extraFrameSources = [], https = true }: CspOptions): Record<string, string[]> {
+export function storefrontCspDirectives({ nonce, dev, frameAncestors, extraFrameSources = [], https = true, mediaOrigins = [] }: CspOptions): Record<string, string[]> {
   return {
     "default-src": ["'self'"],
     "script-src": [`'nonce-${nonce}'`, "'strict-dynamic'", "https:", "'unsafe-inline'", ...(dev ? ["'unsafe-eval'"] : [])],
     "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://accounts.google.com"],
     "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
     // Merchant media comes from the media CDN, product feeds and video thumbnails; images cannot run code.
-    "img-src": ["'self'", "data:", "blob:", "https:"],
-    "media-src": ["'self'", "blob:", "https:"],
-    "connect-src": ["'self'", ...CONNECT_HOSTS, ...(dev ? ["ws:", "http://localhost:*", "http://*.localhost:*"] : [])],
+    "img-src": ["'self'", "data:", "blob:", "https:", ...mediaOrigins],
+    "media-src": ["'self'", "blob:", "https:", ...mediaOrigins],
+    "connect-src": ["'self'", ...CONNECT_HOSTS, ...mediaOrigins, ...(dev ? ["ws:", "http://localhost:*", "http://*.localhost:*"] : [])],
     "frame-src": ["'self'", ...FRAME_HOSTS, ...extraFrameSources],
     "worker-src": ["'self'", "blob:"],
     "manifest-src": ["'self'"],
@@ -104,4 +109,17 @@ export function adminFrameAncestors(raw: string | undefined): string[] {
     .split(",")
     .map((s) => s.trim())
     .filter((s) => /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(s));
+}
+
+/** The origins of the configured media addresses (R2_PUBLIC_URL, MEDIA_PUBLIC_URL); unset or malformed values are skipped. */
+export function mediaOriginsFrom(...urls: Array<string | undefined>): string[] {
+  const out = new Set<string>();
+  for (const raw of urls) {
+    try {
+      if (raw?.trim()) out.add(new URL(raw.trim()).origin);
+    } catch {
+      // not a URL: ignore
+    }
+  }
+  return [...out];
 }

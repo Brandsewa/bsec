@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { TRUSTED_TYPES_REPORT_ONLY, adminFrameAncestors, createNonce, storefrontCsp, storefrontCspDirectives } from "../src/lib/csp.ts";
+import { TRUSTED_TYPES_REPORT_ONLY, adminFrameAncestors, createNonce, mediaOriginsFrom, storefrontCsp, storefrontCspDirectives } from "../src/lib/csp.ts";
 
 vi.mock("server-only", () => ({}));
 
@@ -29,6 +29,13 @@ describe("storefront Content-Security-Policy (strict, nonce-based; decision D2)"
     const d = storefrontCspDirectives({ ...prod, extraFrameSources: ["https://bcom.si"] });
     for (const host of ["https://js.stripe.com", "https://api.razorpay.com", "https://challenges.cloudflare.com", "https://bcom.si"]) expect(d["frame-src"]).toContain(host);
     for (const host of ["https://api.stripe.com", "https://*.razorpay.com", "https://*.google-analytics.com"]) expect(d["connect-src"]).toContain(host);
+  });
+
+  it("allows the configured media origin even when it is plain http on another host (local and staging stacks)", () => {
+    const origins = mediaOriginsFrom("https://media.bcom.si", "http://127.0.0.1:3000/media", undefined, "not a url");
+    expect(origins).toEqual(["https://media.bcom.si", "http://127.0.0.1:3000"]);
+    const d = storefrontCspDirectives({ ...prod, mediaOrigins: origins });
+    for (const dir of ["img-src", "media-src", "connect-src"]) expect(d[dir]).toContain("http://127.0.0.1:3000");
   });
 
   it("is one header line, and Trusted Types stays report-only", () => {

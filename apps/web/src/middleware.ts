@@ -4,7 +4,7 @@ import { isPlatformMarketingHost } from "./server/hosts.ts";
 import { BOT_UA, decideMarket, type MarketEntry } from "./lib/market-detect.ts";
 import { MARKET_COOKIE, MARKET_PREFIX_HEADER, PATH_HEADER } from "./lib/market-constants.ts";
 import { legacyStorefrontPath } from "./lib/legacy-paths.ts";
-import { TRUSTED_TYPES_REPORT_ONLY, adminFrameAncestors, createNonce, storefrontCsp } from "./lib/csp.ts";
+import { TRUSTED_TYPES_REPORT_ONLY, adminFrameAncestors, createNonce, mediaOriginsFrom, storefrontCsp } from "./lib/csp.ts";
 
 /** Last market list the evaluation endpoint returned per host, for a moment when it cannot be reached. */
 const lastMarketPrefixes = new Map<string, MarketEntry[]>();
@@ -34,6 +34,7 @@ export async function middleware(request: NextRequest) {
     dev: process.env.NODE_ENV !== "production",
     frameAncestors: adminFrameAncestors(process.env.ADMIN_ORIGINS),
     extraFrameSources: platformOrigin(process.env.BETTER_AUTH_URL),
+    mediaOrigins: mediaOriginsFrom(process.env.R2_PUBLIC_URL, process.env.MEDIA_PUBLIC_URL),
     https: request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https",
   });
   base.set("x-nonce", nonce);
