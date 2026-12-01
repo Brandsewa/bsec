@@ -107,7 +107,7 @@ export function VariantOptions({ style = "pills", card }: { style?: "pills" | "b
     <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-3">
       {options.map((opt) => (
         <React.Fragment key={opt.id}>
-          <label htmlFor={style === "dropdown" ? `opt-${opt.id}` : undefined} className="text-sm font-semibold text-foreground">
+          <label id={`opt-label-${opt.id}`} htmlFor={style === "dropdown" ? `opt-${opt.id}` : undefined} className="text-sm font-semibold text-foreground">
             {opt.name}:
           </label>
           {style === "dropdown" ? (
@@ -125,26 +125,27 @@ export function VariantOptions({ style = "pills", card }: { style?: "pills" | "b
               ))}
             </select>
           ) : style === "cards" ? (
-            <VariantCards optionName={opt.name} values={opt.values} card={card} />
+            <VariantCards optionName={opt.name} values={opt.values} card={card} labelledBy={`opt-label-${opt.id}`} />
           ) : (
-            <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label={opt.name}>
+            // One choice per option: a native radio group (Modern Web Guidance forms). Screen readers hear "Size, M, 2 of 4,
+            // selected"; Tab stops once and the arrow keys move between values, which the browser does on its own.
+            <div className="flex min-w-0 flex-wrap gap-2" role="radiogroup" aria-labelledby={`opt-label-${opt.id}`}>
               {opt.values.map((val) => {
                 const isSelected = selectedOptions[opt.name] === val;
                 const available = inStockWith(opt.name, val);
                 return (
-                  <button
+                  <label
                     key={val}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => pick(opt.name, val)}
-                    className={`${style === "pills" ? "min-h-8 rounded-full px-3 text-xs" : "rounded-lg px-3.5 py-2 text-sm"} border font-medium transition-all ${
+                    className={`${style === "pills" ? "inline-flex min-h-8 items-center rounded-full px-3 text-xs" : "inline-flex items-center rounded-lg px-3.5 py-2 text-sm"} cursor-pointer border font-medium transition-all has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary ${
                       isSelected
                         ? "border-primary bg-primary text-primary-foreground shadow-xs ring-1 ring-primary"
                         : "border-border/80 bg-surface text-foreground hover:border-foreground/40 hover:bg-surface/80"
                     } ${available ? "" : "opacity-50 line-through"}`}
                   >
+                    <input type="radio" name={`opt-${opt.id}`} value={val} checked={isSelected} onChange={() => pick(opt.name, val)} className="sr-only" />
                     {val}
-                  </button>
+                    {available ? null : <span className="sr-only"> (sold out)</span>}
+                  </label>
                 );
               })}
             </div>

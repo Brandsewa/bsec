@@ -216,14 +216,16 @@ export function ProductReviewsSection({ productId, productTitle }: ProductReview
             </div>
 
             <div>
-              <span className="mb-1 block text-sm font-medium text-foreground">Your Rating *</span>
-              <div className="flex items-center gap-1">
+              <span id="rv-rating-label" className="mb-1 block text-sm font-medium text-foreground">Your Rating *</span>
+              {/* One choice of five: a native radio group (Modern Web Guidance forms), not five toggle buttons. */}
+              <div className="flex items-center gap-1" role="radiogroup" aria-labelledby="rv-rating-label">
                 {[1, 2, 3, 4, 5].map((s) => (
-                  <button type="button" key={s} onClick={() => setRating(s)} aria-label={`${s} star${s > 1 ? "s" : ""}`} aria-pressed={s === rating} className="p-1 text-amber-400 transition-transform hover:scale-110">
+                  <label key={s} className="cursor-pointer rounded p-1 text-amber-400 transition-transform hover:scale-110 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary">
+                    <input type="radio" name="rv-rating" value={s} checked={s === rating} onChange={() => setRating(s)} className="sr-only" aria-label={`${s} star${s > 1 ? "s" : ""}`} />
                     <svg className={`h-7 w-7 ${s <= rating ? "fill-amber-400 text-amber-400" : "text-muted-foreground/30"}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                       <path d={STAR_PATH} />
                     </svg>
-                  </button>
+                  </label>
                 ))}
               </div>
             </div>

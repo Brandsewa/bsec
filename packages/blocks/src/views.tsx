@@ -21,7 +21,7 @@ import { SvgIcon } from "./svg-icon.tsx";
 import type * as R from "./registry.ts";
 import { ProductDetailSample } from "./views-product.tsx";
 import { MobileMenu, NavDropdownCloser } from "./views-mobile-menu-client.tsx";
-import { AutoplayVideo, BgVideo } from "./views-bg-video-client.tsx";
+import { AutoplayVideo, BgVideo, VideoEmbedFacade } from "./views-bg-video-client.tsx";
 import { ShowcaseTabsPreview } from "./views-showcase-tabs-client.tsx";
 import type { LogoSize } from "./common.ts";
 import { NewsletterForm } from "./newsletter-form.tsx";
@@ -795,16 +795,15 @@ export function VideoView({ props, ctx }: A<R.VideoProps>): ReactNode {
         <video className="bsb-video" src={embedData.src} poster={posterUrl ?? undefined} controls={showControls} preload="none" playsInline style={mediaStyle} />
       );
     }
+    // A poster and a play button; the player itself loads on click (plan B1.2). Every frame needs an accessible name
+    // (WCAG 4.1.2) and the block has no title field, so the player is named after its provider.
     return (
-      <iframe
+      <VideoEmbedFacade
         className="bsb-video"
         src={embedData.src}
-        // Every frame needs an accessible name (WCAG 4.1.2); the block has no title field, so name the player.
         title={embedData.src.includes("vimeo") ? "Vimeo video player" : "YouTube video player"}
-        loading="lazy"
-        allowFullScreen
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        style={{ width: "100%", height: "100%", objectFit: videoFit, border: 0, borderRadius: "inherit" }}
+        poster={posterUrl ?? undefined}
+        style={{ width: "100%", height: "100%", borderRadius: "inherit" }}
       />
     );
   };
@@ -1522,6 +1521,19 @@ export function HeroSliderView({ props, ctx }: A<R.HeroSliderProps>): ReactNode 
             <button key={i} type="button" className="bsb-hs-dotbtn" data-hs-dot="" aria-label={`Go to slide ${i + 1}`} {...(i === 0 ? { "aria-current": "true" as const } : null)} />
           ))}
         </div>
+      ) : null}
+      {n > 1 && props.autoplay ? (
+        // Moving content needs a way to stop it (WCAG 2.2.2, Modern Web Guidance carousel). Hidden until the client island
+        // knows autoplay will actually run (not for reduced-motion visitors).
+        <button type="button" className="bsb-hs-pause" data-hs-pause="" aria-label="Pause slideshow" hidden>
+          <svg className="bsb-hs-pause-i" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="5" width="4" height="14" rx="1" />
+            <rect x="14" y="5" width="4" height="14" rx="1" />
+          </svg>
+          <svg className="bsb-hs-play-i" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+        </button>
       ) : null}
     </section>
     </div>

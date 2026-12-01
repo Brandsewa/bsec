@@ -37,6 +37,7 @@ export function HeroSliderClient({ options, children }: { options: HeroSliderBeh
     const dots = [...root.querySelectorAll<HTMLElement>("[data-hs-dot]")];
     const prev = root.querySelector<HTMLButtonElement>("[data-hs-prev]");
     const next = root.querySelector<HTMLButtonElement>("[data-hs-next]");
+    const pauseBtn = root.querySelector<HTMLButtonElement>("[data-hs-pause]");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const saveData = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
 
@@ -45,12 +46,22 @@ export function HeroSliderClient({ options, children }: { options: HeroSliderBeh
     let focusing = false;
     let onScreen = true;
     let interacted = false;
+    let stopped = false;
     let timer: ReturnType<typeof setInterval> | undefined;
     let raf = 0;
 
     const clamp = (i: number) => (options.loop ? (i + n) % n : Math.min(n - 1, Math.max(0, i)));
+    // A swipe or a control stops autoplay for good; the pause button then offers "Play".
+    const showStopped = () => {
+      if (!pauseBtn) return;
+      pauseBtn.setAttribute("aria-label", stopped || interacted ? "Play slideshow" : "Pause slideshow");
+      pauseBtn.toggleAttribute("data-stopped", stopped || interacted);
+    };
     const goTo = (i: number, userAction = false) => {
-      if (userAction) interacted = true;
+      if (userAction) {
+        interacted = true;
+        showStopped();
+      }
       const target = slides[clamp(i)];
       if (target) track.scrollTo({ left: target.offsetLeft, behavior: reduced ? "auto" : "smooth" });
     };
@@ -95,7 +106,7 @@ export function HeroSliderClient({ options, children }: { options: HeroSliderBeh
       });
     };
 
-    const paused = () => !options.autoplay || reduced || interacted || document.hidden || !onScreen || focusing || (options.pauseOnHover && hovering);
+    const paused = () => !options.autoplay || reduced || interacted || stopped || document.hidden || !onScreen || focusing || (options.pauseOnHover && hovering);
     const startTimer = () => {
       if (!options.autoplay || reduced) return;
       timer = setInterval(() => {
@@ -119,7 +130,17 @@ export function HeroSliderClient({ options, children }: { options: HeroSliderBeh
     };
     const onTouch = () => {
       interacted = true;
+      showStopped();
     };
+    // The visible pause / play button (WCAG 2.2.2): shown only when autoplay will run.
+    const onPauseToggle = () => {
+      const wasStopped = stopped || interacted;
+      stopped = !wasStopped;
+      interacted = false;
+      showStopped();
+    };
+    if (pauseBtn && options.autoplay && !reduced) pauseBtn.hidden = false;
+    pauseBtn?.addEventListener("click", onPauseToggle);
     const enter = () => (hovering = true);
     const leave = () => (hovering = false);
     const focusIn = () => (focusing = true);
@@ -154,6 +175,7 @@ export function HeroSliderClient({ options, children }: { options: HeroSliderBeh
       clearInterval(timer);
       cancelAnimationFrame(raf);
       io.disconnect();
+      pauseBtn?.removeEventListener("click", onPauseToggle);
       prev?.removeEventListener("click", onPrev);
       next?.removeEventListener("click", onNext);
       dots.forEach((d, i) => dotHandlers[i] && d.removeEventListener("click", dotHandlers[i]));

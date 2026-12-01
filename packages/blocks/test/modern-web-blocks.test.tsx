@@ -8,9 +8,14 @@ const video = (props: Record<string, unknown>): BlockInstance => ({ id: "v1", ty
 const render = (blocks: BlockInstance[]) => renderToStaticMarkup(<>{renderBlockTree(blocks, {} as never)}</>);
 
 describe("Video block (Modern Web Guidance lazy-load-video-and-audio, plan B1.2)", () => {
-  it("names every embedded player for screen readers", () => {
-    expect(render([video({ videoType: "youtube", url: "https://www.youtube.com/watch?v=abc123" })])).toContain('title="YouTube video player"');
-    expect(render([video({ videoType: "vimeo", url: "https://vimeo.com/12345" })])).toContain('title="Vimeo video player"');
+  it("shows a named play button and loads no player until it is clicked", () => {
+    const yt = render([video({ videoType: "youtube", url: "https://www.youtube.com/watch?v=abc123" })]);
+    expect(yt).toContain('aria-label="Play video: YouTube video player"');
+    expect(yt).not.toContain("<iframe");
+    expect(yt).toContain("https://i.ytimg.com/vi/abc123/hqdefault.jpg");
+    const vimeo = render([video({ videoType: "vimeo", url: "https://vimeo.com/12345" })]);
+    expect(vimeo).toContain('aria-label="Play video: Vimeo video player"');
+    expect(vimeo).not.toContain("<iframe");
   });
 
   it("never autoplays from the server HTML, so reduced-motion and Data Saver visitors can be respected on the client", () => {

@@ -170,20 +170,20 @@ export function QuickBuyDialog({ product, showViewProduct, onClose }: { product:
                 <legend className="mb-1.5 text-sm font-medium">
                   {o.name}: <span className="font-normal text-muted-foreground">{picked[o.name]}</span>
                 </legend>
+                {/* Native radios inside the fieldset: one choice per option (Modern Web Guidance forms). */}
                 <div className="flex flex-wrap gap-2">
                   {o.values.map((val) => {
                     const on = picked[o.name] === val;
                     const available = valueAvailable(o.name, val);
                     return (
-                      <button
+                      <label
                         key={val}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => setPicked((p) => ({ ...p, [o.name]: val }))}
-                        className={`min-h-8 rounded-full border px-3 text-xs font-medium transition ${on ? "border-foreground bg-foreground text-background" : "border-border bg-background hover:border-foreground"} ${available ? "" : "opacity-45 line-through"}`}
+                        className={`inline-flex min-h-8 cursor-pointer items-center rounded-full border px-3 text-xs font-medium transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foreground ${on ? "border-foreground bg-foreground text-background" : "border-border bg-background hover:border-foreground"} ${available ? "" : "opacity-45 line-through"}`}
                       >
+                        <input type="radio" name={`qb-${o.name}`} value={val} checked={on} onChange={() => setPicked((p) => ({ ...p, [o.name]: val }))} className="sr-only" />
                         {val}
-                      </button>
+                        {available ? null : <span className="sr-only"> (sold out)</span>}
+                      </label>
                     );
                   })}
                 </div>
