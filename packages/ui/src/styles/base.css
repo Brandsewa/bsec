@@ -95,21 +95,28 @@ button:disabled,
   color: var(--foreground);
 }
 
-/* Scrollbar polish */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* Scrollbar polish: the standard properties for every browser (Modern Web Guidance
+   `customize-scrollbar-color-and-thickness`); the WebKit rules only where they are missing. */
+html {
+  scrollbar-color: var(--border) transparent;
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
 
-::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 4px;
-}
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background: var(--muted-foreground);
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+  }
 }

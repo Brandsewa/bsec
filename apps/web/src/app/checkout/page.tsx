@@ -85,7 +85,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   const account = await accountContext();
   const addresses = account ? await getCustomerAddresses(rt._db.db, access.tenantId, account.customer.id) : [];
   const profile = account ? await getCustomerProfile(rt._db.db, access.tenantId, account.customer.id) : null;
-  const savedAddresses = [...addresses].sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+  const savedAddresses = addresses.toSorted((a, b) => Number(b.isDefault) - Number(a.isDefault));
   const customerEmail = profile && !profile.emailIsPlaceholder ? profile.email : "";
 
   const copy = (await getCachedDefaultPages(access.tenantId)).checkout;

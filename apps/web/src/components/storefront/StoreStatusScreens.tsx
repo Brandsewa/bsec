@@ -36,7 +36,7 @@ export function ComingSoonScreen({
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-16 text-center">
+    <div className="flex min-h-svh flex-col items-center justify-center px-4 py-16 text-center">
       <div className="mx-auto max-w-md space-y-6">
         {logoUrl ? (
           /* eslint-disable-next-line @next/next/no-img-element */
@@ -115,7 +115,7 @@ export interface MaintenanceScreenProps {
 
 export function MaintenanceScreen({ message }: MaintenanceScreenProps) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-16 text-center">
+    <div className="flex min-h-svh flex-col items-center justify-center px-4 py-16 text-center">
       <div className="mx-auto max-w-md space-y-4">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-600">
           <svg
@@ -151,7 +151,7 @@ export interface PasswordScreenProps {
 
 export function PasswordScreen({ storeName = "Store", error }: PasswordScreenProps) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-16 text-center">
+    <div className="flex min-h-svh flex-col items-center justify-center px-4 py-16 text-center">
       <div className="mx-auto max-w-sm space-y-6">
         <h1 className="text-2xl font-bold tracking-tight text-gray-900">
           {storeName}
@@ -174,6 +174,7 @@ export function PasswordScreen({ storeName = "Store", error }: PasswordScreenPro
           <input
             type="password"
             name="password"
+            autoComplete="current-password"
             required
             aria-label="Store password"
             placeholder="Store password"
@@ -193,7 +194,7 @@ export function PasswordScreen({ storeName = "Store", error }: PasswordScreenPro
 
 export function SuspendedScreen() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-16 text-center">
+    <div className="flex min-h-svh flex-col items-center justify-center px-4 py-16 text-center">
       <div className="mx-auto max-w-md space-y-4">
         <h1 className="text-3xl font-bold tracking-tight text-gray-900">
           This store is temporarily unavailable.
@@ -208,7 +209,7 @@ export function SuspendedScreen() {
 
 export function ProvisioningScreen() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-16 text-center">
+    <div className="flex min-h-svh flex-col items-center justify-center px-4 py-16 text-center">
       <div className="mx-auto max-w-md space-y-4">
         <div className="mx-auto inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-gray-900 border-r-transparent" />
         <h1 className="text-3xl font-bold tracking-tight text-gray-900">

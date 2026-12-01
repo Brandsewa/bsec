@@ -174,7 +174,7 @@ function PxInput({ value, label, min, max, onCommit }: { value: number | undefin
         value={text}
         onChange={(e) => setText(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
         onBlur={apply}
-        onKeyDown={(e) => e.key === "Enter" && apply()}
+        onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && apply()}
         style={{ ...input, paddingRight: 22 }}
       />
       <span aria-hidden="true" style={{ position: "absolute", right: 7, top: "50%", transform: "translateY(-50%)", fontSize: 10, color: "#a1a1aa", pointerEvents: "none" }}>

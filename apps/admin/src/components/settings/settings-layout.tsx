@@ -34,7 +34,7 @@ export function SettingsLayout({ permissions }: { permissions: readonly string[]
   const active = activeSettingsItem(items, pathname);
 
   return (
-    <div className="flex min-h-[calc(100vh-3rem)] w-full flex-col lg:flex-row">
+    <div className="flex min-h-[calc(100svh-3rem)] w-full flex-col lg:flex-row">
       {/* Tablet / phone: one grouped section chooser above the content */}
       <div className="border-b border-border bg-background p-4 lg:hidden">
         <SettingsUpdateBanner />
@@ -55,7 +55,7 @@ export function SettingsLayout({ permissions }: { permissions: readonly string[]
         aria-label="Settings navigation"
         className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-background"
       >
-        <div className="sticky top-0 flex max-h-[calc(100vh-3rem)] flex-col overflow-y-auto px-3 py-5">
+        <div className="sticky top-0 flex max-h-[calc(100dvh-3rem)] flex-col overflow-y-auto px-3 py-5">
           <div className="mb-2 px-2.5">
             <h1 className="text-xs font-semibold tracking-tight text-foreground">Settings</h1>
           </div>

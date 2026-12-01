@@ -92,7 +92,7 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
           <div className={card}>
             <h2 className={heading}>Updates</h2>
             <ol className="ml-1.5 space-y-3 border-l-2 border-[var(--border)] pl-4">
-              {[...ret.timeline].reverse().map((e, i) => (
+              {ret.timeline.toReversed().map((e, i) => (
                 <li key={`${e.label}-${i}`}>
                   <p className="font-medium text-[var(--foreground)]">{e.label}</p>
                   <p className="text-xs text-[var(--muted-foreground)]">{when(e.at)}</p>

@@ -59,7 +59,7 @@ function NumberBox({ value, placeholder, min, max, label, onCommit }: { value: n
       onChange={(e) => setText(e.target.value)}
       onBlur={apply}
       onKeyDown={(e) => {
-        if (e.key === "Enter") apply();
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) apply();
       }}
       style={input}
     />

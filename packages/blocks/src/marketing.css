@@ -6,7 +6,7 @@
 [data-theme=dark] .mk{--bg:#0e0f10;--surface:#151618;--soft:#121315;--ink:#ededed;--mut:#a3a5a8;--dim:#8b8e92;--line:#26282b;--line2:#37393d;
   --pri:#ededed;--pri-ink:#111214;--ok:#5bc08b;--bad:#ff8a8a;--warn:#e0b45c}
 
-.mk{min-height:100vh;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:clip}
+.mk{min-height:100svh;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:clip}
 /* In the base layer so Tailwind utilities on the signup form still apply. */
 @layer base{.mk h1,.mk h2,.mk h3,.mk h4,.mk p,.mk ul,.mk ol{margin:0;padding:0}.mk ul,.mk ol{list-style:none}}
 .mk *{box-sizing:border-box}

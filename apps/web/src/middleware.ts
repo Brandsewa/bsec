@@ -194,7 +194,7 @@ export async function middleware(request: NextRequest) {
   <meta name="robots" content="noindex, nofollow">
   <title>${title}</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; display: flex; min-height: 100vh; align-items: center; justify-content: center; margin: 0; background-color: #f8fafc; color: #0f172a; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; display: flex; min-height: 100svh; align-items: center; justify-content: center; margin: 0; background-color: #f8fafc; color: #0f172a; }
     .card { max-width: 28rem; padding: 2.5rem; background: #ffffff; border-radius: 1rem; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); text-align: center; }
     h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.75rem; }
     p { font-size: 0.95rem; color: #475569; line-height: 1.5; margin: 0; }

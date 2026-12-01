@@ -283,7 +283,7 @@
 /* Nested menus: the panel spans the header row and each top-level child becomes a column (up to 6, fewer on narrow screens). */
 .bsb-site-header-row { position: relative; }
 .bsb-has-mega { position: static; }
-.bsb-has-mega > .bsb-dropdown-menu { top: 100%; left: 0; right: 0; min-width: 0; padding: 1.25rem 1.5rem; max-height: calc(100vh - 6rem); overflow-y: auto; }
+.bsb-has-mega > .bsb-dropdown-menu { top: 100%; left: 0; right: 0; min-width: 0; padding: 1.25rem 1.5rem; max-height: calc(100dvh - 6rem); overflow-y: auto; }
 .bsb-has-mega > .bsb-dropdown-menu::before { top: -0.5rem; height: 0.5rem; }
 .bsb-has-mega .bsb-dropdown-list { display: grid; gap: 1.25rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(max(11rem, calc((100% - 5 * 1.5rem) / 6)), 1fr)); align-items: start; }
 .bsb-has-mega .bsb-dropdown-link { padding: 0.35rem 0; font-weight: 600; }
@@ -1491,7 +1491,7 @@
   .bsb-bp-grid.bsb-bp-toc-right:not(.bsb-bp-no-toc) { grid-template-columns: minmax(0, 1fr) 13rem 18rem; }
   .bsb-bp-grid.bsb-bp-toc-right .bsb-bp-toc { order: 2; }
   .bsb-bp-grid.bsb-bp-toc-right .bsb-bp-side { order: 3; }
-  .bsb-bp-toc { position: sticky; top: 6rem; max-height: calc(100vh - 8rem); overflow: auto; }
+  .bsb-bp-toc { position: sticky; top: 6rem; max-height: calc(100dvh - 8rem); overflow: auto; }
   .bsb-bp-side { position: sticky; top: 6rem; }
   .bsb-bp-toc-m { display: none; }
 }

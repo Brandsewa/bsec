@@ -160,7 +160,7 @@ function TextBoxCell({
           onChange={(e) => onChange(multiline ? e.target.value : e.target.value.replace(/\s*[\r\n]+\s*/g, " "))}
           onFocus={(e) => e.currentTarget.select()}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (!multiline || !e.shiftKey)) {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && (!multiline || !e.shiftKey)) {
               e.preventDefault();
               setOpen(false);
             }

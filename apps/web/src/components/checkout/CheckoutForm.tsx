@@ -511,10 +511,10 @@ export function CheckoutForm({
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="sm:col-span-2">
-            <TextField id="checkout-fullname" label="Full name *" required value={fullName} onChange={setFullName} />
+            <TextField id="checkout-fullname" name="name" autoComplete="name" label="Full name *" required value={fullName} onChange={setFullName} />
           </div>
-          <TextField id="checkout-email" label="Email address *" type="email" required value={email} onChange={setEmail} />
-          <PhoneField id="checkout-phone" label="Phone number *" value={phone} onChange={setPhone} country={country} />
+          <TextField id="checkout-email" name="email" autoComplete="email" label="Email address *" type="email" required value={email} onChange={setEmail} />
+          <PhoneField id="checkout-phone" section={shipDifferent ? "billing" : "shipping"} label="Phone number *" value={phone} onChange={setPhone} country={country} />
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5">
@@ -531,7 +531,7 @@ export function CheckoutForm({
         </div>
         {isBusiness ? (
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="business-fields">
-            <TextField id="checkout-company" label="Company name *" required value={companyName} onChange={setCompanyName} maxLength={120} />
+            <TextField id="checkout-company" name="organization" autoComplete="organization" label="Company name *" required value={companyName} onChange={setCompanyName} maxLength={120} />
             <TextField id="checkout-taxid" label="Tax ID (GSTIN), optional" value={taxId} onChange={(v) => setTaxId(v.toUpperCase().replace(/[^0-9A-Z]/g, ""))} maxLength={15} />
           </div>
         ) : null}
@@ -544,6 +544,8 @@ export function CheckoutForm({
           <div className="relative">
             <select
               id="checkout-market-country"
+              name="country"
+              autoComplete={`${shipDifferent ? "billing" : "shipping"} country`}
               value={country}
               onChange={(e) => {
                 const next = countryPicker.options.find((o) => o.code === e.target.value);
@@ -636,6 +638,7 @@ export function CheckoutForm({
               </button>
             ) : null}
         <AddressFields
+          section={shipDifferent ? "billing" : "shipping"}
           idPrefix="checkout"
           showName={false}
           country={country}
@@ -660,12 +663,13 @@ export function CheckoutForm({
           <div className="space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <TextField id="checkout-ship-name" label="Full name *" required value={shipName} onChange={setShipName} />
+                <TextField id="checkout-ship-name" name="shipping name" autoComplete="shipping name" label="Full name *" required value={shipName} onChange={setShipName} />
               </div>
-              <TextField id="checkout-ship-email" label="Contact email (optional)" type="email" value={shipEmail} onChange={setShipEmail} />
-              <PhoneField id="checkout-ship-phone" label="Contact phone *" value={shipPhone} onChange={setShipPhone} required country={shipCountry} />
+              <TextField id="checkout-ship-email" name="shipping email" autoComplete="shipping email" label="Contact email (optional)" type="email" value={shipEmail} onChange={setShipEmail} />
+              <PhoneField id="checkout-ship-phone" section="shipping" label="Contact phone *" value={shipPhone} onChange={setShipPhone} required country={shipCountry} />
             </div>
             <AddressFields
+              section="shipping"
               idPrefix="checkout-ship"
               showName={false}
               country={shipCountry}
@@ -936,6 +940,9 @@ function TextField({
   type = "text",
   required = false,
   maxLength,
+  autoComplete,
+  name,
+  inputMode,
 }: {
   id: string;
   label: string;
@@ -945,10 +952,14 @@ function TextField({
   required?: boolean;
   placeholder?: string;
   maxLength?: number;
+  /** Autofill token (Modern Web Guidance `autofill-address-form`), so the browser and password managers can fill the field. */
+  autoComplete?: string;
+  name?: string;
+  inputMode?: "text" | "numeric";
 }) {
   return (
     <div className="relative">
-      <input id={id} type={type} required={required} maxLength={maxLength} value={value} onChange={(e) => onChange(e.target.value)} placeholder=" " className={FIELD_CLASS} />
+      <input id={id} name={name} type={type} autoComplete={autoComplete} inputMode={inputMode} required={required} maxLength={maxLength} value={value} onChange={(e) => onChange(e.target.value)} placeholder=" " className={FIELD_CLASS} />
       <label htmlFor={id} className={FLOAT_LABEL}>
         {label}
       </label>
@@ -956,12 +967,14 @@ function TextField({
   );
 }
 
-function PhoneField({ id, label, value, onChange, required = true, country = "IN" }: { id: string; label: string; value: string; onChange: (v: string) => void; required?: boolean; country?: string }) {
+function PhoneField({ id, label, value, onChange, required = true, country = "IN", section }: { id: string; label: string; value: string; onChange: (v: string) => void; required?: boolean; country?: string; section?: AutofillSection }) {
   const prefix = PHONE_PREFIX[country];
+  // The country code is shown beside the field, so the shopper types the national number only.
+  const token = `${section ? `${section} ` : ""}${prefix ? "tel-national" : "tel"}`;
   return (
     <div className="relative">
       {prefix ? <span className="pointer-events-none absolute bottom-[0.55rem] left-3 text-sm font-medium text-muted-foreground">{prefix}</span> : null}
-      <input id={id} type="tel" required={required} maxLength={country === "IN" ? 10 : 15} value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))} placeholder=" " className={`${FIELD_CLASS} ${prefix ? (prefix.length > 2 ? "pl-11" : "pl-9") : ""}`} />
+      <input id={id} name={token} type="tel" autoComplete={token} required={required} maxLength={country === "IN" ? 10 : 15} value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))} placeholder=" " className={`${FIELD_CLASS} ${prefix ? (prefix.length > 2 ? "pl-11" : "pl-9") : ""}`} />
       <label htmlFor={id} className={LABEL_TOP}>
         {label}
       </label>
@@ -983,6 +996,8 @@ function PaymentLogos({ logos }: { logos?: Array<{ url: string; alt: string }> |
 }
 
 type AddressKey = "fullName" | "addressLine1" | "city" | "state" | "pincode";
+/** Autofill section: a separate shipping address is filled from a different saved address than the billing one. */
+type AutofillSection = "shipping" | "billing";
 
 /** Name, street, city, state and postal code: used once for the billing and shipping address, and again for a separate shipping address. */
 function AddressFields({
@@ -993,7 +1008,9 @@ function AddressFields({
   country = "IN",
   countries = ["IN"],
   onCountryChange,
+  section,
 }: {
+  section: AutofillSection;
   idPrefix: string;
   values: Record<AddressKey, string>;
   onChange: (key: AddressKey, value: string) => void;
@@ -1006,11 +1023,12 @@ function AddressFields({
   const indian = country === "IN";
   const postalLabel = indian ? "Pincode *" : country === "US" ? "ZIP code *" : country === "CA" ? "Postal code *" : "Postal code *";
   const regionLabel = country === "CA" ? "Province *" : indian || country === "US" ? "State *" : "State / region *";
+  const ac = (token: string) => ({ name: `${section} ${token}`, autoComplete: `${section} ${token}` });
   return (
     <div className="space-y-3">
       {countries.length > 1 ? (
         <div className="relative">
-          <select id={`${idPrefix}-country`} value={country} onChange={(e) => onCountryChange?.(e.target.value)} className={`${FIELD_CLASS} appearance-none pr-8`}>
+          <select id={`${idPrefix}-country`} {...ac("country")} value={country} onChange={(e) => onCountryChange?.(e.target.value)} className={`${FIELD_CLASS} appearance-none pr-8`}>
             {countries.map((c) => (
               <option key={c} value={c}>
                 {countryName(c)}
@@ -1022,13 +1040,13 @@ function AddressFields({
           </label>
         </div>
       ) : null}
-      {showName ? <TextField id={`${idPrefix}-fullname`} label="Full name *" required value={values.fullName} onChange={(v) => onChange("fullName", v)} /> : null}
-      <TextField id={`${idPrefix}-address1`} label={indian ? "Address (flat, building, street) *" : "Address (street, apartment) *"} required value={values.addressLine1} onChange={(v) => onChange("addressLine1", v)} />
+      {showName ? <TextField id={`${idPrefix}-fullname`} {...ac("name")} label="Full name *" required value={values.fullName} onChange={(v) => onChange("fullName", v)} /> : null}
+      <TextField id={`${idPrefix}-address1`} {...ac("address-line1")} label={indian ? "Address (flat, building, street) *" : "Address (street, apartment) *"} required value={values.addressLine1} onChange={(v) => onChange("addressLine1", v)} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <TextField id={`${idPrefix}-city`} label="City *" required value={values.city} onChange={(v) => onChange("city", v)} />
+        <TextField id={`${idPrefix}-city`} {...ac("address-level2")} label="City *" required value={values.city} onChange={(v) => onChange("city", v)} />
         {indian || regions.length > 0 ? (
           <div className="relative">
-            <select id={`${idPrefix}-state`} value={values.state} required onChange={(e) => onChange("state", e.target.value)} className={`${FIELD_CLASS} appearance-none pr-8`}>
+            <select id={`${idPrefix}-state`} {...ac("address-level1")} value={values.state} required onChange={(e) => onChange("state", e.target.value)} className={`${FIELD_CLASS} appearance-none pr-8`}>
               {regions.length > 0 ? <option value="">Select</option> : null}
               {(indian ? INDIAN_STATES_AND_UTS.map((st) => ({ code: st, name: st })) : regions).map((st) => (
                 <option key={st.code} value={st.code}>
@@ -1044,10 +1062,12 @@ function AddressFields({
             </svg>
           </div>
         ) : (
-          <TextField id={`${idPrefix}-state`} label={regionLabel} required value={values.state} onChange={(v) => onChange("state", v)} />
+          <TextField id={`${idPrefix}-state`} {...ac("address-level1")} label={regionLabel} required value={values.state} onChange={(v) => onChange("state", v)} />
         )}
         <TextField
           id={`${idPrefix}-pincode`}
+          {...ac("postal-code")}
+          inputMode={indian ? "numeric" : "text"}
           label={postalLabel}
           required
           maxLength={indian ? 6 : 10}
