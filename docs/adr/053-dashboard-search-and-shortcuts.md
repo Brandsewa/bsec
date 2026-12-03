@@ -1,6 +1,6 @@
 # ADR-053: Search and keyboard shortcuts in the two dashboards
 
-- **Status:** Proposed
+- **Status:** Accepted (owner, 2026-12-03)
 - **Date:** 2026-12-03
 - **Plan reference:** [`ADMIN-SEARCH-MERCHANT-PLAN.md`](../ADMIN-SEARCH-MERCHANT-PLAN.md), [`ADMIN-SEARCH-SUPERADMIN-PLAN.md`](../ADMIN-SEARCH-SUPERADMIN-PLAN.md)
 
