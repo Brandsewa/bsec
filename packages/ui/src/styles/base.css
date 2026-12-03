@@ -84,7 +84,8 @@ button,
 button:disabled,
 [role="button"][aria-disabled="true"],
 [aria-disabled="true"],
-[data-disabled] {
+/* cmdk writes data-disabled="false" on enabled rows, so presence alone is not enough. */
+[data-disabled]:not([data-disabled="false"]) {
   cursor: not-allowed;
 }
 
