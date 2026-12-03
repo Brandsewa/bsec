@@ -10,6 +10,7 @@ import { assertProductQuota } from "./system/quotas.ts";
 import { clearMediaUsagesForOwner, syncMediaUsages } from "./media-services.ts";
 import { syncVariantMarketPrices } from "./markets/service.ts";
 import { recordAutoRedirect } from "./redirects/service.ts";
+import { escapeLikePattern } from "./media-services.ts";
 
 export interface ListProductsQuery {
   search?: string | undefined;
@@ -126,7 +127,11 @@ export async function listProducts(
       conditions.push(eq(schema.products.status, query.status));
     }
     if (query?.search?.trim()) {
-      conditions.push(ilike(schema.products.title, `%${query.search.trim()}%`));
+      const term = `%${escapeLikePattern(query.search.trim())}%`;
+      // Title, SKU or barcode, so "See all results" in the command palette shows what the palette found.
+      conditions.push(
+        sql`(${schema.products.title} ILIKE ${term} OR EXISTS (SELECT 1 FROM variants v WHERE v.tenant_id = ${schema.products.tenantId} AND v.product_id = ${schema.products.id} AND (v.sku ILIKE ${term} OR v.barcode ILIKE ${term})))`,
+      );
     }
 
     const from = query?.createdFrom ? new Date(query.createdFrom) : null;

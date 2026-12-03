@@ -1,47 +1,11 @@
-import React, { useState, type FormEvent } from "react";
+import React, { useCallback, useState, type FormEvent } from "react";
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
-import {
-  Activity,
-  DatabaseBackup,
-  Bell,
-  Boxes,
-  Building2,
-  CreditCard,
-  Receipt,
-  Gift,
-  Puzzle,
-  Database,
-  FileSpreadsheet,
-  Flag,
-  Globe,
-  HardDrive,
-  Headphones,
-  KeyRound,
-  LayoutDashboard,
-  Images,
-  Settings,
-  FileText,
-  Files,
-  Menu,
-  Palette,
-  Layers,
-  LogIn,
-  LogOut,
-  Mail,
-  MessageSquare,
-  Phone,
-  Search,
-  Sliders,
-  UserCheck,
-  UserRound,
-  Users,
-} from "lucide-react";
+import { Database, KeyRound, LogOut, Sliders, UserRound } from "lucide-react";
 import {
   AppShell,
   Avatar,
   AvatarFallback,
   Button,
-  CommandPalette,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -60,69 +24,20 @@ import {
   Label,
   ThemeToggle,
   setPlatformBrand,
-  type NavGroup,
 } from "@bs/ui";
 import { PasswordInput } from "@bs/ui";
 import { changePassword, signOut, type PlatformUser } from "../lib/auth.ts";
 import { UserContext } from "../lib/user-context.tsx";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { client } from "../lib/orpc.ts";
 import { PlatformNotifications } from "../components/PlatformNotifications.tsx";
+import { GlobalSearch } from "../components/global-search.tsx";
+import { navFor } from "../lib/commands.ts";
 
 interface LayoutProps {
   user: PlatformUser;
   onLogout: () => void;
 }
-
-const navGroups: NavGroup[] = [
-  {
-    items: [{ label: "Overview", href: "/", icon: LayoutDashboard }],
-  },
-  {
-    label: "Commerce & Stores",
-    items: [
-      { label: "Tenants", href: "/tenants", icon: Building2 },
-      { label: "Domains", href: "/domains", icon: Globe },
-      { label: "Plans", href: "/plans", icon: CreditCard },
-      { label: "Invoices & transactions", href: "/ledger", icon: Receipt },
-      { label: "Promotions", href: "/promotions", icon: Gift },
-      { label: "Marketplace", href: "/marketplace", icon: Puzzle },
-      { label: "Signups Funnel", href: "/signups", icon: Users },
-      { label: "Themes", href: "/templates", icon: Layers },
-    ],
-  },
-  {
-    label: "Storefront",
-    items: [
-      { label: "Pages", href: "/storefront/pages", icon: Files },
-      { label: "Blogs", href: "/storefront/blog", icon: FileText },
-      { label: "Navigation", href: "/storefront/navigation", icon: Menu },
-      { label: "Media", href: "/storefront/media", icon: Images },
-      { label: "Settings", href: "/storefront/settings", icon: Settings },
-    ],
-  },
-  {
-    label: "Operations & Support",
-    items: [
-      { label: "Support Sessions", href: "/support", icon: Headphones },
-      { label: "System & Queues", href: "/system", icon: Activity },
-      { label: "Backups", href: "/backups", icon: DatabaseBackup },
-      { label: "Notifications", href: "/notifications", icon: Bell },
-      { label: "Integrations", href: "/integrations", icon: Boxes },
-      { label: "Quotas & Tiers", href: "/quotas", icon: Sliders },
-      { label: "Feature Flags", href: "/features", icon: Flag },
-    ],
-  },
-  {
-    label: "Administration",
-    items: [
-      { label: "Platform Staff", href: "/staff", icon: UserCheck },
-      { label: "Sign-in page", href: "/login-page", icon: LogIn },
-      { label: "Branding", href: "/branding", icon: Palette },
-      { label: "Audit Log", href: "/audit", icon: FileSpreadsheet },
-    ],
-  },
-];
 
 /** Applies the platform brand: CSS variables, favicon and the sidebar logo (dark logo on dark surfaces, light on light). */
 function useBrand() {
@@ -155,13 +70,8 @@ function BrandMark({ tokens }: { tokens: NonNullable<ReturnType<typeof useBrand>
 export function Layout({ user, onLogout }: LayoutProps) {
   const brandTokens = useBrand();
   const location = useLocation();
-  // The staff list and Storefront are admin-only on the server; do not show support staff a page that would be refused.
-  const groups = navGroups
-    .map((g) => ({
-      ...g,
-      items: g.items.filter((i) => !((i.href === "/staff" || i.href.startsWith("/storefront")) && user.role === "platform_support")),
-    }))
-    .filter((g) => g.items.length > 0);
+  // Items the server would refuse this role are not shown.
+  const groups = navFor(user.role);
   const navigate = useNavigate();
 
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -210,45 +120,18 @@ export function Layout({ user, onLogout }: LayoutProps) {
     setSuccess(true);
   };
 
-  const handleSignOut = async () => {
+  const queryClient = useQueryClient();
+  const handleSignOut = useCallback(async () => {
     await signOut();
     onLogout();
-    navigate({ to: "/login" });
-  };
-
-  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-
-  const commandActions = [
-    { id: "overview", label: "Overview", icon: LayoutDashboard, onSelect: () => navigate({ to: "/" }), group: "Navigation" },
-    { id: "tenants", label: "Tenants", icon: Building2, onSelect: () => navigate({ to: "/tenants" }), group: "Commerce" },
-    { id: "tenant-create", label: "Create Store", icon: Building2, onSelect: () => navigate({ to: "/tenants/create" }), group: "Commerce" },
-    { id: "domains", label: "Domains", icon: Globe, onSelect: () => navigate({ to: "/domains" }), group: "Commerce" },
-    { id: "plans", label: "Plans", icon: CreditCard, onSelect: () => navigate({ to: "/plans" }), group: "Commerce" },
-    { id: "ledger", label: "Invoices & transactions", icon: Receipt, onSelect: () => navigate({ to: "/ledger" }), group: "Commerce" },
-    { id: "promotions", label: "Promotions", icon: Gift, onSelect: () => navigate({ to: "/promotions" }), group: "Commerce" },
-    { id: "marketplace", label: "Marketplace", icon: Puzzle, onSelect: () => navigate({ to: "/marketplace" }), group: "Commerce" },
-    { id: "signups", label: "Signups Funnel", icon: Users, onSelect: () => navigate({ to: "/signups" }), group: "Commerce" },
-    { id: "templates", label: "Themes Library", icon: Layers, onSelect: () => navigate({ to: "/templates" }), group: "Commerce" },
-    { id: "support", label: "Support Sessions", icon: Headphones, onSelect: () => navigate({ to: "/support" }), group: "Operations" },
-    { id: "system", label: "System & Queues", icon: Activity, onSelect: () => navigate({ to: "/system" }), group: "Operations" },
-    { id: "backups", label: "Backups", icon: DatabaseBackup, onSelect: () => navigate({ to: "/backups" }), group: "Operations" },
-    { id: "integrations", label: "Integrations Hub", icon: Boxes, onSelect: () => navigate({ to: "/integrations" }), group: "Operations" },
-    { id: "notification-manager", label: "Notifications (events and branding)", icon: Bell, onSelect: () => navigate({ to: "/notifications" }), group: "Operations" },
-    { id: "notifications", label: "Notification Channels", icon: Mail, onSelect: () => navigate({ to: "/integrations/notifications" }), group: "Operations" },
-    { id: "email", label: "Email (ZeptoMail / SMTP)", icon: Mail, onSelect: () => navigate({ to: "/integrations/notifications/email" }), group: "Operations" },
-    { id: "sms", label: "SMS (Zoho CPaaS)", icon: Phone, onSelect: () => navigate({ to: "/integrations/notifications/sms" }), group: "Operations" },
-    { id: "whatsapp", label: "WhatsApp (Zoho CPaaS)", icon: MessageSquare, onSelect: () => navigate({ to: "/integrations/notifications/whatsapp" }), group: "Operations" },
-    { id: "storage", label: "Storage Connections", icon: HardDrive, onSelect: () => navigate({ to: "/integrations/storage" }), group: "Operations" },
-    { id: "payments", label: "Payment Gateways", icon: CreditCard, onSelect: () => navigate({ to: "/integrations/payments" }), group: "Operations" },
-    { id: "billing", label: "Platform billing", icon: CreditCard, onSelect: () => navigate({ to: "/integrations/billing" }), group: "Operations" },
-    { id: "quotas", label: "Quotas & Tiers", icon: Sliders, onSelect: () => navigate({ to: "/quotas" }), group: "Operations" },
-    { id: "features", label: "Feature Flags", icon: Flag, onSelect: () => navigate({ to: "/features" }), group: "Operations" },
-    ...(user.role !== "platform_support"
-      ? [{ id: "staff", label: "Platform Staff", icon: UserCheck, onSelect: () => navigate({ to: "/staff" }), group: "Administration" }]
-      : []),
-    { id: "branding", label: "Branding", icon: Palette, onSelect: () => navigate({ to: "/branding" }), group: "Administration" },
-    { id: "audit", label: "Audit Log", icon: FileSpreadsheet, onSelect: () => navigate({ to: "/audit" }), group: "Administration" },
-  ];
+    // The next person to sign in on this browser must not see cached platform records.
+    queryClient.clear();
+    void navigate({ to: "/login" });
+  }, [onLogout, navigate, queryClient]);
+  const openPassword = useCallback(() => {
+    resetPasswordForm();
+    setPasswordOpen(true);
+  }, []);
 
   return (
     <UserContext.Provider value={user}>
@@ -258,20 +141,7 @@ export function Layout({ user, onLogout }: LayoutProps) {
         activeHref={location.pathname.startsWith("/integrations") ? "/integrations" : location.pathname}
         topRight={
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setCommandPaletteOpen(true)}
-              className="flex h-8 w-44 sm:w-64 items-center justify-between rounded-lg border border-border bg-muted/40 hover:bg-muted/70 px-2.5 text-xs text-muted-foreground hover:text-foreground transition-all shadow-2xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              aria-label="Quick search (Ctrl+K)"
-            >
-              <span className="flex items-center gap-2">
-                <Search className="size-3.5 shrink-0 opacity-70" />
-                <span className="truncate">Quick search...</span>
-              </span>
-              <kbd className="pointer-events-none hidden h-4.5 select-none items-center gap-1 rounded border border-border/60 bg-background/80 px-1.5 font-mono text-[10px] font-medium text-muted-foreground sm:inline-flex">
-                Ctrl K
-              </kbd>
-            </button>
+            <GlobalSearch role={user.role} onPassword={openPassword} onSignOut={handleSignOut} />
             <PlatformNotifications />
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -300,12 +170,7 @@ export function Layout({ user, onLogout }: LayoutProps) {
                   <UserRound className="size-3.5 mr-2" />
                   <span>My account</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => {
-                    resetPasswordForm();
-                    setPasswordOpen(true);
-                  }}
-                >
+                <DropdownMenuItem onClick={openPassword}>
                   <KeyRound className="size-3.5 mr-2" />
                   <span>Password</span>
                 </DropdownMenuItem>
@@ -330,12 +195,6 @@ export function Layout({ user, onLogout }: LayoutProps) {
       >
         <Outlet />
       </AppShell>
-
-      <CommandPalette
-        open={commandPaletteOpen}
-        onOpenChange={setCommandPaletteOpen}
-        actions={commandActions}
-      />
 
       <Dialog open={passwordOpen} onOpenChange={(open) => {
         if (!open) resetPasswordForm();

@@ -691,7 +691,8 @@ afterAll(async () => {
 
 /** Every non-GET route in the contract, discovered from the contract itself (not from a hand-written list). */
 /** POST procedures that change nothing shared: a preview writes nothing, and marking the inbox only changes the caller's own read state. */
-const NOT_AUDITED = new Set(["notifications.previewBranding", "notifications.markInbox"]);
+// search.global is a read sent as POST so that names, emails and phone numbers stay out of URLs and access logs.
+const NOT_AUDITED = new Set(["notifications.previewBranding", "notifications.markInbox", "search.global"]);
 
 function contractMutations(): string[] {
   const out: string[] = [];

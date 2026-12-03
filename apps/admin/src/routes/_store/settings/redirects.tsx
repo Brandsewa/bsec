@@ -24,6 +24,7 @@ import { SettingsCard, SettingsPageFrame } from "../../../components/settings/se
 import { orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 import { parseRedirectsCsv } from "../../../lib/redirects-csv.ts";
+import { useCreateIntent, useSearchText } from "../../../lib/url-intents.ts";
 
 export const Route = createFileRoute("/_store/settings/redirects")({
   pendingComponent: () => <PageSkeleton />,
@@ -43,7 +44,9 @@ const PAGE_SIZE = 25;
 
 export function RedirectsSettingsPage() {
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSearchText();
+  const formRef = useRef<HTMLFormElement>(null);
+  useCreateIntent("content.write", () => formRef.current?.querySelector("input")?.focus());
   const [page, setPage] = useState(1);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -117,7 +120,7 @@ export function RedirectsSettingsPage() {
       description="Keep an old address working. Visitors and search engines who use the old address are sent to the new one. Useful after moving from another platform or renaming a page."
     >
       <SettingsCard title="Add a redirect" description="Use a path such as /old-page. The destination can be a path on your store or a full https:// address.">
-        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-[1fr_1fr_14rem_auto] sm:items-end">
+        <form ref={formRef} onSubmit={submit} className="grid gap-4 sm:grid-cols-[1fr_1fr_14rem_auto] sm:items-end">
           <Field label="Old address">
             <Input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="/blogs/news/old-post" maxLength={600} />
           </Field>

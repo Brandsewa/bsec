@@ -30,6 +30,8 @@ import {
 import { client, orpc } from "../lib/orpc.ts";
 import { messageOf } from "../lib/errors.ts";
 import { useHasRole, useStaff } from "../lib/user-context.tsx";
+import { SearchBox } from "../components/search-box.tsx";
+import { useCreateIntent, useSearchText } from "../lib/url-intents.ts";
 
 type StaffRole = "platform_owner" | "platform_admin" | "platform_support";
 
@@ -125,6 +127,15 @@ export function Staff() {
     }
   };
 
+  const [search, setSearch] = useSearchText();
+  const isAdmin = useHasRole("platform_admin");
+  useCreateIntent(isAdmin, () => {
+    setCreatedInvite(null);
+    setInviteOpen(true);
+  });
+  const q = search.trim().toLowerCase();
+  const shown = (staffList ?? []).filter((s) => !q || `${s.name ?? ""} ${s.email}`.toLowerCase().includes(q));
+
   if (isLoading) return <PageSkeleton />;
 
   return (
@@ -189,6 +200,10 @@ export function Staff() {
         </div>
       </div>
 
+      <div className="mb-4">
+        <SearchBox value={search} onChange={setSearch} label="Search staff" placeholder="Name or email" />
+      </div>
+
       <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
         <Table>
           <TableHeader>
@@ -201,14 +216,14 @@ export function Staff() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {(!staffList || staffList.length === 0) ? (
+            {shown.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={5} className="text-center py-6 text-xs text-muted-foreground">
                   No platform staff found.
                 </TableCell>
               </TableRow>
             ) : (
-              staffList.map((s) => (
+              shown.map((s) => (
                 <TableRow key={s.userId} className="hover:bg-muted/30 transition-colors">
                   <TableCell className="px-4">
                     <div className="font-medium text-xs text-foreground">{s.name || s.email}</div>

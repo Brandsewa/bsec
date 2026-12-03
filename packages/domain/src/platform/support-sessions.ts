@@ -4,6 +4,7 @@ import { schema, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertStoreTenants } from "./platform-site.ts";
 import { assertPlatformStaff, assertRoleAtLeast, roleAtLeast, writePlatformAudit, type AuditMeta } from "../platform-services.ts";
+import { escapeLikePattern } from "../media-services.ts";
 
 export interface StartSupportSessionInput {
   tenantId: string;
@@ -279,9 +280,22 @@ export async function endSupportSession(
 }
 
 /** Lists support sessions. Tokens are never returned. */
-export async function listPlatformSupportSessions(rt: Runtime, tenantId?: string): Promise<SupportSessionRecord[]> {
-  const q = rt._db.db.select().from(schema.supportSessions).orderBy(desc(schema.supportSessions.createdAt)).limit(500);
-  const rows = tenantId ? await q.where(eq(schema.supportSessions.tenantId, tenantId)) : await q;
+export async function listPlatformSupportSessions(rt: Runtime, tenantId?: string, search?: string): Promise<SupportSessionRecord[]> {
+  const q = search?.trim();
+  const term = q ? `%${escapeLikePattern(q)}%` : null;
+  const rows = await rt._db.db
+    .select()
+    .from(schema.supportSessions)
+    .where(
+      and(
+        tenantId ? eq(schema.supportSessions.tenantId, tenantId) : undefined,
+        term
+          ? sql`(${schema.supportSessions.ticketRef} ILIKE ${term} OR EXISTS (SELECT 1 FROM tenants t WHERE t.id = ${schema.supportSessions.tenantId} AND (t.name ILIKE ${term} OR t.slug::text ILIKE ${term})))`
+          : undefined,
+      ),
+    )
+    .orderBy(desc(schema.supportSessions.createdAt))
+    .limit(500);
   return rows.map((r) => toRecord(r));
 }
 

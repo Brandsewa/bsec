@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from "react";
+import React, { Suspense, lazy, useState } from "react";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -67,6 +67,8 @@ import { BillingGateway } from "./pages/integrations/BillingGateway.tsx";
 import { ForgotPassword } from "./pages/ForgotPassword.tsx";
 import { ResetPassword } from "./pages/ResetPassword.tsx";
 import { Kit } from "./pages/Kit.tsx";
+import { useCreateIntent, useParam } from "./lib/url-intents.ts";
+import { useHasRole } from "./lib/user-context.tsx";
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -324,7 +326,13 @@ const marketingPending = () => (
 const marketingPagesRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
   path: "/storefront/pages",
-  component: PagesScreen,
+  component: function StorefrontPages() {
+    const search = useParam("q");
+    const isAdmin = useHasRole("platform_admin");
+    const [createRequest, setCreateRequest] = useState(0);
+    useCreateIntent(isAdmin, () => setCreateRequest((n) => n + 1));
+    return <PagesScreen search={search} createRequest={createRequest} />;
+  },
   pendingComponent: marketingPending,
 });
 

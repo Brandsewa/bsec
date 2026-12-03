@@ -322,6 +322,7 @@ import {
   checkAdminApiRateLimit,
   checkStorefrontRateLimit,
   RateLimitExceededError,
+  searchAdminRecords,
   FeatureDisabledError,
   checkSubdomainAvailability,
   reserveSubdomain,
@@ -2921,6 +2922,18 @@ export const storeRouter = os.router({
     },
 
     // --- M5 Customers Admin ---
+    search: {
+      // No permission middleware: the service runs only the types this member may read, and refuses when there are none.
+      global: os.admin.search.global.use(requireAdmin).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        try {
+          return await searchAdminRecords(context.rt, context.tenantCtx, input);
+        } catch (err) {
+          if (err instanceof RateLimitExceededError) throw new ORPCError("TOO_MANY_REQUESTS", { message: err.message, data: { retryAfter: err.retryAfter } });
+          throw err;
+        }
+      }),
+    },
     customers: {
       list: os.admin.customers.list
         .use(requireAdmin)

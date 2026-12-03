@@ -8,6 +8,7 @@ import { financeContract } from "./finance.ts";
 import { analyticsContract } from "./analytics.ts";
 import { ConsentSettings } from "./consent.ts";
 import { blogContract } from "./blog.ts";
+import { adminSearchContract } from "./search.ts";
 import { storeNotificationsContract } from "./notifications.ts";
 import { UNIT_SYSTEMS, WEIGHT_UNITS } from "./units.ts";
 import { DiscountAppliesTo, DiscountEligibility, DiscountRules } from "./discount-rules.ts";
@@ -2431,6 +2432,8 @@ const ProductImportRunSchema = z.object({
 });
 
 export const adminContract = {
+  search: adminSearchContract,
+
   markets: marketsContract,
   apps: appsContract,
   ai: aiContract,

@@ -62,6 +62,7 @@ const STATUS_TABS: ReadonlyArray<{ id: ReviewStatusFilter; label: string }> = [
 ];
 
 export interface ReviewsSearch {
+  create?: string | undefined;
   status?: ReviewStatusFilter | undefined;
   q?: string | undefined;
   rating?: number | undefined;
@@ -72,6 +73,7 @@ export interface ReviewsSearch {
 
 export const Route = createFileRoute("/_store/reviews")({
   validateSearch: (raw: Record<string, unknown>): ReviewsSearch => ({
+    create: raw["create"] ? "1" : undefined,
     status: (["all", "published", "on_hold", "spam", "archived", "replied", "awaiting_reply"] as const).includes(
       raw["status"] as ReviewStatusFilter,
     )

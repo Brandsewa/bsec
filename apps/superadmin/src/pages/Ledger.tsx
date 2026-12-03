@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import {
-  Input,
   PageContainer,
   PageHeader,
   PageSkeleton,
@@ -16,6 +16,9 @@ import {
 } from "@bs/ui";
 import { formatMoney } from "@bs/contracts/money";
 import { client } from "../lib/orpc.ts";
+import { useDebounced } from "@bs/ui/command";
+import { SearchBox } from "../components/search-box.tsx";
+import { useParam, useSearchText } from "../lib/url-intents.ts";
 
 type Tab = "invoices" | "transactions";
 
@@ -38,12 +41,26 @@ const PROVIDER_OPTIONS = [
 const tone = (status: string): "success" | "destructive" | "neutral" => (["paid", "captured"].includes(status) ? "success" : ["failed", "void"].includes(status) ? "destructive" : "neutral");
 
 function PlatformInvoices() {
-  const { data, isLoading } = useQuery({ queryKey: ["platform", "invoices"], queryFn: () => client.plans.invoices({ limit: 100 }) });
+  const [search, setSearch] = useSearchText();
+  const q = useDebounced(search.trim(), 250);
+  const { data, isLoading } = useQuery({
+    queryKey: ["platform", "invoices", q],
+    queryFn: () => client.plans.invoices({ limit: 100, ...(q ? { search: q } : {}) }),
+    placeholderData: keepPreviousData,
+  });
   if (isLoading) return <PageSkeleton />;
+  const box = <SearchBox value={search} onChange={setSearch} label="Search invoices" placeholder="Invoice number or store name" />;
   if (!data || data.length === 0) {
-    return <div className="rounded-xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">No platform invoices issued yet.</div>;
+    return (
+      <div className="space-y-3">
+        {box}
+        <div className="rounded-xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">{q ? "No invoices match your search." : "No platform invoices issued yet."}</div>
+      </div>
+    );
   }
   return (
+    <div className="space-y-3">
+    {box}
     <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
       <Table>
         <TableHeader>
@@ -75,19 +92,22 @@ function PlatformInvoices() {
         </TableBody>
       </Table>
     </div>
+    </div>
   );
 }
 
 function StoreTransactions() {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSearchText();
+  const q = useDebounced(search.trim(), 250);
   const [status, setStatus] = useState("");
   const [provider, setProvider] = useState("");
   const { data, isLoading } = useQuery({
-    queryKey: ["platform", "store-transactions", search, status, provider],
+    queryKey: ["platform", "store-transactions", q, status, provider],
+    placeholderData: keepPreviousData,
     queryFn: () =>
       client.ledger.storeTransactions({
         limit: 100,
-        ...(search.trim() ? { search: search.trim() } : {}),
+        ...(q ? { search: q } : {}),
         ...(status ? { status } : {}),
         ...(provider ? { provider } : {}),
       }),
@@ -96,7 +116,7 @@ function StoreTransactions() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search store or order number" className="h-9 w-64" aria-label="Search" />
+        <SearchBox value={search} onChange={setSearch} label="Search store transactions" placeholder="Search store or order number" />
         <SimpleSelect value={status} onChange={setStatus} options={STATUS_OPTIONS} ariaLabel="Status" className="w-40" />
         <SimpleSelect value={provider} onChange={setProvider} options={PROVIDER_OPTIONS} ariaLabel="Payment method" className="w-44" />
       </div>
@@ -139,7 +159,10 @@ function StoreTransactions() {
 }
 
 export function Ledger() {
-  const [tab, setTab] = useState<Tab>("invoices");
+  // The tab lives in the URL so a search result can open the right one.
+  const tab: Tab = useParam("tab") === "transactions" ? "transactions" : "invoices";
+  const navigate = useNavigate();
+  const setTab = (next: Tab) => void navigate({ to: ".", search: { tab: next } as never, replace: true });
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: "invoices", label: "Platform invoices" },
     { id: "transactions", label: "Store transactions" },

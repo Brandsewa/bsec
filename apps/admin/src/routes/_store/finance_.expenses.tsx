@@ -48,6 +48,7 @@ import { errorMessage } from "../../lib/errors.ts";
 import { client, orpc } from "../../lib/orpc.ts";
 import { formatMoney, currencySymbol } from "@bs/contracts/money";
 import { useStoreCurrency } from "../../lib/use-store-currency.ts";
+import { useCreateIntent } from "../../lib/url-intents.ts";
 
 export type ExpensePeriod = "all" | "7d" | "30d" | "90d" | "ytd";
 
@@ -58,6 +59,7 @@ export interface ExpensesSearch {
   category?: string | undefined;
   paidFrom?: string | undefined;
   q?: string | undefined;
+  create?: string | undefined;
   page: number;
   size: number;
 }
@@ -77,6 +79,7 @@ export const Route = createFileRoute("/_store/finance_/expenses")({
     category: text(raw["category"]),
     paidFrom: text(raw["paidFrom"]),
     q: text(raw["q"]),
+    create: raw["create"] ? "1" : undefined,
     ...parsePaging(raw),
   }),
   pendingComponent: () => <PageSkeleton />,
@@ -96,6 +99,7 @@ export function ExpensesPage() {
   const canExport = canExportFinance(store?.role);
 
   const [createOpen, setCreateOpen] = useState(false);
+  useCreateIntent("finance.write", () => setCreateOpen(true));
   const [editTarget, setEditTarget] = useState<ExpenseItem | null>(null);
   const [settleTarget, setSettleTarget] = useState<ExpenseItem | null>(null);
   const [unsettleTarget, setUnsettleTarget] = useState<ExpenseItem | null>(null);

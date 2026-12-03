@@ -90,6 +90,8 @@ import {
   confirmSupportSessionWriteAccess,
   endSupportSession,
   listPlatformSupportSessions,
+  searchPlatformRecords,
+  RateLimitExceededError,
   runStoreExport,
   createBlogCategory,
   createBlogPost,
@@ -768,9 +770,20 @@ export const platformRouter = os.router({
       return updateThemeTemplateMeta(context.rt, actor(context), input, context.meta);
     }),
   },
+  search: {
+    // Any staff role; the service drops the types the role may not read.
+    global: os.search.global.use(requirePlatformStaff).handler(async ({ context, input }) => {
+      try {
+        return await searchPlatformRecords(context.rt, actor(context), input);
+      } catch (err) {
+        if (err instanceof RateLimitExceededError) throw new ORPCError("TOO_MANY_REQUESTS", { message: err.message, data: { retryAfter: err.retryAfter } });
+        throw err;
+      }
+    }),
+  },
   support: {
     list: os.support.list.use(requirePlatformStaff).handler(async ({ context, input }) => {
-      return listPlatformSupportSessions(context.rt, input?.tenantId);
+      return listPlatformSupportSessions(context.rt, input?.tenantId, input?.search);
     }),
     start: os.support.start.use(requirePlatformStaff).handler(async ({ context, input }) => {
       const staffUserId = actor(context);

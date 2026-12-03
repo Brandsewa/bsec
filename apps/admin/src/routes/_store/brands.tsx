@@ -15,6 +15,7 @@ import { TableToolbar } from "../../components/data-table/table-toolbar.tsx";
 import { errorMessage } from "../../lib/errors.ts";
 import { orpc } from "../../lib/orpc.ts";
 import { MediaField } from "@bs/content-admin/media/media-field.tsx";
+import { useCreateIntent, useSearchText } from "../../lib/url-intents.ts";
 
 export const Route = createFileRoute("/_store/brands")({
   pendingComponent: () => <PageSkeleton />,
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/_store/brands")({
 export function BrandsPage() {
   const queryClient = useQueryClient();
 
-  const [queryText, setQueryText] = useState("");
+  const [queryText, setQueryText] = useSearchText();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingBrand, setEditingBrand] = useState<Brand | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Brand | null>(null);
@@ -63,6 +64,8 @@ export function BrandsPage() {
     setFormErrors({});
     setDialogOpen(true);
   };
+
+  useCreateIntent("products.write", openCreateDialog);
 
   const createMutation = useMutation(
     orpc.admin.brands.create.mutationOptions({

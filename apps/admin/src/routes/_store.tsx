@@ -4,37 +4,7 @@ import { useEffect } from "react";
 import { loadRuttlForStore } from "../lib/ruttl.ts";
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, createFileRoute, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import {
-  Puzzle,
-  BadgePercent,
-  Banknote,
-  BarChart3,
-  Clock,
-  FileText,
-  Newspaper,
-  FolderTree,
-  Home,
-  Images,
-  KeyRound,
-  UserRound,
-  Layers,
-  MapPin,
-  Menu,
-  Inbox,
-  MailPlus,
-  MessageSquareQuote,
-  Package,
-  Palette,
-  Receipt,
-  RotateCcw,
-  Settings,
-  ShoppingBag,
-  ShoppingCart,
-  Slice,
-  Tag,
-  Users,
-  Warehouse,
-} from "lucide-react";
+import { Puzzle, KeyRound, UserRound, Palette } from "lucide-react";
 import {
   Avatar,
   AvatarFallback,
@@ -56,6 +26,8 @@ import {
   type NavGroup,
 } from "@bs/ui";
 import { AppShell } from "@/components/app-shell";
+import { GlobalSearch } from "../components/global-search.tsx";
+import { NAV } from "../lib/commands.ts";
 import { fetchMe, signOut } from "../lib/auth.ts";
 import { orpc } from "../lib/orpc.ts";
 import { appHref, appIcon, isAppOn } from "../lib/app-meta.ts";
@@ -63,96 +35,8 @@ import { getActiveStoreId, setActiveStoreId } from "../lib/session.ts";
 import { clearSupportSession } from "../lib/support.ts";
 import { ActivateStore } from "../components/billing/activate-store.tsx";
 
-interface GatedItem {
-  label: string;
-  href: string;
-  icon: NonNullable<NavGroup["items"][number]["icon"]>;
-  /** Permission the store role must hold to see the item; omitted means everyone signed in. */
-  perm?: string;
-}
-interface GatedGroup {
-  label?: string;
-  icon?: NonNullable<NavGroup["items"][number]["icon"]>;
-  items: GatedItem[];
-}
-
-const nav: GatedGroup[] = [
-  {
-    items: [
-      { label: "Home", href: "/", icon: Home },
-      { label: "Analytics", href: "/analytics", icon: BarChart3, perm: "analytics.read" },
-    ],
-  },
-  {
-    label: "Orders",
-    icon: ShoppingBag,
-    items: [
-      { label: "All orders", href: "/orders", icon: ShoppingBag, perm: "orders.read" },
-      { label: "Pre-orders", href: "/preorders", icon: Clock, perm: "orders.read" },
-      { label: "Quotes", href: "/quotes", icon: MessageSquareQuote, perm: "orders.read" },
-      { label: "Abandoned checkouts", href: "/abandoned-checkouts", icon: ShoppingCart, perm: "orders.read" },
-      { label: "Returns", href: "/returns", icon: RotateCcw, perm: "orders.read" },
-    ],
-  },
-  {
-    label: "Catalog",
-    icon: Package,
-    items: [
-      { label: "Products", href: "/products", icon: Package, perm: "products.read" },
-      { label: "Categories", href: "/categories", icon: FolderTree, perm: "products.read" },
-      { label: "Collections", href: "/collections", icon: Layers, perm: "products.read" },
-      { label: "Brands", href: "/brands", icon: Tag, perm: "products.read" },
-      { label: "Locations", href: "/locations", icon: MapPin, perm: "products.read" },
-      { label: "Inventory", href: "/inventory", icon: Warehouse, perm: "products.read" },
-      { label: "Reviews", href: "/reviews", icon: MessageSquareQuote, perm: "products.read" },
-    ],
-  },
-  {
-    label: "Sell",
-    icon: Users,
-    items: [
-      { label: "Customers", href: "/customers", icon: Users, perm: "customers.read" },
-      { label: "Segments", href: "/segments", icon: Slice, perm: "customers.read" },
-      { label: "Discounts", href: "/discounts", icon: BadgePercent, perm: "discounts.write" },
-      { label: "Leads", href: "/leads", icon: MailPlus, perm: "customers.read" },
-      { label: "Form submissions", href: "/form-submissions", icon: Inbox, perm: "customers.read" },
-    ],
-  },
-  {
-    label: "Finance",
-    icon: Banknote,
-    items: [
-      { label: "Overview", href: "/finance", icon: Banknote, perm: "finance.read" },
-      { label: "Expenses", href: "/finance/expenses", icon: Receipt, perm: "finance.read" },
-      { label: "Reports", href: "/finance/reports", icon: BarChart3, perm: "finance.read" },
-    ],
-  },
-  {
-    label: "Online Store",
-    icon: Palette,
-    items: [
-      { label: "Themes", href: "/online-store/theme-library", icon: Palette, perm: "theme.publish" },
-      { label: "Pages", href: "/online-store/pages", icon: FileText, perm: "content.write" },
-      { label: "Blog", href: "/online-store/blog", icon: Newspaper, perm: "content.write" },
-      { label: "Media", href: "/online-store/media", icon: Images, perm: "content.write" },
-      { label: "Navigation", href: "/online-store/menus", icon: Menu, perm: "content.write" },
-    ],
-  },
-  {
-    // Apps home, plus any app the store pinned (added in StoreShell).
-    label: "Apps",
-    icon: Puzzle,
-    items: [{ label: "Apps", href: "/apps", icon: Puzzle, perm: "apps.manage" }],
-  },
-  {
-    // One entry: the Settings workspace has its own section navigation.
-    label: "Settings",
-    items: [{ label: "Settings", href: "/settings", icon: Settings, perm: "settings.write" }],
-  },
-];
-
 function visibleNav(permissions: readonly string[]): NavGroup[] {
-  return nav
+  return NAV
     .map((g) => ({
       ...(g.label ? { label: g.label } : {}),
       ...(g.icon ? { icon: g.icon } : {}),
@@ -249,6 +133,14 @@ function StoreShell() {
         }
         topRight={
           <>
+            <GlobalSearch
+              storeId={store.tenantId}
+              permissions={store.permissions}
+              support={!!me.support}
+              pinned={pinnedApps.map((a) => ({ key: a.key, name: a.name, href: appHref(a.key) as string }))}
+              storefrontUrl={storefrontUrl}
+              onSignOut={() => void onSignOut()}
+            />
             {me.support || !store.permissions.includes("orders.read") ? null : <StoreNotifications canSeeActivity={store.permissions.includes("settings.read")} />}
             {me.stores.length > 1 ? (
               <SimpleSelect

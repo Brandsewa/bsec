@@ -27,6 +27,8 @@ import {
   SimpleSelect,
 } from "@bs/ui";
 import { client, orpc } from "../lib/orpc.ts";
+import { useHasRole } from "../lib/user-context.tsx";
+import { useCreateIntent } from "../lib/url-intents.ts";
 
 type Tab = "published" | "draft" | "archived";
 const TABS: ReadonlyArray<{ key: Tab; label: string; empty: string }> = [
@@ -104,6 +106,12 @@ export function Templates() {
       await refresh();
     },
     onError: fail("update theme"),
+  });
+
+  const isAdmin = useHasRole("platform_admin");
+  useCreateIntent(isAdmin, () => {
+    setTab("draft");
+    setCreating(true);
   });
 
   if (isLoading) return <PageSkeleton />;

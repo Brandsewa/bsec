@@ -1,10 +1,9 @@
 import React, { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   Building2,
   Plus,
-  Search,
   ShieldAlert,
   Sliders,
 } from "lucide-react";
@@ -37,6 +36,9 @@ import {
 } from "@bs/ui";
 import { formatMoney } from "@bs/contracts/money";
 import { client } from "../lib/orpc.ts";
+import { useDebounced } from "@bs/ui/command";
+import { SearchBox } from "../components/search-box.tsx";
+import { useSearchText } from "../lib/url-intents.ts";
 import { messageOf } from "../lib/errors.ts";
 
 function statusBadge(status: string) {
@@ -59,7 +61,8 @@ function statusBadge(status: string) {
 }
 
 export function TenantsList() {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSearchText();
+  const q = useDebounced(search.trim(), 250);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -91,11 +94,12 @@ export function TenantsList() {
   };
 
   const { data: tenants, isLoading, refetch } = useQuery({
-    queryKey: ["platform", "tenants", { search, status: statusFilter }],
+    queryKey: ["platform", "tenants", { search: q, status: statusFilter }],
+    placeholderData: keepPreviousData,
     queryFn: () =>
       client.tenants
         .list({
-          search: search.trim() || undefined,
+          search: q || undefined,
           status: statusFilter !== "all" ? statusFilter : undefined,
         })
         // Deleted stores (their data is already gone) are hidden unless the Deleted filter is chosen.
@@ -181,14 +185,8 @@ export function TenantsList() {
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search by store name, slug, domain, owner email..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 h-9 text-sm"
-          />
+        <div className="flex-1">
+          <SearchBox value={search} onChange={setSearch} label="Search stores" placeholder="Search by store name, slug, domain, owner email..." />
         </div>
 
         <div className="flex items-center gap-2">

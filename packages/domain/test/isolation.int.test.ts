@@ -34,6 +34,7 @@ import {
   SETTINGS_UPDATE_FEATURES,
   SETTINGS_UPDATE_OFFER_FLAG,
   getTaxSettings,
+  searchAdminRecords,
   updateTaxSettings,
   listTaxClasses,
   createTaxClass,
@@ -1905,6 +1906,10 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await getAnalyticsOverview(rt, ctx, { from: "2026-01-01", to: "2026-01-31" });
       case "analytics.report":
         return await getAnalyticsReport(rt, ctx, { id: "sales_over_time", from: "2026-01-01", to: "2026-01-31" });
+
+      // --- Dashboard search ---
+      case "search.global":
+        return await searchAdminRecords(rt, ctx, { q: "test", types: ["order", "customer", "product"], limit: 5 });
 
       // --- Abandoned checkouts ---
       case "abandonedCheckouts.list":

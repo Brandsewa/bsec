@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Ban, Copy, Download, ExternalLink, MoreHorizontal, ShieldCheck, ShoppingBag, Tag, Trash2, Upload, UserCheck, Users, UsersRound } from "lucide-react";
+import {
+  Plus, Ban, Copy, Download, ExternalLink, MoreHorizontal, ShieldCheck, ShoppingBag, Tag, Trash2, Upload, UserCheck, Users, UsersRound } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { MetricCard, MetricCardSkeleton, PageContainer, PageHeader, PageSection, PageSkeleton, TableSkeleton, toast } from "@bs/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,6 +42,8 @@ import { downloadCsv, toCsv } from "../../lib/csv.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { client, orpc } from "../../lib/orpc.ts";
 import { useQuery as useSegmentsQuery } from "@tanstack/react-query";
+import { useCreateIntent } from "../../lib/url-intents.ts";
+import { NewCustomerDialog } from "../../components/customers/new-customer-dialog.tsx";
 
 // ---------------------------------------------------------------------------------------------------------------
 // URL state
@@ -89,6 +92,8 @@ export interface CustomersSearch {
   sort: Sort;
   page: number;
   size: number;
+  /** Opens the new customer dialog (command palette and shortcuts). */
+  create?: string | undefined;
 }
 
 /** Coerces whatever is in the address bar into a valid state. */
@@ -103,6 +108,7 @@ export function parseCustomersSearch(raw: Record<string, unknown>): CustomersSea
     from: day(raw["from"]),
     to: day(raw["to"]),
     segment: text(raw["segment"]),
+    ...(raw["create"] ? { create: "1" } : {}),
     sort: oneOf(raw["sort"], SORTS.map((s) => s.id)) ?? "created_desc",
     ...parsePaging(raw),
   };
@@ -414,6 +420,8 @@ export function CustomersPage() {
   const [newSegmentName, setNewSegmentName] = useState("");
   const [deleteAsk, setDeleteAsk] = useState<CustomerRow[] | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [newCustomerOpen, setNewCustomerOpen] = useState(false);
+  useCreateIntent("customers.write", () => setNewCustomerOpen(true));
 
   const refresh = (succeeded: Iterable<string>) => {
     sel.release(succeeded);
@@ -677,6 +685,10 @@ export function CustomersPage() {
               <Upload className="mr-1.5 size-3.5" aria-hidden />
               Import CSV
             </Button>
+            <Button size="sm" onClick={() => setNewCustomerOpen(true)}>
+              <Plus className="mr-1.5 size-3.5" aria-hidden />
+              Add customer
+            </Button>
             <Popover open={exportOpen} onOpenChange={setExportOpen}>
             <PopoverTrigger render={<Button variant="outline" size="sm" disabled={bulk.busy || total === 0} />}>
               <Download className="mr-1.5 size-3.5" aria-hidden />
@@ -698,6 +710,14 @@ export function CustomersPage() {
       />
 
       <CustomerStatsStrip />
+      <NewCustomerDialog
+        open={newCustomerOpen}
+        onOpenChange={setNewCustomerOpen}
+        onCreated={(customer) => {
+          void queryClient.invalidateQueries({ queryKey: orpc.admin.customers.list.key() });
+          go(customer.id);
+        }}
+      />
 
       <ScrollTabs value={s.view} onChange={(v) => setFilter({ view: v === "all" ? undefined : v })} tabs={VIEWS} />
 

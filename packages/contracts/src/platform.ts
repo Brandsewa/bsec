@@ -477,7 +477,7 @@ export const platformPlansContract = {
     }))),
   invoices: oc
     .route({ method: "GET", path: "/platform/plans/invoices" })
-    .input(z.object({ limit: z.number().int().optional(), offset: z.number().int().optional() }).optional())
+    .input(z.object({ search: z.string().max(100).optional(), limit: z.number().int().optional(), offset: z.number().int().optional() }).optional())
     .output(z.array(z.object({
       id: z.string(),
       tenantId: z.string(),
@@ -537,7 +537,7 @@ export const platformPlansContract = {
 export const platformSignupsContract = {
   list: oc
     .route({ method: "GET", path: "/platform/signups" })
-    .input(z.object({ limit: z.number().int().optional(), offset: z.number().int().optional() }).optional())
+    .input(z.object({ search: z.string().max(100).optional(), limit: z.number().int().optional(), offset: z.number().int().optional() }).optional())
     .output(z.array(z.object({
       id: z.string(),
       email: z.string().nullable().optional(),
@@ -647,7 +647,7 @@ export const platformMarketingContract = {
 export const platformSupportContract = {
   list: oc
     .route({ method: "GET", path: "/platform/support/sessions" })
-    .input(z.object({ tenantId: z.string().optional() }).optional())
+    .input(z.object({ search: z.string().max(100).optional(), tenantId: z.string().optional() }).optional())
     .output(z.array(SupportSessionRecordSchema)),
   start: oc
     .route({ method: "POST", path: "/platform/support/sessions" })

@@ -9,6 +9,7 @@ import { Pagination } from "../../components/data-table/pagination.tsx";
 import { downloadCsv, toCsv } from "../../lib/csv.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { client, orpc } from "../../lib/orpc.ts";
+import { useSearchText } from "../../lib/url-intents.ts";
 
 type Row = Awaited<ReturnType<typeof client.admin.leads.list>>["items"][number];
 type Tab = "all" | "subscribed" | "unsubscribed";
@@ -29,7 +30,7 @@ function LeadsPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("all");
   const [source, setSource] = useState("any");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSearchText();
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(25);
 

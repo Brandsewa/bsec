@@ -91,7 +91,14 @@ interface PageFormData {
   imageMediaId: string | null;
 }
 
-export function PagesScreen() {
+export interface PagesScreenProps {
+  /** Search text from the host app's URL; the box follows it when it changes. */
+  search?: string | undefined;
+  /** A new number above zero opens the add form (the host app's command palette). */
+  createRequest?: number | undefined;
+}
+
+export function PagesScreen({ search = "", createRequest = 0 }: PagesScreenProps = {}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -113,7 +120,12 @@ export function PagesScreen() {
   }, [rawPages]);
 
   // Search & Status filters
-  const [searchText, setSearchText] = useState("");
+  const [searchText, setSearchText] = useState(search);
+  const [seenSearch, setSeenSearch] = useState(search);
+  if (seenSearch !== search) {
+    setSeenSearch(search);
+    setSearchText(search);
+  }
   const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
 
   const filteredPages = useMemo(() => {
@@ -367,6 +379,14 @@ export function PagesScreen() {
     });
     setSheetOpen(true);
   };
+
+  const openAddRef = useRef(handleOpenAdd);
+  useEffect(() => {
+    openAddRef.current = handleOpenAdd;
+  });
+  useEffect(() => {
+    if (createRequest > 0) openAddRef.current();
+  }, [createRequest]);
 
   const handleOpenEdit = (page: PageItem) => {
     setEditingPage(page);
