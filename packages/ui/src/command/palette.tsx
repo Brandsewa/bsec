@@ -53,6 +53,13 @@ export interface CommandPaletteViewProps {
 
 const ITEM = "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm select-none data-[selected=true]:bg-muted data-[selected=true]:text-foreground sm:min-h-9";
 
+const HINTS: readonly (readonly [readonly string[], string])[] = [
+  [["↑", "↓"], "move"],
+  [["Enter"], "open"],
+  [["Ctrl/⌘", "Enter"], "new tab"],
+  [["Esc"], "close"],
+];
+
 export function CommandPaletteView(props: CommandPaletteViewProps) {
   return (
     <ModalDialog
@@ -116,7 +123,9 @@ function PaletteBody({
 
   return (
     <CommandPrimitive label="Search" shouldFilter={false} loop value={selected} onValueChange={setSelected} className="flex flex-col max-sm:h-full">
-      <div className="flex items-center gap-2 border-b border-border-soft px-3">
+      <div className="flex items-center gap-2 border-b border-border-soft p-3">
+        {/* The box, not the bare input, carries the border and the focus ring. */}
+        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border-soft px-3 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
         <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         <CommandPrimitive.Input
           value={query}
@@ -128,8 +137,9 @@ function PaletteBody({
           placeholder={placeholder}
           maxLength={100}
           enterKeyHint="go"
-          className="h-12 min-w-0 flex-1 rounded-md bg-transparent text-base outline-none focus-visible:-outline-offset-4 placeholder:text-muted-foreground sm:text-sm"
+          className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none! placeholder:text-muted-foreground sm:text-sm"
         />
+        </div>
         <button type="button" onClick={onClose} aria-label="Close search" className="rounded-md p-2 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
           <X aria-hidden="true" className="size-4" />
         </button>
@@ -169,7 +179,18 @@ function PaletteBody({
         {status === "idle" && items.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">{emptyText}</p> : null}
       </CommandPrimitive.List>
 
-      <p className="border-t border-border-soft px-3 py-2 text-[11px] text-muted-foreground max-sm:hidden">↑↓ move · Enter open · Ctrl/⌘+Enter new tab · Esc close</p>
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border-soft px-4 py-2.5 text-xs text-muted-foreground max-sm:hidden">
+        {HINTS.map(([keys, label]) => (
+          <span key={label} className="inline-flex items-center gap-1.5">
+            {keys.map((k) => (
+              <kbd key={k} className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border-soft bg-muted px-1 font-sans text-[11px] leading-none">
+                {k}
+              </kbd>
+            ))}
+            {label}
+          </span>
+        ))}
+      </p>
       <p role="status" className="sr-only">
         {status === "idle" && query.trim() ? `${items.length} result${items.length === 1 ? "" : "s"}` : ""}
       </p>

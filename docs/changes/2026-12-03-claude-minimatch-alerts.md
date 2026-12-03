@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-03
 - **Agent:** Claude
-- **Branch:** `fix/minimatch-alerts` (not merged yet)
+- **Branch:** `fix/minimatch-alerts` (merged in #354, dd45bb07)
 - **Area:** dependencies, docs
 - **Type:** fix
 - **Supersedes:** none
