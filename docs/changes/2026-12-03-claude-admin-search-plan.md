@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-03
 - **Agent:** claude
-- **Branch:** `feat/admin-search` (not merged yet)
+- **Branch:** `feat/admin-search` (merged in #353, ab8c8a5d)
 - **Area:** docs
 - **Type:** docs
 - **Supersedes:** none
