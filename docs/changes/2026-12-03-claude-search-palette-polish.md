@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-03
 - **Agent:** claude
-- **Branch:** `fix/search-palette-polish` (not merged yet)
+- **Branch:** `fix/search-palette-polish` (merged in #355, 4fb3b92e)
 - **Area:** ui (both dashboards)
 - **Type:** fix
 - **Supersedes:** none
