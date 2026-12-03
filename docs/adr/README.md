@@ -59,6 +59,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [050](050-ai-access-mcp.md) | AI access for stores over MCP: layered capabilities, OAuth connections, a permission matrix | Accepted |
 | [051](051-store-redirects.md) | Store redirects: a tenant table answered from the storefront gate | Accepted |
 | [052](052-strict-content-security-policy.md) | Enforced, nonce-based strict Content-Security-Policy on the storefront | Accepted |
-| [053](053-dashboard-search-and-shortcuts.md) | Search and keyboard shortcuts in the two dashboards | Proposed |
+| [053](053-dashboard-search-and-shortcuts.md) | Search and keyboard shortcuts in the two dashboards | Accepted |
 
 **Next number: 054.**
