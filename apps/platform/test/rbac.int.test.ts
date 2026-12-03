@@ -15,6 +15,7 @@ const U = "0199a000-0000-7000-8000-00000000abcd";
 
 /** The least-privileged role allowed to call each procedure. Every procedure in the contract must be listed. */
 const MIN_ROLE: Record<string, Role | "public"> = {
+  "search.global": "platform_support",
   "system.health": "public",
   "system.data": "platform_support",
   "system.retryJob": "platform_admin",
@@ -162,6 +163,7 @@ const MIN_ROLE: Record<string, Role | "public"> = {
 
 /** Valid-shaped inputs, so the role check (which runs first) is what decides the outcome. */
 const INPUT: Record<string, unknown> = {
+  "search.global": { q: "zz", types: ["tenant"], limit: 5 },
   "account.update": {},
   "account.revokeSession": { id: "no-such-session" },
   "system.retryJob": { jobId: "x" },

@@ -1,11 +1,10 @@
-import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import React from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Globe, RefreshCw, } from "lucide-react";
 import {
   Button,
   EmptyState,
-  Input,
   PageContainer,
   PageHeader,
   PageSkeleton,
@@ -17,13 +16,19 @@ import {
   TableRow,
 } from "@bs/ui";
 import { client } from "../lib/orpc.ts";
+import { useDebounced } from "@bs/ui/command";
+import { SearchBox } from "../components/search-box.tsx";
+import { useSearchText } from "../lib/url-intents.ts";
 
 export function Domains() {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSearchText();
+  const q = useDebounced(search.trim(), 250);
 
   const { data: domains, isLoading, refetch } = useQuery({
-    queryKey: ["platform", "domains", { search }],
-    queryFn: () => client.domains.list({ search: search.trim() || undefined }),
+    queryKey: ["platform", "domains", { search: q }],
+    queryFn: () => client.domains.list({ search: q || undefined }),
+    // The search box must stay mounted while the next result loads.
+    placeholderData: keepPreviousData,
   });
 
   if (isLoading) return <PageSkeleton />;
@@ -40,20 +45,15 @@ export function Domains() {
         }
       />
 
-      <div className="mb-4 max-w-sm">
-        <Input
-          placeholder="Filter by hostname or tenant..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="text-xs h-9"
-        />
+      <div className="mb-4">
+        <SearchBox value={search} onChange={setSearch} label="Search domains" placeholder="Hostname, store name or slug" />
       </div>
 
       {!domains || domains.length === 0 ? (
         <EmptyState
           icon={Globe}
           title="No domains found"
-          description="Custom domains will appear here once connected by stores or during provisioning."
+          description={q ? "No domain matches your search." : "Custom domains will appear here once connected by stores or during provisioning."}
         />
       ) : (
         <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">

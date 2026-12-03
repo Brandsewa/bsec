@@ -26,6 +26,8 @@ import {
 } from "@bs/ui";
 import type { PromotionView } from "@bs/contracts";
 import { client } from "../lib/orpc.ts";
+import { SearchBox } from "../components/search-box.tsx";
+import { useCreateIntent, useSearchText } from "../lib/url-intents.ts";
 import { messageOf } from "../lib/errors.ts";
 import { useHasRole } from "../lib/user-context.tsx";
 
@@ -45,6 +47,11 @@ export function Promotions() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const { data, isLoading, refetch } = useQuery({ queryKey: ["platform", "promotions"], queryFn: () => client.promotions.list() });
+  const [search, setSearch] = useSearchText();
+  useCreateIntent(isOwner, () => setCreating(true));
+  const q = search.trim().toLowerCase();
+  // The list is complete (not capped), so filtering here finds everything.
+  const shown = (data ?? []).filter((p) => !q || `${p.code} ${p.name}`.toLowerCase().includes(q));
 
   async function setActive(p: PromotionView, isActive: boolean) {
     setBusyId(p.id);
@@ -75,8 +82,12 @@ export function Promotions() {
         }
       />
 
-      {!data || data.length === 0 ? (
-        <EmptyState title="No promotions yet" description="Create a promo code for signups, or grant a free period to a store from its Billing tab." />
+      <div className="mb-4">
+        <SearchBox value={search} onChange={setSearch} label="Search promotions" placeholder="Code or name" />
+      </div>
+
+      {shown.length === 0 ? (
+        <EmptyState title={q ? "No promotions match your search" : "No promotions yet"} description="Create a promo code for signups, or grant a free period to a store from its Billing tab." />
       ) : (
         <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
           <Table>
@@ -91,7 +102,7 @@ export function Promotions() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.map((p) => (
+              {shown.map((p) => (
                 <TableRow key={p.id} className="hover:bg-muted/30">
                   <TableCell className="px-4">
                     <div className="font-mono text-xs font-semibold text-foreground">{p.code}</div>

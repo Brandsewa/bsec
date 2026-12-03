@@ -94,6 +94,23 @@ test("the demo store shows real products, orders, customers and discounts", asyn
   await expect(page.getByText("DEMO-COTTON-1").first()).toBeVisible();
 });
 
+test("search finds an order by number, and a shortcut starts a new customer", async ({ page }) => {
+  await signIn(page);
+  await openDemoStore(page);
+  const palette = page.getByTestId("command-palette");
+
+  await page.keyboard.press("Control+k");
+  await palette.getByRole("combobox").fill("ORD-00019");
+  await palette.getByRole("option", { name: /ORD-00019/ }).first().click();
+  await expect(page).toHaveURL(/\/orders\//);
+  await expect(page.getByText("ORD-00019").first()).toBeVisible();
+
+  // "C then C": nothing on the order page has focus after navigating, so the keys are shortcuts, not typing
+  await page.keyboard.press("c");
+  await page.keyboard.press("c");
+  await expect(page.getByRole("heading", { name: "New customer" })).toBeVisible();
+});
+
 test("tax settings persist across a reload", async ({ page }) => {
   await signIn(page);
   await openDemoStore(page);

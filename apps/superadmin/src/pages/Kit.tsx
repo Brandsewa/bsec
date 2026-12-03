@@ -11,7 +11,6 @@ import {
   useTheme,
   Combobox,
   MultiSelect,
-  CommandPalette,
   ResponsiveDialog,
   ResponsiveDialogTrigger,
   ResponsiveDialogContent,
@@ -34,7 +33,7 @@ import {
   MetricCardsSkeleton,
   DataTableSkeleton,
 } from "@bs/ui";
-import { Search, Sparkles, Inbox, User, Settings } from "lucide-react";
+import { Sparkles, Inbox } from "lucide-react";
 
 const SAMPLE_NOW = 1775300000000;
 const INITIAL_RANGE = {
@@ -69,7 +68,6 @@ export function Kit() {
   const [inputValue, setInputValue] = useState("");
   const [comboboxVal, setComboboxVal] = useState("in");
   const [multiVal, setMultiVal] = useState<string[]>(["electronics", "apparel"]);
-  const [cmdOpen, setCmdOpen] = useState(false);
   const [otpVal, setOtpVal] = useState("123456");
   const [date, setDate] = useState<Date | undefined>(new Date());
   const [dateTime, setDateTime] = useState<Date | undefined>(new Date());
@@ -89,10 +87,6 @@ export function Kit() {
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <Button variant="outline" size="sm" onClick={() => setCmdOpen(true)}>
-              <Search className="size-3.5 mr-1.5" />
-              Command Palette (Ctrl+K)
-            </Button>
             <ThemeToggle />
           </div>
         </div>
@@ -338,17 +332,6 @@ export function Kit() {
             <DataTableSkeleton rows={4} columns={4} />
           </div>
         </section>
-
-        {/* Command Palette Component */}
-        <CommandPalette
-          open={cmdOpen}
-          onOpenChange={setCmdOpen}
-          actions={[
-            { id: "1", label: "Go to Overview", group: "Navigation", icon: Sparkles, onSelect: () => setCmdOpen(false) },
-            { id: "2", label: "Tenants List", group: "Navigation", icon: User, onSelect: () => setCmdOpen(false) },
-            { id: "3", label: "Settings", group: "Navigation", icon: Settings, onSelect: () => setCmdOpen(false) },
-          ]}
-        />
       </div>
     </div>
   );

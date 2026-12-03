@@ -18,6 +18,7 @@ import { transitionOrder } from "../orders/state-machine.ts";
 import { transitionFulfillment } from "../orders/fulfillment-state-machine.ts";
 import { generateInvoice } from "../orders/invoices.ts";
 import { isFeatureEnabled, FeatureDisabledError } from "../features.ts";
+import { escapeLikePattern } from "../media-services.ts";
 
 export interface ListOrdersInput {
   view?: "all" | "unfulfilled" | "unpaid" | "cod_to_confirm" | "rto" | "open" | "closed" | "archived" | undefined;
@@ -127,8 +128,11 @@ export async function listAdminOrders(
     if (from && !Number.isNaN(from.getTime())) conditions.push(gte(schema.orders.placedAt, from));
     if (to && !Number.isNaN(to.getTime())) conditions.push(lt(schema.orders.placedAt, to));
     if (input.search) {
+      const term = `%${escapeLikePattern(input.search)}%`;
       conditions.push(
-        sql`(${schema.orders.number} ILIKE ${`%${input.search}%`} OR ${schema.orders.email} ILIKE ${`%${input.search}%`} OR ${schema.orders.phone} ILIKE ${`%${input.search}%`} OR ${schema.orders.shippingAddress}->>'fullName' ILIKE ${`%${input.search}%`})`,
+        sql`(${schema.orders.number} ILIKE ${term} OR ${schema.orders.email} ILIKE ${term} OR ${schema.orders.phone} ILIKE ${term} OR ${schema.orders.shippingAddress}->>'fullName' ILIKE ${term}
+          OR EXISTS (SELECT 1 FROM invoices i WHERE i.tenant_id = ${schema.orders.tenantId} AND i.order_id = ${schema.orders.id} AND i.number ILIKE ${term})
+          OR EXISTS (SELECT 1 FROM fulfillments f WHERE f.tenant_id = ${schema.orders.tenantId} AND f.order_id = ${schema.orders.id} AND f.awb ILIKE ${term}))`,
       );
     }
 

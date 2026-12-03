@@ -11,6 +11,7 @@ import { SettingsCard, SettingsPageFrame } from "../../../components/settings/se
 import { SimpleSelect } from "@bs/ui";
 import { orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
+import { useCreateIntent } from "../../../lib/url-intents.ts";
 
 export const Route = createFileRoute("/_store/settings/users")({
   pendingComponent: () => <PageSkeleton />,
@@ -41,6 +42,7 @@ export function UsersSettingsPage() {
   const revoke = useMutation(orpc.admin.memberships.revokeInvitation.mutationOptions());
 
   const [email, setEmail] = useState("");
+  useCreateIntent("staff.manage", () => document.getElementById("inviteEmail")?.focus());
   const [roleId, setRoleId] = useState("");
   const [link, setLink] = useState<string | null>(null);
   const [toRemove, setToRemove] = useState<{ id: string; email: string } | null>(null);

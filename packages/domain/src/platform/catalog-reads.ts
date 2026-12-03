@@ -1,10 +1,19 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { schema } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
+import { escapeLikePattern } from "../media-services.ts";
 import { addCustomDomain } from "../domains/service.ts";
 import { assertPlatformStaff, assertRoleAtLeast, writePlatformAudit, type AuditMeta } from "../platform-services.ts";
 
-type Page = { limit?: number | undefined; offset?: number | undefined } | undefined;
+type Page = { search?: string | undefined; limit?: number | undefined; offset?: number | undefined } | undefined;
+
+/** "contains" over any of the columns; the search text is matched literally. Filtering in SQL reaches past the list's cap. */
+function matching(search: string | undefined, ...columns: (SQLWrapper | SQL)[]): SQL | undefined {
+  const q = search?.trim();
+  if (!q) return undefined;
+  const term = `%${escapeLikePattern(q)}%`;
+  return sql`(${sql.join(columns.map((c) => sql`(${c})::text ILIKE ${term}`), sql` OR `)})`;
+}
 
 /** All hostnames across all stores with their DNS/SSL state (Super Admin → Domains). */
 export async function listPlatformDomains(rt: Runtime, page?: Page) {
@@ -24,6 +33,7 @@ export async function listPlatformDomains(rt: Runtime, page?: Page) {
     })
     .from(schema.domains)
     .innerJoin(schema.tenants, eq(schema.tenants.id, schema.domains.tenantId))
+    .where(matching(page?.search, schema.domains.hostname, schema.tenants.name, schema.tenants.slug))
     .orderBy(desc(schema.domains.createdAt))
     .limit(Math.min(page?.limit ?? 100, 500))
     .offset(page?.offset ?? 0);
@@ -80,6 +90,7 @@ export async function listPlatformInvoices(rt: Runtime, page?: Page) {
     })
     .from(schema.platformInvoices)
     .innerJoin(schema.tenants, eq(schema.tenants.id, schema.platformInvoices.tenantId))
+    .where(matching(page?.search, schema.platformInvoices.number, schema.tenants.name))
     .orderBy(desc(schema.platformInvoices.issuedAt))
     .limit(Math.min(page?.limit ?? 50, 500))
     .offset(page?.offset ?? 0);
@@ -101,6 +112,7 @@ export async function listPlatformSignups(rt: Runtime, page?: Page) {
   const rows = await rt._db.db
     .select()
     .from(schema.signupLeads)
+    .where(matching(page?.search, schema.signupLeads.email, schema.signupLeads.name, schema.signupLeads.businessName, schema.signupLeads.desiredSlug, schema.signupLeads.phone))
     .orderBy(desc(schema.signupLeads.createdAt))
     .limit(Math.min(page?.limit ?? 100, 500))
     .offset(page?.offset ?? 0);

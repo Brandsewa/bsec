@@ -6,6 +6,7 @@ import { downloadCsv, parseCsv, toCsv } from "../../lib/csv.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { client, orpc } from "../../lib/orpc.ts";
 import { fetchAllPages } from "../data-table/fetch-all.ts";
+import { useCreateIntent } from "../../lib/url-intents.ts";
 
 const refresh = (queryClient: ReturnType<typeof useQueryClient>) => {
   void queryClient.invalidateQueries({ queryKey: orpc.admin.reviews.list.key() });
@@ -58,6 +59,7 @@ function StarPicker({ value, onChange }: { value: number; onChange: (n: number) 
 export function AddReviewButton() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  useCreateIntent("products.write", () => setOpen(true));
   const [productId, setProductId] = useState("");
   const [name, setName] = useState("");
   const [rating, setRating] = useState(5);

@@ -8,6 +8,7 @@ import { Pagination } from "../../components/data-table/pagination.tsx";
 import { errorMessage } from "../../lib/errors.ts";
 import { orpc } from "../../lib/orpc.ts";
 import type { client } from "../../lib/orpc.ts";
+import { useSearchText } from "../../lib/url-intents.ts";
 
 type Row = Awaited<ReturnType<typeof client.admin.forms.list>>["items"][number];
 type Tab = "inbox" | "archived";
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/_store/form-submissions")({
 function FormSubmissionsPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("inbox");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSearchText();
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(25);
   const [open, setOpen] = useState<Row | null>(null);

@@ -3,7 +3,7 @@
 Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md`). Items are ticked only after verification; the evidence is noted next to each. "From code" means it was read in the repo but not exercised live.
 
 ## In flight
-_Nothing in flight._
+- claude · `feat/admin-search` · dashboard search and keyboard shortcuts (apps/admin, apps/superadmin, packages/ui) · 2026-12-03
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 

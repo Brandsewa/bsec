@@ -29,6 +29,7 @@ import {
   platformBrandingContract,
 } from "./platform.ts";
 import { storefrontContract } from "./storefront.ts";
+import { platformSearchContract } from "./search.ts";
 import { platformNotificationsContract } from "./notifications.ts";
 
 export * from "./admin.ts";
@@ -82,6 +83,7 @@ const sitePagesContract = {
 
 /** Platform API, served only by apps/platform (BYPASSRLS credentials). */
 export const platformContract = {
+  search: platformSearchContract,
   system: {
     health,
     data: platformSystemContract.data,
@@ -132,3 +134,4 @@ export * from "./money.ts";
 export * from "./countries.ts";
 export * from "./units.ts";
 export * from "./policy-links.ts";
+export * from "./search.ts";

@@ -111,6 +111,14 @@ test.describe.serial("Super Admin (M9)", () => {
     await page.getByText("E2E Client Store").first().click();
     await expect(page.getByRole("heading", { name: "E2E Client Store" })).toBeVisible();
 
+    // the palette finds the same store by its slug from anywhere
+    await page.goto(SUPERADMIN);
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    const palette = page.getByTestId("command-palette");
+    await palette.getByRole("combobox").fill(slug);
+    await palette.getByRole("option", { name: /E2E Client Store/ }).first().click();
+    await expect(page.getByRole("heading", { name: "E2E Client Store" })).toBeVisible();
+
     // a support session starts read-only and hands over a one-time link
     await page.getByRole("button", { name: "Support Session" }).click();
     await page.getByPlaceholder(/Investigating checkout/).fill("E2E check of the support flow");

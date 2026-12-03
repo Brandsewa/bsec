@@ -70,6 +70,12 @@ Applies to `apps/admin` (Store Admin) and `apps/superadmin` (Super Admin).
 5. **Borders (rule from 2026-10-14):** never write a bare `border`, `border-t`, `border-b`, `border-l`, `border-r` or `divide-y`. A bare border has no colour of its own and Tailwind v4 draws it in the text colour: a sharp white line in dark mode, a sharp dark line in light mode. Always name a token. Cards, tiles, inputs, toggles and popups: `border border-border`. Dividers inside a card, header or footer: `border-b border-border/60`, `border-t border-border/60`, `divide-y divide-border/60`. Hover on a bordered item must stay soft: `hover:border-foreground/25` (never `hover:border-primary/..`, which is white in dark mode). Selected state may use `border-primary` with `cn()` so it replaces the base colour. Dashed drop zones: `border-dashed border-muted-foreground/25`. `apps/admin/test/media-border-tokens.test.ts` enforces this for the media screens; follow it everywhere else.
 6. **Side drawers** (`Sheet`): on desktop about 40% of the screen. The shared `Sheet` sets its width with `data-[side=right]:` variants, so override with the same variants: `data-[side=right]:sm:w-[40vw] data-[side=right]:sm:min-w-[480px] data-[side=right]:sm:max-w-[760px]` (plain `sm:` classes lose), padding `p-5 sm:p-8`, one `gap-6` rhythm between sections, `p-5` inside section cards; full width on phones. Popups and pickers use the same padding (`p-5 sm:p-6`).
 
+## Search, shortcuts and deep links (ADR-053)
+
+A new page goes into the app's `lib/commands.ts` (never a second list). A list with a search box follows `?q=`
+(`useSearchText`), a create form opens on `?create=1` (`useCreateIntent`), and a searched list keeps its search box
+mounted while results load (`keepPreviousData`, not a page skeleton).
+
 ## 7. Mandatory Rule for New Screens & Components
 
 > **CRITICAL DIRECTIVE**: Anyone building or modifying any screens, dialogs, drawers, or components in `apps/admin` or `apps/superadmin` **MUST** follow this style guide and use the existing tokenized primitives from `@bs/ui`. Hand-rolled custom tables, inconsistent button shapes, arbitrary hex colors, raw borders without semantic tokens, and monolithic undivided settings layouts are strictly forbidden. All new views must support both light and dark modes with proper background/card contrast.

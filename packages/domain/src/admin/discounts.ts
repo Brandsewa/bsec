@@ -4,6 +4,7 @@ import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import type { Tx } from "../blog/shared.ts";
+import { escapeLikePattern } from "../media-services.ts";
 
 /** Audit row for a discount change (AGENTS.md rule 6: money settings are audited). */
 async function auditDiscount(tx: Tx, ctx: TenantContext, action: string, id: string, diff: Record<string, unknown>): Promise<void> {
@@ -152,7 +153,8 @@ export async function listAdminDiscounts(
 
     if (input.search) {
       conditions.push(
-        sql`(${schema.discounts.title} ILIKE ${`%${input.search}%`} OR ${schema.discounts.code} ILIKE ${`%${input.search}%`})`,
+        sql`(${schema.discounts.title} ILIKE ${`%${escapeLikePattern(input.search)}%`} OR ${schema.discounts.code} ILIKE ${`%${escapeLikePattern(input.search)}%`}
+          OR EXISTS (SELECT 1 FROM discount_codes dc WHERE dc.tenant_id = ${schema.discounts.tenantId} AND dc.discount_id = ${schema.discounts.id} AND upper(dc.code) = upper(${input.search.trim()})))`,
       );
     }
 

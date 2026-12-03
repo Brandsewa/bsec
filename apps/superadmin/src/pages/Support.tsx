@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Headphones } from "lucide-react";
 import {
   Button,
@@ -17,6 +17,9 @@ import {
   toast,
 } from "@bs/ui";
 import { client } from "../lib/orpc.ts";
+import { useDebounced } from "@bs/ui/command";
+import { SearchBox } from "../components/search-box.tsx";
+import { useSearchText } from "../lib/url-intents.ts";
 import { messageOf } from "../lib/errors.ts";
 import { useHasRole, useStaff } from "../lib/user-context.tsx";
 
@@ -34,9 +37,12 @@ export function Support() {
   const staff = useStaff();
   const isAdmin = useHasRole("platform_admin");
 
+  const [search, setSearch] = useSearchText();
+  const q = useDebounced(search.trim(), 250);
   const { data: sessions, isLoading, refetch } = useQuery({
-    queryKey: ["platform", "support-sessions"],
-    queryFn: () => client.support.list(),
+    queryKey: ["platform", "support-sessions", q],
+    queryFn: () => client.support.list(q ? { search: q } : {}),
+    placeholderData: keepPreviousData,
   });
 
   const run = async (id: string, action: () => Promise<unknown>, ok: string, failed: string) => {
@@ -61,8 +67,12 @@ export function Support() {
         description="Audited, time-boxed access to store admins: 60 minutes, extendable once, read-only until an admin confirms write access. Start one from a store's page."
       />
 
+      <div className="mb-4">
+        <SearchBox value={search} onChange={setSearch} label="Search support sessions" placeholder="Ticket, store name or slug" />
+      </div>
+
       {!sessions || sessions.length === 0 ? (
-        <EmptyState icon={Headphones} title="No support sessions on record" description="Sessions started by platform staff for troubleshooting are tracked here." />
+        <EmptyState icon={Headphones} title={q ? "No sessions match your search" : "No support sessions on record"} description="Sessions started by platform staff for troubleshooting are tracked here." />
       ) : (
         <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
           <Table>

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useParams, } from "@tanstack/react-router";
+import { useParams, useNavigate } from "@tanstack/react-router";
 import {
   Activity,
   AlertOctagon,
@@ -61,14 +61,19 @@ import { TenantPromotions } from "./TenantPromotions.tsx";
 import { client } from "../lib/orpc.ts";
 import { apiBase, storeAdminBase } from "../lib/config.ts";
 import { useHasRole } from "../lib/user-context.tsx";
+import { useParam } from "../lib/url-intents.ts";
 import { messageOf } from "../lib/errors.ts";
+
+const TABS = ["overview", "domains", "members", "billing", "usage", "health", "audit", "notes"] as const;
 
 export function TenantDetail() {
   const { id } = useParams({ strict: false }) as { id: string };
 
-  const [activeTab, setActiveTab] = useState<
-    "overview" | "domains" | "members" | "billing" | "usage" | "health" | "audit" | "notes"
-  >("overview");
+  // The tab lives in the URL so links and search results can open one directly.
+  const urlTab = useParam("tab");
+  const activeTab = TABS.find((t) => t === urlTab) ?? "overview";
+  const navigate = useNavigate();
+  const setActiveTab = (tab: (typeof TABS)[number]) => void navigate({ to: ".", search: { tab } as never, replace: true });
 
   // Dialog states
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);

@@ -13,6 +13,7 @@ import { assertPermission, type TenantContext } from "../context.ts";
 import { allocateSequenceNumber } from "../orders/sequences.ts";
 import { checkRateLimit, RateLimitExceededError } from "../system/rate-limit.ts";
 import { transitionOrder } from "../orders/state-machine.ts";
+import { escapeLikePattern } from "../media-services.ts";
 
 export interface SubmitQuoteRequestInput {
   productId?: string | undefined;
@@ -353,11 +354,13 @@ export async function listAdminQuotes(
     }
 
     if (query?.search?.trim()) {
-      const term = `%${query.search.trim()}%`;
+      const term = `%${escapeLikePattern(query.search.trim())}%`;
       const searchCond = or(
         ilike(quoteRequests.number, term),
         ilike(quoteRequests.name, term),
         ilike(quoteRequests.email, term),
+        ilike(quoteRequests.phone, term),
+        ilike(quoteRequests.company, term),
         ilike(quoteRequests.productTitle, term),
       );
       if (searchCond) conditions.push(searchCond);

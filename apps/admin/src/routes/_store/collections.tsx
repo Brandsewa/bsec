@@ -25,6 +25,7 @@ import { TableToolbar } from "../../components/data-table/table-toolbar.tsx";
 import { errorMessage } from "../../lib/errors.ts";
 import { openBulkEditor } from "../../lib/bulk-edit-entry.ts";
 import { orpc } from "../../lib/orpc.ts";
+import { useSearchText } from "../../lib/url-intents.ts";
 
 type CollectionStatusFilter = "all" | "active" | "draft";
 type CollectionTypeFilter = "all" | "manual" | "automated";
@@ -61,7 +62,7 @@ export function CollectionsPage() {
   const queryClient = useQueryClient();
 
   const status = search.status ?? "all";
-  const [queryText, setQueryText] = useState(search.q ?? "");
+  const [queryText, setQueryText] = useSearchText();
   const [deleteTarget, setDeleteTarget] = useState<Collection | null>(null);
 
   const statsQuery = useQuery(orpc.admin.collections.stats.queryOptions());

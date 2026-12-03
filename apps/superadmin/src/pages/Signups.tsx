@@ -1,5 +1,5 @@
 import React from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Users, } from "lucide-react";
 import {
   EmptyState,
@@ -14,11 +14,17 @@ import {
   TableRow,
 } from "@bs/ui";
 import { client } from "../lib/orpc.ts";
+import { useDebounced } from "@bs/ui/command";
+import { SearchBox } from "../components/search-box.tsx";
+import { useSearchText } from "../lib/url-intents.ts";
 
 export function Signups() {
+  const [search, setSearch] = useSearchText();
+  const q = useDebounced(search.trim(), 250);
   const { data: signups, isLoading } = useQuery({
-    queryKey: ["platform", "signups"],
-    queryFn: () => client.signups.list({ limit: 100 }),
+    queryKey: ["platform", "signups", q],
+    queryFn: () => client.signups.list({ limit: 100, ...(q ? { search: q } : {}) }),
+    placeholderData: keepPreviousData,
   });
 
   if (isLoading) return <PageSkeleton />;
@@ -30,10 +36,14 @@ export function Signups() {
         description="Prospective merchants engaging with the self-signup flow, tracked by progression step."
       />
 
+      <div className="mb-4">
+        <SearchBox value={search} onChange={setSearch} label="Search signups" placeholder="Email, name, business, slug or phone" />
+      </div>
+
       {!signups || signups.length === 0 ? (
         <EmptyState
           icon={Users}
-          title="No signup leads recorded yet"
+          title={q ? "No signups match your search" : "No signup leads recorded yet"}
           description="Inbound leads from public self-signup will appear here in real time."
         />
       ) : (
