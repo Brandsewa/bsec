@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-04
 - **Agent:** claude
-- **Branch:** `feat/invoice-design` (not merged yet)
+- **Branch:** `feat/invoice-design` (merged in #359, `061ff600`)
 - **Area:** domain, contracts, admin
 - **Type:** feature
 - **Supersedes:** none

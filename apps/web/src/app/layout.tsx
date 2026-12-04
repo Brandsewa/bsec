@@ -269,6 +269,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   }
 
   const logoWidth = typeof brandSettings?.logoWidth === "number" ? brandSettings.logoWidth : 150;
+  // The Branding logo for the theme's header (the same one the page head uses).
+  const brandLogoUrl = access.tenantId ? await getCachedBrandAssets(access.tenantId).then((a) => a.logoUrl, () => null) : null;
 
   return (
     <html lang="en" suppressHydrationWarning className={`${fontSans.variable} ${fontMono.variable}`} style={themeVars as React.CSSProperties}>
@@ -309,7 +311,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           {marketCtx?.regionState.needsPincode ? <PincodeGate error={pinError} /> : null}
           <StoreStatusBanner isBypass={access.isBypass} mode={access.mode} />
           {themeHeader ? (
-            <ThemeChrome blocks={themeHeader.blocks} renderData={themeHeader.renderData} storeName={storeName} currency={marketCtx?.currency ?? "INR"} locale={marketCtx?.locale ?? "en-IN"} />
+            <ThemeChrome blocks={themeHeader.blocks} renderData={themeHeader.renderData} storeName={storeName} logoUrl={brandLogoUrl} currency={marketCtx?.currency ?? "INR"} locale={marketCtx?.locale ?? "en-IN"} />
           ) : (
             <StoreHeader storeName={storeName} logoWidth={logoWidth} />
           )}

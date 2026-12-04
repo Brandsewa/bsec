@@ -18,6 +18,9 @@ const TYPE_LABELS: Record<string, string> = {
   boolean: "Yes / No",
 };
 
+/** Not a custom field: the product's own long description, offered wherever a field can be placed. */
+const LONG_DESCRIPTION: EditorCustomField = { key: "long_description", name: "Long description", type: "rich_text" };
+
 /** The store's product custom fields: null while loading, [] when there are none or the host has no store. */
 export function useCustomFieldList(): { fields: EditorCustomField[] | null; supported: boolean } {
   const host = useHost();
@@ -33,7 +36,8 @@ export function useCustomFieldList(): { fields: EditorCustomField[] | null; supp
       mounted = false;
     };
   }, [list]);
-  return { fields: list ? fields : [], supported: Boolean(list) };
+  const withBuiltIn = useMemo(() => (fields === null ? null : [LONG_DESCRIPTION, ...fields.filter((f) => f.key !== LONG_DESCRIPTION.key)]), [fields]);
+  return { fields: list ? withBuiltIn : [], supported: Boolean(list) };
 }
 
 const overlay: CSSProperties = { position: "fixed", inset: 0, zIndex: 2147483000, background: "rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 };

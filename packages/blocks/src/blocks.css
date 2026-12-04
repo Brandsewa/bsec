@@ -513,12 +513,17 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
 /* minmax(0, 1fr): a plain 1fr column grows to its widest content (the newsletter row), pushing the footer past the right edge on phones. */
 .bsb-site-footer-grid { display: grid; gap: 2rem; grid-template-columns: minmax(0, 1fr); }
 .bsb-site-footer-grid > *, .bsb-site-footer-stack > *, .bsb-site-footer-row > * { min-width: 0; }
-.bsb-site-footer-news form { display: flex; gap: 0.5rem; }
-.bsb-site-footer-news form .bsb-input { min-width: 0; flex: 1 1 auto; }
+.bsb-site-footer-news form { display: flex; flex-direction: column; gap: 0.5rem; }
+.bsb-site-footer-news form .bsb-input { min-width: 0; width: 100%; }
 .bsb-site-footer-news form .bsb-btn { flex: none; }
 .bsb-site-footer-news form .bsb-input { background: var(--ft-input-bg, var(--bg)); }
 .bsb-site-footer-news form .bsb-input::placeholder { color: var(--m); opacity: 1; }
 @media (min-width: 768px) { .bsb-site-footer-grid { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); } }
+/* Desktop shares: brand 30, each link column 15, newsletter 25. */
+@media (min-width: 1024px) {
+  .bsb-site-footer-grid { grid-template-columns: minmax(0, 30fr) repeat(var(--ft-cols, 3), minmax(0, 15fr)) minmax(0, 25fr); }
+  .bsb-site-footer-grid.bsb-ft-no-news { grid-template-columns: minmax(0, 30fr) repeat(var(--ft-cols, 3), minmax(0, 15fr)); }
+}
 .bsb-site-footer-title { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--m); margin: 0; }
 .bsb-site-footer-links { list-style: none; padding: 0; margin: 0.75rem 0 0; display: grid; gap: 0.5rem; font-size: 0.875rem; }
 .bsb-site-footer-links a { color: inherit; text-decoration: none; }

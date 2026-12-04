@@ -1,17 +1,16 @@
 import React from "react";
 import Link from "@/components/storefront/IntentLink.tsx";
-import type { PolicyBlock, StorefrontCoupon, StorefrontCustomField, StorefrontProductDetail, StorefrontProductOffer } from "@bs/domain";
+import type { StorefrontCoupon, StorefrontCustomField, StorefrontProductDetail, StorefrontProductOffer } from "@bs/domain";
 import { formatMoney } from "@bs/contracts/money";
 import { CouponCards } from "./CouponCards.tsx";
 import { OfferSlot } from "./OfferSlot.tsx";
 import { SvgIcon, normalizeElementOrder, type ProductDetailOptions } from "@bs/blocks";
 import { customFieldBody } from "./ProductCustomField.tsx";
-import { descriptionText } from "@/lib/description-text.ts";
+import { LONG_DESCRIPTION_KEY, longDescriptionBody } from "./long-description.tsx";
 import { RatingSummary } from "./RatingSummary.tsx";
 import { ProductGallery } from "./ProductGallery.tsx";
 import { ProductBuyProvider, SkuLine, VariantOptions, PriceBlock, PurchaseActions } from "./VariantSelector.tsx";
 import { ProductDescription } from "./ProductDescription.tsx";
-import { RichBlocks } from "@/components/storefront/RichBlocks.tsx";
 import { DeliveryEstimate } from "./DeliveryEstimate.tsx";
 import { MobileBuyBar } from "./MobileBuyBar.tsx";
 
@@ -81,10 +80,6 @@ export function ProductDetailSection({
   const lowest = prices.length > 0 ? Math.min(...prices) : 0;
   const fmt = (minor: number) => formatMoney(minor, currency, { ...(locale ? { locale } : {}) });
   const priceLabel = prices.length > 1 && Math.max(...prices) !== lowest ? `From ${fmt(lowest)}` : fmt(lowest);
-  const longDescription = descriptionText(product.descriptionJson);
-  // A formatted long description (headings, lists, links) is drawn in full under the product, where search engines and shoppers read it.
-  const richBlocks = (product.descriptionJson as { blocks?: unknown } | null)?.blocks;
-  const richDescription = Array.isArray(richBlocks) && richBlocks.length > 0 ? (richBlocks as PolicyBlock[]) : null;
   const usps = options.showUsps ? (options.usps ?? []).slice(0, 4) : [];
 
   const gallery = (
@@ -97,7 +92,8 @@ export function ProductDetailSection({
     .map((item) => {
       if (item.source === "custom_field") {
         const field = customFields.find((f) => f.key === item.fieldKey);
-        return { item, body: field ? customFieldBody(field) : null };
+        const builtIn = item.fieldKey === LONG_DESCRIPTION_KEY ? longDescriptionBody(product) : null;
+        return { item, body: field ? customFieldBody(field) : builtIn };
       }
       const text = item.text?.trim();
       return { item, body: text ? <p className="whitespace-pre-line">{text}</p> : null };
@@ -124,7 +120,7 @@ export function ProductDetailSection({
     ),
     sku: options.showSku !== false ? <SkuLine /> : null,
     description: options.showDescription ? (
-      <ProductDescription title={product.title} short={product.shortDescription?.trim() ?? ""} full={longDescription} clamp={options.showReadMore === true} />
+      <ProductDescription title={product.title} short={product.shortDescription?.trim() ?? ""} clamp={options.showReadMore === true} />
     ) : null,
     options: <VariantOptions style={options.variantStyle ?? "buttons"} card={{ showPrice: options.showVariantPrice, showBadge: options.showVariantBadge, bg: options.variantCardBg, active: options.variantCardActive, badgeBg: options.variantBadgeBg, badgeText: options.variantBadgeText }} />,
     price: <PriceBlock note={options.priceNote} />,
@@ -257,14 +253,6 @@ export function ProductDetailSection({
           </div>
         </ProductBuyProvider>
       </div>
-      {richDescription ? (
-        <section aria-labelledby="product-about" className="mt-10 max-w-3xl border-t border-border/60 pt-8">
-          <h2 id="product-about" className="text-2xl font-bold text-foreground">
-            About this product
-          </h2>
-          <RichBlocks blocks={richDescription} />
-        </section>
-      ) : null}
       {options.stickyMobileBar ? <MobileBuyBar title={product.title} priceLabel={priceLabel} /> : null}
     </div>
   );

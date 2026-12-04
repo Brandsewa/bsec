@@ -252,9 +252,9 @@ export function HeaderPanel() {
         <Field title="Navigation menu" hint="Choose a menu made in Online Store > Navigation.">
           <MenuSelect name="hf-header-menu" label="" value={asStr(p["menuHandle"]) || undefined} onChange={(v) => h.set({ menuHandle: v })} bare />
         </Field>
-        <Picker label="Logo image" value={asStr(p["logoMediaId"]) || undefined} onChange={(v) => h.set({ logoMediaId: v })} accept={["image"]} />
+        <p style={{ margin: 0, fontSize: 11, color: "#71717a" }}>The logo comes from Settings &gt; Branding. Set its size here.</p>
         <LogoSizeEditor value={p["logoSize"] as LogoSizeValue | undefined} onChange={(v) => h.set({ logoSize: v })} />
-        <Field title="Logo text" hint="Used when there is no logo image. Empty uses the store name.">
+        <Field title="Logo text" hint="Shows these words instead of the logo. Leave empty to use the logo from Branding.">
           <Text name="hf-header-logo" value={asStr(p["logoText"])} max={60} onChange={(v) => h.set({ logoText: v || undefined })} />
         </Field>
       </Group>

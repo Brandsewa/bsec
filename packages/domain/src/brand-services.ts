@@ -185,6 +185,11 @@ export async function getBrandSettingsInternal(rt: Runtime, tenantId: string) {
   });
 }
 
+const SLOT_NAMES = { favicon: "Favicon", logoLight: "Light logo", logoDark: "Dark logo", socialImage: "Social share image", appleTouchIcon: "Apple touch icon" } as const;
+
+/** A problem the merchant can fix: "Bad Request:" reaches the screen, anything else is shown as an internal error. */
+const brandError = (message: string) => new Error(`Bad Request: ${message}`);
+
 const AUDIT_BRAND_FIELDS = [
   "logoLightMediaId",
   "logoDarkMediaId",
@@ -223,7 +228,7 @@ async function validateMediaSlot(
     .limit(1);
 
   if (!row) {
-    throw new Error(`Media asset '${mediaId}' not found for slot '${slot}' or access denied.`);
+    throw brandError(`${SLOT_NAMES[slot]}: that image is no longer in your media library. Choose or upload it again.`);
   }
 
   const mime = row.mime.toLowerCase().trim();
@@ -231,27 +236,27 @@ async function validateMediaSlot(
 
   if (slot === "favicon") {
     if (!FAVICON_ALLOWED_MIMES.includes(mime as (typeof FAVICON_ALLOWED_MIMES)[number])) {
-      throw new Error(`Invalid media format '${row.mime}' for favicon. Allowed formats: PNG, ICO, SVG.`);
+      throw brandError(`Favicon: Invalid media format '${row.mime}'. Upload a square PNG, ICO or SVG file.`);
     }
     if (bytes > MAX_FAVICON_BYTES) {
-      throw new Error(`Favicon file size (${bytes} bytes) exceeds maximum allowed limit of 512 KB.`);
+      throw brandError(`Favicon is ${Math.ceil(bytes / 1024)} KB. Upload a file of 512 KB or less.`);
     }
     if (row.width && row.height && row.width !== row.height) {
-      throw new Error("Favicon must be square (width equals height).");
+      throw brandError(`Favicon must be square (1:1). This image is ${row.width} x ${row.height} px. Upload one with equal width and height, for example 512 x 512 px.`);
     }
   } else if (slot === "logoLight" || slot === "logoDark") {
     if (!LOGO_ALLOWED_MIMES.includes(mime as (typeof LOGO_ALLOWED_MIMES)[number])) {
-      throw new Error(`Invalid media format '${row.mime}' for ${slot}. Allowed formats: PNG, JPEG, WebP, SVG.`);
+      throw brandError(`${SLOT_NAMES[slot]}: Invalid media format '${row.mime}'. Upload a PNG, JPEG, WebP or SVG file.`);
     }
     if (bytes > MAX_BRAND_MEDIA_BYTES) {
-      throw new Error(`Media file size for ${slot} (${bytes} bytes) exceeds maximum allowed limit of 5 MB.`);
+      throw brandError(`${SLOT_NAMES[slot]} is ${(bytes / 1024 / 1024).toFixed(1)} MB. Upload a file of 5 MB or less.`);
     }
   } else if (slot === "socialImage" || slot === "appleTouchIcon") {
     if (!SOCIAL_IMAGE_ALLOWED_MIMES.includes(mime as (typeof SOCIAL_IMAGE_ALLOWED_MIMES)[number])) {
-      throw new Error(`Invalid media format '${row.mime}' for ${slot}. Allowed formats: PNG, JPEG, WebP, SVG.`);
+      throw brandError(`${SLOT_NAMES[slot]}: Invalid media format '${row.mime}'. Upload a PNG, JPEG, WebP or SVG file.`);
     }
     if (bytes > MAX_BRAND_MEDIA_BYTES) {
-      throw new Error(`Media file size for ${slot} (${bytes} bytes) exceeds maximum allowed limit of 5 MB.`);
+      throw brandError(`${SLOT_NAMES[slot]} is ${(bytes / 1024 / 1024).toFixed(1)} MB. Upload a file of 5 MB or less.`);
     }
   }
 
@@ -279,7 +284,7 @@ async function validateMediaSlot(
     }
 
     if (svgText && isUnsafeSvgContent(svgText)) {
-      throw new Error(`Unsafe SVG for slot '${slot}': file contains disallowed scripts or external references.`);
+      throw brandError(`${SLOT_NAMES[slot]}: Unsafe SVG. It contains scripts or links to other sites. Export a clean SVG or upload a PNG.`);
     }
   }
 }

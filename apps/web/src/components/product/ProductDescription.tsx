@@ -5,14 +5,13 @@ import { ModalDialog } from "@bs/blocks/native-dialog";
 import { paragraphs } from "@/lib/description-text.ts";
 
 /**
- * The short description cut after two lines with a "Read more" link that opens the full description in a popup.
- * `full` is the product's long description; without one the popup shows the short text in full.
+ * The short description cut after two lines with a "Read more" link that opens it in full in a popup. The long
+ * description is not shown here: a theme places it itself (accordion row or `{{field:long_description}}` in a tab).
  */
-export function ProductDescription({ title, short, full, clamp }: { title: string; short: string; full: string; clamp: boolean }) {
+export function ProductDescription({ title, short, clamp }: { title: string; short: string; clamp: boolean }) {
   const [open, setOpen] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const textRef = useRef<HTMLParagraphElement>(null);
-  const preview = short || full;
 
   useEffect(() => {
     const el = textRef.current;
@@ -21,25 +20,22 @@ export function ProductDescription({ title, short, full, clamp }: { title: strin
     check();
     window.addEventListener("resize", check);
     return () => window.removeEventListener("resize", check);
-  }, [clamp, preview]);
+  }, [clamp, short]);
 
-  if (!preview) return null;
-  if (!clamp) return <p className="text-base leading-relaxed text-muted-foreground">{preview}</p>;
-
-  const popupText = full || short;
-  const canOpen = overflowing || (full !== "" && full !== preview);
+  if (!short) return null;
+  if (!clamp) return <p className="text-base leading-relaxed text-muted-foreground">{short}</p>;
 
   return (
     <div>
       <p ref={textRef} className="line-clamp-2 text-base leading-relaxed text-muted-foreground">
-        {preview}
+        {short}
       </p>
-      {canOpen ? (
+      {overflowing ? (
         <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className="mt-1 text-sm font-medium text-foreground underline underline-offset-4 hover:no-underline">
           Read more
         </button>
       ) : null}
-      {open ? <DescriptionDialog title={title} text={popupText} onClose={() => setOpen(false)} /> : null}
+      {open ? <DescriptionDialog title={title} text={short} onClose={() => setOpen(false)} /> : null}
     </div>
   );
 }
