@@ -4029,6 +4029,7 @@ export const adminContract = {
               type: z.string(),
               issuedAt: z.string(),
               totals: z.unknown(),
+              duplicateOf: z.string().nullable().optional(),
             }),
           ),
           events: z.array(
@@ -4215,6 +4216,10 @@ export const adminContract = {
       .route({ method: "POST", path: "/admin/orders/{id}/confirm" })
       .input(z.object({ id: z.string().uuid() }))
       .output(z.object({ success: z.boolean() })),
+    revertStatus: oc
+      .route({ method: "POST", path: "/admin/orders/{id}/revert-status" })
+      .input(z.object({ id: z.string().uuid(), to: z.enum(["unfulfilled", "in_progress", "fulfilled"]) }))
+      .output(z.object({ success: z.boolean(), status: z.string() })),
     advance: oc
       .route({ method: "POST", path: "/admin/orders/{id}/advance" })
       .input(

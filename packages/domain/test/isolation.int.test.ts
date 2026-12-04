@@ -314,6 +314,7 @@ import {
   type TenantContext,
   confirmAdminOrder,
   advanceAdminOrder,
+  revertAdminOrderStatus,
   shipAdminOrderItems,
   listAdminReturns,
   requestReturn,
@@ -1477,6 +1478,7 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       }
       case "orders.confirm":
       case "orders.advance":
+      case "orders.revertStatus":
       case "orders.ship":
       case "returns.list":
       case "returns.act": {
@@ -1488,6 +1490,10 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         });
         if (procPath === "orders.confirm") return await confirmAdminOrder(rt, ctx, { id: draft.orderId });
         if (procPath === "orders.advance") return await advanceAdminOrder(rt, ctx, { id: draft.orderId, to: "shipped" });
+        if (procPath === "orders.revertStatus") {
+          await confirmAdminOrder(rt, ctx, { id: draft.orderId });
+          return await revertAdminOrderStatus(rt, ctx, { id: draft.orderId, to: "unfulfilled" });
+        }
         if (procPath === "orders.ship") {
           const [line] = await getAdminOrderDetail(rt, ctx, { id: draft.orderId }).then((d) => d.items);
           return await shipAdminOrderItems(rt, ctx, { id: draft.orderId, items: [{ orderItemId: line!.id, quantity: 1 }] });

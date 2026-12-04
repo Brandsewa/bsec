@@ -60,5 +60,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [051](051-store-redirects.md) | Store redirects: a tenant table answered from the storefront gate | Accepted |
 | [052](052-strict-content-security-policy.md) | Enforced, nonce-based strict Content-Security-Policy on the storefront | Accepted |
 | [053](053-dashboard-search-and-shortcuts.md) | Search and keyboard shortcuts in the two dashboards | Accepted |
+| [054](054-order-status-revert-and-one-invoice.md) | Staff can step an order status back; one tax invoice per order | Accepted |
 
 **Next number: 054.**

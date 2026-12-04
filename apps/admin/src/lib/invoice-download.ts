@@ -7,13 +7,22 @@ import { getSupportStoreId, getSupportToken } from "./support.ts";
  * send `x-store-id`, same reason as the Finance CSV export).
  */
 export async function downloadInvoicePdf(invoiceId: string, fallbackName: string): Promise<void> {
+  await downloadPdf(`/api/admin/billing/invoices/${encodeURIComponent(invoiceId)}/pdf`, fallbackName);
+}
+
+/** The store's own GST invoice or credit note for a customer order. */
+export async function downloadOrderInvoicePdf(invoiceId: string, fallbackName: string): Promise<void> {
+  await downloadPdf(`/api/admin/orders/invoices/${encodeURIComponent(invoiceId)}/pdf`, fallbackName);
+}
+
+async function downloadPdf(path: string, fallbackName: string): Promise<void> {
   const headers: Record<string, string> = {};
   const support = getSupportToken();
   const storeId = support ? getSupportStoreId() : getActiveStoreId();
   if (support) headers["x-support-token"] = support;
   if (storeId) headers["x-store-id"] = storeId;
 
-  const res = await fetch(`${apiBase()}/api/admin/billing/invoices/${encodeURIComponent(invoiceId)}/pdf`, { credentials: "include", headers });
+  const res = await fetch(`${apiBase()}${path}`, { credentials: "include", headers });
   if (!res.ok) {
     let message = `Download failed (${res.status})`;
     try {

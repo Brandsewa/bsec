@@ -312,7 +312,8 @@ export async function getAdminOrderDetail(
     const invoices = await tx
       .select()
       .from(schema.invoices)
-      .where(eq(schema.invoices.orderId, input.id));
+      .where(eq(schema.invoices.orderId, input.id))
+      .orderBy(asc(schema.invoices.createdAt), asc(schema.invoices.number));
 
     const events = await tx
       .select()
@@ -390,7 +391,9 @@ export async function getAdminOrderDetail(
         shippedAt: f.shippedAt ? f.shippedAt.toISOString() : null,
         deliveredAt: f.deliveredAt ? f.deliveredAt.toISOString() : null,
       })),
-      invoices: invoices.map((inv) => ({
+      invoices: invoices.map((inv, index) => ({
+        // Set on extra tax invoices issued before one-per-order was enforced: the number of the original.
+        duplicateOf: inv.type === "invoice" ? (invoices.slice(0, index).find((o) => o.type === "invoice")?.number ?? null) : null,
         id: inv.id,
         number: inv.number,
         fy: inv.fy,
@@ -1600,7 +1603,21 @@ export async function createAdminOrderInvoice(
   input: { id: string },
 ) {
   assertPermission(ctx, "orders.write");
-  const inv = await generateInvoice(rt, ctx, { orderId: input.id });
+  const inv = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const created = await generateInvoice(rt, ctx, { orderId: input.id }, tx);
+    if (!created.alreadyIssued) {
+      await tx.insert(schema.auditLogs).values({
+        tenantId: ctx.tenantId,
+        actorType: ctx.actor.type,
+        actorId: ctx.actor.type === "staff" ? ctx.actor.userId : null,
+        action: "order.invoice_created",
+        targetType: "order",
+        targetId: input.id,
+        diff: { invoiceId: created.invoiceId, number: created.number },
+      });
+    }
+    return created;
+  });
   return {
     invoiceId: inv.invoiceId,
     invoiceNumber: inv.number,

@@ -90,6 +90,8 @@ export interface GenerateInvoiceResult {
   issuedAt: Date;
   totals: InvoiceTotals;
   lineItems: TaxLineCalculation[];
+  /** True when the order already had its invoice and that one was returned instead of issuing another. */
+  alreadyIssued?: boolean;
 }
 
 export { normalizeState } from "./tax-engine.ts";
@@ -188,14 +190,40 @@ export async function generateInvoice(
   tx?: Db,
 ): Promise<GenerateInvoiceResult> {
   const runner = async (db: Db): Promise<GenerateInvoiceResult> => {
-    // 1. Fetch order and items
+    // 1. Fetch order and items. The row lock serialises concurrent requests (double clicks), so the
+    // "already invoiced" check below cannot be passed twice.
     const [order] = await db
       .select()
       .from(orders)
-      .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, input.orderId)));
+      .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, input.orderId)))
+      .for("update");
 
     if (!order) {
       throw new Error(`Order not found: ${input.orderId}`);
+    }
+
+    // One tax invoice per order (ADR-054): a second request returns the first one. Corrections are credit notes.
+    // Not a unique index: stores already hold duplicate numbers issued before this rule, and an issued number is never deleted.
+    if ((input.type ?? "invoice") === "invoice") {
+      const [existing] = await db
+        .select()
+        .from(invoices)
+        .where(and(eq(invoices.tenantId, ctx.tenantId), eq(invoices.orderId, input.orderId), eq(invoices.type, "invoice")))
+        .orderBy(invoices.createdAt, invoices.number)
+        .limit(1);
+
+      if (existing) {
+        return {
+          invoiceId: existing.id,
+          number: existing.number,
+          fy: existing.fy,
+          type: "invoice",
+          issuedAt: existing.issuedAt,
+          totals: existing.totals as unknown as InvoiceTotals,
+          lineItems: [],
+          alreadyIssued: true,
+        };
+      }
     }
 
     // Idempotency: if credit note for this return already exists, return it
@@ -425,7 +453,8 @@ export async function generateInvoice(
         // A business order carries the buyer's GSTIN on its billing address (entered at checkout); an explicit value wins.
         buyerGstin: input.buyerGstin ?? ((order.billingAddress as { taxId?: string } | null | undefined)?.taxId || null),
         placeOfSupplyState: destinationState,
-        totals: totals as unknown as Record<string, unknown>,
+        // The lines are snapshotted with the totals so the PDF always shows what was invoiced.
+        totals: { ...totals, lines: lineCalculations } as unknown as Record<string, unknown>,
         returnId: input.returnId ?? null,
         parentInvoiceId: input.parentInvoiceId ?? null,
       })

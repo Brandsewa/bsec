@@ -249,6 +249,125 @@ export async function shipAdminOrderItems(rt: Runtime, ctx: TenantContext, input
   });
 }
 
+export type RevertTarget = "unfulfilled" | "in_progress" | "fulfilled";
+
+/**
+ * Step an order back when staff marked it by mistake (ADR-054). Deliberately separate from the forward state machines,
+ * which stay strict for couriers, jobs and shoppers.
+ *
+ * - unfulfilled / in_progress: cancels the hand-made shipments and sets every unit back to unshipped.
+ * - fulfilled: takes back "delivered" on a prepaid order.
+ *
+ * Stock stays taken (it comes back only if the order is cancelled, and confirming again does not take it twice).
+ * Anything that already moved money or books is refused: those are undone by a refund or a return.
+ */
+export async function revertAdminOrderStatus(rt: Runtime, ctx: TenantContext, input: { id: string; to: RevertTarget }) {
+  assertPermission(ctx, "orders.write");
+
+  return await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(schema.orders)
+      .where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, input.id)))
+      .for("update");
+    if (!order) throw new Error("Not Found: Order not found");
+
+    const from = order.status;
+    const allowed: Record<RevertTarget, string[]> = {
+      unfulfilled: ["confirmed", "processing", "partially_fulfilled", "fulfilled"],
+      in_progress: ["processing", "partially_fulfilled", "fulfilled"],
+      fulfilled: ["delivered"],
+    };
+    if (!allowed[input.to].includes(from)) {
+      throw new Error(
+        from === "delivered"
+          ? "Precondition: A delivered order can only go back to Fulfilled first"
+          : `Precondition: A ${from.replace(/_/g, " ")} order can't be moved back to ${input.to.replace(/_/g, " ")}`,
+      );
+    }
+
+    // "delivered" posts the sale to the books unless the money was already recorded at payment time.
+    if (from === "delivered" && order.paymentStatus !== "paid") {
+      throw new Error("Precondition: Delivery recorded the money for this order in your books. Use a return or refund instead");
+    }
+
+    const [existingReturn] = await tx
+      .select({ id: schema.returns.id })
+      .from(schema.returns)
+      .where(and(eq(schema.returns.tenantId, ctx.tenantId), eq(schema.returns.orderId, input.id)))
+      .limit(1);
+    if (existingReturn) throw new Error("Precondition: This order has a return, so its status can't be changed back");
+
+    const shipments = await tx
+      .select({ id: schema.fulfillments.id, status: schema.fulfillments.status })
+      .from(schema.fulfillments)
+      .where(and(eq(schema.fulfillments.tenantId, ctx.tenantId), eq(schema.fulfillments.orderId, input.id)));
+    if (shipments.some((f) => f.status === "rto" || f.status === "rto_delivered")) {
+      throw new Error("Precondition: This shipment is being returned to origin");
+    }
+    const live = shipments.filter((f) => f.status !== "cancelled");
+    const now = new Date();
+
+    let status: OrderStatus;
+    let fulfillmentStatus: string;
+    if (input.to === "fulfilled") {
+      status = "fulfilled";
+      fulfillmentStatus = "fulfilled";
+      for (const f of live) {
+        await tx
+          .update(schema.fulfillments)
+          .set({ status: "in_transit", deliveredAt: null, updatedAt: now })
+          .where(and(eq(schema.fulfillments.tenantId, ctx.tenantId), eq(schema.fulfillments.id, f.id)));
+      }
+    } else {
+      status = input.to === "unfulfilled" ? "pending" : "confirmed";
+      fulfillmentStatus = "unfulfilled";
+      for (const f of live) {
+        await tx
+          .update(schema.fulfillments)
+          .set({ status: "cancelled", deliveredAt: null, updatedAt: now })
+          .where(and(eq(schema.fulfillments.tenantId, ctx.tenantId), eq(schema.fulfillments.id, f.id)));
+      }
+      await tx
+        .update(schema.orderItems)
+        .set({ fulfilledQty: 0 })
+        .where(and(eq(schema.orderItems.tenantId, ctx.tenantId), eq(schema.orderItems.orderId, input.id)));
+    }
+
+    await tx
+      .update(schema.orders)
+      .set({ status, fulfillmentStatus, updatedAt: now })
+      .where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, input.id)));
+
+    const label = { unfulfilled: "Unfulfilled", in_progress: "In progress", fulfilled: "Fulfilled" }[input.to];
+    const actorId = ctx.actor.type === "staff" ? ctx.actor.userId : null;
+    await tx.insert(schema.orderEvents).values({
+      tenantId: ctx.tenantId,
+      orderId: input.id,
+      type: "order.revert",
+      message: `Order status changed back to ${label}`,
+      data: { from, to: status },
+      actorType: ctx.actor.type,
+      actorId,
+      visibleToCustomer: false,
+    });
+    await tx.insert(schema.auditLogs).values({
+      tenantId: ctx.tenantId,
+      actorType: ctx.actor.type,
+      actorId,
+      action: "order.status_reverted",
+      targetType: "order",
+      targetId: input.id,
+      diff: {
+        before: { status: from, fulfillmentStatus: order.fulfillmentStatus },
+        after: { status, fulfillmentStatus },
+      },
+    });
+
+    return { success: true as const, status };
+  });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Returns
 // ---------------------------------------------------------------------------------------------
