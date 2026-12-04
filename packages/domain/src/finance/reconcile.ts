@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import { handleFinancePost } from "./post-events.ts";
 import { runRecurringExpenses } from "./expenses.ts";
@@ -132,8 +132,8 @@ export async function reconcileTenant(
             and(
               eq(schema.refunds.tenantId, tenantId),
               eq(schema.refunds.status, "succeeded"),
-              gte(schema.refunds.createdAt, win.since),
-              lte(schema.refunds.createdAt, win.until),
+              sql`coalesce(${schema.refunds.completedAt}, ${schema.refunds.createdAt}) >= ${win.since.toISOString()}::timestamptz`,
+              sql`coalesce(${schema.refunds.completedAt}, ${schema.refunds.createdAt}) <= ${win.until.toISOString()}::timestamptz`,
             ),
           )
           .orderBy(desc(schema.refunds.createdAt))

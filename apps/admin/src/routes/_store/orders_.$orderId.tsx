@@ -14,6 +14,7 @@ import { orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { downloadOrderInvoicePdf } from "../../lib/invoice-download.ts";
 import { StatusBadge, money } from "../../components/order-parts.tsx";
+import { REFUND_STATUS_LABELS, RefundActions } from "../../components/refund-actions.tsx";
 
 export const Route = createFileRoute("/_store/orders_/$orderId")({
   pendingComponent: () => <PageSkeleton />,
@@ -82,6 +83,7 @@ function OrderDetailPage() {
   const [refundOpen, setRefundOpen] = useState(false);
   const [refundRupees, setRefundRupees] = useState("");
   const [refundReason, setRefundReason] = useState("");
+  const [refundConfirm, setRefundConfirm] = useState(false);
 
   const [revertTo, setRevertTo] = useState<"unfulfilled" | "in_progress" | "fulfilled" | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -167,15 +169,22 @@ function OrderDetailPage() {
       onError,
     }),
   );
+  const refundLog = useQuery(orpc.admin.refunds.list.queryOptions({ input: { orderId, pageSize: 100 } }));
+  const afterRefund = () => {
+    setRefundOpen(false);
+    setRefundConfirm(false);
+    void queryClient.invalidateQueries({ queryKey: orpc.admin.refunds.key() });
+    refresh();
+  };
   const refund = useMutation(
     orpc.admin.orders.refund.mutationOptions({
-      onSuccess: () => {
-        toast.success("Refund recorded.");
-        setRefundOpen(false);
+      onSuccess: (r) => {
+        toast.success(r.status === "succeeded" ? "Refund sent." : r.status === "processing" ? "Refund is processing. Check it in the refund list." : "Refund recorded as pending. Mark it paid once you have sent the money.");
         setRefundReason("");
-        refresh();
+        afterRefund();
       },
-      onError,
+      // A refused gateway refund is still logged, so the list is reloaded too.
+      onError: (e) => { onError(e); afterRefund(); },
     }),
   );
   const invoice = useMutation(
@@ -472,6 +481,26 @@ function OrderDetailPage() {
             </Card>
           ) : null}
 
+          {refundLog.data?.items.length ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Refunds</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-3">
+                {refundLog.data.items.map((r) => (
+                  <div key={r.id} className="grid gap-1.5 text-sm">
+                    <Row label={REFUND_STATUS_LABELS[r.status] ?? r.status} value={money(r.amount, r.currency)} />
+                    <p className="text-muted-foreground text-xs break-all">
+                      {new Date(r.createdAt).toLocaleDateString("en-IN", { dateStyle: "medium" })}
+                      {r.reference ? ` · Ref ${r.reference}` : ""}
+                      {r.failureReason ? ` · ${r.failureReason}` : ""}
+                    </p>
+                    <RefundActions refund={r} />
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
           <Card>
             <CardHeader>
               <CardTitle>Summary</CardTitle>
@@ -683,29 +712,43 @@ function OrderDetailPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={refundOpen} onOpenChange={setRefundOpen}>
+      <Dialog open={refundOpen} onOpenChange={(open) => { setRefundOpen(open); setRefundConfirm(false); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Refund {order.number}</DialogTitle>
-            <DialogDescription>Order total {money(order.grandTotal, order.currency ?? "INR")}. Enter the amount to refund in the order currency.</DialogDescription>
+            <DialogTitle>{refundConfirm ? `Confirm refund of ${money(Math.round(Number(refundRupees) * 100), order.currency ?? "INR")}` : `Refund ${order.number}`}</DialogTitle>
+            <DialogDescription>
+              {refundConfirm
+                ? "An online payment is sent back through the payment gateway straight away and cannot be undone. Cash on delivery and other offline payments are recorded as pending: send the money yourself, then mark it as paid."
+                : `Order total ${money(order.grandTotal, order.currency ?? "INR")}. Enter the amount to refund in the order currency.`}
+            </DialogDescription>
           </DialogHeader>
-          <Field>
-            <FieldLabel htmlFor="refund-amount">Amount ({order.currency ?? "INR"})</FieldLabel>
-            <Input id="refund-amount" inputMode="decimal" value={refundRupees} onChange={(e) => setRefundRupees(e.target.value)} />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="refund-reason">Reason</FieldLabel>
-            <Input id="refund-reason" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} placeholder="Optional" />
-          </Field>
+          {refundConfirm ? (
+            <div className="grid gap-1 text-sm">
+              <Row label="Order" value={order.number} />
+              <Row label="Customer" value={customerName ?? order.email ?? "Unknown"} />
+              <Row label="Reason" value={refundReason.trim() || "Not given"} />
+            </div>
+          ) : (
+            <>
+              <Field>
+                <FieldLabel htmlFor="refund-amount">Amount ({order.currency ?? "INR"})</FieldLabel>
+                <Input id="refund-amount" inputMode="decimal" value={refundRupees} onChange={(e) => setRefundRupees(e.target.value)} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="refund-reason">Reason</FieldLabel>
+                <Input id="refund-reason" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} placeholder="Optional" />
+              </Field>
+            </>
+          )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRefundOpen(false)}>
-              Cancel
+            <Button variant="outline" onClick={() => (refundConfirm ? setRefundConfirm(false) : setRefundOpen(false))}>
+              {refundConfirm ? "Go back" : "Cancel"}
             </Button>
             <Button
               disabled={refund.isPending || !(Number(refundRupees) > 0)}
-              onClick={() => refund.mutate({ id: orderId, amount: Math.round(Number(refundRupees) * 100), ...(refundReason.trim() ? { reason: refundReason.trim() } : {}) })}
+              onClick={() => (refundConfirm ? refund.mutate({ id: orderId, amount: Math.round(Number(refundRupees) * 100), ...(refundReason.trim() ? { reason: refundReason.trim() } : {}) }) : setRefundConfirm(true))}
             >
-              {refund.isPending ? "Refunding..." : "Refund"}
+              {refund.isPending ? "Refunding..." : refundConfirm ? "Confirm refund" : "Review refund"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -317,6 +317,10 @@ import {
   revertAdminOrderStatus,
   shipAdminOrderItems,
   listAdminReturns,
+  listAdminRefunds,
+  markRefundPaid,
+  resolveProcessingRefund,
+  cancelPendingRefund,
   requestReturn,
   actOnReturn,
   cancelReturn,
@@ -968,6 +972,10 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
     expect(adminProcedures).toContain("orders.confirm");
     expect(adminProcedures).toContain("orders.advance");
     expect(adminProcedures).toContain("orders.ship");
+    expect(adminProcedures).toContain("refunds.list");
+    expect(adminProcedures).toContain("refunds.markPaid");
+    expect(adminProcedures).toContain("refunds.resolve");
+    expect(adminProcedures).toContain("refunds.cancel");
     expect(adminProcedures).toContain("returns.list");
     expect(adminProcedures).toContain("returns.act");
     expect(adminProcedures).toContain("customers.list");
@@ -987,6 +995,20 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
     expect(platformProcedures).toContain("list");
     expect(platformProcedures).toContain("get");
   });
+
+  /** A refund of the caller's own store in the given state, for the refund actions (ADR-055). */
+  async function openRefund(rt: Runtime, ctx: TenantContext, status: "pending" | "processing") {
+    const draft = await createAdminDraftOrder(rt, ctx, {
+      email: `refund-${Date.now()}@test.com`,
+      phone: "+919876543210",
+      shippingAddress: { line1: "123 MG Road", city: "Bengaluru", stateCode: "KA", pincode: "560001" },
+      items: [{ variantId: testVariantA, quantity: 1 }],
+    });
+    return await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+      const [row] = await tx.insert(schema.refunds).values({ tenantId: ctx.tenantId, orderId: draft.orderId, amount: 100, status }).returning({ id: schema.refunds.id });
+      return row!.id;
+    });
+  }
 
   /** Custom fields need the Growth plan (owner decision 2026-10-17): give store A one before exercising them. */
   async function ensureGrowthPlan(tenantId: string) {
@@ -1476,6 +1498,14 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         await archiveOrders(rt, ctx, { ids: [draft.orderId] });
         return await deleteOrders(rt, ctx, { ids: [draft.orderId] });
       }
+      case "refunds.list":
+        return await listAdminRefunds(rt, ctx);
+      case "refunds.markPaid":
+        return await markRefundPaid(rt, ctx, { id: await openRefund(rt, ctx, "pending"), method: "cash" });
+      case "refunds.resolve":
+        return await resolveProcessingRefund(rt, ctx, { id: await openRefund(rt, ctx, "processing"), outcome: "failed" });
+      case "refunds.cancel":
+        return await cancelPendingRefund(rt, ctx, { id: await openRefund(rt, ctx, "pending") });
       case "orders.confirm":
       case "orders.advance":
       case "orders.revertStatus":

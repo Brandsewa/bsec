@@ -102,9 +102,9 @@ const salesInner = (p: P): SQL => sql`
   FROM orders o WHERE ${ordersIn(p)} GROUP BY 1`;
 const refundsFrom = (p: P): SQL => sql`
   FROM refunds r JOIN orders o ON o.tenant_id = r.tenant_id AND o.id = r.order_id
-  WHERE r.tenant_id = ${p.tenantId} AND r.status IN ('succeeded', 'processed') AND o.currency = ${p.currency} AND ${within(sql`r.created_at`, p)}`;
+  WHERE r.tenant_id = ${p.tenantId} AND r.status IN ('succeeded', 'processed') AND o.currency = ${p.currency} AND ${within(sql`coalesce(r.completed_at, r.created_at)`, p)}`;
 const refundsInner = (p: P): SQL =>
-  sql`SELECT ${bucketOf(sql`r.created_at`, p)} AS bucket, count(*) AS refunds, sum(r.amount) AS returns ${refundsFrom(p)} GROUP BY 1`;
+  sql`SELECT ${bucketOf(sql`coalesce(r.completed_at, r.created_at)`, p)} AS bucket, count(*) AS refunds, sum(r.amount) AS returns ${refundsFrom(p)} GROUP BY 1`;
 const itemsInner = (p: P): SQL => sql`
   SELECT ${bucketOf(sql`o.placed_at`, p)} AS bucket, count(DISTINCT o.id) AS orders, COALESCE(sum(oi.quantity), 0) AS items
   FROM orders o LEFT JOIN order_items oi ON oi.tenant_id = o.tenant_id AND oi.order_id = o.id

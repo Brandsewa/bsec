@@ -1,0 +1,116 @@
+import { useId, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { formatMoney } from "@bs/contracts/money";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input, SimpleSelect, toast } from "@bs/ui";
+import { errorMessage } from "../lib/errors.ts";
+import { orpc } from "../lib/orpc.ts";
+
+export const REFUND_STATUS_LABELS: Record<string, string> = { pending: "Pending", processing: "Processing", succeeded: "Succeeded", failed: "Failed", cancelled: "Cancelled" };
+
+const PAY_METHODS = [
+  { value: "upi", label: "UPI" },
+  { value: "bank_transfer", label: "Bank transfer" },
+  { value: "cash", label: "Cash" },
+  { value: "other", label: "Other" },
+] as const;
+type PayMethod = (typeof PAY_METHODS)[number]["value"];
+
+export interface RefundSummary {
+  id: string;
+  orderNumber: string;
+  amount: number;
+  currency: string;
+  status: string;
+}
+
+type Step = "pay" | "cancel" | "succeeded" | "failed";
+
+const localToday = () => new Date().toLocaleDateString("en-CA");
+
+/** What staff can do with an open refund (ADR-055). Each action asks for confirmation first. */
+export function RefundActions({ refund }: { refund: RefundSummary }) {
+  const queryClient = useQueryClient();
+  const id = useId();
+  const [step, setStep] = useState<Step | null>(null);
+  const [method, setMethod] = useState<PayMethod>("upi");
+  const [reference, setReference] = useState("");
+  const [paidOn, setPaidOn] = useState(localToday);
+
+  const done = (message: string) => () => {
+    toast.success(message);
+    setStep(null);
+    void queryClient.invalidateQueries({ queryKey: orpc.admin.refunds.key() });
+    void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.key() });
+  };
+  const onError = (e: unknown) => toast.error(errorMessage(e));
+  const pay = useMutation(orpc.admin.refunds.markPaid.mutationOptions({ onSuccess: done("Refund marked as paid."), onError }));
+  const resolve = useMutation(orpc.admin.refunds.resolve.mutationOptions({ onSuccess: done("Refund updated."), onError }));
+  const cancel = useMutation(orpc.admin.refunds.cancel.mutationOptions({ onSuccess: done("Refund cancelled."), onError }));
+  const busy = pay.isPending || resolve.isPending || cancel.isPending;
+
+  if (refund.status !== "pending" && refund.status !== "processing") return null;
+  const amount = formatMoney(refund.amount, refund.currency, { alwaysShowFraction: true });
+  const copy: Record<Step, { title: string; description: string; confirm: string }> = {
+    pay: { title: `Mark ${amount} as paid`, description: `Order ${refund.orderNumber}. Confirm only after you have sent the money. The customer is told, and this cannot be undone.`, confirm: "Mark as paid" },
+    cancel: { title: `Cancel the ${amount} refund?`, description: `Order ${refund.orderNumber}. No money is moved. You can start a new refund later.`, confirm: "Cancel refund" },
+    succeeded: { title: `Did ${amount} reach the customer?`, description: `Check the payment gateway's dashboard first. Marking it succeeded updates order ${refund.orderNumber} and cannot be undone.`, confirm: "Mark as succeeded" },
+    failed: { title: `Mark the ${amount} refund as failed?`, description: `Check the payment gateway's dashboard first. If the money was in fact sent, a new refund would pay order ${refund.orderNumber} twice.`, confirm: "Mark as failed" },
+  };
+
+  const submit = () => {
+    if (step === "pay") pay.mutate({ id: refund.id, method, paidOn, ...(reference.trim() ? { reference: reference.trim() } : {}) });
+    else if (step === "cancel") cancel.mutate({ id: refund.id });
+    else if (step) resolve.mutate({ id: refund.id, outcome: step });
+  };
+
+  return (
+    // Clicks stay here: rows around this open the order.
+    <div className="flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
+      {refund.status === "pending" ? (
+        <>
+          <Button size="sm" onClick={() => setStep("pay")}>Mark as paid</Button>
+          <Button size="sm" variant="outline" onClick={() => setStep("cancel")}>Cancel refund</Button>
+        </>
+      ) : (
+        <>
+          <Button size="sm" variant="outline" onClick={() => setStep("succeeded")}>Succeeded</Button>
+          <Button size="sm" variant="outline" onClick={() => setStep("failed")}>Failed</Button>
+        </>
+      )}
+      <Dialog open={step !== null} onOpenChange={(open) => !open && setStep(null)}>
+        <DialogContent>
+          {step ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>{copy[step].title}</DialogTitle>
+                <DialogDescription>{copy[step].description}</DialogDescription>
+              </DialogHeader>
+              {step === "pay" ? (
+                <>
+                  <Field>
+                    <FieldLabel>How was it paid?</FieldLabel>
+                    <SimpleSelect ariaLabel="Payment method" value={method} onChange={(v) => setMethod(v as PayMethod)} options={[...PAY_METHODS]} />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-ref`}>{method === "cash" ? "Reference (optional)" : "Transaction reference"}</FieldLabel>
+                    <Input id={`${id}-ref`} autoComplete="off" maxLength={120} value={reference} onChange={(e) => setReference(e.target.value)} />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-date`}>Date paid</FieldLabel>
+                    <Input id={`${id}-date`} type="date" max={localToday()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+                  </Field>
+                </>
+              ) : null}
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setStep(null)}>Go back</Button>
+                <Button disabled={busy || (step === "pay" && (!paidOn || (method !== "cash" && !reference.trim())))} onClick={submit}>
+                  {busy ? "Saving..." : copy[step].confirm}
+                </Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

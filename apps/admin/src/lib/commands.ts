@@ -68,6 +68,7 @@ export const NAV: readonly NavSection[] = [
       { label: "Quotes", href: "/quotes", icon: MessageSquareQuote, perm: "orders.read" },
       { label: "Abandoned checkouts", href: "/abandoned-checkouts", icon: ShoppingCart, perm: "orders.read", keywords: "carts recovery" },
       { label: "Returns", href: "/returns", icon: RotateCcw, perm: "orders.read", key: "r", keywords: "refunds exchanges" },
+      { label: "Refunds", href: "/refunds", icon: Banknote, perm: "orders.read", keywords: "money back payout log" },
     ],
   },
   {

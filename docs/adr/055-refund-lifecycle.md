@@ -1,0 +1,35 @@
+# ADR-055: Refunds have a lifecycle and a log
+
+- **Status:** Proposed
+- **Date:** 2026-12-04
+- **Plan reference:** PLAN §5.7
+
+## Context
+Refunds are written from four places (order screen, order cancellation, and the return flows in `admin/returns.ts` and
+`orders/manual-lifecycle.ts`), all as `succeeded`. A gateway answer of "pending" is also stored as succeeded, gateway
+refund webhooks are not applied, offline refunds from the order screen carry no method or reference, the gateway is
+called inside the database transaction, and no screen lists refunds.
+
+## Decision
+- Statuses: `pending` (owed, not yet paid out), `processing` (accepted by the gateway), `succeeded`, `failed`, `cancelled`.
+- Online refunds: commit a `processing` row, then call the gateway (the refund id is part of Stripe's idempotency key),
+  then record the answer. A refusal (4xx) is `failed`; an unknown outcome stays `processing`. Staff settle it by hand
+  after checking the gateway dashboard until phase 4 automates it.
+- Offline refunds: created `pending`; "Mark as paid" requires method, reference and date.
+- The refundable limit counts `pending`, `processing` and `succeeded`. Order payment status, ledger posting, GST credit
+  note and customer email happen only on `succeeded`.
+- Only roles with `orders.refund` may act. Every change writes `audit_logs`. No second approval in the first version.
+
+## Phases
+1. Refund log: list service, API and admin page. No behaviour change.
+2. Lifecycle for the order screen, with the confirmation step and "Mark as paid".
+3. Return flows and cancellation use the same service.
+4. Gateway webhooks and "Check status" (test mode only).
+
+## Consequences
+- Existing rows stay `succeeded`.
+- Ledger posting, reconciliation and refund reports use `coalesce(completed_at, created_at)` (migration 0123).
+- Cash-on-delivery collections can now be refunded, and an order can take several partial refunds.
+- Until phase 3 the return and cancellation flows still record refunds as succeeded; their limits count open refunds.
+- Open (owner, before phase 3): cancelling a paid order would create a `pending` refund instead of a succeeded one, so
+  the books keep the money until it is paid out. Accountant to confirm the credit note timing.

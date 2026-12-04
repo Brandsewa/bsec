@@ -61,5 +61,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [052](052-strict-content-security-policy.md) | Enforced, nonce-based strict Content-Security-Policy on the storefront | Accepted |
 | [053](053-dashboard-search-and-shortcuts.md) | Search and keyboard shortcuts in the two dashboards | Accepted |
 | [054](054-order-status-revert-and-one-invoice.md) | Staff can step an order status back; one tax invoice per order | Accepted |
+| [055](055-refund-lifecycle.md) | Refunds have a lifecycle and a log | Proposed |
 
-**Next number: 054.**
+**Next number: 056.**

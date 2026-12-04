@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-04
 - **Agent:** claude
-- **Branch:** `fix/store-revisions` (not merged yet)
+- **Branch:** `fix/store-revisions` (merged in #362, `e82e341a`)
 - **Area:** domain, blocks, block-editor, web, admin
 - **Type:** fix
 - **Supersedes:** none

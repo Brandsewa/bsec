@@ -358,7 +358,7 @@ export async function getAdminReturnDetail(
     const existingRefunds = await tx
       .select({ amount: schema.refunds.amount })
       .from(schema.refunds)
-      .where(and(eq(schema.refunds.tenantId, ctx.tenantId), eq(schema.refunds.orderId, order.id), eq(schema.refunds.status, "succeeded")));
+      .where(and(eq(schema.refunds.tenantId, ctx.tenantId), eq(schema.refunds.orderId, order.id), inArray(schema.refunds.status, ["pending", "processing", "succeeded"])));
     const totalAlreadyRefunded = existingRefunds.reduce((sum, r) => sum + Number(r.amount), 0);
     const maxRefundable = Math.max(0, order.grandTotal - totalAlreadyRefunded);
 

@@ -71,9 +71,9 @@ const ALLOWED_PAYMENT_TRANSITIONS: Record<PaymentIntentStatus, readonly PaymentI
   requires_action: ["authorized", "captured", "failed"],
   authorized: ["captured", "cancelled"],
   captured: ["partially_refunded", "refunded"],
-  partially_refunded: ["refunded"],
+  partially_refunded: ["partially_refunded", "refunded"],
   cod_pending: ["cod_collected", "cod_failed"],
-  cod_collected: [],
+  cod_collected: ["partially_refunded", "refunded"],
   cod_failed: [],
   failed: [],
   cancelled: [],
@@ -369,7 +369,8 @@ export async function transitionOrder(
               and(
                 eq(refunds.tenantId, ctx.tenantId),
                 eq(refunds.intentId, intent.id),
-                inArray(refunds.status, ["succeeded", "processed"]),
+                // A refund still waiting to be paid out is already spoken for (ADR-055).
+                inArray(refunds.status, ["succeeded", "processed", "pending", "processing"]),
               ),
             );
           const owed = Number(intent.amount) - Number(already?.total ?? 0);

@@ -107,6 +107,7 @@ export * from "./admin/checkout-config.ts";
 export * from "./admin/checkout-settings.ts";
 export * from "./admin/customer-account-settings.ts";
 export * from "./admin/returns.ts";
+export * from "./admin/refunds.ts";
 export * from "./admin/return-settings.ts";
 export * from "./admin/preorders.ts";
 export * from "./admin/quotes.ts";
