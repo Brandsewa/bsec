@@ -211,7 +211,8 @@ export async function updateStoreSettings(
     const checkout = {
       ...rawCheckout,
       cod: input.cod ?? current.cod,
-      tax: input.tax ?? current.tax,
+      // Merged, so the fields this form does not know (shipping rule, signature, version) survive a save.
+      tax: { ...(rawCheckout.tax as Record<string, unknown> | undefined), ...(input.tax ?? current.tax) },
     };
 
     // The address jsonb gains countryCode (from tenant country, fallback "IN") unless the caller set one; existing

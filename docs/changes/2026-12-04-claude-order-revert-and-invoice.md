@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-04
 - **Agent:** claude
-- **Branch:** `fix/order-revert-and-invoice-download` (not merged yet)
+- **Branch:** `fix/order-revert-and-invoice-download` (merged in #358, `ae9ea25c`)
 - **Area:** domain, contracts, web (API), admin
 - **Type:** fix
 - **Supersedes:** none

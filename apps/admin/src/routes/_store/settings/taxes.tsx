@@ -16,6 +16,7 @@ import { SimpleSelect } from "@bs/ui";
 import { orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 import { INDIAN_STATES } from "../../../lib/india.ts";
+import { MediaField } from "@bs/content-admin/media/media-field.tsx";
 
 export const Route = createFileRoute("/_store/settings/taxes")({
   pendingComponent: () => <PageSkeleton />,
@@ -72,6 +73,7 @@ interface TaxData {
   pricesIncludeTax: boolean;
   shippingTax: "highest_line_rate" | "none";
   defaultTaxClassId?: string | null | undefined;
+  signatureMediaId: string | null;
   classes: TaxClassItem[];
   version: number;
 }
@@ -85,6 +87,7 @@ function TaxForm({ initial }: { initial: TaxData }) {
   const [sellerState, setSellerState] = useState(initial.sellerState ?? "");
   const [pricesIncludeTax, setPricesIncludeTax] = useState(initial.pricesIncludeTax);
   const [shippingTax, setShippingTax] = useState<"highest_line_rate" | "none">(initial.shippingTax);
+  const [signatureMediaId, setSignatureMediaId] = useState(initial.signatureMediaId);
   const [error, setError] = useState<string | null>(null);
 
   // New tax class modal state
@@ -104,7 +107,8 @@ function TaxForm({ initial }: { initial: TaxData }) {
     gstin !== (initial.gstin ?? "") ||
     sellerState !== (initial.sellerState ?? "") ||
     pricesIncludeTax !== initial.pricesIncludeTax ||
-    shippingTax !== initial.shippingTax;
+    shippingTax !== initial.shippingTax ||
+    signatureMediaId !== initial.signatureMediaId;
 
   const guard = useUnsavedGuard(dirty);
 
@@ -124,6 +128,7 @@ function TaxForm({ initial }: { initial: TaxData }) {
         sellerState: sellerState || null,
         pricesIncludeTax,
         shippingTax,
+        signatureMediaId,
         expectedVersion: initial.version,
       },
       {
@@ -271,6 +276,16 @@ function TaxForm({ initial }: { initial: TaxData }) {
             </SettingsCard>
           </>
         ) : null}
+
+        <SettingsCard title="Invoice signature" description="Printed above “Authorised signatory” on your invoices">
+          <MediaField
+            label="Signature image"
+            value={signatureMediaId}
+            onChange={setSignatureMediaId}
+            accept={["image"]}
+            description="A dark signature on a white or transparent background, about 3 times wider than tall. Like other media library files, anyone with the file’s link can open it."
+          />
+        </SettingsCard>
       </form>
 
       {taxCollection ? (

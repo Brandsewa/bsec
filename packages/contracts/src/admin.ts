@@ -2076,6 +2076,8 @@ export const TaxSettings = z.object({
   pricesIncludeTax: z.boolean(),
   shippingTax: z.enum(["highest_line_rate", "none"]),
   defaultTaxClassId: z.string().uuid().nullable().optional(),
+  /** Media library image printed above "Authorised signatory" on tax invoices. */
+  signatureMediaId: z.string().uuid().nullable(),
   classes: z.array(TaxClassItem),
   version: z.number().int(),
 });
@@ -2088,6 +2090,7 @@ export const UpdateTaxSettingsInput = z.object({
   pricesIncludeTax: z.boolean().optional(),
   shippingTax: z.enum(["highest_line_rate", "none"]).optional(),
   defaultTaxClassId: z.string().uuid().nullable().optional(),
+  signatureMediaId: z.string().uuid().nullable().optional(),
   expectedVersion: z.number().int().optional(),
 });
 export type UpdateTaxSettingsInput = z.infer<typeof UpdateTaxSettingsInput>;

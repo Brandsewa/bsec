@@ -19,6 +19,7 @@ export interface TaxConfigJson {
   pricesIncludeTax?: boolean | undefined;
   shippingTax?: "highest_line_rate" | "none" | undefined;
   defaultTaxClassId?: string | null | undefined;
+  signatureMediaId?: string | null | undefined;
   version?: number | undefined;
 }
 
@@ -365,6 +366,7 @@ export async function readTaxSettingsFromTx(
       typeof rawTax.defaultTaxClassId === "string" && rawTax.defaultTaxClassId
         ? rawTax.defaultTaxClassId
         : (defaultClass?.id ?? null),
+    signatureMediaId: typeof rawTax.signatureMediaId === "string" && rawTax.signatureMediaId ? rawTax.signatureMediaId : null,
     classes,
     version: typeof rawTax.version === "number" ? rawTax.version : 1,
   };
@@ -417,6 +419,16 @@ export async function updateTaxSettings(
       }
     }
 
+    // The signature must be a picture in this store's own media library.
+    if (input.signatureMediaId) {
+      const [image] = await tx
+        .select({ id: schema.media.id })
+        .from(schema.media)
+        .where(and(eq(schema.media.tenantId, ctx.tenantId), eq(schema.media.id, input.signatureMediaId), eq(schema.media.kind, "image")))
+        .limit(1);
+      if (!image) throw new Error("Bad Request: Choose an image from your media library for the signature");
+    }
+
     const nextVersion = before.version + 1;
 
     const [settingsRow] = await tx
@@ -440,6 +452,7 @@ export async function updateTaxSettings(
       shippingTax: input.shippingTax !== undefined ? input.shippingTax : before.shippingTax,
       defaultTaxClassId:
         input.defaultTaxClassId !== undefined ? input.defaultTaxClassId : before.defaultTaxClassId,
+      signatureMediaId: input.signatureMediaId !== undefined ? input.signatureMediaId : before.signatureMediaId,
       version: nextVersion,
     };
 
@@ -455,7 +468,7 @@ export async function updateTaxSettings(
 
     // Audit diff
     const diff: Record<string, { before: unknown; after: unknown }> = {};
-    const trackKeys = ["taxCollection", "gstin", "sellerState", "pricesIncludeTax", "shippingTax", "defaultTaxClassId"] as const;
+    const trackKeys = ["taxCollection", "gstin", "sellerState", "pricesIncludeTax", "shippingTax", "defaultTaxClassId", "signatureMediaId"] as const;
     for (const k of trackKeys) {
       if (input[k] !== undefined && input[k] !== before[k]) {
         diff[k] = { before: before[k], after: input[k] };
