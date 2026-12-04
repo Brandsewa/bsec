@@ -248,6 +248,7 @@ import {
   refundAdminOrder,
   createAdminFulfillment,
   confirmAdminOrder,
+  revertAdminOrderStatus,
   advanceAdminOrder,
   shipAdminOrderItems,
   archiveOrders,
@@ -361,6 +362,8 @@ import {
   getPlanAndBilling,
   subscribeToPlan,
   loadInvoicePdfData,
+  loadOrderInvoicePdfData,
+  renderOrderInvoicePdf,
   renderPlatformInvoicePdf,
   cancelPlanSubscription,
   listAvailablePlans,
@@ -2752,6 +2755,17 @@ export const storeRouter = os.router({
             throw mapAuthError(err);
           }
         }),
+      revertStatus: os.admin.orders.revertStatus
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          try {
+            return await revertAdminOrderStatus(context.rt, context.tenantCtx, input);
+          } catch (err) {
+            throw mapAuthError(err);
+          }
+        }),
       advance: os.admin.orders.advance
         .use(requireAdmin)
         .use(requirePermission("orders.write"))
@@ -4461,6 +4475,36 @@ api.get("/admin/billing/invoices/:id/pdf", async (c) => {
   const data = await loadInvoicePdfData(server().rt, tenantCtx.tenantId, id);
   if (!data) return c.json({ error: "Not found" }, 404);
   const pdf = await renderPlatformInvoicePdf(data);
+  return new Response(new Uint8Array(pdf), {
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="invoice-${data.number.replace(/[^A-Za-z0-9-]/g, "-")}.pdf"`,
+      "Cache-Control": "private, no-store",
+    },
+  });
+});
+
+/** The store's own GST invoice or credit note for an order, rendered on demand. Another store's id answers 404. */
+api.get("/admin/orders/invoices/:id/pdf", async (c) => {
+  const session = await resolveStaffSession(c.req.raw.headers);
+  if (!session) return c.json({ error: "Unauthorized" }, 401);
+  const tenantCtx = await buildTenantContext(server().rt._db.db, {
+    entryPath: "admin",
+    headers: c.req.raw.headers,
+    session,
+    request: { method: c.req.method, path: c.req.path },
+  });
+  if (!tenantCtx) return c.json({ error: "Store context required" }, 400);
+  try {
+    assertPermission(tenantCtx, "orders.read");
+  } catch {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+  const id = c.req.param("id");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ error: "Not found" }, 404);
+  const data = await loadOrderInvoicePdfData(server().rt, tenantCtx, id);
+  if (!data) return c.json({ error: "Not found" }, 404);
+  const pdf = await renderOrderInvoicePdf(data);
   return new Response(new Uint8Array(pdf), {
     headers: {
       "Content-Type": "application/pdf",

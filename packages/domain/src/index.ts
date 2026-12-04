@@ -95,6 +95,7 @@ export * from "./payments/razorpay-checkout.ts";
 export * from "./orders/fulfillment-state-machine.ts";
 export * from "./orders/return-state-machine.ts";
 export * from "./orders/invoices.ts";
+export * from "./orders/invoice-pdf.ts";
 export * from "./orders/discounts.ts";
 export * from "./orders/pricing.ts";
 export * from "./orders/manual-lifecycle.ts";

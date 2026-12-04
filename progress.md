@@ -4,6 +4,8 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 
 ## In flight
 
+- Claude · `fix/order-revert-and-invoice-download` · order status revert, one GST invoice per order, invoice PDF download (ADR-054) · 2026-12-04
+
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 
 Merged in #150 (a23f5a7); the first two `main` runs failed at the staging smoke test and the production deploy was skipped by the pipeline both times, so production never saw a broken build. Fixes: #155 (e2e sign-in helper), #156 (CI seed creates a base market). The `main` run for #156 passed the smoke test and deployed. Full story, decisions and lessons: [`docs/changes/2026-10-30-claude-multimarket-release.md`](docs/changes/2026-10-30-claude-multimarket-release.md). Plan `docs/MULTIMARKET-PLAN.md`, decision `docs/adr/040-markets.md`, system description `docs/ARCHITECTURE.md` section 19, hand-off `docs/MULTIMARKET-HANDOFF.md`.

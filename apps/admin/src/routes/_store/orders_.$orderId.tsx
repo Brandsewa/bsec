@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Archive, ArchiveRestore, CheckCircle2, ChevronDown, Clock, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle } from "lucide-react";
+import { Archive, ArchiveRestore, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
@@ -12,6 +12,7 @@ import { Input } from "@bs/ui";
 import { Skeleton } from "@bs/ui";
 import { orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
+import { downloadOrderInvoicePdf } from "../../lib/invoice-download.ts";
 import { StatusBadge, money } from "../../components/order-parts.tsx";
 
 export const Route = createFileRoute("/_store/orders_/$orderId")({
@@ -82,6 +83,7 @@ function OrderDetailPage() {
   const [refundRupees, setRefundRupees] = useState("");
   const [refundReason, setRefundReason] = useState("");
 
+  const [revertTo, setRevertTo] = useState<"unfulfilled" | "in_progress" | "fulfilled" | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteTypedText, setDeleteTypedText] = useState("");
 
@@ -178,8 +180,18 @@ function OrderDetailPage() {
   );
   const invoice = useMutation(
     orpc.admin.orders.createInvoice.mutationOptions({
-      onSuccess: (r) => { toast.success(`Invoice ${r.invoiceNumber} created.`); refresh(); },
+      onSuccess: (r) => { toast.success(`Invoice ${r.invoiceNumber} created. Download it from the Invoices card.`); refresh(); },
       onError,
+    }),
+  );
+  const download = useMutation({
+    mutationFn: (inv: { id: string; number: string }) => downloadOrderInvoicePdf(inv.id, inv.number),
+    onError,
+  });
+  const revert = useMutation(
+    orpc.admin.orders.revertStatus.mutationOptions({
+      onSuccess: () => { toast.success("Order status changed back."); setRevertTo(null); refresh(); },
+      onError: (e) => { setRevertTo(null); onError(e); },
     }),
   );
   const cancel = useMutation(
@@ -253,7 +265,12 @@ function OrderDetailPage() {
   const canRefund = ["captured", "paid", "partially_refunded", "cod_collected"].includes(order.paymentStatus);
   const shipAddr = (order.shippingAddress && typeof order.shippingAddress === "object" ? order.shippingAddress : {}) as Record<string, unknown>;
   const customerName = [shipAddr["fullName"], shipAddr["name"]].find((v): v is string => typeof v === "string" && v.length > 0) ?? null;
-  const fulfilmentBusy = advance.isPending || confirmOrder.isPending;
+  const fulfilmentBusy = advance.isPending || confirmOrder.isPending || revert.isPending;
+  const taxInvoice = invoices.find((inv) => inv.type === "invoice");
+  // Mirrors the server rules (ADR-054); the server decides.
+  const canRevertToUnfulfilled = ["confirmed", "processing", "partially_fulfilled", "fulfilled"].includes(order.status);
+  const canRevertToInProgress = ["processing", "partially_fulfilled", "fulfilled"].includes(order.status);
+  const canRevertToFulfilled = order.status === "delivered" && order.paymentStatus === "paid";
   const fulfilmentLabel = ["fulfilled", "delivered"].includes(order.status)
     ? order.status === "delivered" ? "Delivered" : "Fulfilled"
     : order.status === "partially_fulfilled"
@@ -284,15 +301,20 @@ function OrderDetailPage() {
                 <ChevronDown className="ml-1.5 size-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-52">
-                <DropdownMenuItem disabled>
+                <DropdownMenuItem disabled={!canRevertToUnfulfilled} onClick={() => setRevertTo("unfulfilled")}>
                   <Clock className="mr-2 size-4" /> Unfulfilled
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={order.status !== "pending" || isPreorderHold}
-                  onClick={() => confirmOrder.mutate({ id: orderId })}
+                  disabled={!canRevertToInProgress && (order.status !== "pending" || isPreorderHold)}
+                  onClick={() => (canRevertToInProgress ? setRevertTo("in_progress") : confirmOrder.mutate({ id: orderId }))}
                 >
                   <CheckCircle2 className="mr-2 size-4" /> In progress
                 </DropdownMenuItem>
+                {canRevertToFulfilled ? (
+                  <DropdownMenuItem onClick={() => setRevertTo("fulfilled")}>
+                    <Undo2 className="mr-2 size-4" /> Back to fulfilled (not delivered)
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem
                   disabled={!canShip || isPreorderHold}
                   onClick={openFulfil}
@@ -327,9 +349,15 @@ function OrderDetailPage() {
                 <MoreHorizontal className="size-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-48">
-                <DropdownMenuItem disabled={invoice.isPending} onClick={() => invoice.mutate({ id: orderId })}>
-                  <FileText className="mr-2 size-4" /> Create GST invoice
-                </DropdownMenuItem>
+                {taxInvoice ? (
+                  <DropdownMenuItem disabled={download.isPending} onClick={() => download.mutate(taxInvoice)}>
+                    <Download className="mr-2 size-4" /> Download GST invoice
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem disabled={invoice.isPending} onClick={() => invoice.mutate({ id: orderId })}>
+                    <FileText className="mr-2 size-4" /> Create GST invoice
+                  </DropdownMenuItem>
+                )}
                 {order.archivedAt ? (
                   <DropdownMenuItem disabled={unarchive.isPending} onClick={() => unarchive.mutate({ ids: [orderId] })}>
                     <ArchiveRestore className="mr-2 size-4" /> Unarchive order
@@ -427,10 +455,16 @@ function OrderDetailPage() {
               </CardHeader>
               <CardContent className="grid gap-2">
                 {invoices.map((inv) => (
-                  <div key={inv.id} className="flex items-center justify-between">
-                    <span className="font-medium text-foreground">{inv.number}</span>
-                    <span className="text-muted-foreground">
+                  <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      <span className="font-medium text-foreground">{inv.number}</span>
+                      {inv.duplicateOf ? <Badge variant="secondary">Duplicate of {inv.duplicateOf}</Badge> : null}
+                    </span>
+                    <span className="flex items-center gap-2 text-muted-foreground">
                       {inv.type.replace(/_/g, " ")} · FY {inv.fy} · {new Date(inv.issuedAt).toLocaleDateString()}
+                      <Button variant="outline" size="sm" aria-label={`Download ${inv.number} as PDF`} disabled={download.isPending} onClick={() => download.mutate(inv)}>
+                        <Download className="mr-1.5 size-4" /> Download
+                      </Button>
                     </span>
                   </div>
                 ))}
@@ -702,6 +736,20 @@ function OrderDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={revertTo !== null}
+        onOpenChange={(open) => { if (!open) setRevertTo(null); }}
+        title="Change the order status back?"
+        description={
+          revertTo === "fulfilled"
+            ? "The order goes back to Fulfilled and the delivery date is cleared."
+            : `The order goes back to ${revertTo === "unfulfilled" ? "Unfulfilled" : "In progress"}. Any shipment on it is cancelled. The customer may already have received a shipping message.`
+        }
+        confirmLabel="Change status"
+        pending={revert.isPending}
+        onConfirm={() => { if (revertTo) revert.mutate({ id: orderId, to: revertTo }); }}
+      />
 
       <ConfirmDialog
         open={deleteOpen}
