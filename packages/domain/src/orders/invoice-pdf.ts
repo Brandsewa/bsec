@@ -448,21 +448,18 @@ export function renderOrderInvoicePdf(d: OrderInvoicePdfData): Promise<Buffer> {
       divider();
       y += 9;
     };
-    // "9% + 9%" under the rate shows how it splits into CGST and SGST.
-    const split = (bps: number): Record<number, string> =>
-      !t.isInterState && bps ? { 7: `${Number((bps / 200).toFixed(2))}% + ${Number((bps / 200).toFixed(2))}%` } : {};
     header();
     d.lines.forEach((l, i) => {
       const detail = [l.variantTitle && l.variantTitle !== "Default" ? l.variantTitle : null, l.sku ? `SKU: ${l.sku}` : null].filter(Boolean).join(" | ");
       row(
         [String(i + 1), l.productTitle, l.hsn ?? "-", String(l.quantity), plain(l.unitPrice), l.discountAmount ? plain(l.discountAmount) : "-", plain(l.taxableAmount), `${l.taxRateBps / 100}%`, plain(l.lineTotal)],
-        { ...split(l.taxRateBps), ...(detail ? { 1: detail } : {}) },
+        detail ? { 1: detail } : {},
       );
     });
     if (t.shippingTotal !== 0) {
       const bps = shippingRateBps(t);
       const shippingTax = Math.abs(t.shippingCgst + t.shippingSgst + t.shippingIgst);
-      row(["", "Shipping and handling", "-", "", "", "", plain(t.shippingTaxable), `${bps / 100}%`, plain(Math.abs(t.shippingTaxable) + shippingTax)], split(bps));
+      row(["", "Shipping and handling", "-", "", "", "", plain(t.shippingTaxable), `${bps / 100}%`, plain(Math.abs(t.shippingTaxable) + shippingTax)]);
     }
 
     // Totals (right)
@@ -489,7 +486,9 @@ export function renderOrderInvoicePdf(d: OrderInvoicePdfData): Promise<Buffer> {
     const bandTop = y + 1;
     doc.rect(left, bandTop, width, bandHeight).fill(band);
     if (words) {
-      y = bandTop + (bandHeight - wordsHeight - 12) / 2;
+      // Label and words are centred together: the label's line, the 1pt gap after it, then the words.
+      const labelHeight = doc.font("Helvetica-Bold").fontSize(7.5).heightOfString("AMOUNT IN WORDS", { width: 290 });
+      y = bandTop + (bandHeight - labelHeight - 1 - wordsHeight) / 2 + 1.5;
       line("AMOUNT IN WORDS", left + 8, 290, { bold: true, size: 7.5, color: muted });
       line(words, left + 8, 290);
     }
