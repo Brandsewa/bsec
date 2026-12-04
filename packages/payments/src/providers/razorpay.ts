@@ -227,6 +227,15 @@ export class RazorpayProvider implements PaymentProvider {
     };
   }
 
+  /** Reads one refund (GET /v1/refunds/:id): its status and the bank's reference when it has one. */
+  async getRefund(providerRefundId: string): Promise<{ status: "processed" | "pending" | "failed"; bankReference?: string | undefined }> {
+    const r = (await this.getClient().refunds.fetch(providerRefundId)) as { status?: string; acquirer_data?: { arn?: string | null; rrn?: string | null } | null };
+    return {
+      status: r.status === "processed" ? "processed" : r.status === "failed" ? "failed" : "pending",
+      bankReference: r.acquirer_data?.arn ?? r.acquirer_data?.rrn ?? undefined,
+    };
+  }
+
   /**
    * Verifies Razorpay webhook signatures using timing-safe comparison (PLAN §11.4).
    */

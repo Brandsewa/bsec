@@ -318,6 +318,13 @@ import {
   shipAdminOrderItems,
   listAdminReturns,
   listAdminRefunds,
+  sendPendingRefund,
+  checkRefundStatus,
+  updateRefundReference,
+  addRefundNote,
+  resendRefundEmail,
+  getAdminRefundSummary,
+  getAdminRefund,
   markRefundPaid,
   resolveProcessingRefund,
   cancelPendingRefund,
@@ -973,6 +980,13 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
     expect(adminProcedures).toContain("orders.advance");
     expect(adminProcedures).toContain("orders.ship");
     expect(adminProcedures).toContain("refunds.list");
+    expect(adminProcedures).toContain("refunds.get");
+    expect(adminProcedures).toContain("refunds.summary");
+    expect(adminProcedures).toContain("refunds.send");
+    expect(adminProcedures).toContain("refunds.check");
+    expect(adminProcedures).toContain("refunds.setReference");
+    expect(adminProcedures).toContain("refunds.addNote");
+    expect(adminProcedures).toContain("refunds.resendEmail");
     expect(adminProcedures).toContain("refunds.markPaid");
     expect(adminProcedures).toContain("refunds.resolve");
     expect(adminProcedures).toContain("refunds.cancel");
@@ -996,8 +1010,14 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
     expect(platformProcedures).toContain("get");
   });
 
+  /** These refunds have no online payment, so an authorised caller is told so; anything else is a real failure. */
+  function expectNoGateway(err: unknown) {
+    if (err instanceof Error && /no online payment|gave no refund id/.test(err.message)) return { success: false };
+    throw err;
+  }
+
   /** A refund of the caller's own store in the given state, for the refund actions (ADR-055). */
-  async function openRefund(rt: Runtime, ctx: TenantContext, status: "pending" | "processing") {
+  async function openRefund(rt: Runtime, ctx: TenantContext, status: "pending" | "processing" | "succeeded") {
     const draft = await createAdminDraftOrder(rt, ctx, {
       email: `refund-${Date.now()}@test.com`,
       phone: "+919876543210",
@@ -1500,6 +1520,20 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       }
       case "refunds.list":
         return await listAdminRefunds(rt, ctx);
+      case "refunds.summary":
+        return await getAdminRefundSummary(rt, ctx);
+      case "refunds.get":
+        return await getAdminRefund(rt, ctx, { id: await openRefund(rt, ctx, "pending") });
+      case "refunds.setReference":
+        return await updateRefundReference(rt, ctx, { id: await openRefund(rt, ctx, "pending"), reference: "UTR1" });
+      case "refunds.addNote":
+        return await addRefundNote(rt, ctx, { id: await openRefund(rt, ctx, "pending"), note: "checked" });
+      case "refunds.resendEmail":
+        return await resendRefundEmail(rt, ctx, { id: await openRefund(rt, ctx, "succeeded") });
+      case "refunds.send":
+        return await sendPendingRefund(rt, ctx, { id: await openRefund(rt, ctx, "pending") }).catch(expectNoGateway);
+      case "refunds.check":
+        return await checkRefundStatus(rt, ctx, { id: await openRefund(rt, ctx, "processing") }).catch(expectNoGateway);
       case "refunds.markPaid":
         return await markRefundPaid(rt, ctx, { id: await openRefund(rt, ctx, "pending"), method: "cash" });
       case "refunds.resolve":

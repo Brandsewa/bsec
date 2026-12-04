@@ -347,10 +347,9 @@ export async function transitionOrder(
             .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId)));
         }
 
-        // ...but money that was already collected (a manual order recorded as paid, or a captured payment)
-        // has to go back to the customer. Record that as a refund for what is still unrefunded, so the order
-        // and the books (finance.post, plan section 3.4) stop counting the sale. It is a record, like every
-        // manual refund here: the merchant returns the money, nothing is sent to a payment provider.
+        // ...but money that was already collected (a manual order recorded as paid, or a captured payment) has to go
+        // back to the customer. It is recorded as a pending refund for what is not yet refunded or promised (ADR-055):
+        // the payment status and the books move when staff pay it out, from Orders > Refunds.
         const paidIntents = await db
           .select()
           .from(paymentIntents)
@@ -361,7 +360,7 @@ export async function transitionOrder(
               inArray(paymentIntents.status, ["captured", "partially_refunded", "cod_collected"]),
             ),
           );
-        let refundedOnCancel = 0;
+        let owedOnCancel = 0;
         for (const intent of paidIntents) {
           const [already] = await db
             .select({ total: sql<string>`coalesce(sum(${refunds.amount}), 0)` })
@@ -370,42 +369,27 @@ export async function transitionOrder(
               and(
                 eq(refunds.tenantId, ctx.tenantId),
                 eq(refunds.intentId, intent.id),
-                // A refund still waiting to be paid out is already spoken for (ADR-055).
                 inArray(refunds.status, ["succeeded", "processed", "pending", "processing"]),
               ),
             );
           const owed = Number(intent.amount) - Number(already?.total ?? 0);
           if (owed <= 0) continue;
-          const [refund] = await db
-            .insert(refunds)
-            .values({
-              tenantId: ctx.tenantId,
-              orderId,
-              intentId: intent.id,
-              amount: owed,
-              status: "succeeded",
-              method: "other",
-              initiatedBy: "system",
-              reason: `Order cancelled: ${"reason" in event ? (event.reason ?? "no reason given") : "no reason given"}`,
-              restock: false,
-            })
-            .returning({ id: refunds.id });
-          await db
-            .update(paymentIntents)
-            .set({ status: "refunded", updatedAt: new Date() })
-            .where(and(eq(paymentIntents.tenantId, ctx.tenantId), eq(paymentIntents.id, intent.id)));
-          refundedOnCancel += owed;
-          if (refund && rt._jobs) {
-            await rt._jobs.send(QUEUE_NAMES.FINANCE_POST, { tenantId: ctx.tenantId, kind: "refund", id: refund.id });
-          }
+          await db.insert(refunds).values({
+            tenantId: ctx.tenantId,
+            orderId,
+            intentId: intent.id,
+            amount: owed,
+            status: "pending",
+            initiatedBy: "system",
+            reasonCategory: "order_cancelled",
+            reason: `Order cancelled: ${"reason" in event ? (event.reason ?? "no reason given") : "no reason given"}`,
+            restock: false,
+          });
+          owedOnCancel += owed;
         }
-        if (refundedOnCancel > 0) {
-          await db
-            .update(orders)
-            .set({ paymentStatus: "refunded", updatedAt: new Date() })
-            .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId)));
-          eventData.refundRecordedPaise = refundedOnCancel;
-          eventMessage = `${eventMessage}. Refund of ${(refundedOnCancel / 100).toFixed(2)} INR recorded: return it to the customer`;
+        if (owedOnCancel > 0) {
+          eventData.refundPendingPaise = owedOnCancel;
+          eventMessage = `${eventMessage}. Refund of ${(owedOnCancel / 100).toFixed(2)} is pending: pay it from Orders, Refunds`;
         }
       }
     } else if (event.type.startsWith("payment.")) {

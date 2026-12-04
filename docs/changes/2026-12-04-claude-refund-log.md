@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-04
 - **Agent:** claude
-- **Branch:** `feat/refund-manager` (not merged yet)
+- **Branch:** `feat/refund-manager` (merged in #363, `6a1ab31a`)
 - **Area:** domain, contracts, web, admin
 - **Type:** feature
 - **Supersedes:** none

@@ -827,6 +827,13 @@
       "when": 1795125600000,
       "tag": "0123_refund_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1795212000000,
+      "tag": "0124_refund_details",
+      "breakpoints": true
     }
   ]
 }

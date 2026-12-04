@@ -4,6 +4,7 @@ import { formatMoney } from "@bs/contracts/money";
 import { schema, withTenant, type Db, QUEUE_NAMES } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
+import { finishReturnRefund, openReturnRefund, type OpenedRefund } from "../admin/refunds.ts";
 import { commitReservation } from "../catalog/inventory-reservations.ts";
 import { deleteHeldOrder } from "./held-orders.ts";
 import { transitionOrder, type OrderStatus } from "./state-machine.ts";
@@ -636,6 +637,8 @@ export interface ActOnReturnInput {
   refundAmount?: number | undefined;
   refundMethod?: string | undefined;
   refundReference?: string | undefined;
+  /** The money has already been handed over; otherwise the refund waits as pending (ADR-055). */
+  refundPaid?: boolean | undefined;
   exchangeNote?: string | undefined;
   exchangeOrderId?: string | undefined;
 }
@@ -648,7 +651,8 @@ export async function actOnReturn(
 ) {
   assertPermission(ctx, input.action === "refund" ? "orders.refund" : "orders.write");
   const db = rt._db.db;
-  return await withTenant(db, ctx.tenantId, async (tx) => {
+  let opened: OpenedRefund | null = null;
+  const result = await withTenant(db, ctx.tenantId, async (tx) => {
     const [ret] = await tx
       .select()
       .from(schema.returns)
@@ -784,29 +788,15 @@ export async function actOnReturn(
           tx,
         );
 
-        if (intent && (intent.status === "captured" || intent.status === "partially_refunded")) {
-          await transitionOrder(txRt, ctx, ret.orderId, { type: "payment.partial_refund", intentId: intent.id, amount, reason: `Return ${ret.number}` }, tx);
-        }
-
-        const [insertedRefund] = await tx.insert(schema.refunds).values({
-          tenantId: ctx.tenantId,
+        opened = await openReturnRefund(txRt, ctx, tx, {
           orderId: ret.orderId,
-          intentId: intent?.id ?? null,
+          intent: intent ?? null,
           amount,
-          method: input.refundMethod ?? "manual",
-          reference: input.refundReference ?? null,
-          status: "succeeded",
           reason: `Return ${ret.number}`,
-          initiatedBy: "admin",
-        }).returning({ id: schema.refunds.id });
-
-        if (rt._jobs && insertedRefund) {
-          await rt._jobs.send(QUEUE_NAMES.FINANCE_POST, {
-            tenantId: ctx.tenantId,
-            kind: "refund",
-            id: insertedRefund.id,
-          });
-        }
+          method: input.refundMethod,
+          reference: input.refundReference,
+          paid: input.refundPaid === true,
+        });
 
         // Slice 6D: Credit notes on refunds (flagged behind settings.gst_v2)
         // If the order has an issued invoice, issue a credit note linked to original invoice and return
@@ -908,6 +898,8 @@ export async function actOnReturn(
     const [after] = await tx.select({ status: schema.returns.status }).from(schema.returns).where(eq(schema.returns.id, input.id));
     return { success: true as const, status: after?.status ?? ret.status };
   });
+  if (opened) await finishReturnRefund(rt, ctx, opened);
+  return result;
 }
 
 // ---------------------------------------------------------------------------------------------
