@@ -374,7 +374,8 @@ export async function generateInvoice(
     // 5. Shipping tax treatment
     // Credit notes do not credit shipping unless explicitly specified (no freight return)
     const isCreditNote = invoiceType === "credit_note";
-    const shippingTotal = isCreditNote ? 0 : order.shippingTotal;
+    // The COD fee is a charge the buyer pays with the delivery, so it is invoiced with shipping (as the books do).
+    const shippingTotal = isCreditNote ? 0 : order.shippingTotal + order.codFee;
     let shippingTaxable = shippingTotal;
     let shippingCgst = 0;
     let shippingSgst = 0;

@@ -4,7 +4,7 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 
 ## In flight
 
-- Claude · `fix/order-revert-and-invoice-download` · order status revert, one GST invoice per order, invoice PDF download (ADR-054) · 2026-12-04
+- Claude · `feat/invoice-design` · order invoice PDF redesign · 2026-12-04
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 

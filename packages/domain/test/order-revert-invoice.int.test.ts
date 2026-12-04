@@ -14,6 +14,9 @@ import {
   provisionTenant,
   renderOrderInvoicePdf,
   revertAdminOrderStatus,
+  getTaxSettings,
+  updateStoreSettings,
+  updateTaxSettings,
   type Runtime,
   type TenantContext,
 } from "../src/index.ts";
@@ -142,6 +145,11 @@ describe("one tax invoice per order", () => {
     const inv = await createAdminOrderInvoice(rt, ctx, { id: o.orderId });
     const data = await loadOrderInvoicePdfData(rt, ctx, inv.invoiceId);
     expect(data?.lines).toHaveLength(1);
+    expect(data?.lines[0]?.variantTitle).toBe("200g");
+    expect(data?.billTo).toMatchObject({ name: "Revert Test", email: "buyer@revert.test", phone: "9800000002", state: "Karnataka (29)" });
+    expect(data?.shipTo.address).toContain("Bengaluru, Karnataka, 560001");
+    // The invoice total is what the buyer pays, COD fee included.
+    expect(data?.totals.grandTotal).toBe((await detail(o.orderId)).order.grandTotal);
     expect((await renderOrderInvoicePdf(data!)).subarray(0, 5).toString()).toBe("%PDF-");
 
     // What a store looked like before this rule: a second invoice, and no line snapshot.
@@ -160,5 +168,24 @@ describe("one tax invoice per order", () => {
     expect((await detail(o.orderId)).invoices.map((i) => i.duplicateOf)).toEqual([null, inv.invoiceNumber]);
 
     expect(await loadOrderInvoicePdfData(rt, other, inv.invoiceId)).toBeNull();
+  });
+});
+
+describe("invoice signature", () => {
+  it("accepts only this store's own image and survives a general settings save", async () => {
+    const addImage = (c: TenantContext) =>
+      withTenant(rt._db.db, c.tenantId, async (tx) => {
+        const [row] = await tx
+          .insert(schema.media)
+          .values({ tenantId: c.tenantId, storageKey: `${c.tenantId}/signature.png`, mime: "image/png", bytes: 100 })
+          .returning({ id: schema.media.id });
+        return row!.id;
+      });
+    const mine = await addImage(ctx);
+    await expect(updateTaxSettings(rt, ctx, { signatureMediaId: await addImage(other) })).rejects.toThrow(/media library/);
+    expect((await updateTaxSettings(rt, ctx, { signatureMediaId: mine })).signatureMediaId).toBe(mine);
+
+    await updateStoreSettings(rt, ctx, { legalName: "Revert Traders" });
+    expect((await getTaxSettings(rt, ctx)).signatureMediaId).toBe(mine);
   });
 });
