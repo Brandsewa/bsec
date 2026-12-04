@@ -32,7 +32,7 @@ describe("header, footer, product and collection blocks", () => {
     );
     expect(brandingHtml).toContain('src="https://cdn.example/brand-logo.png"');
 
-    // 2. Custom logoMediaId overrides branding logo
+    // 2. The Branding logo wins over a picture saved in an older header
     const customHtml = renderToStaticMarkup(
       <>{renderBlockTree([block("h", "SiteHeader", { logoMediaId: "med-123" })], {
         storeName: "Acme",
@@ -40,7 +40,11 @@ describe("header, footer, product and collection blocks", () => {
         mediaUrl: (id) => `https://cdn.example/media/${id}.png`,
       })}</>,
     );
-    expect(customHtml).toContain('src="https://cdn.example/media/med-123.png"');
+    expect(customHtml).toContain('src="https://cdn.example/brand-logo.png"');
+    const noBrandHtml = renderToStaticMarkup(
+      <>{renderBlockTree([block("h", "SiteHeader", { logoMediaId: "med-123" })], { storeName: "Acme", mediaUrl: (id) => `https://cdn.example/media/${id}.png` })}</>,
+    );
+    expect(noBrandHtml).toContain('src="https://cdn.example/media/med-123.png"');
 
     // 3. logoText overrides branding logo
     const textHtml = renderToStaticMarkup(

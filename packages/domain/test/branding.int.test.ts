@@ -239,18 +239,18 @@ describe("Branding Service: Permissions, Media Validation, and Audit (ADR-020, Â
     const ctx = ctxFor(storeA);
     await expect(
       updateBrandSettings(rtWeb, ctx, { logoLightMediaId: mediaB })
-    ).rejects.toThrow(/not found for slot 'logoLight' or access denied/);
+    ).rejects.toThrow(/^Bad Request: Light logo: that image is no longer/);
 
     await expect(
       updateBrandSettings(rtWeb, ctx, { faviconMediaId: mediaB })
-    ).rejects.toThrow(/not found for slot 'favicon' or access denied/);
+    ).rejects.toThrow(/^Bad Request: Favicon: that image is no longer/);
   });
 
   it("rejects non-image formats for media slots", async () => {
     const ctx = ctxFor(storeA);
     await expect(
       updateBrandSettings(rtWeb, ctx, { logoLightMediaId: pdfMediaA })
-    ).rejects.toThrow(/Invalid media format 'application\/pdf'/);
+    ).rejects.toThrow(/^Bad Request: .*Invalid media format 'application\/pdf'/);
   });
 
   it("rejects oversize and non-square favicons", async () => {
@@ -259,12 +259,12 @@ describe("Branding Service: Permissions, Media Validation, and Audit (ADR-020, Â
     // Oversize favicon (>512 KB)
     await expect(
       updateBrandSettings(rtWeb, ctx, { faviconMediaId: oversizeFaviconA })
-    ).rejects.toThrow(/exceeds maximum allowed limit of 512 KB/);
+    ).rejects.toThrow(/^Bad Request: Favicon is .* 512 KB or less/);
 
     // Non-square favicon (width !== height)
     await expect(
       updateBrandSettings(rtWeb, ctx, { faviconMediaId: nonSquareFaviconA })
-    ).rejects.toThrow(/Favicon must be square/);
+    ).rejects.toThrow(/^Bad Request: Favicon must be square \(1:1\)/);
 
     // Valid square favicon succeeds
     const res = await updateBrandSettings(rtWeb, ctx, { faviconMediaId: validFaviconA });
@@ -275,14 +275,14 @@ describe("Branding Service: Permissions, Media Validation, and Audit (ADR-020, Â
     const ctx = ctxFor(storeA);
     await expect(
       updateBrandSettings(rtWeb, ctx, { logoDarkMediaId: oversizeLogoA })
-    ).rejects.toThrow(/exceeds maximum allowed limit of 5 MB/);
+    ).rejects.toThrow(/^Bad Request: .* 5 MB or less/);
   });
 
   it("rejects unsafe SVG with embedded scripts or event handlers", async () => {
     const ctx = ctxFor(storeA);
     await expect(
       updateBrandSettings(rtWeb, ctx, { logoLightMediaId: unsafeSvgMediaA })
-    ).rejects.toThrow(/Unsafe SVG for slot 'logoLight'/);
+    ).rejects.toThrow(/^Bad Request: Light logo: Unsafe SVG/);
   });
 
   it("accepts valid media and safe SVGs", async () => {

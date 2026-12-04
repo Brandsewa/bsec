@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 
 import { estimateDelivery } from "../src/components/product/DeliveryEstimate.tsx";
 import { ProductDescription } from "../src/components/product/ProductDescription.tsx";
+import { longDescriptionBody } from "../src/components/product/long-description.tsx";
 import { ProductGallery } from "../src/components/product/ProductGallery.tsx";
 import { ProductBuyProvider, VariantOptions, PriceBlock, PurchaseActions, SkuLine } from "../src/components/product/VariantSelector.tsx";
 import { descriptionText, paragraphs } from "../src/lib/description-text.ts";
@@ -50,16 +51,20 @@ describe("description helpers", () => {
 });
 
 describe("short description with Read more", () => {
-  it("shows the whole text when clamping is off, and two lines with a Read more link when the full description is longer", () => {
-    expect(render(React.createElement(ProductDescription, { title: "T", short: "Short text", full: "", clamp: false }))).not.toContain("line-clamp-2");
-    const clamped = render(React.createElement(ProductDescription, { title: "T", short: "Short text", full: "A much longer description", clamp: true }));
+  it("clamps to two lines when asked; the Read more link appears only once the text overflows in the browser", () => {
+    expect(render(React.createElement(ProductDescription, { title: "T", short: "Short text", clamp: false }))).not.toContain("line-clamp-2");
+    const clamped = render(React.createElement(ProductDescription, { title: "T", short: "Short text", clamp: true }));
     expect(clamped).toContain("line-clamp-2");
-    expect(clamped).toContain("Read more");
+    expect(clamped).not.toContain("Read more");
   });
 
-  it("renders nothing without any description and no link when there is nothing more to read", () => {
-    expect(render(React.createElement(ProductDescription, { title: "T", short: "", full: "", clamp: true }))).toBe("");
-    expect(render(React.createElement(ProductDescription, { title: "T", short: "Same", full: "Same", clamp: true }))).not.toContain("Read more");
+  it("renders nothing without a short description", () => {
+    expect(render(React.createElement(ProductDescription, { title: "T", short: "", clamp: true }))).toBe("");
+  });
+
+  it("offers the long description only as content a theme places", () => {
+    expect(longDescriptionBody({ descriptionJson: null })).toBeNull();
+    expect(render(React.createElement("div", null, longDescriptionBody({ descriptionJson: { type: "text", text: "First" + String.fromCharCode(10, 10) + "Second" } })))).toContain("Second");
   });
 });
 

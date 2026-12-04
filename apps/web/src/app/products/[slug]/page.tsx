@@ -24,6 +24,7 @@ import { server } from "@/server/runtime.ts";
 import { getCachedStoreName, getCachedOfferExtras, getCachedProductCustomFields,getCachedStorefrontCoupons, getCachedProductOffers, getCachedRelatedShowcaseData, getCachedStorefrontHomePage, getCachedStorefrontProduct, getCachedThemePage } from "@/server/cached-storefront.ts";
 import { BlockRenderer } from "@/components/blocks/BlockRenderer.tsx";
 import { ProductDetailSection } from "@/components/product/ProductDetailSection.tsx";
+import { LONG_DESCRIPTION_KEY, longDescriptionBody } from "@/components/product/long-description.tsx";
 import { ShopEvent } from "@/components/analytics/ShopEvent.tsx";
 
 interface ProductPageProps {
@@ -196,9 +197,19 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   );
   // Custom fields (ADR-034): loaded once for the product and handed to the theme's "Custom field" blocks.
   const customFields = await getCachedProductCustomFields(tenantId, product.id).catch(() => []);
-  const customField = (o: { fieldKey: string; showLabel: boolean; label: string }) => (
-    <ProductCustomField field={customFields.find((f) => f.key === o.fieldKey)} showLabel={o.showLabel} label={o.label} locale={marketLocale} />
-  );
+  const customField = (o: { fieldKey: string; showLabel: boolean; label: string }) => {
+    const field = customFields.find((f) => f.key === o.fieldKey);
+    const body = !field && o.fieldKey === LONG_DESCRIPTION_KEY ? longDescriptionBody(product) : null;
+    if (body) {
+      return (
+        <section className="bs-site-w mx-auto px-4 py-4" data-custom-field={LONG_DESCRIPTION_KEY}>
+          {o.showLabel ? <h2 className="mb-2 text-lg font-semibold">{o.label.trim() || "Description"}</h2> : null}
+          {body}
+        </section>
+      );
+    }
+    return <ProductCustomField field={field} showLabel={o.showLabel} label={o.label} locale={marketLocale} />;
+  };
   // Coupon cards: the discounts the store chose to show (Discount > Show on the storefront).
   const coupons = await getCachedStorefrontCoupons(tenantId, product.id).catch(() => []);
   // The promotion bar under Add to cart ("Buy 2 Get 1 Free").
@@ -214,7 +225,8 @@ const templateContext = {
     // A custom field inside a Tabs block ({{field:key}}): just the value, no wrapper or padding; nothing when the product has none.
     renderCustomFieldValue: (key: string) => {
       const field = customFields.find((f) => f.key === key);
-      return field ? customFieldBody(field, marketLocale) : null;
+      if (field) return customFieldBody(field, marketLocale);
+      return key === LONG_DESCRIPTION_KEY ? longDescriptionBody(product) : null;
     },
     renderProductCoupons: couponCards,
     renderProductReviews: () => (

@@ -116,6 +116,14 @@ const spacingQuad = z.object({
   left: lengthValue("paddingLeft"),
 });
 
+// Margins may be negative (to pull an element over its neighbour) or "auto"; padding may not.
+const marginQuad = z.object({
+  top: lengthValue("marginTop"),
+  right: lengthValue("marginRight"),
+  bottom: lengthValue("marginBottom"),
+  left: lengthValue("marginLeft"),
+});
+
 const cornersQuad = z.object({
   topLeft: lengthValue("radius"),
   topRight: lengthValue("radius"),
@@ -190,7 +198,7 @@ export const baseStyleSchema = z.object({
   order: z.number().int().min(-999).max(999).optional(),
 
   // Style Tab - Layout
-  margin: spacingQuad.optional(),
+  margin: marginQuad.optional(),
   padding: spacingQuad.optional(),
   sizing: sizingSchema.optional(),
 

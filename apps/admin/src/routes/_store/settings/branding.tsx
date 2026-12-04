@@ -29,11 +29,11 @@ const ADMIN_MODES = [
 ] as const;
 
 const IMAGE_SLOTS = [
-  { key: "logoLightMediaId", label: "Logo (light background)", aspect: undefined },
-  { key: "logoDarkMediaId", label: "Logo (dark background)", aspect: undefined },
-  { key: "faviconMediaId", label: "Favicon", aspect: "1:1" as const },
-  { key: "appleTouchIconMediaId", label: "Apple Touch Icon", aspect: "1:1" as const },
-  { key: "socialImageMediaId", label: "Social sharing image", aspect: "1.91:1" as const },
+  { key: "logoLightMediaId", label: "Logo (light background)", aspect: undefined, hint: "PNG, JPEG, WebP or SVG, up to 5 MB." },
+  { key: "logoDarkMediaId", label: "Logo (dark background)", aspect: undefined, hint: "PNG, JPEG, WebP or SVG, up to 5 MB." },
+  { key: "faviconMediaId", label: "Favicon", aspect: "1:1" as const, hint: "Must be square, for example 512 x 512 px. PNG, ICO or SVG, up to 512 KB." },
+  { key: "appleTouchIconMediaId", label: "Apple Touch Icon", aspect: "1:1" as const, hint: "Square works best, for example 180 x 180 px. Up to 5 MB." },
+  { key: "socialImageMediaId", label: "Social sharing image", aspect: "1.91:1" as const, hint: "About 1200 x 630 px. PNG, JPEG, WebP or SVG, up to 5 MB." },
 ] as const;
 
 interface FormState {
@@ -244,6 +244,7 @@ function BrandingEditor({ brand, storeName }: { brand: BrandSettings; storeName:
                     accept={["image"]}
                     label={slot.label}
                     aspect={slot.aspect}
+                    description={slot.hint}
                   />
                 ))}
               </div>

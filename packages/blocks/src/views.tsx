@@ -926,7 +926,9 @@ const CartIcon = (
 export function SiteHeaderView({ props, ctx }: A<R.SiteHeaderProps>): ReactNode {
   const name = props.logoText || ctx?.storeName || "Your store";
   const customLogoUrl = mediaSrc(ctx, props.logoMediaId);
-  const logoUrl = customLogoUrl || (!props.logoText ? ctx?.logoUrl : null);
+  // The logo is the one in Branding (logo text replaces it). A picture saved in an older theme header is used only
+  // when Branding has none.
+  const logoUrl = (!props.logoText ? ctx?.logoUrl : null) || customLogoUrl;
 
   const d = ctx?.blockId ? ctx.data?.[ctx.blockId] : undefined;
   const menuData = d && d.kind === "menu" ? d.items : undefined;
@@ -991,7 +993,7 @@ export function SiteHeaderView({ props, ctx }: A<R.SiteHeaderProps>): ReactNode 
           </MobileMenu>
         ) : null}
         <NavLink ctx={ctx} href="/" className="bsb-site-logo">
-          {logoUrl ? <img className="bsb-logo-img" {...logoAttrs(ctx, props.logoMediaId, logoUrl)} alt={name} style={logoSizeStyle(props.logoSize)} /> : <span>{name}</span>}
+          {logoUrl ? <img className="bsb-logo-img" {...logoAttrs(ctx, logoUrl === customLogoUrl ? props.logoMediaId : undefined, logoUrl)} alt={name} style={logoSizeStyle(props.logoSize)} /> : <span>{name}</span>}
         </NavLink>
         <nav className="bsb-site-nav" aria-label="Main">
           {hasResolvedMenu ? <NavDropdownCloser /> : null}
@@ -1224,7 +1226,7 @@ export function SiteFooterView({ props, ctx }: A<R.SiteFooterProps>): ReactNode 
     >
       <div className="bsb-w bsb-w-wide bsb-site-footer-w bsb-py-lg">
         {props.layout === "columns" ? (
-          <div className="bsb-site-footer-grid">
+          <div className={cx("bsb-site-footer-grid", !newsletter && "bsb-ft-no-news")} style={{ "--ft-cols": columnBlocks.length || 1 } as CSSProperties}>
             {brand}
             {columnBlocks}
             {newsletter}
