@@ -4187,7 +4187,7 @@ export const adminContract = {
           reason: z.string().optional(),
         }),
       )
-      .output(z.object({ success: z.boolean(), refundId: z.string().uuid() })),
+      .output(z.object({ success: z.boolean(), refundId: z.string().uuid(), status: z.enum(["pending", "processing", "succeeded", "failed", "cancelled"]) })),
     createFulfillment: oc
       .route({ method: "POST", path: "/admin/orders/{id}/fulfill" })
       .input(
@@ -4360,6 +4360,68 @@ export const adminContract = {
       .output(
         z.object({
           success: z.boolean(),
+        }),
+      ),
+  },
+
+  // --- Refunds (ADR-055) ---
+  refunds: {
+    markPaid: oc
+      .route({ method: "POST", path: "/admin/refunds/{id}/paid" })
+      .input(
+        z.object({
+          id: z.string().uuid(),
+          method: z.enum(["upi", "bank_transfer", "cash", "other"]),
+          reference: z.string().trim().max(120).optional(),
+          paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        }),
+      )
+      .output(z.object({ success: z.boolean() })),
+    resolve: oc
+      .route({ method: "POST", path: "/admin/refunds/{id}/resolve" })
+      .input(z.object({ id: z.string().uuid(), outcome: z.enum(["succeeded", "failed"]) }))
+      .output(z.object({ success: z.boolean() })),
+    cancel: oc
+      .route({ method: "POST", path: "/admin/refunds/{id}/cancel" })
+      .input(z.object({ id: z.string().uuid() }))
+      .output(z.object({ success: z.boolean() })),
+    list: oc
+      .route({ method: "GET", path: "/admin/refunds" })
+      .input(
+        z
+          .object({
+            status: z.enum(["pending", "processing", "succeeded", "failed", "cancelled"]).optional(),
+            orderId: z.string().uuid().optional(),
+            search: z.string().trim().max(100).optional(),
+            page: z.number().int().min(1).default(1),
+            pageSize: z.number().int().min(1).max(100).default(50),
+          })
+          .optional(),
+      )
+      .output(
+        z.object({
+          items: z.array(
+            z.object({
+              id: z.string(),
+              orderId: z.string(),
+              orderNumber: z.string(),
+              customerEmail: z.string().nullable(),
+              amount: z.number(),
+              currency: z.string(),
+              status: z.string(),
+              method: z.string().nullable(),
+              reference: z.string().nullable(),
+              reason: z.string().nullable(),
+              provider: z.string().nullable(),
+              initiatedBy: z.string(),
+              createdAt: z.string(),
+              completedAt: z.string().nullable(),
+              failureReason: z.string().nullable(),
+            }),
+          ),
+          total: z.number().int(),
+          page: z.number().int(),
+          pageSize: z.number().int(),
         }),
       ),
   },

@@ -484,12 +484,14 @@ describe("PLAN §15 Concurrency Proofs at Scale (Milestone M7 Hardening)", () =>
         .where(eq(schema.refunds.orderId, orderId));
       expect(refunds.length).toBe(1);
       expect(refunds[0]?.amount).toBe(10000);
+      // No gateway payment id, so it waits to be paid out by hand and the order stays paid (ADR-055).
+      expect(refunds[0]?.status).toBe("pending");
 
       const [order] = await tx
         .select()
         .from(schema.orders)
         .where(eq(schema.orders.id, orderId));
-      expect(order?.paymentStatus).toBe("refunded");
+      expect(order?.paymentStatus).toBe("paid");
     });
   });
 });

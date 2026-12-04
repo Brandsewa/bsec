@@ -6,6 +6,10 @@ import { seedPlatformStaff } from "@bs/db/test-fixtures";
 import { STORE_PERMISSIONS } from "@bs/auth";
 import {
   createRuntime,
+  listAdminRefunds,
+  markRefundPaid,
+  resolveProcessingRefund,
+  cancelPendingRefund,
   provisionTenant,
   refundAdminOrder,
   saveRazorpayCredentials,
@@ -95,17 +99,17 @@ describe("admin refund of an online payment (real DB, faked gateways)", () => {
     expect((await orderOf(orderId))?.paymentStatus).toBe("refunded");
   });
 
-  it("Razorpay refusing the refund leaves everything as it was", async () => {
+  it("Razorpay refusing the refund records a failed attempt and moves nothing", async () => {
     const orderId = await seedPaid("razorpay", "pay_RF2");
     const client = {
       payments: {
         refund: async () => {
-          throw new Error("The payment has been fully refunded already");
+          throw Object.assign(new Error("The payment has been fully refunded already"), { statusCode: 400 });
         },
       },
     };
     await expect(refundAdminOrder(rt, ctx, { id: orderId, amount: 20000 }, { razorpayClient: client })).rejects.toThrow(/Razorpay could not refund/);
-    expect(await refundsOf(orderId)).toHaveLength(0);
+    expect(await refundsOf(orderId)).toEqual([expect.objectContaining({ status: "failed" })]);
     expect((await orderOf(orderId))?.paymentStatus).toBe("paid");
   });
 
@@ -124,11 +128,11 @@ describe("admin refund of an online payment (real DB, faked gateways)", () => {
     expect((await refundsOf(orderId))[0]).toMatchObject({ providerRefundId: "re_1" });
   });
 
-  it("Stripe declining rolls the refund back", async () => {
+  it("Stripe declining records a failed attempt", async () => {
     const orderId = await seedPaid("stripe", "pi_RF4");
     const fetchFn = (async () => new Response(JSON.stringify({ error: { message: "charge_already_refunded" } }), { status: 400, headers: { "Content-Type": "application/json" } })) as unknown as typeof fetch;
     await expect(refundAdminOrder(rt, ctx, { id: orderId, amount: 20000 }, { fetchFn })).rejects.toThrow(/Stripe could not refund/);
-    expect(await refundsOf(orderId)).toHaveLength(0);
+    expect(await refundsOf(orderId)).toEqual([expect.objectContaining({ status: "failed" })]);
   });
 
   it("a manual payment, or one with no gateway payment id, is recorded without calling any gateway", async () => {
@@ -148,5 +152,72 @@ describe("admin refund of an online payment (real DB, faked gateways)", () => {
     await refundAdminOrder(rt, ctx, { id: noPayment, amount: 5000 }, { razorpayClient: never, fetchFn });
     expect((await refundsOf(manual))[0]?.providerRefundId).toBeNull();
     expect((await refundsOf(noPayment))[0]?.providerRefundId).toBeNull();
+  });
+});
+
+describe("refund log (real DB)", () => {
+  it("lists this store's refunds with their order and filters them", async () => {
+    const orderId = await seedPaid("manual", null);
+    await refundAdminOrder(rt, ctx, { id: orderId, amount: 500, reason: "log check" });
+    const number = `RF-${orderId.slice(0, 6)}`;
+
+    const found = await listAdminRefunds(rt, ctx, { search: number });
+    expect(found.items).toEqual([expect.objectContaining({ orderId, orderNumber: number, amount: 500, status: "pending", provider: "manual" })]);
+    expect((await listAdminRefunds(rt, ctx, { search: number, status: "failed" })).total).toBe(0);
+    await expect(listAdminRefunds(rt, { ...ctx, permissions: [] })).rejects.toThrow(/Forbidden/);
+  });
+});
+
+describe("refund lifecycle (real DB, ADR-055)", () => {
+  const only = async (orderId: string) => (await refundsOf(orderId))[0]!;
+
+  it("an offline refund stays pending, reserves the amount and moves payment status only when marked paid", async () => {
+    const orderId = await seedPaid("manual", null, 10000);
+    await expect(refundAdminOrder(rt, ctx, { id: orderId, amount: 4000 })).resolves.toMatchObject({ status: "pending" });
+    expect((await orderOf(orderId))?.paymentStatus).toBe("paid");
+    await expect(refundAdminOrder(rt, ctx, { id: orderId, amount: 7000 })).rejects.toThrow(/left to refund/);
+
+    const { id } = await only(orderId);
+    await expect(markRefundPaid(rt, ctx, { id, method: "upi" })).rejects.toThrow(/transaction reference/);
+    await expect(markRefundPaid(rt, { ...ctx, permissions: ["orders.read"] }, { id, method: "cash" })).rejects.toThrow(/Forbidden/);
+    await markRefundPaid(rt, ctx, { id, method: "upi", reference: "UTR1" });
+    expect(await only(orderId)).toMatchObject({ status: "succeeded", method: "upi", reference: "UTR1" });
+    expect((await orderOf(orderId))?.paymentStatus).toBe("partially_refunded");
+    await expect(markRefundPaid(rt, ctx, { id, method: "cash" })).rejects.toThrow(/no longer pending/);
+
+    // A second partial and then the rest.
+    for (const amount of [1000, 5000]) {
+      const next = await refundAdminOrder(rt, ctx, { id: orderId, amount });
+      await markRefundPaid(rt, ctx, { id: next.refundId, method: "cash" });
+    }
+    expect((await orderOf(orderId))?.paymentStatus).toBe("refunded");
+  });
+
+  it("cancelling a pending refund frees the amount", async () => {
+    const orderId = await seedPaid("manual", null, 3000);
+    const first = await refundAdminOrder(rt, ctx, { id: orderId, amount: 3000 });
+    await cancelPendingRefund(rt, ctx, { id: first.refundId });
+    await expect(refundAdminOrder(rt, ctx, { id: orderId, amount: 3000 })).resolves.toMatchObject({ status: "pending" });
+  });
+
+  it("a gateway refund without a clear answer stays processing until settled", async () => {
+    const orderId = await seedPaid("razorpay", "pay_LC1");
+    const slow = { payments: { refund: async () => ({ id: "rfnd_slow", status: "pending", amount: 5000 }) } };
+    await expect(refundAdminOrder(rt, ctx, { id: orderId, amount: 5000 }, { razorpayClient: slow })).resolves.toMatchObject({ status: "processing" });
+    expect((await orderOf(orderId))?.paymentStatus).toBe("paid");
+    await expect(refundAdminOrder(rt, ctx, { id: orderId, amount: 5000 }, { razorpayClient: slow })).rejects.toThrow(/still processing/);
+    await resolveProcessingRefund(rt, ctx, { id: (await only(orderId)).id, outcome: "succeeded" });
+    expect(await only(orderId)).toMatchObject({ status: "succeeded", providerRefundId: "rfnd_slow" });
+    expect((await orderOf(orderId))?.paymentStatus).toBe("partially_refunded");
+
+    const timeout = await seedPaid("razorpay", "pay_LC2");
+    const dead = {
+      payments: {
+        refund: async () => {
+          throw new Error("socket hang up");
+        },
+      },
+    };
+    await expect(refundAdminOrder(rt, ctx, { id: timeout, amount: 20000 }, { razorpayClient: dead })).resolves.toMatchObject({ status: "processing" });
   });
 });

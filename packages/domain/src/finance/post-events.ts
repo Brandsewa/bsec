@@ -1,4 +1,4 @@
-import { and, eq, like, lte, ne, sql } from "drizzle-orm";
+import { and, eq, like, ne, sql } from "drizzle-orm";
 import { schema, type withTenant } from "@bs/db";
 import {
   decomposeOrder,
@@ -134,7 +134,7 @@ export async function postRefundEvent(
         eq(schema.refunds.orderId, order.id),
         eq(schema.refunds.status, "succeeded"),
         ne(schema.refunds.id, refund.id),
-        lte(schema.refunds.createdAt, refund.createdAt),
+        sql`coalesce(${schema.refunds.completedAt}, ${schema.refunds.createdAt}) <= ${(refund.completedAt ?? refund.createdAt).toISOString()}::timestamptz`,
       ),
     );
 
@@ -201,7 +201,7 @@ export async function postRefundEvent(
     amount: Number(refund.amount),
     method: refund.method,
     reference: refund.reference,
-    date: refund.createdAt,
+    date: refund.completedAt ?? refund.createdAt,
   };
 
   const postings = refundPostings({

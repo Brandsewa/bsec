@@ -92,6 +92,8 @@ export const refunds = tenantTable(
     providerRefundId: text("provider_refund_id"),
     initiatedBy: text("initiated_by").notNull().default("admin"),
     restock: boolean("restock").notNull().default(false),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    failureReason: text("failure_reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },

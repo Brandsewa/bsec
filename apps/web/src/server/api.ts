@@ -259,6 +259,10 @@ import {
   changePreorderShipDate,
   releasePreorderNow,
   listAdminReturns,
+  listAdminRefunds,
+  markRefundPaid,
+  resolveProcessingRefund,
+  cancelPendingRefund,
   getAdminReturnStats,
   getAdminReturnDetail,
   actOnReturn,
@@ -2850,6 +2854,36 @@ export const storeRouter = os.router({
         }),
     },
 
+    refunds: {
+      markPaid: os.admin.refunds.markPaid
+        .use(requireAdmin)
+        .use(requirePermission("orders.refund"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return await markRefundPaid(context.rt, context.tenantCtx, input);
+        }),
+      resolve: os.admin.refunds.resolve
+        .use(requireAdmin)
+        .use(requirePermission("orders.refund"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return await resolveProcessingRefund(context.rt, context.tenantCtx, input);
+        }),
+      cancel: os.admin.refunds.cancel
+        .use(requireAdmin)
+        .use(requirePermission("orders.refund"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return await cancelPendingRefund(context.rt, context.tenantCtx, input);
+        }),
+      list: os.admin.refunds.list
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return await listAdminRefunds(context.rt, context.tenantCtx, input ?? {});
+        }),
+    },
     returns: {
       stats: os.admin.returns.stats
         .use(requireAdmin)

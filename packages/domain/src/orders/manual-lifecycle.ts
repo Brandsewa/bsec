@@ -755,7 +755,7 @@ export async function actOnReturn(
         const existingRefunds = await tx
           .select({ amount: schema.refunds.amount })
           .from(schema.refunds)
-          .where(and(eq(schema.refunds.tenantId, ctx.tenantId), eq(schema.refunds.orderId, ret.orderId), eq(schema.refunds.status, "succeeded")));
+          .where(and(eq(schema.refunds.tenantId, ctx.tenantId), eq(schema.refunds.orderId, ret.orderId), inArray(schema.refunds.status, ["pending", "processing", "succeeded"])));
         const totalAlreadyRefunded = existingRefunds.reduce((s, r) => s + Number(r.amount), 0);
         const maxRefundable = Math.max(0, order.grandTotal - totalAlreadyRefunded);
         if (amount > maxRefundable) {
