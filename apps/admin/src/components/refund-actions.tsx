@@ -21,9 +21,11 @@ export interface RefundSummary {
   amount: number;
   currency: string;
   status: string;
+  canSendToGateway?: boolean;
+  providerRefundId?: string | null;
 }
 
-type Step = "pay" | "cancel" | "succeeded" | "failed";
+type Step = "pay" | "cancel" | "send" | "succeeded" | "failed";
 
 const localToday = () => new Date().toLocaleDateString("en-CA");
 
@@ -46,12 +48,15 @@ export function RefundActions({ refund }: { refund: RefundSummary }) {
   const pay = useMutation(orpc.admin.refunds.markPaid.mutationOptions({ onSuccess: done("Refund marked as paid."), onError }));
   const resolve = useMutation(orpc.admin.refunds.resolve.mutationOptions({ onSuccess: done("Refund updated."), onError }));
   const cancel = useMutation(orpc.admin.refunds.cancel.mutationOptions({ onSuccess: done("Refund cancelled."), onError }));
-  const busy = pay.isPending || resolve.isPending || cancel.isPending;
+  const send = useMutation(orpc.admin.refunds.send.mutationOptions({ onSuccess: done("Sent to the payment gateway."), onError }));
+  const check = useMutation(orpc.admin.refunds.check.mutationOptions({ onSuccess: (r) => done(`Status: ${REFUND_STATUS_LABELS[r.status] ?? r.status}`)(), onError }));
+  const busy = pay.isPending || resolve.isPending || cancel.isPending || send.isPending;
 
   if (refund.status !== "pending" && refund.status !== "processing") return null;
   const amount = formatMoney(refund.amount, refund.currency, { alwaysShowFraction: true });
   const copy: Record<Step, { title: string; description: string; confirm: string }> = {
     pay: { title: `Mark ${amount} as paid`, description: `Order ${refund.orderNumber}. Confirm only after you have sent the money. The customer is told, and this cannot be undone.`, confirm: "Mark as paid" },
+    send: { title: `Send ${amount} back through the gateway?`, description: `Order ${refund.orderNumber}. The money goes to the original payment method and cannot be pulled back.`, confirm: "Send refund" },
     cancel: { title: `Cancel the ${amount} refund?`, description: `Order ${refund.orderNumber}. No money is moved. You can start a new refund later.`, confirm: "Cancel refund" },
     succeeded: { title: `Did ${amount} reach the customer?`, description: `Check the payment gateway's dashboard first. Marking it succeeded updates order ${refund.orderNumber} and cannot be undone.`, confirm: "Mark as succeeded" },
     failed: { title: `Mark the ${amount} refund as failed?`, description: `Check the payment gateway's dashboard first. If the money was in fact sent, a new refund would pay order ${refund.orderNumber} twice.`, confirm: "Mark as failed" },
@@ -60,6 +65,7 @@ export function RefundActions({ refund }: { refund: RefundSummary }) {
   const submit = () => {
     if (step === "pay") pay.mutate({ id: refund.id, method, paidOn, ...(reference.trim() ? { reference: reference.trim() } : {}) });
     else if (step === "cancel") cancel.mutate({ id: refund.id });
+    else if (step === "send") send.mutate({ id: refund.id });
     else if (step) resolve.mutate({ id: refund.id, outcome: step });
   };
 
@@ -68,11 +74,13 @@ export function RefundActions({ refund }: { refund: RefundSummary }) {
     <div className="flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
       {refund.status === "pending" ? (
         <>
-          <Button size="sm" onClick={() => setStep("pay")}>Mark as paid</Button>
+          {refund.canSendToGateway ? <Button size="sm" onClick={() => setStep("send")}>Send through gateway</Button> : null}
+          <Button size="sm" variant={refund.canSendToGateway ? "outline" : "default"} onClick={() => setStep("pay")}>Mark as paid</Button>
           <Button size="sm" variant="outline" onClick={() => setStep("cancel")}>Cancel refund</Button>
         </>
       ) : (
         <>
+          <Button size="sm" disabled={check.isPending} onClick={() => check.mutate({ id: refund.id })}>{check.isPending ? "Checking..." : "Check status"}</Button>
           <Button size="sm" variant="outline" onClick={() => setStep("succeeded")}>Succeeded</Button>
           <Button size="sm" variant="outline" onClick={() => setStep("failed")}>Failed</Button>
         </>
@@ -92,7 +100,7 @@ export function RefundActions({ refund }: { refund: RefundSummary }) {
                     <SimpleSelect ariaLabel="Payment method" value={method} onChange={(v) => setMethod(v as PayMethod)} options={[...PAY_METHODS]} />
                   </Field>
                   <Field>
-                    <FieldLabel htmlFor={`${id}-ref`}>{method === "cash" ? "Reference (optional)" : "Transaction reference"}</FieldLabel>
+                    <FieldLabel htmlFor={`${id}-ref`}>Transaction ID (optional)</FieldLabel>
                     <Input id={`${id}-ref`} autoComplete="off" maxLength={120} value={reference} onChange={(e) => setReference(e.target.value)} />
                   </Field>
                   <Field>
@@ -103,7 +111,7 @@ export function RefundActions({ refund }: { refund: RefundSummary }) {
               ) : null}
               <DialogFooter>
                 <Button variant="outline" onClick={() => setStep(null)}>Go back</Button>
-                <Button disabled={busy || (step === "pay" && (!paidOn || (method !== "cash" && !reference.trim())))} onClick={submit}>
+                <Button disabled={busy || (step === "pay" && !paidOn)} onClick={submit}>
                   {busy ? "Saving..." : copy[step].confirm}
                 </Button>
               </DialogFooter>

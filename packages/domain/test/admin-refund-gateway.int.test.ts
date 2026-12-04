@@ -10,6 +10,16 @@ import {
   markRefundPaid,
   resolveProcessingRefund,
   cancelPendingRefund,
+  cancelAdminOrder,
+  getAdminRefund,
+  getAdminRefundSummary,
+  updateRefundReference,
+  addRefundNote,
+  resendRefundEmail,
+  checkRefundStatus,
+  sendPendingRefund,
+  applyGatewayRefund,
+  gatewayRefundNews,
   provisionTenant,
   refundAdminOrder,
   saveRazorpayCredentials,
@@ -178,7 +188,6 @@ describe("refund lifecycle (real DB, ADR-055)", () => {
     await expect(refundAdminOrder(rt, ctx, { id: orderId, amount: 7000 })).rejects.toThrow(/left to refund/);
 
     const { id } = await only(orderId);
-    await expect(markRefundPaid(rt, ctx, { id, method: "upi" })).rejects.toThrow(/transaction reference/);
     await expect(markRefundPaid(rt, { ...ctx, permissions: ["orders.read"] }, { id, method: "cash" })).rejects.toThrow(/Forbidden/);
     await markRefundPaid(rt, ctx, { id, method: "upi", reference: "UTR1" });
     expect(await only(orderId)).toMatchObject({ status: "succeeded", method: "upi", reference: "UTR1" });
@@ -219,5 +228,74 @@ describe("refund lifecycle (real DB, ADR-055)", () => {
       },
     };
     await expect(refundAdminOrder(rt, ctx, { id: timeout, amount: 20000 }, { razorpayClient: dead })).resolves.toMatchObject({ status: "processing" });
+  });
+});
+
+describe("refund detail, references and gateway news (real DB)", () => {
+  const only = async (orderId: string) => (await refundsOf(orderId))[0]!;
+
+  it("a hand payment needs no transaction ID, which can be added later with notes, and shows in the timeline", async () => {
+    const orderId = await seedPaid("manual", null, 8000);
+    const { refundId: id } = await refundAdminOrder(rt, ctx, { id: orderId, amount: 8000, reasonCategory: "damaged_or_wrong" });
+    await markRefundPaid(rt, ctx, { id, method: "upi" });
+    expect(await only(orderId)).toMatchObject({ status: "succeeded", reference: null, reasonCategory: "damaged_or_wrong" });
+
+    await updateRefundReference(rt, ctx, { id, reference: "QR-778" });
+    await addRefundNote(rt, ctx, { id, note: "Paid by QR code" });
+    await resendRefundEmail(rt, ctx, { id });
+
+    const detail = await getAdminRefund(rt, ctx, { id });
+    expect(detail).toMatchObject({ reference: "QR-778", status: "succeeded", order: { id: orderId, paid: 8000, refunded: 8000, left: 0 } });
+    expect(detail.timeline.map((e) => e.action)).toEqual(expect.arrayContaining(["created", "succeeded", "reference", "note", "email_requested"]));
+
+    const summary = await getAdminRefundSummary(rt, ctx);
+    const done = summary.items.find((i) => i.status === "succeeded" && i.currency === "INR");
+    expect(done!.monthTotal).toBeGreaterThanOrEqual(8000);
+    await expect(updateRefundReference(rt, { ...ctx, permissions: ["orders.read"] }, { id, reference: "X" })).rejects.toThrow(/Forbidden/);
+    await expect(addRefundNote(rt, { ...ctx, permissions: ["orders.read"] }, { id, note: "x" })).rejects.toThrow(/Forbidden/);
+  });
+
+  it("Check status settles a processing refund and keeps the bank reference", async () => {
+    const orderId = await seedPaid("razorpay", "pay_CS1");
+    const client = {
+      payments: { refund: async () => ({ id: "rfnd_cs1", status: "pending", amount: 20000 }) },
+      refunds: { fetch: async () => ({ id: "rfnd_cs1", status: "processed", acquirer_data: { arn: "ARN123" } }) },
+    };
+    const { refundId: id } = await refundAdminOrder(rt, ctx, { id: orderId, amount: 20000 }, { razorpayClient: client });
+    await expect(checkRefundStatus(rt, ctx, { id }, { razorpayClient: client })).resolves.toMatchObject({ status: "succeeded" });
+    expect(await only(orderId)).toMatchObject({ status: "succeeded", bankReference: "ARN123" });
+    expect((await orderOf(orderId))?.paymentStatus).toBe("refunded");
+    await expect(updateRefundReference(rt, ctx, { id, reference: "mine" })).rejects.toThrow(/Bad Request/);
+  });
+
+  it("a gateway webhook settles the refund once, and only inside its own store", async () => {
+    const orderId = await seedPaid("razorpay", "pay_WH1");
+    const slow = { payments: { refund: async () => ({ id: "rfnd_wh1", status: "pending", amount: 20000 }) } };
+    await refundAdminOrder(rt, ctx, { id: orderId, amount: 20000 }, { razorpayClient: slow });
+    const news = gatewayRefundNews("razorpay", { event: "refund.processed", payload: { refund: { entity: { id: "rfnd_wh1", status: "processed", acquirer_data: { rrn: "RRN9" } } } } });
+    expect(news).not.toBeNull();
+
+    await applyGatewayRefund(rt._db.db, crypto.randomUUID(), news!);
+    expect(await only(orderId)).toMatchObject({ status: "processing" });
+    await applyGatewayRefund(rt._db.db, ctx.tenantId, news!);
+    await applyGatewayRefund(rt._db.db, ctx.tenantId, news!);
+    expect(await only(orderId)).toMatchObject({ status: "succeeded", bankReference: "RRN9" });
+    expect((await orderOf(orderId))?.paymentStatus).toBe("refunded");
+  });
+
+  it("cancelling a paid order leaves the refund pending until someone pays it", async () => {
+    const orderId = await seedPaid("manual", null, 2500);
+    await cancelAdminOrder(rt, ctx, { id: orderId, reason: "Out of stock" });
+    expect(await only(orderId)).toMatchObject({ status: "pending", amount: 2500, reasonCategory: "order_cancelled" });
+    expect((await orderOf(orderId))?.paymentStatus).toBe("paid");
+    await markRefundPaid(rt, ctx, { id: (await only(orderId)).id, method: "other", reference: "QR-1" });
+    expect((await orderOf(orderId))?.paymentStatus).toBe("refunded");
+  });
+
+  it("send and check are refused for a refund with no online payment", async () => {
+    const orderId = await seedPaid("manual", null, 1000);
+    const { refundId: id } = await refundAdminOrder(rt, ctx, { id: orderId, amount: 1000 });
+    await expect(sendPendingRefund(rt, ctx, { id })).rejects.toThrow(/no online payment/);
+    await expect(checkRefundStatus(rt, ctx, { id })).rejects.toThrow(/Bad Request/);
   });
 });

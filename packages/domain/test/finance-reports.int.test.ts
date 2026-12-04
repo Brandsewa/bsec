@@ -10,7 +10,7 @@ import { createDb, schema, withTenant, type DbHandle } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import { createRuntime } from "../src/runtime.ts";
 import { provisionTenant } from "../src/saas/provisioning.ts";
-import { cancelAdminOrder, createAdminDraftOrder } from "../src/index.ts";
+import { cancelAdminOrder, createAdminDraftOrder, markRefundPaid } from "../src/index.ts";
 import type { TenantContext } from "../src/context.ts";
 import {
   closeFiscalPeriod,
@@ -209,6 +209,11 @@ describe("Cancelling a paid order", () => {
 
     await cancelAdminOrder(rtApp, ctx, { id: draft.orderId, reason: "Customer changed their mind" });
 
+    // Cancelling only records what is owed; the money has not moved until someone marks it paid.
+    const [owed] = await withTenant(dbRw.db, tenantId, (tx) => tx.select().from(schema.refunds).where(eq(schema.refunds.orderId, draft.orderId)));
+    expect(owed?.status).toBe("pending");
+    await markRefundPaid(rtApp, { ...ctx, permissions: [...ctx.permissions, "orders.refund"] }, { id: owed!.id, method: "cash" });
+
     const after = await withTenant(dbRw.db, tenantId, async (tx) => ({
       order: (await tx.select().from(schema.orders).where(eq(schema.orders.id, draft.orderId)))[0],
       refunds: await tx.select().from(schema.refunds).where(eq(schema.refunds.orderId, draft.orderId)),
@@ -221,9 +226,9 @@ describe("Cancelling a paid order", () => {
     expect(after.refunds.length).toBe(1);
     expect(after.refunds[0]?.status).toBe("succeeded");
     expect(Number(after.refunds[0]?.amount)).toBe(Number(order?.grandTotal));
-    expect(after.events.find((e) => e.type === "order.cancel")?.message).toMatch(/Refund of .* recorded/);
+    expect(after.events.find((e) => e.type === "order.cancel")?.message).toMatch(/refund/i);
 
-    // The finance.post job for the refund (enqueued by the cancel) reverses the sale on the ledger.
+    // The finance.post job for the refund (enqueued when it is marked paid) reverses the sale on the ledger.
     const written = await withTenant(dbRw.db, tenantId, (tx) => handleFinancePost(tx, tenantId, { kind: "refund", id: after.refunds[0]!.id }));
     expect(written).toBeGreaterThan(0);
     const refundEntries = await withTenant(dbRw.db, tenantId, (tx) =>

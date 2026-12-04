@@ -293,7 +293,7 @@ describe("returns", () => {
     const [oi] = await rt._db.db.select().from(schema.orderItems).where(eq(schema.orderItems.id, item.id));
     expect(oi?.returnedQty).toBe(2);
 
-    await actOnReturn(rtWeb, ctx, { id: req.returnId, action: "refund" });
+    await actOnReturn(rtWeb, ctx, { id: req.returnId, action: "refund", refundPaid: true });
     const [refund] = await rt._db.db.select().from(schema.refunds).where(and(eq(schema.refunds.orderId, placed.orderId)));
     expect(refund).toMatchObject({ amount: Math.round((2 * item.total) / 3), status: "succeeded" });
     const done = await actOnReturn(rtWeb, ctx, { id: req.returnId, action: "close" });

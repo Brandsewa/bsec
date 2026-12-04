@@ -323,6 +323,15 @@ export class StripeProvider implements PaymentProvider {
     };
   }
 
+  /** Reads one refund (GET /v1/refunds/{id}): its status and the bank's reference when it has one. */
+  async getRefund(providerRefundId: string): Promise<{ status: "processed" | "pending" | "failed"; bankReference?: string | undefined }> {
+    const r = await this.call<{ status: string; destination_details?: { card?: { reference?: string | null } | null } | null }>("GET", `/v1/refunds/${encodeURIComponent(providerRefundId)}`);
+    return {
+      status: r.status === "succeeded" ? "processed" : r.status === "failed" || r.status === "canceled" ? "failed" : "pending",
+      bankReference: r.destination_details?.card?.reference ?? undefined,
+    };
+  }
+
   /**
    * Verifies the `Stripe-Signature` header: HMAC-SHA256 of `${timestamp}.${rawBody}` with the store's own
    * signing secret, compared in constant time, rejecting timestamps outside the tolerance window.

@@ -72,7 +72,8 @@ export async function POST(
     const ppRelated = (ppResource?.supplementary_data as Record<string, unknown> | undefined)?.related_ids as Record<string, unknown> | undefined;
 
     const providerOrderId =
-      (typeof stripeObject?.id === "string" && stripeObject.id) ||
+      // A refund object's id is not a payment reference; its tenant comes from the signed endpoint address.
+      (stripeObject?.object !== "refund" && typeof stripeObject?.id === "string" && stripeObject.id) ||
       (typeof ppRelated?.order_id === "string" && ppRelated.order_id) ||
       (typeof cfOrder?.order_id === "string" && cfOrder.order_id) ||
       (typeof paymentEntity?.order_id === "string" && paymentEntity.order_id) ||

@@ -4185,6 +4185,7 @@ export const adminContract = {
           id: z.string().uuid(),
           amount: z.number().int().min(1),
           reason: z.string().optional(),
+          reasonCategory: z.enum(["customer_request", "damaged_or_wrong", "not_delivered", "order_cancelled", "return", "other"]).optional(),
         }),
       )
       .output(z.object({ success: z.boolean(), refundId: z.string().uuid(), status: z.enum(["pending", "processing", "succeeded", "failed", "cancelled"]) })),
@@ -4366,6 +4367,66 @@ export const adminContract = {
 
   // --- Refunds (ADR-055) ---
   refunds: {
+    send: oc
+      .route({ method: "POST", path: "/admin/refunds/{id}/send" })
+      .input(z.object({ id: z.string().uuid() }))
+      .output(z.object({ success: z.boolean(), status: z.enum(["pending", "processing", "succeeded", "failed", "cancelled"]) })),
+    check: oc
+      .route({ method: "POST", path: "/admin/refunds/{id}/check" })
+      .input(z.object({ id: z.string().uuid() }))
+      .output(z.object({ success: z.boolean(), status: z.enum(["pending", "processing", "succeeded", "failed", "cancelled"]) })),
+    setReference: oc
+      .route({ method: "POST", path: "/admin/refunds/{id}/reference" })
+      .input(z.object({ id: z.string().uuid(), reference: z.string().trim().max(120) }))
+      .output(z.object({ success: z.boolean() })),
+    addNote: oc
+      .route({ method: "POST", path: "/admin/refunds/{id}/notes" })
+      .input(z.object({ id: z.string().uuid(), note: z.string().trim().min(1).max(500) }))
+      .output(z.object({ success: z.boolean() })),
+    resendEmail: oc
+      .route({ method: "POST", path: "/admin/refunds/{id}/email" })
+      .input(z.object({ id: z.string().uuid() }))
+      .output(z.object({ success: z.boolean() })),
+    summary: oc.route({ method: "GET", path: "/admin/refund-summary" }).output(
+      z.object({
+        items: z.array(z.object({ currency: z.string(), status: z.string(), count: z.number().int(), total: z.number(), monthCount: z.number().int(), monthTotal: z.number() })),
+      }),
+    ),
+    get: oc
+      .route({ method: "GET", path: "/admin/refunds/{id}" })
+      .input(z.object({ id: z.string().uuid() }))
+      .output(
+        z.object({
+          id: z.string(),
+          amount: z.number(),
+          currency: z.string(),
+          status: z.string(),
+          method: z.string().nullable(),
+          reference: z.string().nullable(),
+          bankReference: z.string().nullable(),
+          reason: z.string().nullable(),
+          reasonCategory: z.string().nullable(),
+          failureReason: z.string().nullable(),
+          createdAt: z.string(),
+          completedAt: z.string().nullable(),
+          provider: z.string().nullable(),
+          providerPaymentId: z.string().nullable(),
+          providerRefundId: z.string().nullable(),
+          canSendToGateway: z.boolean(),
+          order: z.object({
+            id: z.string(),
+            number: z.string(),
+            email: z.string().nullable(),
+            paymentStatus: z.string(),
+            status: z.string(),
+            paid: z.number(),
+            refunded: z.number(),
+            open: z.number(),
+            left: z.number(),
+          }),
+          timeline: z.array(z.object({ at: z.string(), action: z.string(), by: z.string(), detail: z.string().nullable() })),
+        }),
+      ),
     markPaid: oc
       .route({ method: "POST", path: "/admin/refunds/{id}/paid" })
       .input(
@@ -4392,6 +4453,9 @@ export const adminContract = {
           .object({
             status: z.enum(["pending", "processing", "succeeded", "failed", "cancelled"]).optional(),
             orderId: z.string().uuid().optional(),
+            method: z.string().max(40).optional(),
+            dateFrom: z.string().optional(),
+            dateTo: z.string().optional(),
             search: z.string().trim().max(100).optional(),
             page: z.number().int().min(1).default(1),
             pageSize: z.number().int().min(1).max(100).default(50),
@@ -4417,6 +4481,8 @@ export const adminContract = {
               createdAt: z.string(),
               completedAt: z.string().nullable(),
               failureReason: z.string().nullable(),
+              reasonCategory: z.string().nullable(),
+              bankReference: z.string().nullable(),
             }),
           ),
           total: z.number().int(),
@@ -4470,6 +4536,7 @@ export const adminContract = {
           refundAmount: z.number().int().min(1).optional(),
           refundMethod: z.enum(["upi", "bank_transfer", "cash", "original_payment_method", "other"]).optional(),
           refundReference: z.string().trim().max(100).optional(),
+          refundPaid: z.boolean().optional(),
           exchangeNote: z.string().trim().max(500).optional(),
           exchangeOrderId: z.string().uuid().optional(),
         }),

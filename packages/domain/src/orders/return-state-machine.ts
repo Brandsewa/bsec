@@ -6,7 +6,6 @@ import {
   orders,
   withTenant,
   type Db,
-  QUEUE_NAMES,
 } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import type { TenantContext } from "../context.ts";
@@ -251,18 +250,7 @@ export async function transitionReturn(
       })
       .returning({ id: orderEvents.id });
 
-    // 4. Enqueue domain events if pg-boss runtime is active
-    if (rt._jobs) {
-      if (targetStatus === "refunded") {
-        await rt._jobs.send(QUEUE_NAMES.REFUND_PROCESSED, {
-          returnId,
-          refundId: returnId,
-          refundAmount: event.type === "return.refund" ? event.refundAmount : undefined,
-          orderId: ret.orderId,
-          tenantId: ctx.tenantId,
-        });
-      }
-    }
+    // The shopper is told when the money has actually moved (admin/refunds.ts, ADR-055).
 
     return {
       returnId,

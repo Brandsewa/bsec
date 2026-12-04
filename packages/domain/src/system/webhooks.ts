@@ -1,3 +1,4 @@
+import { applyGatewayRefund, gatewayRefundNews } from "../admin/refunds.ts";
 import { and, eq, sql } from "drizzle-orm";
 import { type Db, webhookInbox, orders, orderEvents, withTenant, QUEUE_NAMES } from "@bs/db";
 import { sanitizePaymentPayload } from "@bs/payments";
@@ -295,6 +296,9 @@ export async function processWebhookInboxItem(
   try {
     const payload = (item.payload_sanitized ?? {}) as WebhookPayloadStructure;
     const provider = item.provider;
+
+    const refundNews = item.tenant_id ? gatewayRefundNews(provider, payload as Record<string, unknown>) : null;
+    if (refundNews && item.tenant_id) await applyGatewayRefund(db, item.tenant_id, refundNews, jobs);
 
     if (provider === "razorpay") {
       const eventType = payload.event;

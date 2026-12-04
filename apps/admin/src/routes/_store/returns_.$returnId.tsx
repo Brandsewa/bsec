@@ -74,6 +74,7 @@ export function ReturnDetailPage() {
     refundAmount: string;
     refundMethod: "upi" | "bank_transfer" | "cash" | "original_payment_method" | "other";
     refundReference: string;
+    refundPaid: boolean;
     exchangeNote: string;
     exchangeOrderId: string;
   }>({
@@ -84,6 +85,7 @@ export function ReturnDetailPage() {
     refundAmount: "",
     refundMethod: "upi",
     refundReference: "",
+    refundPaid: false,
     exchangeNote: "",
     exchangeOrderId: "",
   });
@@ -145,6 +147,7 @@ export function ReturnDetailPage() {
       refundAmount: defaultAmount,
       refundMethod: "upi",
       refundReference: "",
+      refundPaid: false,
       exchangeNote: d.exchangeRequest ?? "",
       exchangeOrderId: "",
     });
@@ -172,6 +175,7 @@ export function ReturnDetailPage() {
         refundAmount: parsedAmount,
         refundMethod: dialogFields.refundMethod,
         refundReference: dialogFields.refundReference.trim() || undefined,
+        refundPaid: dialogFields.refundPaid,
         note: dialogFields.adminNote.trim() || undefined,
       });
       return;
@@ -672,13 +676,17 @@ export function ReturnDetailPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-foreground">Reference / Transaction ID</label>
+                    <label className="text-xs font-medium text-foreground">Transaction ID (optional)</label>
                     <Input
                       placeholder="e.g. UPI Ref # or Bank UTR"
                       value={dialogFields.refundReference}
                       onChange={(e) => setDialogFields((prev) => ({ ...prev, refundReference: e.target.value }))}
                     />
                   </div>
+                  <label className="flex items-start gap-2 text-xs text-foreground">
+                    <Checkbox checked={dialogFields.refundPaid} onCheckedChange={(on) => setDialogFields((prev) => ({ ...prev, refundPaid: on === true }))} />
+                    <span>I have already sent the money. If not ticked, the refund waits under Orders, Refunds. An online payment refunded to the original method is sent through the gateway.</span>
+                  </label>
                 </>
               )}
 

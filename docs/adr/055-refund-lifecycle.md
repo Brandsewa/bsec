@@ -15,7 +15,7 @@ called inside the database transaction, and no screen lists refunds.
 - Online refunds: commit a `processing` row, then call the gateway (the refund id is part of Stripe's idempotency key),
   then record the answer. A refusal (4xx) is `failed`; an unknown outcome stays `processing`. Staff settle it by hand
   after checking the gateway dashboard until phase 4 automates it.
-- Offline refunds: created `pending`; "Mark as paid" requires method, reference and date.
+- Offline refunds: created `pending`; "Mark as paid" requires method and date; the transaction ID is optional and can be added later.
 - The refundable limit counts `pending`, `processing` and `succeeded`. Order payment status, ledger posting, GST credit
   note and customer email happen only on `succeeded`.
 - Only roles with `orders.refund` may act. Every change writes `audit_logs`. No second approval in the first version.
@@ -30,6 +30,6 @@ called inside the database transaction, and no screen lists refunds.
 - Existing rows stay `succeeded`.
 - Ledger posting, reconciliation and refund reports use `coalesce(completed_at, created_at)` (migration 0123).
 - Cash-on-delivery collections can now be refunded, and an order can take several partial refunds.
-- Until phase 3 the return and cancellation flows still record refunds as succeeded; their limits count open refunds.
-- Open (owner, before phase 3): cancelling a paid order would create a `pending` refund instead of a succeeded one, so
-  the books keep the money until it is paid out. Accountant to confirm the credit note timing.
+- Phases 3 and 4 are built. Cancelling a paid order creates a `pending` refund (owner decision 2026-12-04), so the
+  books keep the money until it is paid out. A return refunded by hand is `pending` unless staff say it was already sent.
+- Open: the GST credit note is still issued at return time. Accountant to confirm.

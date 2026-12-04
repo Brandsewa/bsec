@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, useRouteContext } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ import { errorMessage } from "../../lib/errors.ts";
 import { downloadOrderInvoicePdf } from "../../lib/invoice-download.ts";
 import { StatusBadge, money } from "../../components/order-parts.tsx";
 import { REFUND_STATUS_LABELS, RefundActions } from "../../components/refund-actions.tsx";
+import { REFUND_REASON_LABELS, refundCode } from "../../lib/refund-labels.ts";
 
 export const Route = createFileRoute("/_store/orders_/$orderId")({
   pendingComponent: () => <PageSkeleton />,
@@ -84,6 +85,7 @@ function OrderDetailPage() {
   const [refundRupees, setRefundRupees] = useState("");
   const [refundReason, setRefundReason] = useState("");
   const [refundConfirm, setRefundConfirm] = useState(false);
+  const [refundCategory, setRefundCategory] = useState<"customer_request" | "damaged_or_wrong" | "not_delivered" | "order_cancelled" | "other">("customer_request");
 
   const [revertTo, setRevertTo] = useState<"unfulfilled" | "in_progress" | "fulfilled" | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -495,6 +497,7 @@ function OrderDetailPage() {
                       {r.reference ? ` · Ref ${r.reference}` : ""}
                       {r.failureReason ? ` · ${r.failureReason}` : ""}
                     </p>
+                    <Link to="/refunds/$refundId" params={{ refundId: r.id }} className="text-xs underline underline-offset-2">View {refundCode(r.id)}</Link>
                     <RefundActions refund={r} />
                   </div>
                 ))}
@@ -726,7 +729,8 @@ function OrderDetailPage() {
             <div className="grid gap-1 text-sm">
               <Row label="Order" value={order.number} />
               <Row label="Customer" value={customerName ?? order.email ?? "Unknown"} />
-              <Row label="Reason" value={refundReason.trim() || "Not given"} />
+              <Row label="Reason" value={REFUND_REASON_LABELS[refundCategory] ?? refundCategory} />
+              <Row label="Details" value={refundReason.trim() || "Not given"} />
             </div>
           ) : (
             <>
@@ -735,7 +739,16 @@ function OrderDetailPage() {
                 <Input id="refund-amount" inputMode="decimal" value={refundRupees} onChange={(e) => setRefundRupees(e.target.value)} />
               </Field>
               <Field>
-                <FieldLabel htmlFor="refund-reason">Reason</FieldLabel>
+                <FieldLabel>Reason</FieldLabel>
+                <SimpleSelect
+                  ariaLabel="Refund reason"
+                  value={refundCategory}
+                  onChange={(v) => setRefundCategory(v as typeof refundCategory)}
+                  options={["customer_request", "damaged_or_wrong", "not_delivered", "order_cancelled", "other"].map((value) => ({ value, label: REFUND_REASON_LABELS[value] ?? value }))}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="refund-reason">Details</FieldLabel>
                 <Input id="refund-reason" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} placeholder="Optional" />
               </Field>
             </>
@@ -746,7 +759,7 @@ function OrderDetailPage() {
             </Button>
             <Button
               disabled={refund.isPending || !(Number(refundRupees) > 0)}
-              onClick={() => (refundConfirm ? refund.mutate({ id: orderId, amount: Math.round(Number(refundRupees) * 100), ...(refundReason.trim() ? { reason: refundReason.trim() } : {}) }) : setRefundConfirm(true))}
+              onClick={() => (refundConfirm ? refund.mutate({ id: orderId, amount: Math.round(Number(refundRupees) * 100), reasonCategory: refundCategory, ...(refundReason.trim() ? { reason: refundReason.trim() } : {}) }) : setRefundConfirm(true))}
             >
               {refund.isPending ? "Refunding..." : refundConfirm ? "Confirm refund" : "Review refund"}
             </Button>

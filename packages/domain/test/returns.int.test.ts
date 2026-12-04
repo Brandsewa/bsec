@@ -322,6 +322,7 @@ describe("Returns Test Suite: End-to-End & Boundary Verification", () => {
       refundAmount: delivered.grandTotal,
       refundMethod: "upi",
       refundReference: "UPI-RET-999",
+      refundPaid: true,
       note: "Refunded via UPI transfer",
     });
     expect(refundRes.status).toBe("refunded");
@@ -380,6 +381,7 @@ describe("Returns Test Suite: End-to-End & Boundary Verification", () => {
       refundAmount: 50000,
       refundMethod: "cash",
       refundReference: "CASH-REF",
+      refundPaid: true,
     });
 
     // Query audit_logs
