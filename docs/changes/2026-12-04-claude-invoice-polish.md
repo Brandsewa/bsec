@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-04
 - **Agent:** claude
-- **Branch:** `fix/invoice-polish` (not merged yet)
+- **Branch:** `fix/invoice-polish` (merged in #365, `ff3dc8a5`)
 - **Area:** domain
 - **Type:** fix
 - **Supersedes:** none
