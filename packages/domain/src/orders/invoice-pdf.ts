@@ -53,24 +53,62 @@ export interface OrderInvoicePdfData {
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
-function addressLines(value: unknown): string[] {
+/**
+ * Always two lines: the street, then "City, State, Country, Pincode". Shoppers often type the city, state or PIN into the
+ * street field as well, so parts that only repeat the second line are dropped from the first.
+ */
+export function addressLines(value: unknown): string[] {
   const a = record(value);
-  const join = (...values: unknown[]) => values.map(text).filter(Boolean).join(", ");
-  const country = text(a["country"]) ?? text(a["countryCode"]);
-  return [
-    join(a["line1"] ?? a["addressLine1"]),
-    join(a["line2"] ?? a["addressLine2"]),
-    join(a["city"], a["state"], a["pincode"]),
-    country === "IN" ? "India" : (country ?? ""),
-  ].filter(Boolean);
+  const join = (values: unknown[]) => values.map(text).filter(Boolean).join(", ");
+  const code = text(a["country"]) ?? text(a["countryCode"]);
+  const country = code === "IN" ? "India" : code;
+  const [city, state, pin] = [text(a["city"]), text(a["state"]), text(a["pincode"])];
+  const key = (v: string | null) => (v ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const repeated = new Set(
+    [city, state, pin, country, `${city}${pin}`, `${state}${pin}`].map(key).filter(Boolean),
+  );
+  const street = join([a["line1"] ?? a["addressLine1"], a["line2"] ?? a["addressLine2"]])
+    .split(",")
+    .map((part) => part.trim())
+    // The first part is kept even if it matches, so a street is never emptied.
+    .filter((part, i) => part !== "" && (i === 0 || !repeated.has(key(part))))
+    .join(", ");
+  return [street, join([city, state, country, pin])].filter(Boolean);
 }
 
-/** Seller block: the street, then "City, State, Country, Pincode". */
-function sellerAddressLines(value: unknown): string[] {
-  const a = record(value);
-  const join = (...values: unknown[]) => values.map(text).filter(Boolean).join(", ");
-  const country = text(a["country"]) ?? text(a["countryCode"]);
-  return [join(a["line1"] ?? a["addressLine1"], a["line2"] ?? a["addressLine2"]), join(a["city"], a["state"], country === "IN" ? "India" : country, a["pincode"])].filter(Boolean);
+export interface TaxRow {
+  label: string;
+  amount: number;
+}
+
+/** The tax rows under the items, one per rate: "CGST @ 9%" and "SGST @ 9%", or "IGST @ 18%". Shipping is included. */
+export function taxRows(totals: InvoiceTotals, lines: InvoiceLine[]): TaxRow[] {
+  const byRate = new Map<number, { cgst: number; sgst: number; igst: number }>();
+  const add = (bps: number, cgst: number, sgst: number, igst: number) => {
+    const sum = byRate.get(bps) ?? { cgst: 0, sgst: 0, igst: 0 };
+    byRate.set(bps, { cgst: sum.cgst + cgst, sgst: sum.sgst + sgst, igst: sum.igst + igst });
+  };
+  // Credit notes store negative totals while their line snapshots may not; amounts are printed unsigned.
+  for (const l of lines) add(l.taxRateBps, Math.abs(l.cgst), Math.abs(l.sgst), Math.abs(l.igst));
+  if (totals.shippingCgst || totals.shippingSgst || totals.shippingIgst) {
+    add(shippingRateBps(totals), Math.abs(totals.shippingCgst), Math.abs(totals.shippingSgst), Math.abs(totals.shippingIgst));
+  }
+  const percent = (bps: number) => `${Number((bps / 100).toFixed(2))}%`;
+  return [...byRate]
+    .sort(([a], [b]) => a - b)
+    .flatMap(([bps, sum]) =>
+      totals.isInterState
+        ? [{ label: `IGST @ ${percent(bps)}`, amount: sum.igst }]
+        : [
+            { label: `CGST @ ${percent(bps / 2)}`, amount: sum.cgst },
+            { label: `SGST @ ${percent(bps / 2)}`, amount: sum.sgst },
+          ],
+    );
+}
+
+function shippingRateBps(t: InvoiceTotals): number {
+  const tax = Math.abs(t.shippingCgst + t.shippingSgst + t.shippingIgst);
+  return tax && t.shippingTaxable ? Math.round((tax * 100) / Math.abs(t.shippingTaxable)) * 100 : 0;
 }
 
 /** "West Bengal (19)": Rule 46 asks for the state name and its GST code. */
@@ -106,7 +144,8 @@ async function loadImage(db: Db, row: { storageKey: string; storageConnectionId:
     const bytes = await driver?.get(row.storageKey);
     if (!bytes) return null;
     const sharp = (await import("sharp")).default;
-    return await sharp(bytes).resize({ width: 480, height: 160, fit: "inside", withoutEnlargement: true }).png().toBuffer();
+    const trimmed = await sharp(bytes).trim().png().toBuffer().catch(() => bytes);
+    return await sharp(trimmed).resize({ width: 960, height: 160, fit: "inside" }).png().toBuffer();
   } catch {
     return null;
   }
@@ -238,7 +277,7 @@ export async function loadOrderInvoicePdfData(rt: Runtime, ctx: TenantContext, i
       placeOfSupply: stateWithCode(inv.placeOfSupplyState),
       seller: {
         name: settings?.legalName || settings?.storeName || "Store",
-        address: sellerAddressLines(sellerAddress),
+        address: addressLines(sellerAddress),
         state: stateWithCode(text(sellerAddress["state"])),
         email: text(settings?.supportEmail),
         phone: text(settings?.supportPhone),
@@ -305,18 +344,19 @@ export function renderOrderInvoicePdf(d: OrderInvoicePdfData): Promise<Buffer> {
     line(title, 320, right - 320, { bold: true, size: 20, align: "right" });
     if (!creditNote) line("Original for recipient", 320, right - 320, { color: muted, size: 8, align: "right" });
     if (d.duplicateOf) line(`DUPLICATE: the invoice for this order is ${d.duplicateOf}`, 320, right - 320, { bold: true, color: "#b00020", align: "right" });
-    let headEnd = y;
+    // The logo takes the same height as the title block beside it, for every store.
+    const logoHeight = 32;
     if (d.logo) {
       try {
-        doc.image(d.logo, left, 40, { fit: [160, 56] });
-        headEnd = Math.max(headEnd, 96);
+        doc.image(d.logo, left, 41, { fit: [200, logoHeight], valign: "center" });
       } catch {
         // an image pdfkit cannot read is left out
       }
     }
+    const headEnd = Math.max(y, 40 + logoHeight);
 
     // Row 2: seller (left), document details (right)
-    const rowTop = headEnd + 8;
+    const rowTop = headEnd + 16;
     y = rowTop;
     line(d.seller.name, left, 270, { bold: true, size: 12 });
     for (const a of d.seller.address) line(a, left, 270);
@@ -374,94 +414,97 @@ export function renderOrderInvoicePdf(d: OrderInvoicePdfData): Promise<Buffer> {
 
     // Items
     const columns = [
-      { title: "#", x: left + 4, w: 14, align: "left" as const },
-      { title: "Item", x: 60, w: 160, align: "left" as const },
-      { title: "HSN", x: 228, w: 44, align: "left" as const },
-      { title: "Qty", x: 278, w: 22, align: "left" as const },
-      { title: "Rate", x: 308, w: 48, align: "left" as const },
-      { title: "Discount", x: 362, w: 46, align: "left" as const },
-      { title: "Taxable", x: 414, w: 50, align: "left" as const },
-      { title: "GST %", x: 468, w: 28, align: "left" as const },
-      { title: "Amount", x: 500, w: right - 504, align: "right" as const },
+      { title: "#", x: left + 8, w: 14, align: "left" as const },
+      { title: "Item", x: 66, w: 152, align: "left" as const },
+      { title: "HSN", x: 226, w: 42, align: "left" as const },
+      { title: "Qty", x: 274, w: 22, align: "left" as const },
+      { title: "Rate", x: 302, w: 46, align: "left" as const },
+      { title: "Discount", x: 354, w: 42, align: "left" as const },
+      { title: "Taxable", x: 402, w: 46, align: "left" as const },
+      { title: "GST", x: 450, w: 49, align: "left" as const },
+      { title: "Amount", x: 500, w: right - 508, align: "right" as const },
     ];
     const header = () => {
-      doc.rect(left, y, width, 20).fill(band);
+      doc.rect(left, y, width, 26).fill(band);
       doc.font("Helvetica-Bold").fontSize(8).fillColor(ink);
-      for (const c of columns) doc.text(c.title, c.x, y + 6, { width: c.w, align: c.align });
-      y += 26;
+      for (const c of columns) doc.text(c.title, c.x, y + 9, { width: c.w, align: c.align });
+      y += 26 + 9;
     };
-    const row = (cells: string[], detail?: string) => {
-      doc.font("Helvetica").fontSize(8.5);
-      const heights = columns.map((c, i) => doc.heightOfString(cells[i] ?? "", { width: c.w }));
-      const main = heights[1] ?? 0;
-      const extra = detail ? doc.fontSize(7.5).heightOfString(detail, { width: columns[1]?.w ?? 160 }) + 2 : 0;
-      const height = Math.max(...heights, main + extra);
-      ensure(height + 8, header);
-      doc.font("Helvetica").fontSize(8.5).fillColor(ink);
-      columns.forEach((c, i) => doc.text(cells[i] ?? "", c.x, y, { width: c.w, align: c.align }));
-      if (detail) doc.fontSize(7.5).fillColor(muted).text(detail, columns[1]?.x ?? 60, y + main + 2, { width: columns[1]?.w ?? 160 });
-      y += height + 4;
+    // `details` are small second lines, keyed by column number.
+    const row = (cells: string[], details: Record<number, string> = {}) => {
+      const heights = columns.map((c, i) => {
+        const main = doc.font("Helvetica").fontSize(8.5).heightOfString(cells[i] ?? "", { width: c.w });
+        const extra = details[i] ? doc.fontSize(7.5).heightOfString(details[i], { width: c.w }) + 3 : 0;
+        return main + extra;
+      });
+      const height = Math.max(...heights);
+      ensure(height + 18, header);
+      columns.forEach((c, i) => {
+        doc.font("Helvetica").fontSize(8.5).fillColor(ink).text(cells[i] ?? "", c.x, y, { width: c.w, align: c.align });
+        const detail = details[i];
+        if (detail) doc.fontSize(7.5).fillColor(muted).text(detail, c.x, doc.y + 3, { width: c.w, align: c.align });
+      });
+      y += height + 9;
       divider();
-      y += 4;
+      y += 9;
     };
+    // "9% + 9%" under the rate shows how it splits into CGST and SGST.
+    const split = (bps: number): Record<number, string> =>
+      !t.isInterState && bps ? { 7: `${Number((bps / 200).toFixed(2))}% + ${Number((bps / 200).toFixed(2))}%` } : {};
     header();
     d.lines.forEach((l, i) => {
       const detail = [l.variantTitle && l.variantTitle !== "Default" ? l.variantTitle : null, l.sku ? `SKU: ${l.sku}` : null].filter(Boolean).join(" | ");
       row(
-        [String(i + 1), l.productTitle, l.hsn ?? "-", String(l.quantity), plain(l.unitPrice), l.discountAmount ? plain(l.discountAmount) : "-", plain(l.taxableAmount), `${l.taxRateBps / 100}`, plain(l.lineTotal)],
-        detail,
+        [String(i + 1), l.productTitle, l.hsn ?? "-", String(l.quantity), plain(l.unitPrice), l.discountAmount ? plain(l.discountAmount) : "-", plain(l.taxableAmount), `${l.taxRateBps / 100}%`, plain(l.lineTotal)],
+        { ...split(l.taxRateBps), ...(detail ? { 1: detail } : {}) },
       );
     });
-    const shippingTax = Math.abs(t.shippingCgst + t.shippingSgst + t.shippingIgst);
-    const shippingRate = shippingTax && t.shippingTaxable ? Math.round((shippingTax * 100) / Math.abs(t.shippingTaxable)) : 0;
     if (t.shippingTotal !== 0) {
-      row(["", "Shipping and handling", "-", "", "", "", plain(t.shippingTaxable), `${shippingRate}`, money(Math.abs(t.shippingTaxable) + shippingTax).replace(/^(Rs\.|[A-Z]{3}) /, "")]);
+      const bps = shippingRateBps(t);
+      const shippingTax = Math.abs(t.shippingCgst + t.shippingSgst + t.shippingIgst);
+      row(["", "Shipping and handling", "-", "", "", "", plain(t.shippingTaxable), `${bps / 100}%`, plain(Math.abs(t.shippingTaxable) + shippingTax)], split(bps));
     }
 
-    // Totals (right); the amount in words (left) ends level with the last tax row
-    ensure(120);
+    // Totals (right)
+    const taxes = taxRows(t, d.lines);
+    ensure(90 + taxes.length * 17);
     const total = (label: string, value: number) => {
       const at = y;
       line(label, 360, 100);
       y = at;
-      line(money(value), 450, right - 454, { align: "right" });
-      y += 4;
+      line(money(value), 450, right - 458, { align: "right" });
+      y += 5;
     };
     // Line amounts are already net of discounts; this row only says how much was taken off.
     if (t.discountTotal !== 0) total("Discount applied", t.discountTotal);
     total("Taxable value", t.taxableAmount);
-    if (t.isInterState) total("IGST", t.igst);
-    else {
-      total("CGST", t.cgst);
-      total("SGST", t.sgst);
-    }
-    const taxEnd = y - 4;
-    if (inr) {
-      const words = rupeesInWords(t.grandTotal);
-      const height = doc.font("Helvetica").fontSize(9).heightOfString(words, { width: 280 });
-      const after = y;
-      y = taxEnd - height - 12;
-      line("AMOUNT IN WORDS", left, 280, { bold: true, size: 8, color: muted });
-      line(words, left, 280);
-      y = Math.max(after, y);
-    }
+    for (const tax of taxes) total(tax.label, tax.amount);
+    y += 3;
 
-    // The invoice total in its own band between two rules
+    // The invoice total in its own band between two rules, the amount in words opposite it
+    const words = inr ? rupeesInWords(t.grandTotal) : null;
+    const wordsHeight = words ? doc.font("Helvetica").fontSize(9).heightOfString(words, { width: 290 }) : 0;
+    const bandHeight = Math.max(34, wordsHeight + 24);
     divider();
-    doc.rect(left, y + 1, width, 26).fill(band);
-    const totalAt = y + 9;
+    const bandTop = y + 1;
+    doc.rect(left, bandTop, width, bandHeight).fill(band);
+    if (words) {
+      y = bandTop + (bandHeight - wordsHeight - 12) / 2;
+      line("AMOUNT IN WORDS", left + 8, 290, { bold: true, size: 7.5, color: muted });
+      line(words, left + 8, 290);
+    }
+    const totalAt = bandTop + (bandHeight - 9) / 2;
     doc.font("Helvetica-Bold").fontSize(11).fillColor(ink);
-    doc.text(creditNote ? "Total credit" : "Total", 360, totalAt, { width: 100 });
-    doc.text(money(t.grandTotal), 450, totalAt, { width: right - 454, align: "right" });
-    y += 28;
+    doc.text(creditNote ? "Total credit" : "Total", 360, totalAt, { width: 90 });
+    doc.text(money(t.grandTotal), 450, totalAt, { width: right - 458, align: "right" });
+    y = bandTop + bandHeight + 1;
     divider();
 
     // Declaration, with the signatory block under it
-    ensure(112);
-    y += 10;
+    ensure(130);
+    y += 28;
     line("DECLARATION", left, 300, { bold: true, size: 8, color: muted });
     line("We declare that this document shows the actual price of the goods described and that all particulars are true and correct.", left, 300, { size: 8 });
-    if (!registered) line("The seller has not provided a GSTIN.", left, 300, { size: 8 });
     y += 8;
     line(`For ${d.seller.name}`, left, 300, { bold: true });
     if (d.signature) {

@@ -4,7 +4,7 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 
 ## In flight
 
-- Claude · `feat/refund-detail` · refund detail page, gateway status, return and cancellation refunds (ADR-055) · 2026-12-04
+- Claude · `fix/invoice-polish` · invoice layout and tax detail · 2026-12-04
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 

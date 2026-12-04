@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-04
 - **Agent:** claude
-- **Branch:** `feat/refund-detail` (not merged yet)
+- **Branch:** `feat/refund-detail` (merged in #364, `8bb5a334`)
 - **Area:** db, payments, domain, contracts, web, admin
 - **Type:** feature
 - **Supersedes:** none
