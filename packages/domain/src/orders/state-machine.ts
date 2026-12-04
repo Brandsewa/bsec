@@ -65,6 +65,7 @@ const ALLOWED_ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
  * - authorized → cancelled (void)
  * - captured → partially_refunded → refunded
  * - COD: cod_pending → cod_collected | cod_failed (RTO)
+ * - ADR-055: collected COD can be refunded, and partial refunds can repeat
  */
 const ALLOWED_PAYMENT_TRANSITIONS: Record<PaymentIntentStatus, readonly PaymentIntentStatus[]> = {
   created: ["requires_action", "authorized", "captured", "failed"],
