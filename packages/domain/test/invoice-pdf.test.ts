@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { renderOrderInvoicePdf, rupeesInWords, stateWithCode, type OrderInvoicePdfData } from "../src/orders/invoice-pdf.ts";
+import { addressLines, renderOrderInvoicePdf, rupeesInWords, stateWithCode, taxRows, type OrderInvoicePdfData } from "../src/orders/invoice-pdf.ts";
 import { calculateGstLineItem } from "../src/orders/invoices.ts";
 
 const line = (i: number) => ({
@@ -40,6 +40,27 @@ describe("order invoice PDF", () => {
   it("adds the GST state code", () => {
     expect(stateWithCode("west bengal")).toBe("west bengal (19)");
     expect(stateWithCode("Elsewhere")).toBe("Elsewhere");
+  });
+
+  it("keeps the address to a street line and a city line without repeats", () => {
+    expect(addressLines({ line1: "Mim Tea Estate, Darjeeling, West Bengal, 734221", line2: "Darjeeling, West Bengal, 734221", city: "Darjeeling", state: "West Bengal", pincode: "734221", country: "IN" })).toEqual([
+      "Mim Tea Estate",
+      "Darjeeling, West Bengal, India, 734221",
+    ]);
+    expect(addressLines({ line1: "DPH Rd., Near Janta Bhawan, Gangtok - 737101, East Sikkim.", city: "Gangtok", state: "Sikkim", pincode: "737101", country: "IN" })).toEqual([
+      "DPH Rd., Near Janta Bhawan, East Sikkim.",
+      "Gangtok, Sikkim, India, 737101",
+    ]);
+  });
+
+  it("labels each tax row with its rate and adds up to the invoice's tax", () => {
+    const data = sample(2, "19ABCDE1234F1Z5");
+    const rows = taxRows(data.totals, data.lines);
+    expect(rows.map((r) => r.label)).toContain("CGST @ 2.5%");
+    expect(rows.map((r) => r.label)).toContain("SGST @ 2.5%");
+    expect(rows.reduce((n, r) => n + r.amount, 0)).toBe(data.totals.totalTax);
+    const inter = taxRows({ ...data.totals, isInterState: true, shippingCgst: 0, shippingSgst: 0, shippingIgst: 0 }, [{ ...data.lines[0]!, taxRateBps: 1800, cgst: 0, sgst: 0, igst: 100 }]);
+    expect(inter).toEqual([{ label: "IGST @ 18%", amount: 100 }]);
   });
 
   it("renders one page for a small order and more for a long one", async () => {
