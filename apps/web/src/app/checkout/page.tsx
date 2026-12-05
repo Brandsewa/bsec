@@ -2,7 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import { headers, cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { buildBeginCheckoutEvent, getClientIp, recordServerEvent, getCustomerAddresses, getCustomerProfile, evaluateStorefrontAccess, getOrCreateCart, getTenantShippingRates, getStorefrontCheckoutOptions, getStorefrontCheckoutConsent, getCheckoutTurnstileSiteKey } from "@bs/domain";
+import { buildBeginCheckoutEvent, getClientIp, recordServerEvent, getCustomerAddresses, getCustomerProfile, evaluateStorefrontAccess, getOrCreateCart, getTenantShippingRates, getStorefrontCheckoutOptions, getStorefrontCheckoutConsent, getCheckoutTurnstileSiteKey, getCheckoutTax } from "@bs/domain";
 import { accountContext } from "@/server/customer-session.ts";
 import { server } from "@/server/runtime.ts";
 import { getCachedDefaultPages } from "@/server/cached-storefront.ts";
@@ -67,6 +67,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
 
   const consent = await getStorefrontCheckoutConsent(rt, access.tenantId);
   const paymentOptions = { codEnabled: options.cod.enabled, codFeePaise: options.cod.feePaise, onlineAvailable: options.online.available, methods: options.methods, stripeElements: options.stripeElements };
+  const tax = await getCheckoutTax(rt, access.tenantId, cart);
   // A shopper who picked a country in another market arrives here with ?country=; it is honoured when this market sells to it.
   const requested = (wantedCountry ?? "").toUpperCase();
   const region = { countries: options.countries, defaultCountry: options.countries.includes(requested) ? requested : options.defaultCountry };
@@ -125,7 +126,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         </p>
       ) : null}
 
-      <CheckoutContainer cart={cart} shippingRates={shippingRates} paymentOptions={paymentOptions} consent={consent} savedAddresses={savedAddresses} customerEmail={customerEmail} signedIn={Boolean(account)} region={region} display={options.display} countryPicker={countryPicker} turnstileSiteKey={turnstileSiteKey} turnstileBridgeOrigin={turnstileSiteKey && challenge.mode === "bridge" ? challenge.origin : null} />
+      <CheckoutContainer cart={cart} tax={tax} shippingRates={shippingRates} paymentOptions={paymentOptions} consent={consent} savedAddresses={savedAddresses} customerEmail={customerEmail} signedIn={Boolean(account)} region={region} display={options.display} countryPicker={countryPicker} turnstileSiteKey={turnstileSiteKey} turnstileBridgeOrigin={turnstileSiteKey && challenge.mode === "bridge" ? challenge.origin : null} />
 
       {copy.showTrustBadges ? (
         <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">

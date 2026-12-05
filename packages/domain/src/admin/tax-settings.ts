@@ -24,7 +24,8 @@ export interface TaxConfigJson {
 }
 
 /**
- * Ensures a standard 18% default tax class exists for the tenant lazily if gst_v2 is enabled or classes table is queried.
+ * Returns the store's default tax class, creating the first one for a store that has none: 18% GST for an Indian store,
+ * a 0% class elsewhere (we never assume another country's rate).
  */
 export async function ensureDefaultTaxClass(tx: Db, tenantId: string): Promise<TaxClassItem> {
   const existingClasses = await tx
@@ -47,13 +48,15 @@ export async function ensureDefaultTaxClass(tx: Db, tenantId: string): Promise<T
     };
   }
 
-  // Seed "Standard 18%"
+  const [tenant] = await tx.select({ country: schema.tenants.country }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
+  const isIndia = (tenant?.country ?? "IN").toUpperCase() === "IN";
+
   const [created] = await tx
     .insert(schema.taxClasses)
     .values({
       tenantId,
-      name: "Standard 18%",
-      rateBps: 1800,
+      name: isIndia ? "Standard 18%" : "Standard",
+      rateBps: isIndia ? 1800 : 0,
       isDefault: true,
     })
     .returning();
@@ -188,6 +191,11 @@ export async function updateTaxClass(
       throw new Error("Not Found: Tax class not found");
     }
 
+    // A store always has one default: it moves by choosing another class, never by switching this one off.
+    if (existing.isDefault && input.isDefault === false) {
+      throw new Error("Conflict: Make another tax class the default instead");
+    }
+
     if (input.isDefault) {
       // Clear previous default
       await tx
@@ -251,12 +259,14 @@ export async function updateTaxClass(
 }
 
 /**
- * Deletes a tax class if it is not in use by any product and not default.
+ * Deletes a tax class other than the default. Products using it move to `replacementId`; without one, a class in use
+ * is not deleted.
  */
 export async function deleteTaxClass(
   rt: Runtime,
   ctx: TenantContext,
   id: string,
+  replacementId?: string,
 ): Promise<{ ok: true }> {
   assertPermission(ctx, "taxes.manage");
 
@@ -272,18 +282,25 @@ export async function deleteTaxClass(
     }
 
     if (existing.isDefault) {
-      throw new Error("Conflict: Cannot delete the default tax class");
+      throw new Error("Conflict: Cannot delete the default tax class. Make another class the default first");
     }
 
-    // Check if in use by products
-    const [inUse] = await tx
-      .select({ id: schema.products.id })
-      .from(schema.products)
-      .where(and(eq(schema.products.tenantId, ctx.tenantId), eq(schema.products.taxClassId, id)))
-      .limit(1);
+    const usingClass = and(eq(schema.products.tenantId, ctx.tenantId), eq(schema.products.taxClassId, id));
+    const inUse = await tx.select({ id: schema.products.id }).from(schema.products).where(usingClass);
 
-    if (inUse) {
-      throw new Error("Conflict: Tax class is in use by one or more products");
+    if (inUse.length > 0) {
+      if (!replacementId) {
+        throw new Error("Conflict: Tax class is in use by one or more products");
+      }
+      const [replacement] = await tx
+        .select({ id: schema.taxClasses.id })
+        .from(schema.taxClasses)
+        .where(and(eq(schema.taxClasses.tenantId, ctx.tenantId), eq(schema.taxClasses.id, replacementId)))
+        .limit(1);
+      if (!replacement || replacement.id === id) {
+        throw new Error("Bad Request: Choose another tax class for these products");
+      }
+      await tx.update(schema.products).set({ taxClassId: replacement.id, updatedAt: new Date() }).where(usingClass);
     }
 
     await tx
@@ -303,6 +320,7 @@ export async function deleteTaxClass(
           name: existing.name,
           rateBps: existing.rateBps,
         },
+        ...(inUse.length > 0 ? { movedProducts: inUse.length, replacementId } : {}),
       },
     });
 
@@ -362,10 +380,8 @@ export async function readTaxSettingsFromTx(
         : (addressState ?? null),
     pricesIncludeTax: typeof rawTax.pricesIncludeTax === "boolean" ? rawTax.pricesIncludeTax : true,
     shippingTax: rawTax.shippingTax === "none" ? "none" : "highest_line_rate",
-    defaultTaxClassId:
-      typeof rawTax.defaultTaxClassId === "string" && rawTax.defaultTaxClassId
-        ? rawTax.defaultTaxClassId
-        : (defaultClass?.id ?? null),
+    // The class's own flag is the only source of the default (a stored id could point at a deleted class).
+    defaultTaxClassId: defaultClass?.id ?? null,
     signatureMediaId: typeof rawTax.signatureMediaId === "string" && rawTax.signatureMediaId ? rawTax.signatureMediaId : null,
     classes,
     version: typeof rawTax.version === "number" ? rawTax.version : 1,

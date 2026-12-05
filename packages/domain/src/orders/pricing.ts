@@ -75,3 +75,6 @@ export function allocateDiscount(lineTotals: number[], discountTotal: number): n
     return share;
   });
 }
+
+// The checkout page computes tax in the browser, so it ships with the pricing entry point.
+export { estimateCheckoutTax, type CheckoutTax, type CheckoutTaxEstimate } from "./tax-estimate.ts";

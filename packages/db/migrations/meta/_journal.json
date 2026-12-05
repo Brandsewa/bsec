@@ -834,6 +834,13 @@
       "when": 1795212000000,
       "tag": "0124_refund_details",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1795298400000,
+      "tag": "0125_tax_class_any_rate",
+      "breakpoints": true
     }
   ]
 }

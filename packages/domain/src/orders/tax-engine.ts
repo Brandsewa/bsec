@@ -213,7 +213,8 @@ export function calculateTax(input: TaxEngineInput): TaxEngineResult {
       unitPrice: line.unitPrice,
       discountAmount: discount,
       taxableAmount,
-      taxRateBps: line.taxRateBps,
+      // The rate actually charged: 0 when the store does not collect, so nothing later re-applies the class rate.
+      taxRateBps: rateBps,
       isInterState,
       cgst,
       sgst,

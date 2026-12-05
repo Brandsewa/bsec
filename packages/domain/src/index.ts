@@ -67,6 +67,7 @@ export * from "./orders/state-machine.ts";
 export * from "./orders/sequences.ts";
 export * from "./orders/shipping-rates.ts";
 export * from "./orders/checkout.ts";
+export { getCheckoutTax } from "./orders/tax-preview.ts";
 export * from "./orders/actions.ts";
 export * from "./catalog/inventory-reservations.ts";
 export * from "./system/idempotency.ts";

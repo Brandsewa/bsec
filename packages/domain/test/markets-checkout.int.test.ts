@@ -15,6 +15,8 @@ import {
   confirmHostedReturn,
   createMarket,
   createRuntime,
+  generateInvoice,
+  getCheckoutTax,
   getOrCreateCart,
   placeOrder,
   provisionTenant,
@@ -32,6 +34,7 @@ import {
   type Runtime,
   type TenantContext,
 } from "../src/index.ts";
+import { estimateCheckoutTax } from "../src/orders/pricing.ts";
 
 let env: TestDb;
 let rtPlatform: Runtime;
@@ -205,6 +208,19 @@ describe("placing an order in the second market", () => {
     expect(await confirmHostedReturn(rtWeb, ctx.tenantId, "paypal", { orderToken, paypalOrderId: "PPORDER1" }, { fetchFn: paypalFetch() })).toBe("already_paid");
     const o = await readOrder(orderId);
     expect(o).toMatchObject({ paymentStatus: "paid", status: "confirmed" });
+  });
+});
+
+describe("tax of a second market after the order", () => {
+  it("shows the same tax before ordering and invoices the market's tax, never GST", async () => {
+    const cart = await getOrCreateCart(rtWeb, ctx, undefined, undefined, usId);
+    await addToCart(rtWeb, ctx, { token: cart.token, variantId, quantity: 2 });
+    const preview = await getCheckoutTax(rtWeb, ctx.tenantId, await getOrCreateCart(rtWeb, ctx, cart.token));
+    expect(estimateCheckoutTax(preview, { shipping: 999, country: "US", region: "CA" })).toMatchObject({ added: 261, lines: [{ name: "Sales tax", amount: 261 }] });
+
+    const res = await placeOrder(rtWeb, ctx, usOrder(cart.token));
+    const invoice = await generateInvoice(rtWeb, ctx, { orderId: res.orderId });
+    expect(invoice.totals).toMatchObject({ cgst: 0, sgst: 0, igst: 0, totalTax: 261, grandTotal: res.grandTotal, taxLines: [{ name: "Sales tax", rateBps: 725, amount: 261 }] });
   });
 });
 

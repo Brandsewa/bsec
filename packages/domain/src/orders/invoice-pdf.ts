@@ -83,6 +83,9 @@ export interface TaxRow {
 
 /** The tax rows under the items, one per rate: "CGST @ 9%" and "SGST @ 9%", or "IGST @ 18%". Shipping is included. */
 export function taxRows(totals: InvoiceTotals, lines: InvoiceLine[]): TaxRow[] {
+  if (totals.taxLines) {
+    return totals.taxLines.map((l) => ({ label: `${l.name} @ ${Number((l.rateBps / 100).toFixed(3))}%`, amount: Math.abs(l.amount) }));
+  }
   const byRate = new Map<number, { cgst: number; sgst: number; igst: number }>();
   const add = (bps: number, cgst: number, sgst: number, igst: number) => {
     const sum = byRate.get(bps) ?? { cgst: 0, sgst: 0, igst: 0 };
@@ -320,7 +323,8 @@ export function renderOrderInvoicePdf(d: OrderInvoicePdfData): Promise<Buffer> {
     const inr = d.currency.toUpperCase() === "INR";
     const creditNote = d.type === "credit_note";
     // Only a GST registered seller may call the document a tax invoice.
-    const registered = Boolean(d.seller.gstin);
+    const gst = !d.totals.taxLines;
+    const registered = gst && Boolean(d.seller.gstin);
     const t = d.totals;
     let y = 40;
 
@@ -421,7 +425,7 @@ export function renderOrderInvoicePdf(d: OrderInvoicePdfData): Promise<Buffer> {
       { title: "Rate", x: 302, w: 46, align: "left" as const },
       { title: "Discount", x: 354, w: 42, align: "left" as const },
       { title: "Taxable", x: 402, w: 46, align: "left" as const },
-      { title: "GST", x: 450, w: 49, align: "left" as const },
+      { title: gst ? "GST" : "Tax", x: 450, w: 49, align: "left" as const },
       { title: "Amount", x: 500, w: right - 508, align: "right" as const },
     ];
     const header = () => {
@@ -457,8 +461,12 @@ export function renderOrderInvoicePdf(d: OrderInvoicePdfData): Promise<Buffer> {
       );
     });
     if (t.shippingTotal !== 0) {
-      const bps = shippingRateBps(t);
-      const shippingTax = Math.abs(t.shippingCgst + t.shippingSgst + t.shippingIgst);
+      // Market tax has no per-component columns: shipping is taxed when its taxable value is short of what was charged.
+      const marketBps = (t.taxLines ?? []).reduce((a, l) => a + l.rateBps, 0);
+      const shippingTax = gst
+        ? Math.abs(t.shippingCgst + t.shippingSgst + t.shippingIgst)
+        : Math.abs(t.totalTax) - d.lines.reduce((a, l) => a + Math.abs(l.totalTax), 0);
+      const bps = gst ? shippingRateBps(t) : shippingTax > 0 ? marketBps : 0;
       row(["", "Shipping and handling", "-", "", "", "", plain(t.shippingTaxable), `${bps / 100}%`, plain(Math.abs(t.shippingTaxable) + shippingTax)]);
     }
 

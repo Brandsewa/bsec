@@ -17,7 +17,7 @@ export interface DeriveInput {
   rounding: RoundingMode;
 }
 
-function roundHalfUp(x: number): number {
+export function roundHalfUp(x: number): number {
   return Math.round(x + Number.EPSILON * Math.abs(x));
 }
 
@@ -59,6 +59,17 @@ export interface TaxLine {
   name: string;
   rateBps: number;
   amount: number;
+}
+
+export type TaxRegime = "market" | "gst" | "none";
+
+/**
+ * Which tax a new order is charged (ADR-040): the market's own rows when it collects them, otherwise GST for an Indian
+ * merchant's base market, otherwise none. Checkout, admin orders and the cart preview all ask here.
+ */
+export function taxRegime(m: { taxCollect: boolean; isBase: boolean; merchantCountry: string }): TaxRegime {
+  if (m.taxCollect) return "market";
+  return m.isBase && m.merchantCountry.toUpperCase() === "IN" ? "gst" : "none";
 }
 
 export interface TaxInput {
