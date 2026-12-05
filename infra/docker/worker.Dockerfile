@@ -25,7 +25,7 @@ ENV NODE_ENV=production PORT=4100
 WORKDIR /app
 # Single-file bundle (esbuild). The only node_modules is sharp (native image library used by media.derive);
 # its version must match packages/domain/package.json. npm picks the musl prebuilt binary for this Alpine image.
-RUN npm install --no-save --no-audit --no-fund --omit=dev --ignore-scripts=false sharp@0.35.5  && npm cache clean --force  && rm -f package.json package-lock.json
+RUN npm install --no-save --no-audit --no-fund --omit=dev --ignore-scripts=false sharp@0.35.6  && npm cache clean --force  && rm -f package.json package-lock.json
 COPY --from=build --chown=node:node /repo/apps/worker/dist ./dist
 # Local media directory (STORAGE_LOCAL_DIR/MEDIA_LOCAL_DIR in compose and local stacks). Created here and owned by the
 # runtime user so a freshly created named volume mounted at /data/media is writable (a root-owned volume gives EACCES).
