@@ -75,7 +75,7 @@ export function CheckoutContainer({ cart, tax = { kind: "none" }, shippingRates:
     codFee: codFeePaise,
     discounts: toPricingDiscounts(cart.discounts),
   });
-  const taxEstimate = estimateCheckoutTax(tax, { shipping: pricing.shippingTotal, country: destination.country, region: destination.state });
+  const taxEstimate = estimateCheckoutTax(tax, { shipping: pricing.shippingTotal, codFee: codFeePaise, country: destination.country, region: destination.state });
   const total = pricing.grandTotal + taxEstimate.added;
   const totalLabel = money(total);
 

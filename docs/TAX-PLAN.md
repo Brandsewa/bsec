@@ -32,7 +32,7 @@ A US or Canadian store sees GSTIN, Indian states and "GST classes" on Settings >
 | D9 | Low | Every store is seeded with "Standard 18%", whatever its country | `tax-settings.ts` 50-58 |
 | D10 | Low | Region in market tax rows is free text, so a typo silently collects nothing. A country-wide row and a region row are always added together | `market-taxes-tab.tsx`, `matchTaxRules` |
 
-Also to check while fixing: the market path does not tax the COD fee, and the GST path and invoice treat it differently.
+COD fee (owner decision 2026-12-05): India GST taxes it with shipping everywhere, citing CGST Act s.15(2)(c); an accountant has not confirmed it. The market path still does not tax it.
 
 Found while building phase 0: **D11** (high) Indian stores with prices excluding GST recorded the tax but did not charge it; **D12** admin-created orders were saved in INR whatever the store currency. Both fixed.
 

@@ -146,6 +146,54 @@ describe("India GST", () => {
   });
 });
 
+describe("cash-on-delivery fee", () => {
+  const setCodFee = (feePaise: number) =>
+    pg.query(`update store_settings set checkout = jsonb_set(coalesce(checkout, '{}'::jsonb), '{cod}', jsonb_build_object('enabled', true, 'feePaise', $2::int)) where tenant_id = $1`, [india.ctx.tenantId, feePaise]);
+
+  beforeAll(async () => {
+    expect((await setCodFee(5000)).rowCount).toBe(1);
+  });
+  afterAll(async () => {
+    await setCodFee(0);
+  });
+
+  it("is taxed at checkout, so the preview, order and invoice agree", async () => {
+    await setPrices(false);
+    const { preview, placed, invoice } = await orderInIndia();
+    const shown = estimateCheckoutTax(preview, { shipping: placed.shippingTotal, codFee: 5000, country: "IN", region: "Karnataka" });
+    expect(shown.added).toBe(Math.round((100000 + placed.shippingTotal + 5000) * 0.18));
+    expect(placed.grandTotal).toBe(100000 + placed.shippingTotal + 5000 + shown.added);
+    expect(invoice.totals).toMatchObject({ totalTax: shown.added, grandTotal: placed.grandTotal });
+  });
+
+  it("is split out of the fee on an older order that did not add tax on it", async () => {
+    await setPrices(false);
+    const cart = await getOrCreateCart(rtWeb, india.ctx);
+    await addToCart(rtWeb, india.ctx, { token: cart.token, variantId: india.variantId, quantity: 1 });
+    const placed = await placeOrder(rtWeb, india.ctx, { cartToken: cart.token, email: "old@example.com", phone: "9876543212", fullName: "Old", addressLine1: "1 Road", city: "Bengaluru", state: "Karnataka", pincode: "560001", paymentMethod: "cod" });
+    // As the order would have been stored before the fee was taxed.
+    await pg.query(`update orders set tax_total = tax_total - 900, grand_total = grand_total - 900 where id = $1`, [placed.orderId]);
+    const invoice = await generateInvoice(rtWeb, india.ctx, { orderId: placed.orderId });
+    expect(invoice.totals.grandTotal).toBe(placed.grandTotal - 900);
+    // The fee is still taxed: 5000 inclusive of 18% holds 763 of tax.
+    expect(invoice.totals.totalTax).toBe(Math.round((100000 + placed.shippingTotal) * 0.18) + 763);
+  });
+
+  it("is taxed on admin-created orders", async () => {
+    await setPrices(false);
+    const order = await createAdminDraftOrder(rtWeb, india.ctx, {
+      email: "admin@example.com",
+      shippingAddress: { fullName: "Asha", addressLine1: "5 Park Road", city: "Bengaluru", state: "Karnataka", pincode: "560001", country: "IN" },
+      items: [{ variantId: india.variantId, quantity: 1 }],
+      shippingOverride: { amount: 0, reason: "test" },
+      paymentOutcome: "cod",
+    });
+    expect(order).toMatchObject({ taxTotal: 18900, grandTotal: 123900 });
+    const invoice = await generateInvoice(rtWeb, india.ctx, { orderId: order.orderId });
+    expect(invoice.totals).toMatchObject({ totalTax: 18900, grandTotal: 123900 });
+  });
+});
+
 describe("a US store", () => {
   const draft = () =>
     createAdminDraftOrder(rtWeb, usa.ctx, {
