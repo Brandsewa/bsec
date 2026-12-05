@@ -63,6 +63,15 @@ const FIELD_GROUPS: Array<{ group: string; fields: Array<{ id: string; label: st
     ],
   },
   {
+    group: "Saved products",
+    fields: [
+      { id: "wishlisted_product", label: "Saved product", ops: [["has", "has"], ["has_not", "has not"]], kind: "productId" },
+      { id: "wishlisted_collection", label: "Saved from collection", ops: [["has", "has"], ["has_not", "has not"]], kind: "collectionId" },
+      { id: "wishlist_count", label: "Number of saved products", ops: [["gte", "at least"], ["lte", "at most"]], kind: "int" },
+      { id: "wishlisted_at", label: "Saved something", ops: [["within_days", "within (days)"]], kind: "days" },
+    ],
+  },
+  {
     group: "Other",
     fields: [
       { id: "tags", label: "Tag", ops: [["has", "has"], ["has_not", "has not"]], kind: "tag" },

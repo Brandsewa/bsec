@@ -68,6 +68,7 @@ export const PRIVATE_PATHS = [
   "/checkout",
   "/orders/",
   "/account",
+  "/wishlist",
   "/search",
   "/track",
   "/preview/",

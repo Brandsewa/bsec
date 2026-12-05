@@ -14,7 +14,6 @@ import {
 } from "drizzle-orm/pg-core";
 import { tenantForeignKey, tenantTable } from "../tenant-table.ts";
 import { citext } from "./custom-types.ts";
-import { variants } from "./catalog.ts";
 
 /**
  * Customers (PLAN §5.6 / M4).
@@ -179,8 +178,9 @@ export const customerAddresses = tenantTable(
 );
 
 /**
- * Wishlist Items (PLAN §5.6 / M4).
- * Saved customer wishlist items.
+ * Wishlist Items (ADR-059). One row per customer and product; the variant is the last one chosen, or null for "any".
+ * The composite foreign keys for product (cascade) and variant (SET NULL of that column only) are in the migration:
+ * drizzle cannot express a column-list SET NULL, and a plain composite SET NULL would null tenant_id.
  */
 export const wishlistItems = tenantTable(
   "wishlist_items",
@@ -188,12 +188,22 @@ export const wishlistItems = tenantTable(
     id: uuid("id").default(sql`uuidv7()`).primaryKey(),
     customerId: uuid("customer_id").notNull(),
     productId: uuid("product_id").notNull(),
-    variantId: uuid("variant_id").notNull(),
+    variantId: uuid("variant_id"),
+    /** Price in minor units when saved, with its currency and market: the baseline for price-drop alerts. */
+    priceAtSave: bigint("price_at_save", { mode: "number" }),
+    currency: text("currency"),
+    marketId: uuid("market_id"),
+    /** Set while the product is sold out; the alert sweep emails once when it returns. */
+    awaitingRestock: boolean("awaiting_restock").notNull().default(false),
+    /** Lowest price an alert was already sent for, and when the shopper was last alerted about this item. */
+    alertedPrice: bigint("alerted_price", { mode: "number" }),
+    alertedAt: timestamp("alerted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => [
-    unique("wishlist_items_tenant_cust_var_uniq").on(t.tenantId, t.customerId, t.variantId),
+    unique("wishlist_items_tenant_cust_product_uniq").on(t.tenantId, t.customerId, t.productId),
     index("wishlist_items_tenant_cust_idx").on(t.tenantId, t.customerId),
+    index("wishlist_items_tenant_product_idx").on(t.tenantId, t.productId),
     tenantForeignKey({
       tableTenantId: t.tenantId,
       column: t.customerId,
@@ -201,11 +211,53 @@ export const wishlistItems = tenantTable(
       name: "wishlist_items_customer_fk",
       onDelete: "cascade",
     }),
+  ],
+);
+
+/** What shoppers did with their wishlist (ADR-059). Append-only; kept 24 months and deleted with the customer. */
+export const wishlistEvents = tenantTable(
+  "wishlist_events",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    customerId: uuid("customer_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    variantId: uuid("variant_id"),
+    action: text("action").notNull(), // saved, removed, moved_to_cart
+    price: bigint("price", { mode: "number" }),
+    currency: text("currency"),
+    at: timestamp("at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [
+    index("wishlist_events_tenant_cust_at_idx").on(t.tenantId, t.customerId, t.at),
+    index("wishlist_events_tenant_product_at_idx").on(t.tenantId, t.productId, t.at),
+    check("wishlist_events_action_chk", sql`${t.action} IN ('saved', 'removed', 'moved_to_cart')`),
     tenantForeignKey({
       tableTenantId: t.tenantId,
-      column: t.variantId,
-      target: variants,
-      name: "wishlist_items_variant_fk",
+      column: t.customerId,
+      target: customers,
+      name: "wishlist_events_customer_fk",
+      onDelete: "cascade",
+    }),
+  ],
+);
+
+/** A read-only share link for one customer's list (ADR-059). Deleting the row revokes the link. */
+export const wishlistShares = tenantTable(
+  "wishlist_shares",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    customerId: uuid("customer_id").notNull(),
+    token: text("token").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [
+    unique("wishlist_shares_tenant_cust_uniq").on(t.tenantId, t.customerId),
+    unique("wishlist_shares_tenant_token_uniq").on(t.tenantId, t.token),
+    tenantForeignKey({
+      tableTenantId: t.tenantId,
+      column: t.customerId,
+      target: customers,
+      name: "wishlist_shares_customer_fk",
       onDelete: "cascade",
     }),
   ],

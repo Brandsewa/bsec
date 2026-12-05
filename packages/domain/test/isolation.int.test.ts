@@ -188,6 +188,11 @@ import {
   deletePage,
   deleteProduct,
   getAdminCustomerDetail,
+  getAdminWishlistSettings,
+  updateWishlistSettings,
+  getPopularWishlistProducts,
+  getCustomerWishlistView,
+  getCustomerWishlistCounts,
   getAdminMe,
   getPaymentsStatus,
   getAdminOrderDetail,
@@ -1575,6 +1580,18 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         const req = await requestReturn(rt, ctx, { orderId: draft.orderId, reason: "Changed my mind", items: [{ orderItemId: line!.id, quantity: 1 }] });
         return await actOnReturn(rt, ctx, { id: req.returnId, action: "approve" });
       }
+
+      // --- Wishlist (ADR-059) ---
+      case "wishlist.getSettings":
+        return await getAdminWishlistSettings(rt, ctx);
+      case "wishlist.updateSettings":
+        return await updateWishlistSettings(rt, ctx, { enabled: true, label: "wishlist", backInStockAlerts: false, priceDropAlerts: false, sharing: false });
+      case "wishlist.popular":
+        return await getPopularWishlistProducts(rt, ctx, { page: 1, limit: 25 });
+      case "wishlist.customer":
+        return await getCustomerWishlistView(rt, ctx, { id: testCustomerA });
+      case "wishlist.customerCounts":
+        return await getCustomerWishlistCounts(rt, ctx, [testCustomerA]);
 
       // --- M5 Customers Admin ---
       case "customers.list":

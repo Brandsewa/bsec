@@ -15,6 +15,7 @@ import {
 } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import type { TenantContext } from "../context.ts";
+import { segmentMembershipSubquery } from "../segments/service.ts";
 import { bxgyAutoAdds, parseDiscountAppliesTo, parseDiscountEligibility, parseDiscountRules } from "@bs/contracts/discount-rules";
 import {
   ANONYMOUS,
@@ -178,7 +179,19 @@ async function loadEngineContext(db: Db, tenantId: string, input: CartDiscountsI
         .from(orders)
         .where(and(eq(orders.tenantId, tenantId), eq(orders.customerId, c.id), ne(orders.status, "cancelled")))
         .limit(1);
-      customer = { id: c.id, isNew: !prior, tags: c.tags, strict: input.strict === true };
+      const segmentIds: string[] = [];
+      for (const r of rows) {
+        const audience = parseDiscountEligibility(r.customerEligibility);
+        if (audience?.type !== "segment" || segmentIds.includes(audience.segmentId)) continue;
+        try {
+          const members = await segmentMembershipSubquery(db, tenantId, audience.segmentId);
+          const found = await db.execute(sql`SELECT 1 WHERE ${c.id}::uuid IN ${members}`);
+          if (found.rows.length > 0) segmentIds.push(audience.segmentId);
+        } catch {
+          // A deleted segment has no members: the code is refused rather than opened to everyone.
+        }
+      }
+      customer = { id: c.id, isNew: !prior, tags: c.tags, strict: input.strict === true, segmentIds };
     }
   }
 

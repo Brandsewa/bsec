@@ -4,6 +4,7 @@ import { themeChromeIdentity, withThemeLogoFallback } from "@/lib/theme-brand.ts
 import {
   tenantTag,
   getStorefrontProduct,
+  getWishlistSettings,
   getStatePricingScope,
   type StatePricingScope,
   getStorefrontCollection,
@@ -93,6 +94,14 @@ export async function getCachedStorefrontMarkets(tenantId: string): Promise<Stor
 }
 
 /** Whether the State Pricing app is active for the store, and its mode. Tagged like the shell, so install and settings changes refresh it. */
+export async function getCachedWishlistSettings(tenantId: string) {
+  "use cache";
+  cacheTag(tenantTag(tenantId, "store-shell"));
+  const { rt } = server();
+  return getWishlistSettings(rt._db.db, tenantId);
+}
+
+/** Whether the State Pricing app is active for the store, and its mode. */
 export async function getCachedStatePricingScope(tenantId: string): Promise<StatePricingScope> {
   "use cache";
   cacheTag(tenantTag(tenantId, "store-shell"));

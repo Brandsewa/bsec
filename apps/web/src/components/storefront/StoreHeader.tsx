@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "@/components/storefront/IntentLink.tsx";
 import { CartBadge } from "./CartBadge";
+import { HeartIcon } from "@/components/wishlist/HeartIcon.tsx";
 
 export interface StoreHeaderProps {
   storeName?: string | undefined;
@@ -96,6 +97,13 @@ export function StoreHeader({
               <line x1="21" y1="21" x2="16.65" y2="16.65" />
             </svg>
           </Link>
+
+          <span className="bs-wish-link">
+            <Link href="/wishlist" aria-label="Saved products" className="relative flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-[var(--color-surface,#f8fafc)]">
+              <HeartIcon />
+              <span className="bs-wish-count" data-wish-count="" />
+            </Link>
+          </span>
 
           <Link
             href="/account"

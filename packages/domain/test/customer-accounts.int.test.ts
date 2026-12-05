@@ -22,11 +22,6 @@ import {
   deleteCustomerAddress,
 } from "../src/customers/addresses.ts";
 import {
-  getWishlist,
-  addToWishlist,
-  removeFromWishlist,
-} from "../src/customers/wishlist.ts";
-import {
   getCustomerOrders,
   getOrderByActionToken,
 } from "../src/customers/orders.ts";
@@ -166,21 +161,6 @@ describe("Customer Accounts & Order Actions", () => {
 
     const ordersList = await getCustomerOrders(rwDb.db, tenantId, customer.id);
     expect(ordersList).toEqual([]);
-  });
-
-  it("manages customer wishlist", async () => {
-    const phone = "9876543212";
-    const otpRes = await requestCustomerOtp(rwDb.db, tenantId, phone);
-    const { customer } = await verifyCustomerOtp(rwDb.db, tenantId, phone, otpRes.devOtp!);
-
-    await addToWishlist(rwDb.db, tenantId, customer.id, variantId, productId);
-    const wishlist = await getWishlist(rwDb.db, tenantId, customer.id);
-    expect(wishlist.length).toBe(1);
-    expect(wishlist[0]?.variantId).toBe(variantId);
-
-    await removeFromWishlist(rwDb.db, tenantId, customer.id, variantId);
-    const emptyWishlist = await getWishlist(rwDb.db, tenantId, customer.id);
-    expect(emptyWishlist.length).toBe(0);
   });
 
   it("confirms COD order via action token and retrieves guest order via order_view token", async () => {

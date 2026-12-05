@@ -379,6 +379,8 @@ export const SiteHeaderSchema = z.object({
   showSearch: z.boolean().default(true),
   showAccount: z.boolean().default(true),
   showCart: z.boolean().default(true),
+  /** The saved-products heart; only visible while the store has the wishlist switched on (ADR-059). */
+  showWishlist: z.boolean().default(true),
   sticky: z.boolean().default(true),
   tone: toneSchema.default("default"),
 });
@@ -399,6 +401,7 @@ export const SiteHeaderBlock: BlockDefinition<SiteHeaderProps> = {
     showSearch: true,
     showAccount: true,
     showCart: true,
+    showWishlist: true,
     sticky: true,
     tone: "default",
   },

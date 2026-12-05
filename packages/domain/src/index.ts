@@ -77,6 +77,8 @@ export * from "./customers/placeholder-email.ts";
 export * from "./customers/auth.ts";
 export * from "./customers/addresses.ts";
 export * from "./customers/wishlist.ts";
+export * from "./admin/wishlist.ts";
+export * from "./system/wishlist-alerts.ts";
 export * from "./customers/orders.ts";
 export * from "./customers/returns.ts";
 export * from "./customers/session.ts";

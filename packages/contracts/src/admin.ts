@@ -8,6 +8,7 @@ import { financeContract } from "./finance.ts";
 import { analyticsContract } from "./analytics.ts";
 import { ConsentSettings } from "./consent.ts";
 import { blogContract } from "./blog.ts";
+import { adminWishlistContract } from "./wishlist.ts";
 import { adminSearchContract } from "./search.ts";
 import { storeNotificationsContract } from "./notifications.ts";
 import { UNIT_SYSTEMS, WEIGHT_UNITS } from "./units.ts";
@@ -5700,5 +5701,6 @@ export const adminContract = {
   finance: financeContract,
   analytics: analyticsContract,
   blog: blogContract,
+  wishlist: adminWishlistContract,
   notifications: storeNotificationsContract,
 };

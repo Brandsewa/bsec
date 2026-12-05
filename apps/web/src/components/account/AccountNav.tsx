@@ -13,6 +13,7 @@ const links: { href: string; label: string; icon: keyof typeof ICONS }[] = [
   { href: "/account/orders", label: "Orders", icon: "orders" },
   { href: "/account/returns", label: "Returns", icon: "returns" },
   { href: "/account/reviews", label: "My Reviews", icon: "reviews" },
+  { href: "/wishlist", label: "Saved products", icon: "wishlist" },
   { href: "/account/addresses", label: "Address", icon: "address" },
   { href: "/account/profile", label: "Profile", icon: "profile" },
   { href: "/account/notifications", label: "Notifications", icon: "notifications" },
@@ -29,6 +30,7 @@ export function AccountNav() {
         <Link
           key={l.href}
           href={l.href}
+          data-wish-nav={l.href === "/wishlist" ? "" : undefined}
           aria-current={active(l.href) ? "page" : undefined}
           className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
             active(l.href) ? "bg-[var(--muted)] text-[var(--foreground)] lg:bg-[var(--background)] lg:shadow-sm" : "text-[var(--muted-foreground)] hover:bg-[var(--background)]/60 hover:text-[var(--foreground)]"
