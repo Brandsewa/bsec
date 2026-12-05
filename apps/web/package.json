@@ -22,10 +22,10 @@
     "@bs/mcp": "workspace:*",
     "@bs/payments": "workspace:*",
     "@bs/ui": "workspace:*",
-    "@orpc/openapi": "1.16.5",
-    "@orpc/server": "1.16.5",
-    "@sentry/nextjs": "11.17.0",
-    "hono": "4.13.21",
+    "@orpc/openapi": "1.17.3",
+    "@orpc/server": "1.17.3",
+    "@sentry/nextjs": "11.21.0",
+    "hono": "4.13.23",
     "maxmind": "5.1.0",
     "next": "16.4.6",
     "react": "19.3.1",
@@ -38,12 +38,12 @@
     "@next/eslint-plugin-next": "16.4.6",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "24.19.0",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
-    "eslint": "10.15.0",
+    "eslint": "10.16.0",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }
