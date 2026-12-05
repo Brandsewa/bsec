@@ -4,7 +4,6 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 
 ## In flight
 
-- Claude · `feat/gst-registration` · store GST status: no GST and in-state delivery when unregistered or composition (ADR-057) · 2026-12-05
 - Claude · `feat/refund-approval` · large-refund approval, refund search and return labels · 2026-12-05
 - Claude · `fix/invoice-totals` · tax split only in invoice totals · 2026-12-04
 
