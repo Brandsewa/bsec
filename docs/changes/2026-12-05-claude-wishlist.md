@@ -25,7 +25,8 @@ See ADR-059. A failed alert send waits a day before the next try. The "Saved" co
 
 ## Verification
 - Ran: `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm docs:check` pass; web unit tests 328 pass, other affected
-  fast suites pass; product page budget 3/3; heavy: platform 184 pass, web 3 pass, domain 3482 of 3489 with one shared
+  fast suites pass (a domain unit test that lists the segment fields was missed at first, caught by the pre-push gate and
+  fixed; `pnpm gate:quick` then passed after merging `main`); product page budget 3/3; heavy: platform 184 pass, web 3 pass, domain 3482 of 3489 with one shared
   external Postgres. The 7 domain failures and 3 db suite failures came from sharing that database: each of those files
   passes on a fresh one (payment-providers 13, pincode-upload 3, saas-runtime-role 15, wishlist 10, b2-grants 6,
   role-timeouts 6, roles 8).
