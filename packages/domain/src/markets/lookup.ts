@@ -5,6 +5,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
+import { isGstExempt, toGstStatus, type GstStatus } from "../orders/gst-status.ts";
 import { marketIdForCountry, type RoundingMode, type TaxRuleRow } from "./rules.ts";
 
 export interface StorefrontMarket {
@@ -140,6 +141,9 @@ export interface CheckoutMarket {
   legacy: boolean;
   /** The merchant's own country (the tenant's country), used to judge which gateways can be offered. */
   merchantCountry: string;
+  /** An Indian merchant's GST status and state (ADR-057); null when not answered or not Indian. */
+  gstStatus: GstStatus | null;
+  sellerState: string | null;
   handle: string;
   name: string;
   isBase: boolean;
@@ -170,12 +174,19 @@ export async function loadCheckoutMarket(
   const base = all.find((m) => m.isBase);
   const [tenantRow] = await tx.select({ country: schema.tenants.country, currency: schema.tenants.currency }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
   const merchantCountry = (tenantRow?.country ?? "IN").toUpperCase();
+  const [settings] = await tx.select({ checkout: schema.storeSettings.checkout, address: schema.storeSettings.address }).from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, tenantId)).limit(1);
+  const taxConfig = ((settings?.checkout ?? {}) as { tax?: { gstStatus?: unknown; sellerState?: string | null } }).tax;
+  const gstStatus = merchantCountry === "IN" ? toGstStatus(taxConfig?.gstStatus) : null;
+  const sellerState = taxConfig?.sellerState || ((settings?.address as { state?: string } | null | undefined)?.state ?? null);
+  const exempt = isGstExempt(gstStatus);
   if (!base) {
     const currency = (tenantRow?.currency ?? "INR").toUpperCase();
     return {
       id: null,
       legacy: true,
       merchantCountry,
+      gstStatus,
+      sellerState,
       handle: merchantCountry.toLowerCase(),
       name: merchantCountry,
       isBase: true,
@@ -216,6 +227,8 @@ export async function loadCheckoutMarket(
     id: row.id,
     legacy: false,
     merchantCountry,
+    gstStatus,
+    sellerState,
     handle: row.handle,
     name: row.name,
     isBase: row.isBase,
@@ -225,7 +238,7 @@ export async function loadCheckoutMarket(
     adjustBps: row.priceAdjustBps,
     rounding: row.rounding as RoundingMode,
     countries,
-    taxCollect: row.taxCollect,
+    taxCollect: row.taxCollect && !exempt,
     taxShippingToo: row.taxShippingToo,
     pricesIncludeTax: row.taxDisplay === "inclusive",
     taxRules: rules.map((r) => ({ country: r.country, region: r.region, taxName: r.taxName, rateBps: r.rateBps, taxClassId: r.taxClassId, mode: r.mode as "add" | "replace" })),

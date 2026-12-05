@@ -47,6 +47,7 @@ import {
 import { setMarketingConsent } from "../customers/consent.ts";
 import { trackSoftQuotaUsage } from "../system/quotas.ts";
 import { isCheckoutAllowed } from "../system/tenant-lifecycle.ts";
+import { canDeliverTo, deliveryRefusal, isGstExempt } from "./gst-status.ts";
 import { calculateTax } from "./tax-engine.ts";
 import { validateGstin } from "./gst-validation.ts";
 import { resolveTaxClass, variantTaxClassIds } from "../admin/tax-settings.ts";
@@ -385,6 +386,10 @@ export async function placeOrder(
     const destinationState = (input.shipTo?.state ?? input.state)?.trim();
     const gstPricesIncludeTax = typeof rawTaxConfig?.pricesIncludeTax === "boolean" ? rawTaxConfig.pricesIncludeTax : true;
     const useGst = gstV2Enabled && taxRegime(mkt) === "gst";
+    // Not registered or composition: only within the seller's own state (ADR-057).
+    if (isGstExempt(mkt.gstStatus) && !canDeliverTo(mkt.sellerState, destCountry, destinationState)) {
+      throw new Error(`Bad Request: ${deliveryRefusal(mkt.sellerState)}`);
+    }
     if (useGst) {
       if (!sellerState || !sellerState.trim()) {
         throw new Error("Bad Request: Seller state is missing. Please configure your registered state in Settings > Taxes.");
@@ -673,6 +678,7 @@ export async function placeOrder(
       fxRate: !mkt.isBase && mkt.fxRate ? String(mkt.fxRate) : null,
       baseGrandTotal: mkt.isBase ? grandTotal : toBaseCurrencyAmount(grandTotal, mkt.fxRate, minorUnitExponent(mkt.currency), minorUnitExponent(mkt.baseCurrency)),
       taxBreakdown: marketTax ? marketTax.lines : null,
+      gstStatus: mkt.gstStatus,
       policySnapshot: mkt.policy && !mkt.legacy ? { market: mkt.handle, marketName: mkt.name, ...mkt.policy, capturedAt: new Date().toISOString() } : null,
       subtotal,
       discountTotal,

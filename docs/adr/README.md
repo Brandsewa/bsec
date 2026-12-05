@@ -63,5 +63,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [054](054-order-status-revert-and-one-invoice.md) | Staff can step an order status back; one tax invoice per order | Accepted |
 | [055](055-refund-lifecycle.md) | Refunds have a lifecycle and a log | Proposed |
 | [056](056-tax-rates-by-class-and-suggestions.md) | Tax rates by region and class, registration numbers, suggested rates | Proposed |
+| [057](057-gst-registration-status.md) | A store's GST status decides tax, documents and where it delivers | Proposed |
 
-**Next number: 057.**
+**Next number: 058.**

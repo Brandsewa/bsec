@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { AlertTriangle } from "lucide-react";
-import { GSTIN_PATTERN, type TaxClassItem } from "@bs/contracts";
+import { GSTIN_PATTERN, type GstStatus, type TaxClassItem } from "@bs/contracts";
 import { EmptyState, FormSkeleton, PageSkeleton, toast } from "@bs/ui";
 import { Alert } from "@bs/ui";
 import { Button } from "@bs/ui";
@@ -20,6 +20,12 @@ import { TaxRegions } from "../../../components/settings/tax-regions.tsx";
 import { TaxTestCard } from "../../../components/settings/tax-test.tsx";
 import { MediaField } from "@bs/content-admin/media/media-field.tsx";
 
+const GST_STATUS_OPTIONS: ReadonlyArray<{ value: GstStatus; label: string; detail: string }> = [
+  { value: "registered", label: "Registered for GST", detail: "You charge GST and issue tax invoices." },
+  { value: "unregistered", label: "Not registered", detail: "No GST is charged or shown. Delivery only within your state." },
+  { value: "composition", label: "Composition scheme", detail: "No GST is charged to buyers; you issue a bill of supply. Delivery only within your state." },
+];
+
 export const Route = createFileRoute("/_store/settings/taxes")({
   pendingComponent: () => <PageSkeleton />,
   component: TaxSettingsPage,
@@ -28,6 +34,7 @@ export const Route = createFileRoute("/_store/settings/taxes")({
 const TITLE = "Taxes";
 const DESCRIPTION = "What tax your store charges and prints on invoices.";
 const INDIA_DESCRIPTION = "GST details used on your tax invoices. Your state decides whether a sale is charged CGST + SGST or IGST.";
+const EXEMPT_DESCRIPTION = "Your GST status and state. No GST is charged, and orders can be delivered only within your state.";
 
 export function TaxSettingsPage() {
   const query = useQuery(orpc.admin.taxSettings.get.queryOptions());
@@ -61,6 +68,7 @@ export function TaxSettingsPage() {
 }
 
 interface TaxData {
+  gstStatus: GstStatus | null;
   taxCollection: boolean;
   gstin: string | null;
   sellerState: string | null;
@@ -77,6 +85,8 @@ function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<Return
   const queryClient = useQueryClient();
   const update = useMutation(orpc.admin.taxSettings.update.mutationOptions());
 
+  const [gstStatus, setGstStatus] = useState(initial.gstStatus);
+  const exempt = gstStatus === "unregistered" || gstStatus === "composition";
   const [taxCollection, setTaxCollection] = useState(initial.taxCollection);
   const [gstin, setGstin] = useState(initial.gstin ?? "");
   const [sellerState, setSellerState] = useState(initial.sellerState ?? "");
@@ -86,6 +96,7 @@ function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<Return
   const [error, setError] = useState<string | null>(null);
 
   const dirty =
+    gstStatus !== initial.gstStatus ||
     taxCollection !== initial.taxCollection ||
     gstin !== (initial.gstin ?? "") ||
     sellerState !== (initial.sellerState ?? "") ||
@@ -102,10 +113,19 @@ function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<Return
       setError("Enter a valid 15-character GSTIN, for example 29AAFCD5862R1ZR.");
       return;
     }
+    if ((gstStatus === "registered" || gstStatus === "composition") && !g) {
+      setError("Enter your GSTIN, or choose Not registered.");
+      return;
+    }
+    if (exempt && !sellerState) {
+      toast.error("Choose your state. Orders can only be delivered within it.");
+      return;
+    }
     setError(null);
 
     update.mutate(
       {
+        ...(gstStatus ? { gstStatus } : {}),
         taxCollection,
         gstin: g || null,
         sellerState: sellerState || null,
@@ -126,7 +146,7 @@ function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<Return
   }
 
   return (
-    <SettingsPageFrame title={TITLE} description={india ? INDIA_DESCRIPTION : DESCRIPTION}>
+    <SettingsPageFrame title={TITLE} description={india ? (exempt ? EXEMPT_DESCRIPTION : INDIA_DESCRIPTION) : DESCRIPTION}>
       {guard}
       <HeaderActions>
         <Button type="submit" form="settings-taxes" disabled={update.isPending || !dirty}>
@@ -135,7 +155,7 @@ function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<Return
       </HeaderActions>
 
       <form id="settings-taxes" onSubmit={onSubmit} className="min-w-0 space-y-6">
-        {india && !initial.sellerState && taxCollection ? (
+        {india && !initial.sellerState && taxCollection && !exempt ? (
           <Alert role="alert">
             Your state is not set. Choose your state below so CGST/SGST and IGST are calculated accurately.
           </Alert>
@@ -143,6 +163,25 @@ function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<Return
 
         {india ? (
           <>
+        {!initial.gstStatus ? (
+          <Alert role="status">Tell us your GST status below. Until you do, your store keeps charging tax as it does now.</Alert>
+        ) : null}
+        <SettingsCard title="GST status" description="Decides whether you charge GST and where you can deliver">
+          <fieldset className="space-y-3">
+            <legend className="sr-only">GST status</legend>
+            {GST_STATUS_OPTIONS.map((o) => (
+              <label key={o.value} className="flex cursor-pointer items-start gap-2 text-sm text-foreground">
+                <input type="radio" name="gstStatus" className="mt-1 accent-primary" value={o.value} checked={gstStatus === o.value} onChange={() => setGstStatus(o.value)} />
+                <span>
+                  <span className="font-medium">{o.label}</span>
+                  <span className="block text-xs text-muted-foreground">{o.detail}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="text-xs text-muted-foreground">Check with your accountant which applies. A change affects new orders only.</p>
+        </SettingsCard>
+        {exempt ? null : (
         <SettingsCard
           title="Tax collection"
           description="Enable or disable GST tax lines on invoices and checkout"
@@ -157,14 +196,16 @@ function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<Return
             </p>
           </div>
         </SettingsCard>
+        )}
 
-        {taxCollection ? (
+        {taxCollection || exempt ? (
           <>
             <SettingsCard
-              title="GST registration"
-              description="Your business GSTIN and registered state of supply"
+              title={gstStatus === "unregistered" ? "Your state" : "GST registration"}
+              description={gstStatus === "unregistered" ? "Orders can be delivered only within this state" : "Your business GSTIN and registered state of supply"}
             >
               <div className="grid gap-4 sm:grid-cols-2">
+                {gstStatus === "unregistered" ? null : (
                 <Field id="gstin" label="GSTIN" hint="Leave blank if not registered.">
                   <Input
                     id="gstin"
@@ -176,7 +217,8 @@ function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<Return
                   />
                   {error ? <FieldError>{error}</FieldError> : null}
                 </Field>
-                <Field id="sellerState" label="Place of supply state" hint="State your GST is registered in.">
+                )}
+                <Field id="sellerState" label={gstStatus === "unregistered" ? "State" : "Place of supply state"} hint={gstStatus === "unregistered" ? "The state your business is in." : "State your GST is registered in."}>
                   <SimpleSelect
                     id="sellerState"
                     value={sellerState}
@@ -188,6 +230,7 @@ function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<Return
               </div>
             </SettingsCard>
 
+            {exempt ? null : (
             <SettingsCard
               title="Pricing & shipping tax rules"
               description="Tax treatment of catalogue product prices and shipping charges"
@@ -218,6 +261,7 @@ function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<Return
                 </div>
               </div>
             </SettingsCard>
+            )}
           </>
         ) : null}
           </>
@@ -234,8 +278,8 @@ function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<Return
         </SettingsCard>
       </form>
 
-      {!india || taxCollection ? <TaxClassesCard classes={initial.classes} india={india} /> : null}
-      <TaxRegions places={places} />
+      {!india || (taxCollection && !exempt) ? <TaxClassesCard classes={initial.classes} india={india} /> : null}
+      {exempt ? null : <TaxRegions places={places} />}
       <TaxTestCard classes={initial.classes} regions={places.regions} merchantCountry={places.merchantCountry} />
     </SettingsPageFrame>
   );

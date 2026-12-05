@@ -81,12 +81,12 @@ export async function loadInvoicePdfData(rt: Runtime, tenantId: string, invoiceI
   const buyer = await withTenant(db, tenantId, async (tx) => {
     const [s] = await tx.select().from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, tenantId)).limit(1);
     const address = (s?.address ?? null) as { line1?: string; city?: string; state?: string; pincode?: string } | null;
-    const cfg = (s?.checkout ?? null) as { tax?: { gstin?: string | null } } | null;
+    const cfg = (s?.checkout ?? null) as { tax?: { gstin?: string | null; gstStatus?: string } } | null;
     return {
       name: s?.legalName || s?.storeName || "Store",
       address: address ? [address.line1, address.city, address.pincode].filter(Boolean).join(", ") || null : null,
       state: address?.state ?? null,
-      gstin: cfg?.tax?.gstin ?? null,
+      gstin: cfg?.tax?.gstStatus === "unregistered" ? null : (cfg?.tax?.gstin ?? null),
       email: s?.supportEmail ? String(s.supportEmail) : null,
     };
   });

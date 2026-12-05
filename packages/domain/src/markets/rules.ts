@@ -71,7 +71,9 @@ export type TaxRegime = "market" | "gst" | "none";
  * Which tax a new order is charged (ADR-040): the market's own rows when it collects them, otherwise GST for an Indian
  * merchant's base market, otherwise none. Checkout, admin orders and the cart preview all ask here.
  */
-export function taxRegime(m: { taxCollect: boolean; isBase: boolean; merchantCountry: string }): TaxRegime {
+export function taxRegime(m: { taxCollect: boolean; isBase: boolean; merchantCountry: string; gstStatus?: string | null | undefined }): TaxRegime {
+  // An Indian seller who is not registered, or is under the composition scheme, charges no tax anywhere (ADR-057).
+  if (m.merchantCountry.toUpperCase() === "IN" && (m.gstStatus === "unregistered" || m.gstStatus === "composition")) return "none";
   if (m.taxCollect) return "market";
   return m.isBase && m.merchantCountry.toUpperCase() === "IN" ? "gst" : "none";
 }

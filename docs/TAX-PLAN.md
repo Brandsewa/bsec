@@ -116,3 +116,9 @@ Rules (built in phases 2 and 3):
 - The merchant's acknowledgement that they are responsible for their rates stays, recorded in `audit_logs`.
 
 An automatic tax service (accurate US rates) stays out of scope.
+
+## 8. India GST status (ADR-057, 2026-12-05)
+Stores record whether they are registered, not registered or under the composition scheme. The last two charge no GST,
+issue no tax invoice and deliver only within their state. No answer keeps the earlier behaviour. US and Canada permit
+thresholds are not handled. Rules to confirm with an accountant: registration thresholds, inter-state supply by
+unregistered sellers, composition limits, and the credit note deadline.
