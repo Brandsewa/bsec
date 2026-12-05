@@ -55,7 +55,7 @@ export default async function CartPage() {
   const cart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region }, token, undefined, marketCtx.marketId);
 
   // The theme's own cart layout, when the store has one; the built-in layout otherwise.
-  const template = await getCachedThemePage(access.tenantId, "cart").catch(() => null);
+  const template = await getCachedThemePage(access.tenantId, "cart", marketCtx.scope).catch(() => null);
   const freeShippingThresholdPaise = await getFreeShippingThresholdPaise(rt._db.db, access.tenantId).catch(() => null);
   if (!template) {
     // The built-in layout shows the free-shipping progress bar whenever the store has a free-shipping threshold.

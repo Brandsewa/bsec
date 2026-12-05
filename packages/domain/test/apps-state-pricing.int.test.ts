@@ -25,6 +25,10 @@ import {
   updatePlatformApp,
   createRuntime,
   loadStatePriceMap,
+  getStorefrontAllProducts,
+  getStorefrontFeaturedProducts,
+  resolvePageRenderData,
+  searchStorefrontProducts,
   setAppPinned,
   listStatePricingGrid,
   setStatePricesBulk,
@@ -180,6 +184,25 @@ describe("market_variant_price (SQL)", () => {
     expect(await price(null)).toBe(100000);
     expect(await price("TN")).toBe(100000);
     expect(await price("MH")).toBe(90000);
+  });
+});
+
+describe("product cards (grids, carousels, search)", () => {
+  const shopper = (priceRegion: string | null) => ({ ...ctxA, actor: { type: "system" as const }, priceRegion });
+  const showcase = [{ id: "show", type: "ProductShowcase", version: 1, props: { tabs: [{ source: "newest" }], limit: 10 } }];
+
+  it("shows the state price on every card surface, and the default price elsewhere", async () => {
+    for (const [region, expected] of [["MH", 90000], ["TN", 100000], [null, 100000]] as const) {
+      const ctx = shopper(region);
+      const all = (await getStorefrontAllProducts(rtWeb, ctx))!.products.items;
+      const featured = await getStorefrontFeaturedProducts(rtWeb, ctx);
+      const found = (await searchStorefrontProducts(rtWeb, ctx, "desk lamp", { log: false })).items;
+      for (const items of [all, featured, found]) {
+        expect(items.find((p) => p.id === productA)).toMatchObject({ priceMin: expected, priceMax: expected });
+      }
+      const block = (await resolvePageRenderData(rtWeb, ctx, showcase as never)).data["show"];
+      expect(block?.kind === "product-tabs" ? block.tabs[0]?.products.find((p) => p.id === productA)?.priceMin : undefined).toBe(expected);
+    }
   });
 });
 
