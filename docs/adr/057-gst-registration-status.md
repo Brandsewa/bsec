@@ -17,7 +17,7 @@ tax invoice, and in general may not sell to another state without registration (
   delivery only to the seller's own state, at checkout and on orders staff create; other countries are refused. The cart
   and checkout do not claim GST is included.
 - Registered and composition need a GSTIN; unregistered and composition need a seller state.
-- Each order stores the status in `orders.gst_status` (migration 0127). Invoices and credit notes follow the order, so a
+- Each order stores the status in `orders.gst_status` (migration 0128). Invoices and credit notes follow the order, so a
   later change of status never changes how an existing order is documented.
 - Documents: composition is titled "BILL OF SUPPLY" with the declaration "Composition taxable person, not eligible to
   collect tax on supplies"; unregistered is titled "INVOICE" and prints no GSTIN. A stored GSTIN is kept so that earlier

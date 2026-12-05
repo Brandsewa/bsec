@@ -300,6 +300,7 @@ export const OrderSettings = z.object({
   currentNextValue: z.number().int().min(1),
   stockHoldMinutes: z.number().int().min(5).max(120).default(30),
   minimumOrderPaise: z.number().int().min(0).max(10_000_00).default(0),
+  refundApprovalAbovePaise: z.number().int().min(0),
   tracking: TrackingSettings,
 });
 export type OrderSettings = z.infer<typeof OrderSettings>;
@@ -310,6 +311,7 @@ export const UpdateOrderSettingsInput = z.object({
   nextValue: z.number().int().min(1).optional(),
   stockHoldMinutes: z.number().int().min(5).max(120).optional(),
   minimumOrderPaise: z.number().int().min(0).max(10_000_00).optional(),
+  refundApprovalAbovePaise: z.number().int().min(0).max(100_000_000_00).optional(),
   tracking: TrackingSettings.optional(),
 });
 export type UpdateOrderSettingsInput = z.infer<typeof UpdateOrderSettingsInput>;
@@ -1762,6 +1764,7 @@ export const AdminReturnListItem = z.object({
   refundReference: z.string().nullable().optional(),
   refundAmount: z.number().nullable().optional(),
   refundedAt: z.string().nullable().optional(),
+  refundState: z.enum(["in_progress", "not_sent"]).nullable().optional(),
   exchangeNote: z.string().nullable().optional(),
   exchangeOrderId: z.string().uuid().nullable().optional(),
   photosCount: z.number().int(),
@@ -1792,6 +1795,7 @@ export const AdminReturnDetail = z.object({
   refundReference: z.string().nullable().optional(),
   refundAmount: z.number().nullable().optional(),
   refundedAt: z.string().nullable().optional(),
+  refundState: z.enum(["in_progress", "not_sent"]).nullable().optional(),
   exchangeNote: z.string().nullable().optional(),
   exchangeOrderId: z.string().uuid().nullable().optional(),
   photos: z.array(z.object({ id: z.string(), url: z.string(), filename: z.string() })),
@@ -4397,6 +4401,10 @@ export const adminContract = {
 
   // --- Refunds (ADR-055) ---
   refunds: {
+    approve: oc
+      .route({ method: "POST", path: "/admin/refunds/{id}/approve" })
+      .input(z.object({ id: z.string().uuid() }))
+      .output(z.object({ success: z.boolean() })),
     send: oc
       .route({ method: "POST", path: "/admin/refunds/{id}/send" })
       .input(z.object({ id: z.string().uuid() }))
@@ -4443,6 +4451,8 @@ export const adminContract = {
           providerPaymentId: z.string().nullable(),
           providerRefundId: z.string().nullable(),
           canSendToGateway: z.boolean(),
+          awaitingApproval: z.boolean(),
+          canApprove: z.boolean(),
           order: z.object({
             id: z.string(),
             number: z.string(),
@@ -4508,6 +4518,7 @@ export const adminContract = {
               reason: z.string().nullable(),
               provider: z.string().nullable(),
               initiatedBy: z.string(),
+              awaitingApproval: z.boolean(),
               createdAt: z.string(),
               completedAt: z.string().nullable(),
               failureReason: z.string().nullable(),
@@ -4515,6 +4526,7 @@ export const adminContract = {
               bankReference: z.string().nullable(),
             }),
           ),
+          canApprove: z.boolean(),
           total: z.number().int(),
           page: z.number().int(),
           pageSize: z.number().int(),

@@ -54,7 +54,7 @@ const COLUMNS: Column<Row>[] = [
   { id: "order", header: "Order", cell: (r) => <span className="font-medium text-foreground">{r.orderNumber}</span> },
   { id: "customer", header: "Customer", cell: (r) => r.customerEmail || "—" },
   { id: "amount", header: "Amount", cell: (r) => formatMoney(r.amount, r.currency, { alwaysShowFraction: true }) },
-  { id: "status", header: "Status", cell: (r) => <Badge variant={r.status === "failed" ? "destructive" : "outline"}>{REFUND_STATUS_LABELS[r.status] ?? r.status}</Badge> },
+  { id: "status", header: "Status", cell: (r) => <Badge variant={r.status === "failed" ? "destructive" : "outline"}>{r.awaitingApproval ? "Needs approval" : (REFUND_STATUS_LABELS[r.status] ?? r.status)}</Badge> },
   { id: "waiting", header: "Waiting", cell: waiting },
   { id: "method", header: "Method", cell: (r) => (r.method ? (REFUND_METHOD_LABELS[r.method] ?? r.method) : "Not paid yet") },
   { id: "reference", header: "Transaction ID", cell: (r) => <span className="font-mono text-xs break-all">{r.reference || "—"}</span> },
@@ -114,7 +114,7 @@ export function RefundsPage() {
         <ScrollTabs tabs={[...VIEWS]} value={s.view} onChange={(id) => update({ view: id as View, page: undefined })} />
         <TableToolbar
           searchLabel="Search refunds"
-          searchPlaceholder="Search order #, email or transaction ID..."
+          searchPlaceholder="Search refund code, order #, email or transaction ID..."
           searchText={searchText}
           onSearchText={setSearchText}
           resultCount={total}
@@ -139,7 +139,7 @@ export function RefundsPage() {
           isFetching={query.isFetching}
           error={query.isError ? { message: errorMessage(query.error), onRetry: () => void query.refetch() } : null}
           empty={<EmptyState icon={Banknote} title="No refunds" description="Refunds from orders, returns and cancellations appear here." />}
-          rowActions={(r) => <RefundActions refund={r} />}
+          rowActions={(r) => <RefundActions refund={{ ...r, canApprove: query.data?.canApprove ?? false }} />}
           onRowClick={(r) => void navigate({ to: "/refunds/$refundId", params: { refundId: r.id } })}
         />
         <Pagination page={s.page} pageSize={s.size} total={total} onPageChange={(page) => update({ page })} onPageSizeChange={(size) => update({ size, page: undefined })} />

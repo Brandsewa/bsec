@@ -242,7 +242,7 @@ export function ReturnDetailPage() {
         description={`Requested on ${new Date(d.createdAt).toLocaleString("en-IN")}`}
         aside={
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={d.status} />
+            <StatusBadge status={d.status === "refunded" && d.refundState ? `refund_${d.refundState}` : d.status} />
             <Badge variant="outline" className="capitalize">
               {d.resolution === "replacement" ? "Exchange" : "Refund"}
             </Badge>
@@ -392,7 +392,7 @@ export function ReturnDetailPage() {
               <CardContent className="grid gap-2 text-xs">
                 {d.refundAmount && (
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Refunded amount:</span>
+                    <span className="text-muted-foreground">{d.refundState ? "Refund amount:" : "Refunded amount:"}</span>
                     <span className="font-bold text-foreground">{inr(d.refundAmount, d.order && "currency" in d.order && typeof d.order.currency === "string" ? d.order.currency : storeCurrency)}</span>
                   </div>
                 )}
@@ -408,7 +408,7 @@ export function ReturnDetailPage() {
                     <span className="font-mono text-foreground">{d.refundReference}</span>
                   </div>
                 )}
-                {d.refundedAt && (
+                {d.refundedAt && !d.refundState && (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Refunded date:</span>
                     <span className="text-foreground">{new Date(d.refundedAt).toLocaleString("en-IN")}</span>

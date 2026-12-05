@@ -12,7 +12,7 @@ Indian stores can record their GST status on Settings > Taxes. Not registered an
 GST, issue no tax invoice and deliver only within their own state. A store that has not answered works as before.
 
 ## What changed
-- Migration `0127_order_gst_status`: `orders.gst_status`, a snapshot taken when the order is placed.
+- Migration `0128_order_gst_status`: `orders.gst_status`, a snapshot taken when the order is placed.
 - `checkout.tax.gstStatus` setting, validated and audited; new rules in `orders/gst-status.ts`.
 - Checkout and staff orders refuse delivery outside the seller's state; checkout shows the reason before placing.
 - Invoice PDF: "BILL OF SUPPLY" (composition) or "INVOICE" (unregistered, no GSTIN).
@@ -27,6 +27,7 @@ ADR-057, including why return credit notes keep their current timing. The statut
 - Fast tests: all packages pass with `TURBO_CONCURRENCY=1`; admin tests timed out when run in parallel.
 - New `gst-status.int.test.ts` (6, real Postgres) and `gst-status.test.ts` (3).
 - Heavy tests: domain 3446 of 3446 (four files crashed their worker on start in the full run and passed alone), db 28, platform 184, web 3.
+- After merging the refund approval change (#373), the GST migration became 0128; typecheck, lint, build, fast tests and the GST, refund, return and isolation database tests pass.
 - Local browser walk (local database, setting removed afterwards): Taxes screen as unanswered and not registered, saved, 375 px; cart without "GST included"; checkout starts on the seller's state and shows the refusal for another state. Not walked: composition on screen, staff order screens, invoice PDF, keyboard-only pass.
 - Modern Web Guidance: `forms`, `accessibility` (native radios in a fieldset, `role="alert"` for the refusal);
   `legacy-scan` found nothing in admin settings, web checkout and web cart.

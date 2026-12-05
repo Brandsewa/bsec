@@ -1,10 +1,10 @@
 import { and, eq, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
-import { assertPermission, type TenantContext } from "../context.ts";
+import { assertPermission, isStoreAdmin, type TenantContext } from "../context.ts";
 import { allocateSequenceNumber, type AllocatedSequence } from "../orders/sequences.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
-import { parseOrderProcessingConfig, parseTrackingConfig, type TrackingConfig } from "./order-settings-config.ts";
+import { parseOrderProcessingConfig, parseRefundApprovalLimit, parseTrackingConfig, type TrackingConfig } from "./order-settings-config.ts";
 
 export interface OrderSettingsRecord {
   prefix: string;
@@ -13,6 +13,7 @@ export interface OrderSettingsRecord {
   currentNextValue: number;
   stockHoldMinutes: number;
   minimumOrderPaise: number;
+  refundApprovalAbovePaise: number;
   tracking: TrackingConfig;
 }
 
@@ -22,6 +23,7 @@ export interface UpdateOrderSettingsInput {
   nextValue?: number | undefined;
   stockHoldMinutes?: number | undefined;
   minimumOrderPaise?: number | undefined;
+  refundApprovalAbovePaise?: number | undefined;
   tracking?: TrackingConfig | undefined;
 }
 
@@ -78,6 +80,7 @@ export async function readOrderSettingsInternal(tx: Db, tenantId: string): Promi
   const padding = seqRow ? seqRow.padding : 5;
   const nextValue = currentNextValue;
   const processingConfig = parseOrderProcessingConfig(storeSettingsRow?.orderSettings);
+  const [tenant] = await tx.select({ currency: schema.tenants.currency }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
 
   return {
     prefix,
@@ -86,6 +89,7 @@ export async function readOrderSettingsInternal(tx: Db, tenantId: string): Promi
     currentNextValue,
     stockHoldMinutes: processingConfig.stockHoldMinutes,
     minimumOrderPaise: processingConfig.minimumOrderPaise,
+    refundApprovalAbovePaise: parseRefundApprovalLimit(storeSettingsRow?.orderSettings, tenant?.currency ?? "INR"),
     tracking: parseTrackingConfig(storeSettingsRow?.orderSettings),
   };
 }
@@ -121,6 +125,17 @@ export async function updateOrderSettings(
       input.minimumOrderPaise !== undefined
         ? Math.max(0, Math.min(10_000_00, Math.round(input.minimumOrderPaise)))
         : before.minimumOrderPaise;
+    const newRefundLimit = input.refundApprovalAbovePaise ?? before.refundApprovalAbovePaise;
+    if (newRefundLimit !== before.refundApprovalAbovePaise && !isStoreAdmin(ctx)) {
+      throw new Error("Forbidden: Only a store admin can change the refund approval limit");
+    }
+    const [limitRow] = await tx
+      .select({ orderSettings: schema.storeSettings.orderSettings })
+      .from(schema.storeSettings)
+      .where(eq(schema.storeSettings.tenantId, ctx.tenantId))
+      .limit(1);
+    // Stored only once chosen, so an untouched store keeps following the default.
+    const storedLimit = input.refundApprovalAbovePaise ?? (limitRow?.orderSettings as Record<string, unknown> | null)?.["refundApprovalAbovePaise"];
 
     // 1. Ensure or update number_sequences row
     const [existingSeq] = await tx
@@ -163,6 +178,7 @@ export async function updateOrderSettings(
       stockHoldMinutes: newStockHoldMinutes,
       minimumOrderPaise: newMinimumOrderPaise,
       tracking: newTracking,
+      ...(storedLimit === undefined ? {} : { refundApprovalAbovePaise: storedLimit }),
     };
 
     if (existingStoreSettings) {
@@ -201,6 +217,11 @@ export async function updateOrderSettings(
       diffAfter.minimumOrderPaise = newMinimumOrderPaise;
     }
 
+    if (newRefundLimit !== before.refundApprovalAbovePaise) {
+      diffBefore.refundApprovalAbovePaise = before.refundApprovalAbovePaise;
+      diffAfter.refundApprovalAbovePaise = newRefundLimit;
+    }
+
     if (JSON.stringify(newTracking) !== JSON.stringify(before.tracking)) {
       diffBefore.tracking = before.tracking;
       diffAfter.tracking = newTracking;
@@ -228,6 +249,7 @@ export async function updateOrderSettings(
       currentNextValue: newNextValue,
       stockHoldMinutes: newStockHoldMinutes,
       minimumOrderPaise: newMinimumOrderPaise,
+      refundApprovalAbovePaise: newRefundLimit,
       tracking: newTracking,
     };
   });

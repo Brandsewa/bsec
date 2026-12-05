@@ -18,6 +18,7 @@ export const REFUND_REASON_LABELS: Record<string, string> = {
 
 export const REFUND_ACTION_LABELS: Record<string, string> = {
   created: "Refund started",
+  approved: "Approved by an admin",
   sent: "Sent to the payment gateway",
   accepted: "Accepted by the payment gateway",
   unclear: "No clear answer from the gateway",

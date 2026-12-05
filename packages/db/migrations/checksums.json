@@ -120,5 +120,6 @@
   "0124_refund_details.sql": "ba382749c337819fe5876dc278d0fef9c7959c0844482256551c069d52ddc246",
   "0125_tax_class_any_rate.sql": "dea01f90e5820353daacd3d3a32feef82b0b3076c9c6c49b4fda142394970e82",
   "0126_tax_rates_by_class.sql": "231b935aad733045d2a4c67d0c17ededcf909c79ec7053d3d366cdbad4f3b957",
-  "0127_order_gst_status.sql": "43c947ca7f38c9a6e1c3371bee0ec61f01fd8cf39a618a461b4d17908e6178a9"
+  "0127_refund_approval.sql": "42644c43615dbcf5ac10960a37c1c4fe552eb2ade6042a871d9ec438e381c08d",
+  "0128_order_gst_status.sql": "43c947ca7f38c9a6e1c3371bee0ec61f01fd8cf39a618a461b4d17908e6178a9"
 }
