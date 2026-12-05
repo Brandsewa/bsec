@@ -449,17 +449,14 @@ export async function generateInvoice(
 
       if (shippingTaxRate === 0) {
         shippingTaxable = shippingTotal;
-      } else if (pricesIncludeTax) {
-        shippingTaxable = Math.round((shippingTotal * 10000) / (10000 + shippingTaxRate));
-        const shippingTax = shippingTotal - shippingTaxable;
-        if (isInterState) {
-          shippingIgst = shippingTax;
-        } else {
-          shippingCgst = Math.floor(shippingTax / 2);
-          shippingSgst = shippingTax - shippingCgst;
-        }
       } else {
-        const shippingTax = Math.round((shippingTaxable * shippingTaxRate) / 10000);
+        // The part whose tax is inside the amount charged: everything for inclusive prices. A COD fee that was charged
+        // without tax on top is also split out of the fee, so it is still taxed and the invoice matches what was paid.
+        const contained = pricesIncludeTax ? shippingTotal : tax.codFeeTaxed === false ? order.codFee : 0;
+        const onTop = shippingTotal - contained;
+        const containedTax = contained - Math.round((contained * 10000) / (10000 + shippingTaxRate));
+        const shippingTax = containedTax + Math.round((onTop * shippingTaxRate) / 10000);
+        shippingTaxable = shippingTotal - containedTax;
         if (isInterState) {
           shippingIgst = shippingTax;
         } else {

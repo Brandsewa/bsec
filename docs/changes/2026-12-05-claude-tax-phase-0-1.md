@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Agent:** claude
-- **Branch:** `fix/tax-phase-0-1` (not merged yet)
+- **Branch:** `fix/tax-phase-0-1` (merged in #368, e3754563)
 - **Area:** db, contracts, domain, web, admin
 - **Type:** fix | feature
 - **Supersedes:** none

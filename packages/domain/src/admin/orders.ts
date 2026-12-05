@@ -861,6 +861,10 @@ export async function createAdminDraftOrder(
     let originState: string;
     let destinationState: string;
 
+    const codFee = paymentOutcome === "cod" ? storeCfg.cod.feePaise : 0;
+    // India GST taxes the COD fee with shipping (CGST Act s.15(2)(c)).
+    const taxedCharges = shippingTotal + codFee;
+
     const mkt = await loadCheckoutMarket(tx, ctx.tenantId, null);
     const regime = taxRegime(mkt);
 
@@ -927,7 +931,7 @@ export async function createAdminDraftOrder(
 
       const taxCalc = calculateTax({
         lines: itemTaxLines,
-        shippingTotal,
+        shippingTotal: taxedCharges,
         shippingTaxMode: rawTaxConfig?.shippingTax === "none" ? "none" : "highest_line_rate",
         taxCollectionEnabled: typeof rawTaxConfig?.taxCollection === "boolean" ? rawTaxConfig.taxCollection : true,
         pricesIncludeTax,
@@ -990,10 +994,10 @@ export async function createAdminDraftOrder(
       let shippingSgst = 0;
       let shippingIgst = 0;
 
-      if (shippingTotal > 0) {
+      if (taxedCharges > 0) {
         const shippingTax = pricesIncludeTax
-          ? shippingTotal - Math.round((shippingTotal * 10000) / (10000 + shippingTaxRate))
-          : Math.round((shippingTotal * shippingTaxRate) / 10000);
+          ? taxedCharges - Math.round((taxedCharges * 10000) / (10000 + shippingTaxRate))
+          : Math.round((taxedCharges * shippingTaxRate) / 10000);
         if (isInterState) {
           shippingIgst = shippingTax;
         } else {
@@ -1011,7 +1015,6 @@ export async function createAdminDraftOrder(
       totalIgst = finalIgst;
     }
 
-    const codFee = paymentOutcome === "cod" ? storeCfg.cod.feePaise : 0;
     const baseTotal = pricesIncludeTax
       ? subtotal - discountTotal + shippingTotal
       : subtotal - discountTotal + shippingTotal + grandTax;

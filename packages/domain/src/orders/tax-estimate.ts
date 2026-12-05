@@ -19,7 +19,7 @@ export interface CheckoutTaxEstimate {
   added: number;
 }
 
-export function estimateCheckoutTax(tax: CheckoutTax, input: { shipping: number; country: string; region: string }): CheckoutTaxEstimate {
+export function estimateCheckoutTax(tax: CheckoutTax, input: { shipping: number; codFee?: number; country: string; region: string }): CheckoutTaxEstimate {
   if (tax.kind === "market") {
     const result = computeTax({
       lineAmounts: tax.lineAmounts,
@@ -35,7 +35,8 @@ export function estimateCheckoutTax(tax: CheckoutTax, input: { shipping: number;
   if (tax.kind === "gst") {
     const result = calculateTax({
       lines: tax.lines.map((l) => ({ quantity: 1, unitPrice: l.amount, taxRateBps: l.rateBps })),
-      shippingTotal: input.shipping,
+      // India GST taxes the COD fee with shipping; market tax rows do not.
+      shippingTotal: input.shipping + (input.codFee ?? 0),
       shippingTaxMode: tax.shippingTaxed ? "highest_line_rate" : "none",
       pricesIncludeTax: tax.included,
     });

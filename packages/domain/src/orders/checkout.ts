@@ -419,7 +419,8 @@ export async function placeOrder(
               hsn: taxInfo?.hsn ?? null,
             };
           }),
-          shippingTotal,
+          // The COD fee is part of the value of the supply (CGST Act s.15(2)(c)): taxed with shipping, as the invoice shows it.
+          shippingTotal: shippingTotal + codFee,
           shippingTaxMode: rawTaxConfig?.shippingTax === "none" ? "none" : "highest_line_rate",
           taxCollectionEnabled: typeof rawTaxConfig?.taxCollection === "boolean" ? rawTaxConfig.taxCollection : true,
           pricesIncludeTax: gstPricesIncludeTax,
