@@ -78,3 +78,4 @@ export function allocateDiscount(lineTotals: number[], discountTotal: number): n
 
 // The checkout page computes tax in the browser, so it ships with the pricing entry point.
 export { estimateCheckoutTax, type CheckoutTax, type CheckoutTaxEstimate } from "./tax-estimate.ts";
+export { canDeliverTo, deliveryRefusal } from "./gst-status.ts";

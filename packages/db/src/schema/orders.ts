@@ -40,6 +40,8 @@ export const orders = tenantTable(
     baseGrandTotal: bigint("base_grand_total", { mode: "number" }),
     /** [{ name, rateBps, amount }] from the generic market tax engine (ADR-040). */
     taxBreakdown: jsonb("tax_breakdown"),
+    /** The Indian seller's GST status when the order was placed (ADR-057); null = not answered, or not Indian. */
+    gstStatus: text("gst_status"),
     /** The market policy text as it was at purchase; later edits never change an existing order. */
     policySnapshot: jsonb("policy_snapshot"),
     status: text("status").notNull().default("pending"),

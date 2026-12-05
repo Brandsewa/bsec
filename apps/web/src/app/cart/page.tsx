@@ -2,7 +2,7 @@ import React from "react";
 import { getMarketContext } from "@/server/market.ts";
 import type { Metadata } from "next";
 import { headers, cookies } from "next/headers";
-import { evaluateStorefrontAccess, getFreeShippingThresholdPaise, getOrCreateCart } from "@bs/domain";
+import { evaluateStorefrontAccess, getFreeShippingThresholdPaise, getOrCreateCart, isStoreGstExempt } from "@bs/domain";
 import { server } from "@/server/runtime.ts";
 import { CartView, DEFAULT_CART_CONTENTS_OPTIONS } from "@/components/cart/CartView.tsx";
 import { BlockRenderer } from "@/components/blocks/BlockRenderer.tsx";
@@ -54,6 +54,8 @@ export default async function CartPage() {
   const marketCtx = await getMarketContext(access.tenantId);
   const cart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region }, token, undefined, marketCtx.marketId);
 
+  const hideGst = await isStoreGstExempt(rt, access.tenantId, cart.marketId);
+
   // The theme's own cart layout, when the store has one; the built-in layout otherwise.
   const template = await getCachedThemePage(access.tenantId, "cart", marketCtx.scope).catch(() => null);
   const freeShippingThresholdPaise = await getFreeShippingThresholdPaise(rt._db.db, access.tenantId).catch(() => null);
@@ -63,6 +65,7 @@ export default async function CartPage() {
       <div className="bs-skin">
         <CartView
           cart={cart}
+          hideGst={hideGst}
           options={{ ...DEFAULT_CART_CONTENTS_OPTIONS, showFreeShippingBar: true }}
           freeShippingThresholdPaise={freeShippingThresholdPaise}
         />
@@ -77,7 +80,7 @@ export default async function CartPage() {
         context={{
           currency: marketCtx.currency,
           locale: marketCtx.locale,
-          renderCartContents: (options) => <CartView cart={cart} options={options} freeShippingThresholdPaise={freeShippingThresholdPaise} />,
+          renderCartContents: (options) => <CartView cart={cart} hideGst={hideGst} options={options} freeShippingThresholdPaise={freeShippingThresholdPaise} />,
         }}
       />
     </div>

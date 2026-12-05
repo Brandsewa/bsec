@@ -142,6 +142,8 @@ export interface CheckoutFormProps {
   paymentOptions: CheckoutPaymentOptions;
   consent: StorefrontCheckoutConsent;
   region?: CheckoutRegion | undefined;
+  /** The state the address starts on, for a store that delivers only within its own (ADR-057). */
+  homeState?: string | undefined;
   display?: CheckoutDisplay | undefined;
   countryPicker?: CheckoutCountryPicker | undefined;
   paymentMethod?: PaymentChoice;
@@ -169,6 +171,7 @@ export function CheckoutForm({
   region = { countries: ["IN"], defaultCountry: "IN" },
   display = DEFAULT_DISPLAY,
   countryPicker,
+  homeState,
   paymentMethod: controlledPaymentMethod,
   onPaymentMethodChange,
   shippingMethod: controlledShippingMethod,
@@ -205,12 +208,14 @@ export function CheckoutForm({
   const [companyName, setCompanyName] = useState("");
   const [taxId, setTaxId] = useState("");
 
+  const startState = homeState || "Maharashtra";
+
   // Billing address (also the shipping address unless "Ship to a different address?" is ticked)
   const [fullName, setFullName] = useState(initial?.fullName ?? "");
   const [addressLine1, setAddressLine1] = useState(initial?.addressLine1 ?? "");
   const [city, setCity] = useState(initial?.city ?? "");
   const [country, setCountry] = useState(region.defaultCountry);
-  const [state, setState] = useState(initial?.state ?? (region.defaultCountry === "IN" ? "Maharashtra" : ""));
+  const [state, setState] = useState(initial?.state ?? (region.defaultCountry === "IN" ? startState : ""));
   const [pincode, setPincode] = useState(initial?.pincode ?? "");
 
   const pickSaved = (a: SavedCheckoutAddress) => {
@@ -242,11 +247,11 @@ export function CheckoutForm({
   const [shipAddress1, setShipAddress1] = useState("");
   const [shipCity, setShipCity] = useState("");
   const [shipCountry, setShipCountry] = useState(region.defaultCountry);
-  const [shipState, setShipState] = useState(region.defaultCountry === "IN" ? "Maharashtra" : "");
+  const [shipState, setShipState] = useState(region.defaultCountry === "IN" ? startState : "");
   const [shipPincode, setShipPincode] = useState("");
   const changeCountry = (c: string, set: (v: string) => void, setRegion: (v: string) => void) => {
     set(c);
-    setRegion(c === "IN" ? "Maharashtra" : "");
+    setRegion(c === "IN" ? startState : "");
   };
 
   // Method

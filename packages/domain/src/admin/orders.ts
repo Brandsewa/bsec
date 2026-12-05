@@ -12,6 +12,7 @@ import { calculateGstLineItem, normalizeState } from "../orders/invoices.ts";
 import { calculateTax } from "../orders/tax-engine.ts";
 import { loadCheckoutMarket, type CheckoutMarket } from "../markets/lookup.ts";
 import { computeTax, taxRegime } from "../markets/rules.ts";
+import { canDeliverTo, deliveryRefusal, isGstExempt } from "../orders/gst-status.ts";
 import { resolveTaxClass, variantTaxClassIds } from "./tax-settings.ts";
 import { reserveInventory, commitReservation, InsufficientInventoryError } from "../catalog/inventory-reservations.ts";
 import { transitionOrder } from "../orders/state-machine.ts";
@@ -442,6 +443,13 @@ export interface EstimateDraftOrderInput {
  * Tax of an admin-created order outside the GST regime: the base market's own rows, or nothing. Admin orders are priced
  * in the store currency, so the base market is the one that applies.
  */
+/** The same state-only rule checkout applies, for orders staff create (ADR-057). */
+function assertDeliveryAllowed(mkt: CheckoutMarket, address: unknown) {
+  if (!isGstExempt(mkt.gstStatus)) return;
+  const a = (address ?? {}) as { country?: string; state?: string };
+  if (!canDeliverTo(mkt.sellerState, toCountryCode(a.country) ?? "IN", a.state)) throw new Error(`Bad Request: ${deliveryRefusal(mkt.sellerState)}`);
+}
+
 function draftMarketTax(mkt: CheckoutMarket, lineAmounts: number[], lineClassIds: string[], shippingAmount: number, address: unknown) {
   if (!mkt.taxCollect) return { lines: [], addedTotal: 0, containedTotal: 0, lineTaxes: [] };
   const a = (address ?? {}) as { country?: string; state?: string };
@@ -559,6 +567,8 @@ export async function estimateAdminDraftOrder(
     let destinationState: string;
 
     const mkt = await loadCheckoutMarket(tx, ctx.tenantId, null);
+    // The estimate runs while staff are still typing; refuse only once a state has been chosen.
+    if (inputDestState?.trim()) assertDeliveryAllowed(mkt, input.shippingAddress);
     if (taxRegime(mkt) !== "gst") {
       const discounts = allocateDiscount(itemCalculations.map((it) => it.lineTotal), discountTotal);
       const marketTax = draftMarketTax(mkt, itemCalculations.map((it, i) => it.lineTotal - (discounts[i] ?? 0)), await variantTaxClassIds(tx, ctx.tenantId, input.items.map((it) => it.variantId)), shippingTotal, input.shippingAddress);
@@ -868,6 +878,7 @@ export async function createAdminDraftOrder(
 
     const mkt = await loadCheckoutMarket(tx, ctx.tenantId, null);
     const regime = taxRegime(mkt);
+    assertDeliveryAllowed(mkt, input.shippingAddress);
 
     if (regime !== "gst") {
       originState = configuredSellerState ?? "";
@@ -1092,6 +1103,7 @@ export async function createAdminDraftOrder(
         currency: mkt.currency,
         marketId: mkt.id,
         taxBreakdown: regime === "market" ? (marketTax?.lines ?? []) : null,
+        gstStatus: mkt.gstStatus,
         status,
         paymentStatus,
         fulfillmentStatus: "unfulfilled",

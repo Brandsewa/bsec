@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { schema, type Db } from "@bs/db";
 import type { TaxRegime } from "../markets/rules.ts";
+import { isGstExempt, toGstStatus } from "./gst-status.ts";
 
 export interface OrderInvoiceTax {
   regime: TaxRegime;
@@ -22,6 +23,11 @@ type Item = typeof schema.orderItems.$inferSelect;
 export async function orderInvoiceTax(db: Db, tenantId: string, order: Order, items: Item[]): Promise<OrderInvoiceTax> {
   const [tenant] = await db.select({ country: schema.tenants.country }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
   const merchantCountry = (tenant?.country ?? "IN").toUpperCase();
+
+  // Placed while the seller could not collect GST (ADR-057): no tax, whatever the settings say today.
+  if (isGstExempt(toGstStatus(order.gstStatus))) {
+    return { regime: "none", merchantCountry, marketLines: [], pricesIncludeTax: null, shippingTaxed: null, codFeeTaxed: null };
+  }
 
   if (order.taxBreakdown !== null && order.taxBreakdown !== undefined) {
     const marketLines = order.taxBreakdown as OrderInvoiceTax["marketLines"];

@@ -591,7 +591,7 @@ export function OrdersPage() {
           <PackageCheck /> Mark delivered
         </DropdownMenuItem>
         <DropdownMenuItem disabled={!ACTIONS.invoice.eligible(o) || bulk.busy} onClick={() => void runAction("invoice", [o])}>
-          <FileText /> Tax invoice
+          <FileText /> Invoice
         </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" disabled={!ACTIONS.cancel.eligible(o) || bulk.busy} onClick={() => ask("cancel", [o])}>
           <XCircle /> Cancel order
@@ -647,7 +647,7 @@ export function OrdersPage() {
     <PageContainer size="full">
       <PageHeader
         title="Orders"
-        description="Fulfill orders, track shipments, print GST tax invoices, process returns and refunds."
+        description="Fulfill orders, track shipments, print invoices, process returns and refunds."
         aside={
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" disabled={bulk.busy || total === 0} onClick={() => void exportOrders("matching")}>
