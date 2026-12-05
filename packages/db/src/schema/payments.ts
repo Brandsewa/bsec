@@ -96,6 +96,7 @@ export const refunds = tenantTable(
     failureReason: text("failure_reason"),
     reasonCategory: text("reason_category"),
     bankReference: text("bank_reference"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },

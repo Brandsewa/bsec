@@ -498,7 +498,7 @@ function OrderDetailPage() {
                       {r.failureReason ? ` · ${r.failureReason}` : ""}
                     </p>
                     <Link to="/refunds/$refundId" params={{ refundId: r.id }} className="text-xs underline underline-offset-2">View {refundCode(r.id)}</Link>
-                    <RefundActions refund={r} />
+                    <RefundActions refund={{ ...r, canApprove: refundLog.data?.canApprove ?? false }} />
                   </div>
                 ))}
               </CardContent>

@@ -73,7 +73,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
               </thead>
               <tbody className="divide-y divide-[var(--border-soft)]">
                 {mine.map((r) => {
-                  const st = describeReturnStatus(r.status);
+                  const st = describeReturnStatus(r.status, r.refundState);
                   return (
                     <tr key={r.id} className="transition-colors hover:bg-[var(--background)]">
                       <td className="px-4 py-3.5 font-semibold text-[var(--foreground)]">

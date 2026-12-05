@@ -322,6 +322,7 @@ import {
   listAdminReturns,
   listAdminRefunds,
   sendPendingRefund,
+  approveRefund,
   checkRefundStatus,
   updateRefundReference,
   addRefundNote,
@@ -993,6 +994,7 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
     expect(adminProcedures).toContain("refunds.markPaid");
     expect(adminProcedures).toContain("refunds.resolve");
     expect(adminProcedures).toContain("refunds.cancel");
+    expect(adminProcedures).toContain("refunds.approve");
     expect(adminProcedures).toContain("returns.list");
     expect(adminProcedures).toContain("returns.act");
     expect(adminProcedures).toContain("customers.list");
@@ -1541,6 +1543,8 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await markRefundPaid(rt, ctx, { id: await openRefund(rt, ctx, "pending"), method: "cash" });
       case "refunds.resolve":
         return await resolveProcessingRefund(rt, ctx, { id: await openRefund(rt, ctx, "processing"), outcome: "failed" });
+      case "refunds.approve":
+        return await approveRefund(rt, ctx, { id: await openRefund(rt, ctx, "pending") });
       case "refunds.cancel":
         return await cancelPendingRefund(rt, ctx, { id: await openRefund(rt, ctx, "pending") });
       case "orders.confirm":

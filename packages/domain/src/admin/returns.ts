@@ -1,4 +1,5 @@
 import { and, desc, asc, eq, ne, gte, lte, sql, inArray } from "drizzle-orm";
+import { returnRefundStates, type ReturnRefundState } from "../orders/return-refund-state.ts";
 import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
@@ -28,6 +29,7 @@ export interface AdminReturnListItem {
   refundReference: string | null;
   refundAmount: number | null;
   refundedAt: string | null;
+  refundState: ReturnRefundState;
   exchangeNote: string | null;
   exchangeOrderId: string | null;
   photosCount: number;
@@ -220,6 +222,8 @@ export async function listAdminReturns(
           .where(and(eq(schema.returnItems.tenantId, ctx.tenantId), inArray(schema.returnItems.returnId, returnIds)))
       : [];
 
+    const refundStates = await returnRefundStates(tx, ctx.tenantId, rows);
+
     const items: AdminReturnListItem[] = rows.map((r) => {
       const retLines = lineItems.filter((l) => l.returnId === r.id);
       const computedRefundAmount = Math.round(
@@ -241,6 +245,7 @@ export async function listAdminReturns(
         refundReference: r.refundReference,
         refundAmount: r.refundAmount,
         refundedAt: r.refundedAt ? r.refundedAt.toISOString() : null,
+        refundState: refundStates.get(r.id) ?? null,
         exchangeNote: r.exchangeNote,
         exchangeOrderId: r.exchangeOrderId,
         photosCount: Array.isArray(r.photos) ? r.photos.length : 0,
@@ -286,6 +291,7 @@ export interface AdminReturnDetail {
   refundReference: string | null;
   refundAmount: number | null;
   refundedAt: string | null;
+  refundState: ReturnRefundState;
   exchangeNote: string | null;
   exchangeOrderId: string | null;
   photos: Array<{ id: string; url: string; filename: string }>;
@@ -436,6 +442,7 @@ export async function getAdminReturnDetail(
       refundReference: ret.refundReference,
       refundAmount: ret.refundAmount,
       refundedAt: ret.refundedAt ? ret.refundedAt.toISOString() : null,
+      refundState: (await returnRefundStates(tx, ctx.tenantId, [ret])).get(ret.id) ?? null,
       exchangeNote: ret.exchangeNote,
       exchangeOrderId: ret.exchangeOrderId,
       photos,

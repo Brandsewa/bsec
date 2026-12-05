@@ -82,6 +82,11 @@ export interface TenantContext {
   priceRegion?: string | null | undefined;
 }
 
+/** The store's owner or an admin. Platform support never counts. */
+export function isStoreAdmin(ctx: TenantContext): boolean {
+  return ctx.actor.type !== "platform_support" && (ctx.roles.includes("store_owner") || ctx.roles.includes("store_admin"));
+}
+
 /**
  * Asserts that the TenantContext possesses a required store permission (PLAN §4).
  * Throws a Forbidden error if the permission is not granted.
