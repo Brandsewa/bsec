@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Agent:** claude
-- **Branch:** `fix/dependency-alerts` (not merged yet)
+- **Branch:** `fix/dependency-alerts` (merged in #375, c154f0b4; deployed 2026-12-05)
 - **Area:** dependencies
 - **Type:** fix
 - **Supersedes:** none

@@ -21,19 +21,19 @@
     "@bs/db": "workspace:*",
     "@bs/domain": "workspace:*",
     "@hono/node-server": "2.1.11",
-    "@orpc/openapi": "1.16.5",
-    "@orpc/server": "1.16.5",
-    "@sentry/node": "11.17.0",
+    "@orpc/openapi": "1.17.3",
+    "@orpc/server": "1.17.3",
+    "@sentry/node": "11.21.0",
     "drizzle-orm": "0.45.4",
-    "hono": "4.13.21",
-    "sharp": "0.35.5"
+    "hono": "4.13.23",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@bs/config": "workspace:*",
     "@types/node": "24.19.0",
-    "eslint": "10.15.0",
+    "eslint": "10.16.0",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }

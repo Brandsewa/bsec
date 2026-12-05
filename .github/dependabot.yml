@@ -19,6 +19,9 @@ updates:
     ignore:
       - dependency-name: pdfkit
         versions: [">=0.21.0"]
+      # Node type definitions follow the runtime (Node 24, engines <25); raise them when Node itself is upgraded.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]

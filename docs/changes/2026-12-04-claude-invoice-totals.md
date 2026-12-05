@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-04
 - **Agent:** claude
-- **Branch:** `fix/invoice-totals` (not merged yet)
+- **Branch:** `fix/invoice-totals` (merged in #366, ee153dbc)
 - **Area:** domain
 - **Type:** fix
 - **Supersedes:** none
