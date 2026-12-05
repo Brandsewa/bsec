@@ -69,6 +69,8 @@ export interface InvoiceTotals {
   /** Market tax: the combined rate on shipping, when the order says which rows taxed it. */
   shippingRateBps?: number | undefined;
   /** The seller's tax registration numbers for the destination, as they were when invoiced (ADR-056). */
+  /** Set when the seller could not collect GST on this order (ADR-057): it is not a tax invoice. */
+  gstStatus?: "unregistered" | "composition";
   registrations?: string[] | undefined;
 }
 
@@ -76,6 +78,7 @@ import { isFeatureEnabled } from "../features.ts";
 import { normalizeState } from "./tax-engine.ts";
 import { resolveTaxClass } from "../admin/tax-settings.ts";
 import { orderInvoiceTax } from "./invoice-tax.ts";
+import { isGstExempt, toGstStatus } from "./gst-status.ts";
 import { roundHalfUp } from "../markets/rules.ts";
 import { toCountryCode } from "./shipping-rules.ts";
 
@@ -312,7 +315,9 @@ export async function generateInvoice(
       originState = input.sellerState ?? storeCfg.tax.sellerState ?? addressState ?? "Delhi";
     }
 
-    const sellerGstin = tax.merchantCountry === "IN" ? (input.sellerGstin ?? storeCfg.tax.gstin ?? undefined) : undefined;
+    // An order placed while the seller was unregistered never carries a GSTIN, even if the store registers later (ADR-057).
+    const gstStatus = toGstStatus(order.gstStatus);
+    const sellerGstin = tax.merchantCountry === "IN" && gstStatus !== "unregistered" ? (input.sellerGstin ?? storeCfg.tax.gstin ?? undefined) : undefined;
     const pricesIncludeTax = input.pricesIncludeTax ?? tax.pricesIncludeTax ?? storeCfg.tax.pricesIncludeTax;
     const isInterState = tax.regime === "gst" && normalizeState(originState) !== normalizeState(destinationState);
 
@@ -516,6 +521,7 @@ export async function generateInvoice(
     const totals: InvoiceTotals = {
       ...(shippingMarketBps !== undefined ? { shippingRateBps: shippingMarketBps } : {}),
       ...(registrations.length > 0 ? { registrations } : {}),
+      ...(isGstExempt(gstStatus) ? { gstStatus: gstStatus as "unregistered" | "composition" } : {}),
       subtotal: multiplier * (isCreditNote ? computedSubtotal : order.subtotal),
       discountTotal: multiplier * totalDiscount,
       taxableAmount: multiplier * grandTaxable,

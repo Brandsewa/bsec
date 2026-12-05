@@ -6,7 +6,8 @@ import { computeTax, type TaxRuleRow } from "../markets/rules.ts";
 import { calculateTax } from "./tax-engine.ts";
 
 export type CheckoutTax =
-  | { kind: "none" }
+  /** onlyState: the seller may deliver only within this Indian state (ADR-057). */
+  | { kind: "none"; onlyState?: string }
   | { kind: "market"; included: boolean; shippingToo: boolean; rules: TaxRuleRow[]; lineAmounts: number[]; lineClassIds?: Array<string | null> | undefined }
   /** India GST: the amount does not depend on the state, which only decides how it is split on the invoice. */
   | { kind: "gst"; included: boolean; shippingTaxed: boolean; lines: Array<{ amount: number; rateBps: number }> };

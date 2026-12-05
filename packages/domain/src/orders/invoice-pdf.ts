@@ -344,9 +344,11 @@ export function renderOrderInvoicePdf(d: OrderInvoicePdfData): Promise<Buffer> {
     };
 
     // Row 1: logo (left), title (right)
-    const title = creditNote ? "CREDIT NOTE" : registered ? "TAX INVOICE" : "INVOICE";
+    const title = creditNote ? "CREDIT NOTE" : t.gstStatus === "composition" ? "BILL OF SUPPLY" : registered ? "TAX INVOICE" : "INVOICE";
     line(title, 320, right - 320, { bold: true, size: 20, align: "right" });
     if (!creditNote) line("Original for recipient", 320, right - 320, { color: muted, size: 8, align: "right" });
+    // Wording a composition seller must show on a bill of supply (CGST Rules).
+    if (t.gstStatus === "composition") line("Composition taxable person, not eligible to collect tax on supplies", 320, right - 320, { size: 8, align: "right" });
     if (d.duplicateOf) line(`DUPLICATE: the invoice for this order is ${d.duplicateOf}`, 320, right - 320, { bold: true, color: "#b00020", align: "right" });
     // The logo takes the same height as the title block beside it, for every store.
     const logoHeight = 32;

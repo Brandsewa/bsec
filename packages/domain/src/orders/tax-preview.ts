@@ -5,17 +5,24 @@ import type { StorefrontCart } from "../storefront/cart.ts";
 import { allocateApplications } from "../discounts/engine.ts";
 import { loadCheckoutMarket } from "../markets/lookup.ts";
 import { taxRegime } from "../markets/rules.ts";
+import { isGstExempt } from "./gst-status.ts";
 import { isFeatureEnabled } from "../features.ts";
 import { resolveTaxClass, variantTaxClassIds } from "../admin/tax-settings.ts";
 import type { CheckoutTax } from "./tax-estimate.ts";
 
 /** What the checkout page needs to show the tax of this cart. Reads the same settings placeOrder reads. */
+/** Whether the store must not mention GST to shoppers of this market (unregistered or composition, ADR-057). */
+export async function isStoreGstExempt(rt: Runtime, tenantId: string, marketId: string | null | undefined): Promise<boolean> {
+  return withTenant(rt._db.db, tenantId, async (tx) => isGstExempt((await loadCheckoutMarket(tx as unknown as Db, tenantId, marketId)).gstStatus));
+}
+
 export async function getCheckoutTax(rt: Runtime, tenantId: string, cart: StorefrontCart): Promise<CheckoutTax> {
   return withTenant(rt._db.db, tenantId, async (tx) => {
     const mkt = await loadCheckoutMarket(tx as unknown as Db, tenantId, cart.marketId);
     const discounts = allocateApplications(cart.items.map((it) => ({ id: it.id, lineTotal: it.lineTotal })), cart.discounts ?? []);
     const lineAmounts = cart.items.map((it, i) => Math.max(0, it.lineTotal - (discounts[i] ?? 0)));
     const regime = taxRegime(mkt);
+    if (isGstExempt(mkt.gstStatus)) return { kind: "none", onlyState: mkt.sellerState ?? "" };
 
     if (regime === "market") {
       const lineClassIds = await variantTaxClassIds(tx as unknown as Db, tenantId, cart.items.map((it) => it.variantId));

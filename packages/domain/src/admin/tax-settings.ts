@@ -1,4 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { isGstExempt, toGstStatus, type GstStatus } from "../orders/gst-status.ts";
 import { schema, withTenant, type Db } from "@bs/db";
 import type {
   TaxSettings,
@@ -13,6 +14,7 @@ import { invalidateCache } from "../cache-invalidation.ts";
 import { validateGstin } from "../orders/gst-validation.ts";
 
 export interface TaxConfigJson {
+  gstStatus?: GstStatus | null | undefined;
   taxCollection?: boolean | undefined;
   gstin?: string | null | undefined;
   sellerState?: string | null | undefined;
@@ -375,6 +377,7 @@ export async function readTaxSettingsFromTx(
   const defaultClass = classes.find((c) => c.isDefault) ?? classes[0];
 
   return {
+    gstStatus: toGstStatus(rawTax.gstStatus),
     taxCollection: typeof rawTax.taxCollection === "boolean" ? rawTax.taxCollection : true,
     gstin: typeof rawTax.gstin === "string" && rawTax.gstin ? rawTax.gstin : null,
     sellerState:
@@ -438,6 +441,18 @@ export async function updateTaxSettings(
       }
     }
 
+    // GST status (ADR-057). A registered or composition seller has a GSTIN; the others need a state to deliver within.
+    const gstStatus = input.gstStatus ?? before.gstStatus;
+    const gstin = input.gstin !== undefined ? input.gstin : before.gstin;
+    if (input.gstStatus !== undefined || (before.gstStatus && (input.gstin !== undefined || input.sellerState !== undefined))) {
+      if ((gstStatus === "registered" || gstStatus === "composition") && !gstin) {
+        throw new Error("Bad Request: Enter your GSTIN, or choose Not registered");
+      }
+      if (isGstExempt(gstStatus) && !sellerState?.trim()) {
+        throw new Error("Bad Request: Choose your state. Orders can only be delivered within it");
+      }
+    }
+
     // The signature must be a picture in this store's own media library.
     if (input.signatureMediaId) {
       const [image] = await tx
@@ -463,6 +478,7 @@ export async function updateTaxSettings(
 
     const newTax: TaxConfigJson = {
       ...currentTax,
+      gstStatus,
       taxCollection: input.taxCollection !== undefined ? input.taxCollection : before.taxCollection,
       gstin: input.gstin !== undefined ? (input.gstin ? input.gstin.trim() : null) : before.gstin,
       sellerState: sellerState ? sellerState.trim() : null,
@@ -487,7 +503,7 @@ export async function updateTaxSettings(
 
     // Audit diff
     const diff: Record<string, { before: unknown; after: unknown }> = {};
-    const trackKeys = ["taxCollection", "gstin", "sellerState", "pricesIncludeTax", "shippingTax", "defaultTaxClassId", "signatureMediaId"] as const;
+    const trackKeys = ["gstStatus", "taxCollection", "gstin", "sellerState", "pricesIncludeTax", "shippingTax", "defaultTaxClassId", "signatureMediaId"] as const;
     for (const k of trackKeys) {
       if (input[k] !== undefined && input[k] !== before[k]) {
         diff[k] = { before: before[k], after: input[k] };

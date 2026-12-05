@@ -25,6 +25,8 @@ export const DEFAULT_CART_CONTENTS_OPTIONS: CartContentsOptions = {
 };
 
 export interface CartViewProps {
+  /** The store does not collect GST, so the summary must not claim it does (ADR-057). */
+  hideGst?: boolean | undefined;
   cart: StorefrontCart;
   /** Layout choices from the theme's cart template; the defaults reproduce the built-in layout. */
   options?: CartContentsOptions | undefined;
@@ -32,7 +34,7 @@ export interface CartViewProps {
   freeShippingThresholdPaise?: number | null | undefined;
 }
 
-export function CartView({ cart: initialCart, options = DEFAULT_CART_CONTENTS_OPTIONS, freeShippingThresholdPaise }: CartViewProps) {
+export function CartView({ cart: initialCart, options = DEFAULT_CART_CONTENTS_OPTIONS, freeShippingThresholdPaise, hideGst = false }: CartViewProps) {
   const [cart, setCart] = useState<StorefrontCart>(initialCart);
   const [loading, setLoading] = useState(false);
   const money = useMoney();
@@ -190,7 +192,7 @@ export function CartView({ cart: initialCart, options = DEFAULT_CART_CONTENTS_OP
             ) : null}
 
             <p className="text-xs text-muted-foreground mb-6">
-              GST included. Delivery options are calculated at checkout.
+              {hideGst ? null : "GST included. "}Delivery options are calculated at checkout.
             </p>
 
             <Link

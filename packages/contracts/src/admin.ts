@@ -2064,7 +2064,11 @@ export const UpdateTaxClassInput = z.object({
 });
 export type UpdateTaxClassInput = z.infer<typeof UpdateTaxClassInput>;
 
+export const GstStatus = z.enum(["registered", "unregistered", "composition"]);
+export type GstStatus = z.infer<typeof GstStatus>;
 export const TaxSettings = z.object({
+  /** An Indian store's answer (ADR-057); null = not answered. */
+  gstStatus: GstStatus.nullable(),
   taxCollection: z.boolean(),
   gstin: z.string().nullable(),
   sellerState: z.string().nullable(),
@@ -2079,6 +2083,7 @@ export const TaxSettings = z.object({
 export type TaxSettings = z.infer<typeof TaxSettings>;
 
 export const UpdateTaxSettingsInput = z.object({
+  gstStatus: GstStatus.optional(),
   taxCollection: z.boolean().optional(),
   gstin: z.string().nullable().optional(),
   sellerState: z.string().nullable().optional(),

@@ -3,7 +3,7 @@
 import React, { useCallback, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { StorefrontCart, StorefrontCheckoutConsent } from "@bs/domain";
-import { priceOrder, toPricingDiscounts, estimateCheckoutTax, type CheckoutTax } from "@bs/domain/pricing";
+import { priceOrder, toPricingDiscounts, estimateCheckoutTax, canDeliverTo, deliveryRefusal, type CheckoutTax } from "@bs/domain/pricing";
 import { CheckoutForm, type CheckoutCountryPicker, type CheckoutDisplay, type CheckoutRegion, type CheckoutShippingRate, type CheckoutPaymentOptions, type SavedCheckoutAddress } from "./CheckoutForm.tsx";
 import { useMoney } from "@/components/market/MarketProvider.tsx";
 import { OrderSummary } from "./OrderSummary.tsx";
@@ -78,6 +78,9 @@ export function CheckoutContainer({ cart, tax = { kind: "none" }, shippingRates:
   const taxEstimate = estimateCheckoutTax(tax, { shipping: pricing.shippingTotal, codFee: codFeePaise, country: destination.country, region: destination.state });
   const total = pricing.grandTotal + taxEstimate.added;
   const totalLabel = money(total);
+  // Said as soon as a state outside the seller's is chosen; placing the order enforces it on the server.
+  const onlyState = tax.kind === "none" ? tax.onlyState : undefined;
+  const refusal = onlyState !== undefined && destination.state && !canDeliverTo(onlyState, destination.country, destination.state) ? deliveryRefusal(onlyState) : null;
 
   return (
     <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-12 lg:gap-10">
@@ -110,7 +113,9 @@ export function CheckoutContainer({ cart, tax = { kind: "none" }, shippingRates:
 
       {/* Checkout input forms (Customer info, address, shipping, payment) */}
       <div className="lg:order-1 lg:col-span-7">
+        <div role="alert">{refusal ? <p className="bs-panel mb-4 px-4 py-3 text-sm font-medium text-foreground">{refusal}</p> : null}</div>
         <CheckoutForm
+          homeState={onlyState}
           cart={cart}
           addedTaxPaise={taxEstimate.added}
           shippingRates={shippingRates}
