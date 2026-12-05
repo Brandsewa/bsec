@@ -12,6 +12,7 @@ import { Field, FieldLabel } from "@bs/ui";
 import { Input } from "@bs/ui";
 import { Switch } from "@bs/ui";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@bs/ui";
+import { ProductSavesCard } from "../../../components/wishlist/product-saves-card.tsx";
 import { SeoCard } from "../../../components/seo-card.tsx";
 import { VariantBuilderCard } from "../../../components/product/variant-builder.tsx";
 import { CustomFieldsCard } from "../../../components/product/custom-fields-card.tsx";
@@ -412,6 +413,8 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
             onFeaturedChange={setIsFeatured}
             hasPrimaryCategory={Boolean(primaryCategoryId)}
           />
+
+          <ProductSavesCard productId={product.id} />
 
           <OrganizationCard
             categories={categories}

@@ -392,6 +392,7 @@ export function CustomersPage() {
   const rows = useMemo(() => list.data?.items ?? [], [list.data]);
   const total = list.data?.total ?? 0;
   const options = useQuery(orpc.admin.customers.tags.queryOptions());
+  const savedCounts = useQuery({ ...orpc.admin.wishlist.customerCounts.queryOptions({ input: { ids: rows.map((r) => r.id) } }), enabled: rows.length > 0 });
   const segmentOptions = useSegmentsQuery(orpc.admin.segments.list.queryOptions({ input: { limit: 100 } }));
   const manualSegments = (segmentOptions.data?.items ?? []).filter((sg) => sg.kind === "manual");
 
@@ -535,6 +536,7 @@ export function CustomersPage() {
     },
     { id: "phone", header: "Phone", optional: true, defaultHidden: true, className: "text-muted-foreground", cell: (c) => c.phone },
     { id: "orders", header: "Orders", sort: { asc: "orders_asc", desc: "orders_desc" }, className: "font-medium text-foreground", cell: (c) => `${c.ordersCount} orders` },
+    { id: "saved", header: "Saved", optional: true, className: "tabular-nums text-muted-foreground", cell: (c) => savedCounts.data?.[c.id] ?? 0 },
     { id: "spent", header: "Total spent", sort: { asc: "spent_asc", desc: "spent_desc" }, className: "text-right font-medium text-foreground", cell: (c) => money(c.totalSpent, storeCurrency) },
     {
       id: "lastOrder",

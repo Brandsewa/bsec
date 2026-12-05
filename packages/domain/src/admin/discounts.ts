@@ -41,6 +41,14 @@ async function assertDiscountSetup(
       .where(and(eq(schema.customers.tenantId, ctx.tenantId), inArray(schema.customers.id, ids)));
     if ((found?.n ?? 0) !== ids.length) throw new Error("Bad Request: one of the chosen customers no longer exists");
   }
+  if (eligibility.type === "segment") {
+    const [segment] = await tx
+      .select({ id: schema.customerSegments.id })
+      .from(schema.customerSegments)
+      .where(and(eq(schema.customerSegments.tenantId, ctx.tenantId), eq(schema.customerSegments.id, eligibility.segmentId)))
+      .limit(1);
+    if (!segment) throw new Error("Bad Request: the chosen segment no longer exists");
+  }
   // A tiered discount takes its value from the tier the cart reaches, so its own value is not used.
   if (type === "buy_x_get_y" || type === "bundle") {
     // their numbers live in the rules

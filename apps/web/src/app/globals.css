@@ -254,3 +254,21 @@ dialog::backdrop {
 :is(input, select, textarea):user-invalid ~ .bs-field-error {
   display: block;
 }
+
+/* Wishlist (ADR-059). Everything is hidden unless the store has it on (body[data-wishlist]). */
+.bs-wish, .bs-wish-link { display: none; }
+body[data-wishlist] .bs-wish-link { display: inline-flex; }
+body:not([data-wishlist]) [data-wish-nav] { display: none; }
+body[data-wishlist] .bs-wish { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; border-radius: 9999px; background: var(--color-background, #fff); color: var(--color-text, #0f172a); }
+.bs-wish:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.bs-wish[aria-pressed="true"] { color: #be123c; }
+.bs-wish[aria-pressed="true"] svg { fill: currentColor; }
+body[data-wishlist] .bs-wish-card { position: absolute; top: 0.5rem; right: 0.5rem; z-index: 3; width: 2.75rem; height: 2.75rem; box-shadow: 0 1px 4px rgb(0 0 0 / 0.18); }
+body[data-wishlist] .bs-pcard-badges { right: 3.75rem; }
+body[data-wishlist] .bsb-psc-badge-r { right: 3.75rem; max-width: calc(100% - 4.5rem); }
+body[data-wishlist] .bs-wish-buy { width: 3rem; height: 3rem; border: 1px solid var(--border); border-radius: 0.5rem; }
+.bs-wish-count { position: absolute; top: -0.125rem; right: -0.125rem; min-width: 1rem; padding: 0 0.25rem; border-radius: 9999px; background: var(--color-primary, #0f172a); color: #fff; font-size: 0.625rem; font-weight: 700; line-height: 1rem; text-align: center; }
+.bs-wish-count:empty { display: none; }
+.bs-wish-status { position: fixed; left: 50%; bottom: calc(var(--bottom-nav-h, 0px) + 5rem); translate: -50% 0; z-index: 70; padding: 0.5rem 1rem; border-radius: 9999px; background: #0f172a; color: #fff; font-size: 0.875rem; pointer-events: none; }
+.bs-wish-status:empty { padding: 0; }
+.bs-wish-action { background: var(--bs-btn-bg, var(--color-primary, #0f172a)); color: var(--bs-btn-fg, var(--color-primary-foreground, #fff)); cursor: pointer; }

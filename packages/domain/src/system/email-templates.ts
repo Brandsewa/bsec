@@ -339,6 +339,13 @@ const TEMPLATES: Record<string, Builder> = {
     intro: (d) =>
       `Your pre-order${d.order ? ` ${d.order.number}` : ""} is scheduled to ship soon (expected on or after ${String(d.shipsOn ?? "")}). We will send tracking details as soon as it is dispatched.`,
   }),
+  wishlist_alert: (brand, data, subject) => {
+    const items = Array.isArray(data.items) ? (data.items as Array<{ title: string; note: string }>) : [];
+    const cta = `${brand.baseUrl}/wishlist`;
+    const html = layout(brand, subject, `${heading("News from your saved products")}${items.map((i) => para(`${i.title}: ${i.note}`)).join("")}${button("See your saved products", cta)}`);
+    const text = `News from your saved products\n\n${items.map((i) => `- ${i.title}: ${i.note}`).join("\n")}\n\nSee your saved products: ${cta}${footerText(brand)}`;
+    return { html, text };
+  },
   abandoned_cart_recovery: (brand, data, subject) => {
     const cta = data.cartUrl ?? `${brand.baseUrl}/cart`;
     const html = layout(brand, subject, `${heading("Did you leave something behind?")}${para("You added items to your cart but didn't finish checking out. They are still waiting for you.")}${button("Return to your cart", cta)}`);

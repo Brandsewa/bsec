@@ -9,6 +9,7 @@ import {
   Clock,
   FileText,
   FolderTree,
+  Heart,
   Home,
   Images,
   Inbox,
@@ -90,6 +91,7 @@ export const NAV: readonly NavSection[] = [
     items: [
       { label: "Customers", href: "/customers", icon: Users, perm: "customers.read", key: "c", keywords: "buyers" },
       { label: "Segments", href: "/segments", icon: Slice, perm: "customers.read" },
+      { label: "Saved products", href: "/saved-products", icon: Heart, perm: "customers.read", keywords: "wishlist favourites popular" },
       { label: "Discounts", href: "/discounts", icon: BadgePercent, perm: "discounts.write", key: "d", keywords: "coupons offers promo" },
       { label: "Leads", href: "/leads", icon: MailPlus, perm: "customers.read", keywords: "subscribers newsletter" },
       { label: "Form submissions", href: "/form-submissions", icon: Inbox, perm: "customers.read", keywords: "contact enquiries" },

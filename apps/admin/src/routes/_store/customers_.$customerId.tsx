@@ -15,6 +15,7 @@ import { Field } from "@bs/ui";
 import { SectionCard } from "@bs/ui";
 import { SimpleSelect } from "@bs/ui";
 import { useUnsavedGuard } from "../../components/settings/settings-page.tsx";
+import { CustomerWishlistCard } from "../../components/wishlist/customer-wishlist-card.tsx";
 import { StatusBadge, money } from "../../components/order-parts.tsx";
 import { errorMessage } from "../../lib/errors.ts";
 import { client, orpc } from "../../lib/orpc.ts";
@@ -772,6 +773,7 @@ export function CustomerDetailPage(props: { customerId?: string } = {}) {
           <ProfileCard detail={detail.data} />
           <AddressesCard detail={detail.data} />
           <OrdersCard customerId={c.id} />
+          <CustomerWishlistCard customerId={c.id} />
           <ActivityCard customerId={c.id} />
         </div>
         <div className="grid gap-4">

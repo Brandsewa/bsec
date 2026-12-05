@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useSyncExternalStore } from
 import type { StorefrontProductDetail, StorefrontVariant } from "@bs/domain";
 import { formatMinor } from "@/lib/money-client.ts";
 import { useMoney, useMarket } from "@/components/market/MarketProvider.tsx";
+import { HeartIcon } from "@/components/wishlist/HeartIcon.tsx";
 import { addVariantToCart } from "./AddToCartButton.tsx";
 import dynamic from "next/dynamic";
 
@@ -264,6 +265,9 @@ export function PurchaseActions({ addToCartLabel = "Add to cart", buyNowLabel = 
         >
           Request a quote
         </button>
+        <button type="button" className="bs-wish bs-wish-buy mt-2" data-wish={product.id} data-wish-variant={selectedVariant?.id} aria-pressed="false" aria-label={`Add ${product.title} to saved list`} suppressHydrationWarning>
+          <HeartIcon />
+        </button>
         <p className="mt-2 text-center text-xs text-muted-foreground">Inquire for custom volume, tailored pricing, or specialized specifications.</p>
         {quoteOpen ? <RequestQuoteDialog product={product} selectedVariant={selectedVariant} open={quoteOpen} onClose={() => setQuoteOpen(false)} /> : null}
       </div>
@@ -304,6 +308,9 @@ export function PurchaseActions({ addToCartLabel = "Add to cart", buyNowLabel = 
           className={`inline-flex h-12 flex-1 items-center justify-center rounded-lg px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${addToCartBg ? "" : "border border-foreground hover:bg-muted"}`}
         >
           {busy === "cart" ? "Adding…" : label}
+        </button>
+        <button type="button" className="bs-wish bs-wish-buy" data-wish={product.id} data-wish-variant={selectedVariant?.id} aria-pressed="false" aria-label={`Add ${product.title} to saved list`} suppressHydrationWarning>
+          <HeartIcon />
         </button>
       </div>
 

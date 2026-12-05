@@ -69,6 +69,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventDef[] = [
   customer("return_requested", "Returns", "Return request received", "Sent when a shopper asks to return an order."),
   customer("refund_processed", "Returns", "Refund processed", "Sent when a refund is recorded."),
   customer("abandoned_cart_recovery", "Carts", "Abandoned cart reminder", "Reminds a shopper about items left in the cart."),
+  customer("wishlist_alert", "Wishlist", "Saved product alerts", "Tells subscribed shoppers when a saved product is back in stock or cheaper."),
   customer("customer_welcome", "Account", "Welcome and verify email", "Sent after a shopper creates an account.", { locked: true }),
   customer("customer_account_setup", "Account", "Set up your account", "Sent so a shopper can choose a password.", { locked: true }),
   customer("customer_password_reset", "Account", "Password reset", "Sent when a shopper asks for a password reset.", { locked: true }),

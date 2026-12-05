@@ -9,6 +9,7 @@ import { processWebhookInboxItem } from "./system/webhooks.ts";
 import { cleanupExpiredIdempotencyKeys } from "./system/idempotency.ts";
 import { sendTransactionalEmail } from "./system/email.ts";
 import type { NotifyInput } from "./notifications/dispatcher.ts";
+import { sweepWishlistAlerts } from "./system/wishlist-alerts.ts";
 import { sweepAbandonedCarts } from "./system/abandoned-carts.ts";
 import { schema } from "@bs/db";
 import { eq, and, notInArray } from "drizzle-orm";
@@ -952,6 +953,25 @@ export async function startJobs(opts: {
     },
   );
 
+  // Wishlist alerts (ADR-059): back in stock and price drop, and the 24-month history retention.
+  await boss.work<{ tenantId?: string }>(QUEUE_NAMES.WISHLIST_ALERT_SWEEP, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      try {
+        let tenantIds: string[] = job.data?.tenantId ? [job.data.tenantId] : [];
+        if (tenantIds.length === 0) {
+          const all = await db.select({ id: schema.tenants.id, status: schema.tenants.status }).from(schema.tenants);
+          tenantIds = all.filter((t) => isMarketingAllowed(t.status)).map((t) => t.id);
+        }
+        let emails = 0;
+        for (const tenantId of tenantIds) emails += (await sweepWishlistAlerts(db, tenantId)).emailsSent;
+        opts.log.info({ job_id: job.id, emails }, "wishlist.alert_sweep processed");
+      } catch (err) {
+        opts.log.error({ err, job_id: job.id }, "wishlist.alert_sweep failed");
+        throw err;
+      }
+    }
+  });
+
   // Handle cart.recovery_sweep recurring job
   await boss.work<{ tenantId?: string }>(QUEUE_NAMES.CART_RECOVERY_SWEEP, { localConcurrency: 1 }, async (batch) => {
     for (const job of batch) {
@@ -1455,6 +1475,7 @@ export async function startJobs(opts: {
     await boss.schedule(QUEUE_NAMES.IDEMPOTENCY_CLEANUP, "*/15 * * * *", {});
     await boss.schedule(QUEUE_NAMES.BACKUP_CHECK, "*/30 * * * *", {});
     await boss.schedule(QUEUE_NAMES.CART_RECOVERY_SWEEP, "0 * * * *", {});
+    await boss.schedule(QUEUE_NAMES.WISHLIST_ALERT_SWEEP, "17 * * * *", {});
     await boss.schedule(QUEUE_NAMES.SUBSCRIPTION_TRIAL_EXPIRY_SWEEP, "0 * * * *", {});
     await boss.schedule(QUEUE_NAMES.DOMAINS_SWEEP, "*/5 * * * *", {});
     await boss.schedule(QUEUE_NAMES.NOTIFICATION_RETENTION_SWEEP, "30 3 * * *", {});

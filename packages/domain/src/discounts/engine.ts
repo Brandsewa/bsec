@@ -54,6 +54,8 @@ export interface EngineCustomer {
    * False while browsing, when a guest might still be someone the audience includes: the code is not refused yet.
    */
   strict: boolean;
+  /** Segments (among those the discounts in play name) this shopper belongs to. */
+  segmentIds?: string[];
 }
 
 export const ANONYMOUS: EngineCustomer = { id: null, isNew: true, tags: [], strict: false };
@@ -194,6 +196,7 @@ export function ineligibleReason(d: EngineDiscount, i: Pick<EngineInput, "cart" 
     if (!viaCode) return "This offer needs a code";
     if (audience.type === "new_customers" && !customer.isNew) return "This code is only for new customers";
     if (audience.type === "tags" && (customer.id === null ? customer.strict : !customer.tags.some((t) => audience.tags.includes(t)))) return "This code isn't available for your account";
+    if (audience.type === "segment" && (customer.id === null ? customer.strict : !customer.segmentIds?.includes(audience.segmentId))) return "This code isn't available for your account";
     if (audience.type === "customers" && (customer.id === null ? customer.strict : !audience.customerIds.includes(customer.id))) return "This code isn't available for your account";
   }
 

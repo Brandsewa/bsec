@@ -1055,6 +1055,15 @@ export function SiteHeaderView({ props, ctx }: A<R.SiteHeaderProps>): ReactNode 
               {SearchIcon}
             </NavLink>
           ) : null}
+          {props.showWishlist ? (
+            <span className="bs-wish-link">
+              <NavLink ctx={ctx} href="/wishlist" className="bsb-site-icon">
+                <span className="bsb-sr">Saved products</span>
+                {HEART_ICON}
+                <span className="bs-wish-count" data-wish-count="" />
+              </NavLink>
+            </span>
+          ) : null}
           {props.showCart ? (
             ctx?.renderCart ? (
               ctx.renderCart()
@@ -1573,6 +1582,8 @@ const BAG_ICON = (
   </svg>
 );
 
+const HEART_ICON = <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20.5 4.2 12.9a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1z" /></svg>;
+
 function ShowcaseCard({ p, props, ctx, eager }: { p: BlockProduct; props: R.ProductShowcaseProps; ctx: RenderContext | undefined; eager: boolean }): ReactNode {
   const imgSizes = `(max-width: 767px) ${Math.round(100 / Number(props.perViewMobile))}vw, (max-width: 1023px) ${Math.round(100 / Number(props.perViewTablet))}vw, ${Math.round(100 / Number(props.perViewDesktop))}vw`;
   const imgAttrs = responsiveImgAttrs(ctx, p.imageMediaId, imgSizes, p.imageUrl);
@@ -1616,6 +1627,11 @@ function ShowcaseCard({ p, props, ctx, eager }: { p: BlockProduct; props: R.Prod
           p.title,
         )}
         {props.showSaleBadge && saving > 0 ? <span className="bsb-psc-badge bsb-psc-badge-r">Save {saving}%</span> : null}
+        {p.id ? (
+          <button type="button" className="bs-wish bs-wish-card" data-wish={p.id} aria-pressed="false" aria-label={`Add ${p.title} to saved list`} suppressHydrationWarning>
+            {HEART_ICON}
+          </button>
+        ) : null}
         {props.showAddToCart ? (
           <button
             type="button"

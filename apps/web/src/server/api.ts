@@ -306,6 +306,11 @@ import {
   createPresetSegments,
   getSegmentActivity,
   getAdminCustomerDetail,
+  getAdminWishlistSettings,
+  updateWishlistSettings,
+  getPopularWishlistProducts,
+  getCustomerWishlistView,
+  getCustomerWishlistCounts,
   createAdminCustomer,
   getAdminCustomerStats,
   listAdminCustomerTags,
@@ -3071,6 +3076,43 @@ export const storeRouter = os.router({
           throw err;
         }
       }),
+    },
+    wishlist: {
+      getSettings: os.admin.wishlist.getSettings
+        .use(requireAdmin)
+        .use(requirePermission("settings.read"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getAdminWishlistSettings(context.rt, context.tenantCtx);
+        }),
+      updateSettings: os.admin.wishlist.updateSettings
+        .use(requireAdmin)
+        .use(requirePermission("settings.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return updateWishlistSettings(context.rt, context.tenantCtx, input);
+        }),
+      popular: os.admin.wishlist.popular
+        .use(requireAdmin)
+        .use(requirePermission("customers.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getPopularWishlistProducts(context.rt, context.tenantCtx, input);
+        }),
+      customer: os.admin.wishlist.customer
+        .use(requireAdmin)
+        .use(requirePermission("customers.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getCustomerWishlistView(context.rt, context.tenantCtx, input);
+        }),
+      customerCounts: os.admin.wishlist.customerCounts
+        .use(requireAdmin)
+        .use(requirePermission("customers.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getCustomerWishlistCounts(context.rt, context.tenantCtx, input.ids);
+        }),
     },
     customers: {
       list: os.admin.customers.list

@@ -13,6 +13,7 @@ const ITEMS: { href: string; label: string; icon: AccountIcon }[] = [
   { href: "/account/profile", label: "Profile", icon: "profile" },
   { href: "/account/addresses", label: "Address", icon: "address" },
   { href: "/account/reviews", label: "Reviews", icon: "reviews" },
+  { href: "/wishlist", label: "Saved products", icon: "wishlist" },
   { href: "/account/notifications", label: "Notifications", icon: "notifications" },
 ];
 
