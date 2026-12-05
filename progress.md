@@ -5,6 +5,8 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 ## In flight
 
 - Claude · `fix/tax-phase-0-1` · tax bugs and tax class editing (docs/TAX-PLAN.md phases 0-1): orders, invoices, checkout totals, Settings > Taxes · 2026-12-05
+- Claude · `fix/state-price-grids` · state prices on product cards · 2026-12-05
+- Claude · `fix/invoice-totals` · tax split only in invoice totals · 2026-12-04
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 

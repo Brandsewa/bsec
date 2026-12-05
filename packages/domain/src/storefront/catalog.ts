@@ -1640,11 +1640,22 @@ export async function buildProductSummaries(
     }
   > = {};
 
+  // State Pricing app (ADR-044): cards show the same state price as the product page; base market only.
+  const priceRegion = summaryMarketPriced ? null : await getScopedPriceRegion(tx);
+  const statePrices = priceRegion ? await loadStatePriceMap(tx, tenantIdOf(products), priceRegion, variantRows.map((v) => v.id)) : new Map<string, { price: number; compareAtPrice: number | null }>();
+  /** A variant's price outside another market: the state's price when it has one (with that row's compare-at), else its own. */
+  const regionalPrice = (v: (typeof variantRows)[number]): { price: number; compareAt: number | undefined } => {
+    const state = statePrices.get(v.id);
+    if (state) return { price: state.price, compareAt: state.compareAtPrice ?? undefined };
+    return { price: Number(v.price), compareAt: v.compareAtPrice ? Number(v.compareAtPrice) : undefined };
+  };
+
   for (const v of variantRows) {
     const pId = v.productId;
     if (summaryMarketPriced && !summaryPrices.has(v.id)) continue;
-    const price = summaryMarketPriced ? (summaryPrices.get(v.id)?.price ?? Number(v.price)) : Number(v.price);
-    const compareAt = summaryMarketPriced ? (summaryPrices.get(v.id)?.compareAtPrice ?? undefined) : v.compareAtPrice ? Number(v.compareAtPrice) : undefined;
+    const own = regionalPrice(v);
+    const price = summaryMarketPriced ? (summaryPrices.get(v.id)?.price ?? Number(v.price)) : own.price;
+    const compareAt = summaryMarketPriced ? (summaryPrices.get(v.id)?.compareAtPrice ?? undefined) : own.compareAt;
     const existing = pricesByProduct[pId];
 
     if (!existing) {
@@ -1773,10 +1784,10 @@ export async function buildProductSummaries(
   for (const v of variantRows) {
     const canBuy = !v.trackInventory || v.allowBackorder || (availableByVariant.get(v.id) ?? 0) > 0;
     const ov = v.optionValues && typeof v.optionValues === "object" && !Array.isArray(v.optionValues) ? (v.optionValues as Record<string, string>) : {};
-    const compareAt = v.compareAtPrice ? Number(v.compareAtPrice) : undefined;
+    const { price, compareAt } = regionalPrice(v);
     variantsByProduct.set(v.productId, [
       ...(variantsByProduct.get(v.productId) ?? []),
-      { id: v.id, title: v.title, optionValues: ov, price: Number(v.price), ...(compareAt !== undefined ? { compareAtPrice: compareAt } : {}), inStock: canBuy },
+      { id: v.id, title: v.title, optionValues: ov, price, ...(compareAt !== undefined ? { compareAtPrice: compareAt } : {}), inStock: canBuy },
     ]);
   }
   const quickAddFor = (productId: string): StorefrontQuickAdd => {
