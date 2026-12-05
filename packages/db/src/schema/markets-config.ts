@@ -3,6 +3,7 @@ import { bigint, boolean, check, index, integer, jsonb, numeric, text, timestamp
 import { tenantForeignKey, tenantTable } from "../tenant-table.ts";
 import { products, variants } from "./catalog.ts";
 import { markets } from "./markets.ts";
+import { taxClasses } from "./tax.ts";
 
 /**
  * Prices of a variant in a non-base market (ADR-040). Derived rows are rebuilt from the base price with the market's
@@ -106,10 +107,16 @@ export const marketTaxRules = tenantTable(
     taxName: text("tax_name").notNull(),
     rateBps: integer("rate_bps").notNull(),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** ADR-056: only products of this class; null = all. */
+    taxClassId: uuid("tax_class_id"),
+    /** ADR-056: a region row adds to the country-wide rows or replaces them. */
+    mode: text("mode").notNull().default("add"),
   },
   (t) => [
     index("market_tax_rules_tenant_market_idx").on(t.tenantId, t.marketId),
     check("market_tax_rules_rate_chk", sql`${t.rateBps} >= 0 and ${t.rateBps} <= 10000`),
+    check("market_tax_rules_mode_chk", sql`${t.mode} in ('add', 'replace')`),
+    tenantForeignKey({ tableTenantId: t.tenantId, column: t.taxClassId, target: taxClasses, name: "market_tax_rules_class_fk", onDelete: "cascade" }),
     tenantForeignKey({ tableTenantId: t.tenantId, column: t.marketId, target: markets, name: "market_tax_rules_market_fk", onDelete: "cascade" }),
   ],
 );

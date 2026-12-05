@@ -362,11 +362,11 @@ function OrderDetailPage() {
               <DropdownMenuContent align="end" className="min-w-48">
                 {taxInvoice ? (
                   <DropdownMenuItem disabled={download.isPending} onClick={() => download.mutate(taxInvoice)}>
-                    <Download className="mr-2 size-4" /> Download GST invoice
+                    <Download className="mr-2 size-4" /> Download invoice
                   </DropdownMenuItem>
                 ) : (
                   <DropdownMenuItem disabled={invoice.isPending} onClick={() => invoice.mutate({ id: orderId })}>
-                    <FileText className="mr-2 size-4" /> Create GST invoice
+                    <FileText className="mr-2 size-4" /> Create invoice
                   </DropdownMenuItem>
                 )}
                 {order.archivedAt ? (

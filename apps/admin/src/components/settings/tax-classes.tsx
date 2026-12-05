@@ -6,7 +6,7 @@ import { Badge, Button, ConfirmDialog, Dialog, DialogContent, DialogDescription,
 import { SettingsCard } from "./settings-page.tsx";
 import { orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
-import { useStoreCurrency } from "../../lib/use-store-currency.ts";
+import { INDIA_CLASSES, INDIA_SOURCE_URL, SUGGESTED_AS_OF } from "@bs/contracts/tax-suggestions";
 
 /** Common India GST rates since 22 September 2025. Shortcuts only: any rate from 0 to 100 can be typed. */
 const GST_PRESETS = ["0", "3", "5", "18", "40"];
@@ -21,9 +21,8 @@ interface Draft {
   hsn: string;
 }
 
-export function TaxClassesCard({ classes }: { classes: TaxClassItem[] }) {
+export function TaxClassesCard({ classes, india }: { classes: TaxClassItem[]; india: boolean }) {
   const queryClient = useQueryClient();
-  const india = useStoreCurrency() === "INR";
   const create = useMutation(orpc.admin.taxClasses.create.mutationOptions());
   const update = useMutation(orpc.admin.taxClasses.update.mutationOptions());
   const remove = useMutation(orpc.admin.taxClasses.delete.mutationOptions());
@@ -31,6 +30,19 @@ export function TaxClassesCard({ classes }: { classes: TaxClassItem[] }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [deleting, setDeleting] = useState<TaxClassItem | null>(null);
   const [replacementId, setReplacementId] = useState("");
+
+  const [suggesting, setSuggesting] = useState(false);
+  const missing = INDIA_CLASSES.filter((s) => !classes.some((c) => c.rateBps === s.rateBps || c.name === s.name));
+
+  async function addSuggested() {
+    try {
+      for (const s of missing) await create.mutateAsync({ name: s.name, rateBps: s.rateBps, isDefault: false, suggestedAsOf: SUGGESTED_AS_OF });
+      done("Suggested classes added");
+    } catch (err) {
+      failed(err);
+    }
+    setSuggesting(false);
+  }
 
   const others = classes.filter((c) => c.id !== deleting?.id);
 
@@ -65,7 +77,7 @@ export function TaxClassesCard({ classes }: { classes: TaxClassItem[] }) {
   return (
     <SettingsCard
       title="Tax classes"
-      description={india ? "GST rates assigned to catalogue products" : "Used for India GST. Rates for other countries are set under Markets, in each market’s Taxes tab."}
+      description={india ? "GST rates assigned to catalogue products" : "Group products that are taxed differently, then set their rates under Tax regions."}
       actions={
         <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setDraft({ id: null, name: "", rate: india ? "18" : "0", hsn: "" })}>
           <Plus className="h-4 w-4" />
@@ -73,6 +85,11 @@ export function TaxClassesCard({ classes }: { classes: TaxClassItem[] }) {
         </Button>
       }
     >
+      {india && missing.length > 0 ? (
+        <Button type="button" variant="outline" size="sm" onClick={() => setSuggesting(true)}>
+          Load suggested rates
+        </Button>
+      ) : null}
       <ul className="divide-y divide-border rounded-lg border border-border text-xs">
         {classes.map((cls) => (
           <li key={cls.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
@@ -82,8 +99,8 @@ export function TaxClassesCard({ classes }: { classes: TaxClassItem[] }) {
                 {cls.isDefault ? <Badge variant="secondary">Default</Badge> : null}
               </div>
               <div className="mt-0.5 text-muted-foreground">
-                Rate: {percent(cls.rateBps)}
-                {cls.defaultHsn ? ` · Default HSN: ${cls.defaultHsn}` : ""}
+                {india ? `Rate: ${percent(cls.rateBps)}` : "Rates are set per region"}
+                {cls.defaultHsn ? ` · Default ${india ? "HSN" : "HS"} code: ${cls.defaultHsn}` : ""}
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -129,9 +146,11 @@ export function TaxClassesCard({ classes }: { classes: TaxClassItem[] }) {
               <Field id="taxClassName" label="Class name">
                 <Input id="taxClassName" required maxLength={60} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="e.g. Essential foods" />
               </Field>
-              <Field id="taxClassRate" label="Tax rate (%)">
-                <Input id="taxClassRate" type="number" inputMode="decimal" required min={0} max={100} step={0.01} value={draft.rate} onChange={(e) => setDraft({ ...draft, rate: e.target.value })} />
-              </Field>
+              {india ? (
+                <Field id="taxClassRate" label="Tax rate (%)">
+                  <Input id="taxClassRate" type="number" inputMode="decimal" required min={0} max={100} step={0.01} value={draft.rate} onChange={(e) => setDraft({ ...draft, rate: e.target.value })} />
+                </Field>
+              ) : null}
               {india ? (
                 <div className="flex flex-wrap gap-1.5" role="group" aria-label="Common GST rates">
                   {GST_PRESETS.map((rate) => (
@@ -141,7 +160,7 @@ export function TaxClassesCard({ classes }: { classes: TaxClassItem[] }) {
                   ))}
                 </div>
               ) : null}
-              <Field id="taxClassHsn" label="Default HSN code (optional)">
+              <Field id="taxClassHsn" label={india ? "Default HSN code (optional)" : "Default HS code (optional)"}>
                 <Input id="taxClassHsn" inputMode="numeric" maxLength={8} pattern="[0-9]{4}([0-9]{2}([0-9]{2})?)?" title="4, 6 or 8 digits" value={draft.hsn} onChange={(e) => setDraft({ ...draft, hsn: e.target.value })} placeholder="e.g. 1006" />
               </Field>
               <DialogFooter>
@@ -161,7 +180,7 @@ export function TaxClassesCard({ classes }: { classes: TaxClassItem[] }) {
         open={deleting !== null}
         onOpenChange={(open) => (open ? undefined : setDeleting(null))}
         title={`Delete ${deleting?.name ?? "tax class"}?`}
-        description="Products that use this class move to the class you choose below."
+        description="Products that use this class move to the class you choose below. Region rates set only for this class are removed."
         confirmLabel="Delete class"
         cancelLabel="Cancel"
         destructive
@@ -171,8 +190,23 @@ export function TaxClassesCard({ classes }: { classes: TaxClassItem[] }) {
         }}
       >
         <Field id="taxClassReplacement" label="Move products to">
-          <SimpleSelect id="taxClassReplacement" value={replacementId} onChange={setReplacementId} options={others.map((c) => ({ value: c.id, label: `${c.name} (${percent(c.rateBps)})` }))} />
+          <SimpleSelect id="taxClassReplacement" value={replacementId} onChange={setReplacementId} options={others.map((c) => ({ value: c.id, label: india ? `${c.name} (${percent(c.rateBps)})` : c.name }))} />
         </Field>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={suggesting}
+        onOpenChange={setSuggesting}
+        title="Add suggested GST classes?"
+        description={`These are suggestions as of ${SUGGESTED_AS_OF}: ${missing.map((s) => s.name).join(", ")}. They may be wrong or out of date and do not say which rate a product takes. You are responsible for the rate you apply.`}
+        confirmLabel="I understand, add them"
+        cancelLabel="Cancel"
+        pending={create.isPending}
+        onConfirm={() => void addSuggested()}
+      >
+        <a className="text-sm underline" href={INDIA_SOURCE_URL} target="_blank" rel="noreferrer">
+          Check the rates with CBIC
+        </a>
       </ConfirmDialog>
     </SettingsCard>
   );

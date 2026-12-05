@@ -253,6 +253,21 @@ export function FinanceReportsPage() {
           </div>
         </div>
 
+        {overview?.taxSummary.namedTaxes?.length ? (
+          <div className="rounded-lg border border-border bg-card p-6 space-y-3 shadow-xs">
+            <h2 className="text-lg font-semibold">Tax charged by name</h2>
+            <p className="text-xs text-muted-foreground">Taxes from market rate rows on orders in this period, before refunds.</p>
+            <ul className="divide-y divide-border text-sm">
+              {overview.taxSummary.namedTaxes.map((row) => (
+                <li key={row.name} className="flex justify-between py-2">
+                  <span>{row.name}</span>
+                  <span className="font-mono">{formatPaise(row.totalTaxPaise, storeCurrency)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         {/* 2. CSV Export Hub */}
         {canExport && (
         <div className="rounded-lg border border-border bg-card p-6 space-y-4 shadow-xs">

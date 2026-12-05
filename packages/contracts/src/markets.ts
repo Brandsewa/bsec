@@ -41,6 +41,9 @@ export const MarketTaxRule = z.object({
   region: z.string().max(10),
   taxName: z.string().min(1).max(40),
   rateBps: z.number().int().min(0).max(10000),
+  /** Only products of this tax class; null = all (ADR-056). */
+  taxClassId: Uuid.nullable().optional(),
+  mode: z.enum(["add", "replace"]).optional(),
 });
 
 export const MarketPolicy = z.object({
@@ -143,7 +146,7 @@ export const marketsContract = {
   setPolicy: oc.route({ method: "PUT", path: "/admin/markets/{id}/policy" }).input(z.object({ id: Uuid, policy: MarketPolicy })).output(MarketDetail),
   setTaxRules: oc
     .route({ method: "PUT", path: "/admin/markets/{id}/tax-rules" })
-    .input(z.object({ id: Uuid, rules: z.array(MarketTaxRule).max(200) }))
+    .input(z.object({ id: Uuid, rules: z.array(MarketTaxRule).max(200), suggestedAsOf: z.string().max(40).optional() }))
     .output(MarketDetail),
   acknowledgeCompliance: oc.route({ method: "POST", path: "/admin/markets/{id}/acknowledge" }).input(IdInput).output(MarketDetail),
   setProductVisibility: oc

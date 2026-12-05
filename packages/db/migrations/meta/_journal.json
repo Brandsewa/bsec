@@ -841,6 +841,13 @@
       "when": 1795298400000,
       "tag": "0125_tax_class_any_rate",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1795384800000,
+      "tag": "0126_tax_rates_by_class",
+      "breakpoints": true
     }
   ]
 }

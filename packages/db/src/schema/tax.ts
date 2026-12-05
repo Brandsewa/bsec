@@ -38,3 +38,20 @@ export const taxClasses = tenantTable(
     ),
   ],
 );
+
+/** A store's tax registration number in a country or one of its regions, printed on invoices (ADR-056). */
+export const taxRegistrations = tenantTable(
+  "tax_registrations",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    country: text("country").notNull(),
+    region: text("region").notNull().default("*"),
+    number: text("number").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [
+    unique("tax_registrations_tenant_place_uniq").on(t.tenantId, t.country, t.region),
+    check("tax_registrations_number_chk", sql`char_length("number") BETWEEN 1 AND 40`),
+  ],
+);

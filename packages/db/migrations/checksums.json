@@ -118,5 +118,6 @@
   "0122_variant_delete_keeps_order_history.sql": "2d3585ff5f30816b67db3e6bd5560d22840f89f3d81862cdd0b9259a61b63840",
   "0123_refund_lifecycle.sql": "dfb5c2ec3c488f608f9c1917bdf20fd40cf61e66485d16a5ad9243203fc330e0",
   "0124_refund_details.sql": "ba382749c337819fe5876dc278d0fef9c7959c0844482256551c069d52ddc246",
-  "0125_tax_class_any_rate.sql": "dea01f90e5820353daacd3d3a32feef82b0b3076c9c6c49b4fda142394970e82"
+  "0125_tax_class_any_rate.sql": "dea01f90e5820353daacd3d3a32feef82b0b3076c9c6c49b4fda142394970e82",
+  "0126_tax_rates_by_class.sql": "231b935aad733045d2a4c67d0c17ededcf909c79ec7053d3d366cdbad4f3b957"
 }

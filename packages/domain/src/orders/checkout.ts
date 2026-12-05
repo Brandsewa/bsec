@@ -49,7 +49,7 @@ import { trackSoftQuotaUsage } from "../system/quotas.ts";
 import { isCheckoutAllowed } from "../system/tenant-lifecycle.ts";
 import { calculateTax } from "./tax-engine.ts";
 import { validateGstin } from "./gst-validation.ts";
-import { resolveTaxClass } from "../admin/tax-settings.ts";
+import { resolveTaxClass, variantTaxClassIds } from "../admin/tax-settings.ts";
 
 export interface PlaceOrderInput {
   /** What the server-side conversion APIs may remember about this order (decided by `decideOrderTracking`; null = nothing). */
@@ -366,6 +366,7 @@ export async function placeOrder(
     let marketTax: TaxResult | null = null;
     if (mkt.taxCollect) {
       marketTax = computeTax({
+        lineClassIds: await variantTaxClassIds(tx, tenantId, cart.items.map((it) => it.variantId)),
         lineAmounts: cart.items.map((it, idx) => Math.max(0, it.lineTotal - (lineDiscounts[idx] ?? 0))),
         shippingAmount: shippingTotal,
         taxShippingToo: mkt.taxShippingToo,
@@ -745,6 +746,7 @@ export async function placeOrder(
         taxRateBps: lineTax?.taxRateBps ?? 0,
         taxableValuePaise: lineTax?.taxableAmount ?? null,
         taxPaise: lineTax?.totalTax ?? null,
+        taxLines: marketTax?.lineTaxes[index] ?? null,
         cgst: lineTax?.cgst ?? 0,
         sgst: lineTax?.sgst ?? 0,
         igst: lineTax?.igst ?? 0,

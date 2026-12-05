@@ -69,6 +69,8 @@ export const TaxSummaryReport = z.object({
   taxRefundedPaise: z.number(),
   taxOwedPaise: z.number(),
   gstMonthlyBreakdown: z.array(TaxSummaryMonth),
+  /** Market tax (outside India GST) charged on orders in the period, by tax name. */
+  namedTaxes: z.array(z.object({ name: z.string(), totalTaxPaise: z.number() })).optional(),
 });
 
 export const CostCoverageReport = z.object({

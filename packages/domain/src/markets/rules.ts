@@ -53,6 +53,10 @@ export interface TaxRuleRow {
   region: string; // '*' = whole country
   taxName: string;
   rateBps: number;
+  /** Only for products of this tax class; null or absent = every product, and shipping (ADR-056). */
+  taxClassId?: string | null | undefined;
+  /** On a region row: 'add' stacks on the country-wide rows (default), 'replace' stands instead of them. */
+  mode?: "add" | "replace" | undefined;
 }
 
 export interface TaxLine {
@@ -82,6 +86,8 @@ export interface TaxInput {
   country: string;
   region: string | null | undefined;
   rules: readonly TaxRuleRow[];
+  /** The tax class of each entry of lineAmounts; omitted when no rule is class specific. */
+  lineClassIds?: ReadonlyArray<string | null> | undefined;
 }
 
 export interface TaxResult {
@@ -90,12 +96,26 @@ export interface TaxResult {
   addedTotal: number;
   /** Total tax contained in the order, whether added or already inside the prices. */
   containedTotal: number;
+  /** The same tax split by where it came from, for the order snapshot (one entry per lineAmounts entry). */
+  lineTaxes: TaxLine[][];
+  shippingTaxes: TaxLine[];
 }
 
-export function matchTaxRules(rules: readonly TaxRuleRow[], country: string, region: string | null | undefined): TaxRuleRow[] {
+/**
+ * The rows that tax one thing sent to one place. At each level (country-wide, region) rows naming the product's class
+ * beat rows for every class. A region row marked 'replace' stands instead of the country-wide ones.
+ */
+export function matchTaxRules(rules: readonly TaxRuleRow[], country: string, region: string | null | undefined, taxClassId?: string | null): TaxRuleRow[] {
   const c = country.toUpperCase();
   const r = (region ?? "").trim().toUpperCase();
-  return rules.filter((rule) => rule.country.toUpperCase() === c && (rule.region === "*" || rule.region.toUpperCase() === r));
+  const here = rules.filter((rule) => rule.country.toUpperCase() === c && (rule.region === "*" || rule.region.toUpperCase() === r));
+  const pick = (level: TaxRuleRow[]) => {
+    const own = taxClassId ? level.filter((rule) => rule.taxClassId === taxClassId) : [];
+    return own.length > 0 ? own : level.filter((rule) => !rule.taxClassId);
+  };
+  const wide = pick(here.filter((rule) => rule.region === "*"));
+  const local = pick(here.filter((rule) => rule.region !== "*"));
+  return local.some((rule) => rule.mode === "replace") ? local : [...wide, ...local];
 }
 
 /**
@@ -103,22 +123,23 @@ export function matchTaxRules(rules: readonly TaxRuleRow[], country: string, reg
  * Exclusive: tax = amount x rate. Inclusive: tax = amount - amount / (1 + rate), so the total is unchanged.
  */
 export function computeTax(input: TaxInput): TaxResult {
-  const matched = matchTaxRules(input.rules, input.country, input.region);
-  const bases = [...input.lineAmounts];
-  if (input.taxShippingToo) bases.push(input.shippingAmount);
-  const lines: TaxLine[] = [];
-  for (const rule of matched) {
-    let amount = 0;
-    for (const base of bases) {
-      if (base <= 0) continue;
-      amount += input.pricesIncludeTax
-        ? roundHalfUp(base - base / (1 + rule.rateBps / 10_000))
-        : roundHalfUp((base * rule.rateBps) / 10_000);
-    }
-    lines.push({ name: rule.taxName, rateBps: rule.rateBps, amount });
-  }
+  const taxOn = (base: number, rateBps: number) =>
+    base <= 0 ? 0 : input.pricesIncludeTax ? roundHalfUp(base - base / (1 + rateBps / 10_000)) : roundHalfUp((base * rateBps) / 10_000);
+  const totals = new Map<string, TaxLine>();
+  const apply = (base: number, taxClassId: string | null): TaxLine[] =>
+    matchTaxRules(input.rules, input.country, input.region, taxClassId).map((rule) => {
+      const amount = taxOn(base, rule.rateBps);
+      const key = `${rule.taxName}|${rule.rateBps}`;
+      const total = totals.get(key) ?? { name: rule.taxName, rateBps: rule.rateBps, amount: 0 };
+      total.amount += amount;
+      totals.set(key, total);
+      return { name: rule.taxName, rateBps: rule.rateBps, amount };
+    });
+  const lineTaxes = input.lineAmounts.map((base, i) => apply(base, input.lineClassIds?.[i] ?? null));
+  const shippingTaxes = input.taxShippingToo ? apply(input.shippingAmount, null) : [];
+  const lines = [...totals.values()];
   const containedTotal = lines.reduce((s, l) => s + l.amount, 0);
-  return { lines, addedTotal: input.pricesIncludeTax ? 0 : containedTotal, containedTotal };
+  return { lines, addedTotal: input.pricesIncludeTax ? 0 : containedTotal, containedTotal, lineTaxes, shippingTaxes };
 }
 
 export interface MarketCountryRow {

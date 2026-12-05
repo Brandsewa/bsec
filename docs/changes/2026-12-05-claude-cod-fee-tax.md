@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Agent:** claude
-- **Branch:** `fix/cod-fee-tax` (not merged yet)
+- **Branch:** `fix/cod-fee-tax` (merged in #369, 8c72f8eb)
 - **Area:** domain, web
 - **Type:** fix
 - **Supersedes:** none

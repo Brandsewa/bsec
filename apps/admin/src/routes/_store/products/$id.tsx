@@ -20,6 +20,7 @@ import { formatProductId } from "@bs/contracts";
 import { DescriptionCard, OrganizationCard, PricingQuotesCard, StatusVisibilityCard, type PreorderValue } from "../../../components/product/product-cards.tsx";
 import { storefrontLink, useStorefrontUrl } from "../../../lib/storefront-url.ts";
 import { client, orpc } from "../../../lib/orpc.ts";
+import { useStoreCurrency } from "../../../lib/use-store-currency.ts";
 import { MediaGalleryField } from "@bs/content-admin/media/media-gallery-field.tsx";
 import type { MediaItem } from "@bs/contracts";
 
@@ -84,6 +85,7 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
   const brandsQuery = useQuery(orpc.admin.brands.list.queryOptions());
   const collectionsQuery = useQuery(orpc.admin.collections.list.queryOptions({ input: { status: "all" } }));
   const taxClassesQuery = useQuery(orpc.admin.taxClasses.list.queryOptions({}));
+  const storeCurrency = useStoreCurrency();
 
   const categories = categoriesQuery.data ?? [];
   const brands = brandsQuery.data ?? [];
@@ -484,8 +486,8 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
           {/* Tax & GST Card */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base font-semibold">Taxes & GST</CardTitle>
-              <CardDescription>Tax slab and HSN code for GST invoicing.</CardDescription>
+              <CardTitle className="text-base font-semibold">Taxes</CardTitle>
+              <CardDescription>{storeCurrency === "INR" ? "Tax slab and HSN code for GST invoicing." : "Tax class and HS code."}</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-3">
               <div className="grid gap-1.5">
@@ -504,13 +506,13 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
                     { value: "", label: "Default store tax class" },
                     ...taxClasses.map((tc) => ({
                       value: tc.id,
-                      label: `${tc.name} (${(tc.rateBps / 100).toFixed(tc.rateBps % 100 === 0 ? 0 : 2)}%)`,
+                      label: storeCurrency === "INR" ? `${tc.name} (${(tc.rateBps / 100).toFixed(tc.rateBps % 100 === 0 ? 0 : 2)}%)` : tc.name,
                     })),
                   ]}
                 />
               </div>
               <div className="grid gap-1.5">
-                <FieldLabel htmlFor="product-hsn">HSN Code</FieldLabel>
+                <FieldLabel htmlFor="product-hsn">{storeCurrency === "INR" ? "HSN Code" : "HS Code"}</FieldLabel>
                 <Input
                   id="product-hsn"
                   value={hsn}

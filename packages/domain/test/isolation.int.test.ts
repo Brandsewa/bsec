@@ -38,6 +38,9 @@ import {
   updateTaxSettings,
   listTaxClasses,
   createTaxClass,
+  getTaxPlaces,
+  setTaxRegistrations,
+  testTaxPlace,
   updateTaxClass,
   deleteTaxClass,
   getNotificationSettings,
@@ -2260,6 +2263,14 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await listTaxClasses(rt, ctx);
       case "taxClasses.create":
         return await createTaxClass(rt, ctx, { name: `Iso Class ${Date.now()}`, rateBps: 500, isDefault: false });
+      case "taxPlaces.get":
+        return await getTaxPlaces(rt, ctx);
+      case "taxPlaces.setRegistrations":
+        return await setTaxRegistrations(rt, ctx, { country: "CA", rows: [{ region: "BC", number: "ISO-1" }] });
+      case "taxPlaces.test": {
+        const c = await createTaxClass(rt, ctx, { name: `Iso Place ${Date.now()}`, rateBps: 500, isDefault: false });
+        return await testTaxPlace(rt, ctx, { country: "US", region: "CA", taxClassId: c.id, amount: 1000 });
+      }
       case "taxClasses.update":
       case "taxClasses.delete": {
         const c = await createTaxClass(rt, ctx, { name: `Iso Class ${Date.now()}`, rateBps: 500, isDefault: false });

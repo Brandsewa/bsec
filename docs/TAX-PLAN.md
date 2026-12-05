@@ -1,6 +1,6 @@
 # Tax system plan: India, United States, Canada
 
-Status: **phases 0 and 1 built** on `fix/tax-phase-0-1` (2026-12-05); phases 2 to 4 not started. Sections 1 and 2 describe the state before that work.
+Status: **phases 0 and 1 built** on `fix/tax-phase-0-1` (2026-12-05); phases 2 to 4 built on `feat/tax-system` (ADR-056, which records where the build differs from section 4). Sections 1 and 2 describe the state before that work.
 
 ## 1. What exists today
 

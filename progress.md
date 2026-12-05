@@ -4,7 +4,7 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 
 ## In flight
 
-- Claude · `fix/cod-fee-tax` · GST on the COD fee: checkout, admin orders, invoice · 2026-12-05
+- Claude · `feat/tax-system` · tax rates by region and class, Taxes screen (ADR-056) · 2026-12-05
 - Claude · `fix/state-price-grids` · state prices on product cards · 2026-12-05
 - Claude · `fix/invoice-totals` · tax split only in invoice totals · 2026-12-04
 

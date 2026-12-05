@@ -280,7 +280,7 @@ export async function loadOrderInvoicePdfData(rt: Runtime, ctx: TenantContext, i
       placeOfSupply: stateWithCode(inv.placeOfSupplyState),
       seller: {
         name: settings?.legalName || settings?.storeName || "Store",
-        address: addressLines(sellerAddress),
+        address: [...addressLines(sellerAddress), ...(totals.registrations ?? [])],
         state: stateWithCode(text(sellerAddress["state"])),
         email: text(settings?.supportEmail),
         phone: text(settings?.supportPhone),
@@ -466,7 +466,7 @@ export function renderOrderInvoicePdf(d: OrderInvoicePdfData): Promise<Buffer> {
       const shippingTax = gst
         ? Math.abs(t.shippingCgst + t.shippingSgst + t.shippingIgst)
         : Math.abs(t.totalTax) - d.lines.reduce((a, l) => a + Math.abs(l.totalTax), 0);
-      const bps = gst ? shippingRateBps(t) : shippingTax > 0 ? marketBps : 0;
+      const bps = gst ? shippingRateBps(t) : (t.shippingRateBps ?? (shippingTax > 0 ? marketBps : 0));
       row(["", "Shipping and handling", "-", "", "", "", plain(t.shippingTaxable), `${bps / 100}%`, plain(Math.abs(t.shippingTaxable) + shippingTax)]);
     }
 
