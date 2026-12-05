@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Agent:** claude
-- **Branch:** `feat/tax-system` (not merged)
+- **Branch:** `feat/tax-system` (merged in #371, b96319c8; the production deploy run passed)
 - **Area:** db, contracts, domain, web, admin
 - **Type:** feature
 - **Supersedes:** none

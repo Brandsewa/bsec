@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Agent:** claude
-- **Branch:** `feat/gst-registration` (not merged yet)
+- **Branch:** `feat/gst-registration` (merged in #374, 4de3a628; deployed 2026-12-05)
 - **Area:** db, contracts, domain, web, admin
 - **Type:** feature
 - **Supersedes:** none
