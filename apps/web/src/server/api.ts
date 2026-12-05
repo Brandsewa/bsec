@@ -1453,7 +1453,7 @@ export const storeRouter = os.router({
         .use(requirePermission("taxes.manage"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return deleteTaxClass(context.rt, context.tenantCtx, input.id);
+          return deleteTaxClass(context.rt, context.tenantCtx, input.id, input.replacementId);
         }),
     },
     notificationSettings: {

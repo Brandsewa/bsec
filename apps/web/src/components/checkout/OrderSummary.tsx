@@ -1,7 +1,7 @@
 import { PLACEHOLDER_IMAGE_URL } from "@/lib/placeholder.ts";
 import React from "react";
 import type { StorefrontCart } from "@bs/domain";
-import { priceOrder, toPricingDiscounts } from "@bs/domain/pricing";
+import { priceOrder, toPricingDiscounts, type CheckoutTaxEstimate } from "@bs/domain/pricing";
 import { cartRows, weightLabel } from "@/components/cart/cart-rows.ts";
 import { DiscountCodeBox } from "@/components/cart/DiscountCodeBox.tsx";
 import { useMoney, useMarket } from "@/components/market/MarketProvider.tsx";
@@ -11,11 +11,12 @@ export interface OrderSummaryProps {
   shippingPaise?: number;
   /** Cash-on-delivery handling fee, when the shopper chose COD and the store charges one. */
   codFeePaise?: number;
+  tax?: CheckoutTaxEstimate | undefined;
   /** When given, the summary shows the discount code box and calls this after a code is applied or removed. */
   onCartChange?: ((cart: StorefrontCart) => void) | undefined;
 }
 
-export function OrderSummary({ cart, shippingPaise = 0, codFeePaise = 0, onCartChange }: OrderSummaryProps) {
+export function OrderSummary({ cart, shippingPaise = 0, codFeePaise = 0, tax, onCartChange }: OrderSummaryProps) {
   const money = useMoney();
   const { locale } = useMarket();
   const formattedSubtotal = money(cart.subtotal);
@@ -26,7 +27,7 @@ export function OrderSummary({ cart, shippingPaise = 0, codFeePaise = 0, onCartC
     codFee: codFeePaise,
     discounts: toPricingDiscounts(cart.discounts),
   });
-  const totalPaise = pricing.grandTotal;
+  const totalPaise = pricing.grandTotal + (tax?.added ?? 0);
   const formattedTotal = money(totalPaise);
   const formattedShipping =
     pricing.shippingTotal === 0 ? "Free" : money(pricing.shippingTotal);
@@ -94,11 +95,23 @@ export function OrderSummary({ cart, shippingPaise = 0, codFeePaise = 0, onCartC
             <span className="font-semibold text-foreground">{money(codFeePaise)}</span>
           </div>
         )}
+        {tax && !tax.included
+          ? tax.lines.map((line, i) => (
+              <div key={i} className="flex justify-between text-muted-foreground" data-testid="tax-line">
+                <span>{line.name}</span>
+                <span className="font-semibold text-foreground">{money(line.amount)}</span>
+              </div>
+            ))
+          : null}
         <div className="flex justify-between text-base font-bold text-foreground border-t border-border/40 pt-2.5">
           <span>Total</span>
           <span className="text-lg">{formattedTotal}</span>
         </div>
-        <p className="text-xs text-muted-foreground mt-1">Inclusive of all taxes (GST)</p>
+        {tax?.included && tax.lines.length > 0 ? (
+          <p className="text-xs text-muted-foreground mt-1">
+            Includes {tax.lines.map((l) => `${money(l.amount)} ${l.name}`).join(", ")}
+          </p>
+        ) : null}
       </div>
 
       {latestShipDate && (

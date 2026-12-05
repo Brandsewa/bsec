@@ -2019,12 +2019,13 @@ export const RequestPlanChangeInput = z.object({
 export type RequestPlanChangeInput = z.infer<typeof RequestPlanChangeInput>;
 
 // --- Settings Phase 6 Tax & Shipping Schemas (Slice 6A, 6B, 6C) ---
+/** Any rate from 0 to 100%, in basis points (2 decimals). */
+const TaxRateBps = z.number().int().min(0).max(10_000);
+
 export const TaxClassItem = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(60),
-  rateBps: z.number().int().refine((val) => [0, 250, 300, 500, 1200, 1800, 2800].includes(val), {
-    message: "Rate must be one of the standard GST slabs: 0%, 2.5%, 3%, 5%, 12%, 18%, 28%",
-  }),
+  rateBps: TaxRateBps,
   defaultHsn: z
     .string()
     .regex(/^[0-9]{4}([0-9]{2}([0-9]{2})?)?$/, "HSN must be 4, 6, or 8 digits")
@@ -2038,9 +2039,7 @@ export type TaxClassItem = z.infer<typeof TaxClassItem>;
 
 export const CreateTaxClassInput = z.object({
   name: z.string().min(1).max(60),
-  rateBps: z.number().int().refine((val) => [0, 250, 300, 500, 1200, 1800, 2800].includes(val), {
-    message: "Rate must be one of the standard GST slabs: 0%, 2.5%, 3%, 5%, 12%, 18%, 28%",
-  }),
+  rateBps: TaxRateBps,
   defaultHsn: z
     .string()
     .regex(/^[0-9]{4}([0-9]{2}([0-9]{2})?)?$/, "HSN must be 4, 6, or 8 digits")
@@ -2053,13 +2052,7 @@ export type CreateTaxClassInput = z.infer<typeof CreateTaxClassInput>;
 export const UpdateTaxClassInput = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(60).optional(),
-  rateBps: z
-    .number()
-    .int()
-    .refine((val) => [0, 250, 300, 500, 1200, 1800, 2800].includes(val), {
-      message: "Rate must be one of the standard GST slabs",
-    })
-    .optional(),
+  rateBps: TaxRateBps.optional(),
   defaultHsn: z
     .string()
     .regex(/^[0-9]{4}([0-9]{2}([0-9]{2})?)?$/, "HSN must be 4, 6, or 8 digits")
@@ -2687,7 +2680,8 @@ export const adminContract = {
       .output(TaxClassItem),
     delete: oc
       .route({ method: "DELETE", path: "/admin/settings/taxes/classes/{id}" })
-      .input(z.object({ id: z.string().uuid() }))
+      /** `replacementId`: the class that takes over the deleted class's products. */
+      .input(z.object({ id: z.string().uuid(), replacementId: z.string().uuid().optional() }))
       .output(z.object({ ok: z.literal(true) })),
   },
   notificationSettings: {
@@ -4069,6 +4063,7 @@ export const adminContract = {
               state: z.string().optional(),
               pincode: z.string().optional(),
               city: z.string().optional(),
+              country: z.string().max(2).optional(),
             })
             .optional(),
           manualDiscount: z
@@ -4104,6 +4099,8 @@ export const adminContract = {
             sgst: z.number(),
             igst: z.number(),
             totalTax: z.number(),
+            /** Set for stores taxed by market rows rather than GST: one row per tax name. */
+            lines: z.array(z.object({ name: z.string(), rateBps: z.number(), amount: z.number() })).optional(),
           }),
           grandTotal: z.number(),
         }),

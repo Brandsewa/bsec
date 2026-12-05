@@ -2,7 +2,7 @@ import { isRazorpayCheckoutReady } from "../payments/razorpay-checkout.ts";
 import { isHostedProviderReady } from "../payments/online-checkout.ts";
 import { formatMoney, minorUnitExponent } from "@bs/contracts/money";
 import { loadCheckoutMarket, toBaseCurrencyAmount } from "../markets/lookup.ts";
-import { computeTax, type TaxResult } from "../markets/rules.ts";
+import { computeTax, taxRegime, type TaxResult } from "../markets/rules.ts";
 import { gatewayCurrencyCheck } from "../markets/gateways.ts";
 import { addressProblem, phoneProblem, postalCodeProblem } from "../markets/addresses.ts";
 import type { Db } from "@bs/db";
@@ -375,7 +375,61 @@ export async function placeOrder(
         rules: mkt.taxRules,
       });
     }
-    const grandTotal = pricing.grandTotal + (marketTax?.addedTotal ?? 0);
+
+    // GST of an Indian store's own market. Worked out before the limits below because tax-exclusive prices add to the total.
+    const gstV2Enabled = await isFeatureEnabled(tx, tenantId, "settings.gst_v2");
+    const rawTaxConfig = ((stRow?.checkout ?? {}) as Record<string, unknown>).tax as Record<string, unknown> | undefined;
+    const sellerState = (rawTaxConfig?.sellerState as string | undefined) ?? ((stRow?.address as { state?: string } | null | undefined)?.state);
+    // GST place of supply is where the goods are delivered, which is the shipping address when it differs from billing.
+    const destinationState = (input.shipTo?.state ?? input.state)?.trim();
+    const gstPricesIncludeTax = typeof rawTaxConfig?.pricesIncludeTax === "boolean" ? rawTaxConfig.pricesIncludeTax : true;
+    const useGst = gstV2Enabled && taxRegime(mkt) === "gst";
+    if (useGst) {
+      if (!sellerState || !sellerState.trim()) {
+        throw new Error("Bad Request: Seller state is missing. Please configure your registered state in Settings > Taxes.");
+      }
+      if (!destinationState) {
+        throw new Error("Bad Request: Shipping destination state is required to calculate GST.");
+      }
+    }
+
+    const itemTaxInfo: Array<{ hsn: string | null; rateBps: number }> = [];
+    if (useGst) {
+      const productRows = await tx
+        .select({ id: variants.id, taxClassId: products.taxClassId, hsn: products.hsn })
+        .from(variants)
+        .innerJoin(products, and(eq(products.tenantId, variants.tenantId), eq(products.id, variants.productId)))
+        .where(and(eq(variants.tenantId, tenantId), inArray(variants.id, cart.items.map((it) => it.variantId))));
+      for (const it of cart.items) {
+        const v = productRows.find((r) => r.id === it.variantId);
+        const resolved = await resolveTaxClass(tx, tenantId, v?.taxClassId);
+        itemTaxInfo.push({ hsn: v?.hsn ?? resolved.defaultHsn ?? null, rateBps: resolved.rateBps });
+      }
+    }
+
+    const taxCalc = useGst
+      ? calculateTax({
+          lines: cart.items.map((it, idx) => {
+            const taxInfo = itemTaxInfo[idx];
+            return {
+              quantity: it.quantity,
+              unitPrice: it.unitPriceSnapshot,
+              discountAmount: lineDiscounts[idx] ?? 0,
+              taxRateBps: taxInfo?.rateBps ?? 0,
+              hsn: taxInfo?.hsn ?? null,
+            };
+          }),
+          shippingTotal,
+          shippingTaxMode: rawTaxConfig?.shippingTax === "none" ? "none" : "highest_line_rate",
+          taxCollectionEnabled: typeof rawTaxConfig?.taxCollection === "boolean" ? rawTaxConfig.taxCollection : true,
+          pricesIncludeTax: gstPricesIncludeTax,
+          sellerState,
+          destinationState,
+        })
+      : null;
+
+    const addedTax = marketTax ? marketTax.addedTotal : taxCalc && !gstPricesIncludeTax ? taxCalc.totalTax : 0;
+    const grandTotal = pricing.grandTotal + addedTax;
 
     // Store-currency limits (minimum order, COD min/max) only mean something in the store's own currency.
     const sameAsStoreCurrency = mkt.currency === mkt.baseCurrency;
@@ -596,62 +650,7 @@ export async function placeOrder(
       );
     }
 
-    // 6. Tax calculation & snapshotting (Settings Rebuild Phase 6 / gst_v2)
-    const gstV2Enabled = await isFeatureEnabled(tx, tenantId, "settings.gst_v2");
-    const rawTaxConfig = ((stRow?.checkout ?? {}) as Record<string, unknown>).tax as Record<string, unknown> | undefined;
-    const sellerState = (rawTaxConfig?.sellerState as string | undefined) ?? ((stRow?.address as { state?: string } | null | undefined)?.state);
-    // GST place of supply is where the goods are delivered, which is the shipping address when it differs from billing.
-    const destinationState = (input.shipTo?.state ?? input.state)?.trim();
-
-    // GST is the base (India) market's engine; a market using the generic tax rows, or a non-base export market, skips it.
-    const useGst = gstV2Enabled && mkt.isBase && !mkt.taxCollect;
-    if (useGst) {
-      if (!sellerState || !sellerState.trim()) {
-        throw new Error("Bad Request: Seller state is missing. Please configure your registered state in Settings > Taxes.");
-      }
-      if (!destinationState) {
-        throw new Error("Bad Request: Shipping destination state is required to calculate GST.");
-      }
-    }
-
-    // Resolve tax classes for items if gst_v2 is active
-    interface ItemTaxResolved {
-      hsn: string | null;
-      rateBps: number;
-    }
-    const itemTaxInfo: ItemTaxResolved[] = [];
-    if (useGst) {
-      for (const it of cart.items) {
-        const v = variantMap.get(it.variantId);
-        const resolved = await resolveTaxClass(tx, tenantId, v?.taxClassId);
-        itemTaxInfo.push({
-          hsn: v?.hsn ?? resolved.defaultHsn ?? null,
-          rateBps: resolved.rateBps,
-        });
-      }
-    }
-
-    const taxCalc = useGst
-      ? calculateTax({
-          lines: cart.items.map((it, idx) => {
-            const taxInfo = itemTaxInfo[idx];
-            return {
-              quantity: it.quantity,
-              unitPrice: it.unitPriceSnapshot,
-              discountAmount: lineDiscounts[idx] ?? 0,
-              taxRateBps: taxInfo?.rateBps ?? 1800,
-              hsn: taxInfo?.hsn ?? null,
-            };
-          }),
-          shippingTotal,
-          shippingTaxMode: rawTaxConfig?.shippingTax === "none" ? "none" : "highest_line_rate",
-          taxCollectionEnabled: typeof rawTaxConfig?.taxCollection === "boolean" ? rawTaxConfig.taxCollection : true,
-          pricesIncludeTax: typeof rawTaxConfig?.pricesIncludeTax === "boolean" ? rawTaxConfig.pricesIncludeTax : true,
-          sellerState,
-          destinationState,
-        })
-      : null;
-
+    // 6. The tax worked out above is snapshotted on the order and its lines.
     const orderTaxTotal = marketTax ? marketTax.containedTotal : taxCalc ? taxCalc.totalTax : 0;
 
     // 6b. Insert Order

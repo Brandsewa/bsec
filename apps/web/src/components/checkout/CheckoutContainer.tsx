@@ -3,13 +3,15 @@
 import React, { useCallback, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { StorefrontCart, StorefrontCheckoutConsent } from "@bs/domain";
-import { priceOrder, toPricingDiscounts } from "@bs/domain/pricing";
+import { priceOrder, toPricingDiscounts, estimateCheckoutTax, type CheckoutTax } from "@bs/domain/pricing";
 import { CheckoutForm, type CheckoutCountryPicker, type CheckoutDisplay, type CheckoutRegion, type CheckoutShippingRate, type CheckoutPaymentOptions, type SavedCheckoutAddress } from "./CheckoutForm.tsx";
 import { useMoney } from "@/components/market/MarketProvider.tsx";
 import { OrderSummary } from "./OrderSummary.tsx";
 
 export interface CheckoutContainerProps {
   cart: StorefrontCart;
+  /** How this cart is taxed; omitted means no tax line. */
+  tax?: CheckoutTax | undefined;
   /** The store's own shipping options for this cart, priced on the server. */
   shippingRates: CheckoutShippingRate[];
   /** Which payment methods this store offers. */
@@ -30,7 +32,7 @@ export interface CheckoutContainerProps {
   turnstileBridgeOrigin?: string | null | undefined;
 }
 
-export function CheckoutContainer({ cart, shippingRates: initialRates, paymentOptions, consent, savedAddresses, customerEmail, signedIn, region, display, countryPicker, turnstileSiteKey, turnstileBridgeOrigin }: CheckoutContainerProps) {
+export function CheckoutContainer({ cart, tax = { kind: "none" }, shippingRates: initialRates, paymentOptions, consent, savedAddresses, customerEmail, signedIn, region, display, countryPicker, turnstileSiteKey, turnstileBridgeOrigin }: CheckoutContainerProps) {
   const router = useRouter();
   const money = useMoney();
   const summaryId = useId();
@@ -38,7 +40,11 @@ export function CheckoutContainer({ cart, shippingRates: initialRates, paymentOp
   // picks a state. The server prices the order again when it is placed, so this only keeps what is shown accurate.
   const [shippingRates, setShippingRates] = useState<CheckoutShippingRate[]>(initialRates);
   const [shippingMethod, setShippingMethod] = useState<string>(initialRates[0]?.method ?? "");
+  // Where the order ships decides which of the market's tax rows apply.
+  const [destination, setDestination] = useState({ state: "", country: region?.defaultCountry ?? "IN" });
   const refreshRates = useCallback(async (state: string, country: string) => {
+    setDestination({ state, country });
+    if (!state) return;
     try {
       const res = await fetch("/api/storefront/checkout/shipping-rates", {
         method: "POST",
@@ -63,12 +69,14 @@ export function CheckoutContainer({ cart, shippingRates: initialRates, paymentOp
   const codFeePaise = paymentMethod === "cod" && codOffered ? paymentOptions.codFeePaise : 0;
 
   const shippingPaise = shippingRates.find((r) => r.method === shippingMethod)?.amount ?? shippingRates[0]?.amount ?? 0;
-  const total = priceOrder({
+  const pricing = priceOrder({
     subtotal: cart.subtotal,
     shipping: shippingPaise,
     codFee: codFeePaise,
     discounts: toPricingDiscounts(cart.discounts),
-  }).grandTotal;
+  });
+  const taxEstimate = estimateCheckoutTax(tax, { shipping: pricing.shippingTotal, country: destination.country, region: destination.state });
+  const total = pricing.grandTotal + taxEstimate.added;
   const totalLabel = money(total);
 
   return (
@@ -96,7 +104,7 @@ export function CheckoutContainer({ cart, shippingRates: initialRates, paymentOp
           <span className="text-base font-bold text-foreground">{totalLabel}</span>
         </button>
         <div id={summaryId} className={`${summaryOpen ? "mt-3 block" : "hidden"} lg:mt-0 lg:block`}>
-          <OrderSummary cart={cart} shippingPaise={shippingPaise} codFeePaise={codFeePaise} onCartChange={() => router.refresh()} />
+          <OrderSummary cart={cart} tax={taxEstimate} shippingPaise={shippingPaise} codFeePaise={codFeePaise} onCartChange={() => router.refresh()} />
         </div>
       </div>
 
@@ -104,6 +112,7 @@ export function CheckoutContainer({ cart, shippingRates: initialRates, paymentOp
       <div className="lg:order-1 lg:col-span-7">
         <CheckoutForm
           cart={cart}
+          addedTaxPaise={taxEstimate.added}
           shippingRates={shippingRates}
           paymentOptions={paymentOptions}
           consent={consent}

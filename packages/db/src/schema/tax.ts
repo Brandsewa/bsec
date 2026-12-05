@@ -31,10 +31,7 @@ export const taxClasses = tenantTable(
     unique("tax_classes_tenant_id_uniq").on(t.tenantId, t.id),
     uniqueIndex("tax_classes_one_default").on(t.tenantId).where(sql`"is_default"`),
     check("tax_classes_name_chk", sql`char_length("name") BETWEEN 1 AND 60`),
-    check(
-      "tax_classes_rate_bps_chk",
-      sql`"rate_bps" IN (0, 250, 300, 500, 1200, 1800, 2800)`,
-    ),
+    check("tax_classes_rate_bps_chk", sql`"rate_bps" BETWEEN 0 AND 10000`),
     check(
       "tax_classes_default_hsn_chk",
       sql`"default_hsn" IS NULL OR "default_hsn" ~ '^[0-9]{4}([0-9]{2}([0-9]{2})?)?$'`,

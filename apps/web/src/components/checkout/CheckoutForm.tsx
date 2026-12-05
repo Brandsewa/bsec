@@ -150,6 +150,8 @@ export interface CheckoutFormProps {
   onShippingMethodChange?: (method: string) => void;
   /** Called with the state and country the order ships to, on first render and whenever they change, so shipping options can follow. */
   onShippingStateChange?: (state: string, country: string) => void;
+  /** Tax charged on top of the prices, so the button and the payment amount match what is charged. */
+  addedTaxPaise?: number;
   /** Public Cloudflare Turnstile key; set only when the platform has both keys, which is when the server asks for a token. */
   turnstileSiteKey?: string | null | undefined;
   /** Set for a store on its own domain: the origin that serves the challenge frame (Cloudflare lists only a few hostnames). */
@@ -172,6 +174,7 @@ export function CheckoutForm({
   shippingMethod: controlledShippingMethod,
   onShippingMethodChange,
   onShippingStateChange,
+  addedTaxPaise = 0,
   turnstileSiteKey = null,
   turnstileBridgeOrigin = null,
 }: CheckoutFormProps) {
@@ -274,7 +277,7 @@ export function CheckoutForm({
 
   // The price comes from the store's own shipping rates (the same ones the order is charged with).
   const currentShippingPaise = (shippingRates.find((r) => r.method === shippingMethod) ?? shippingRates[0])?.amount ?? 0;
-  const orderTotal = priceOrder({ subtotal: cart.subtotal, shipping: currentShippingPaise, codFee: codFeePaise, discounts: toPricingDiscounts(cart.discounts) }).grandTotal;
+  const orderTotal = priceOrder({ subtotal: cart.subtotal, shipping: currentShippingPaise, codFee: codFeePaise, discounts: toPricingDiscounts(cart.discounts) }).grandTotal + addedTaxPaise;
   const stripeElementsConfig = paymentMethod === "stripe" ? (paymentOptions.stripeElements ?? null) : null;
 
   /** Confirms the Stripe payment. On success Stripe sends the window to our return route, which settles the order. */
@@ -307,7 +310,7 @@ export function CheckoutForm({
   const shippingState = shipDifferent ? shipState : state;
   const shippingCountry = shipDifferent ? shipCountry : country;
   useEffect(() => {
-    if (shippingState) onShippingStateChange?.(shippingState, shippingCountry);
+    onShippingStateChange?.(shippingState, shippingCountry);
   }, [shippingState, shippingCountry, onShippingStateChange]);
 
   const handleShippingChange = (method: string) => {

@@ -878,12 +878,19 @@ function CreateOrderPage() {
               {/* GST Tax Breakdown (D1) */}
               <div className="rounded-md border border-border bg-muted/30 p-2.5 text-xs">
                 <div className="flex items-center justify-between font-medium text-foreground">
-                  <span>GST Tax</span>
+                  <span>{est?.tax.lines ? "Tax" : "GST Tax"}</span>
                   <span>{money(displayTax)}</span>
                 </div>
                 {est?.tax ? (
                   <div className="mt-1 grid gap-0.5 text-muted-foreground">
-                    {est.tax.isInterState ? (
+                    {est.tax.lines ? (
+                      est.tax.lines.map((l, i) => (
+                        <div key={i} className="flex justify-between">
+                          <span>{`${l.name} ${l.rateBps / 100}%`}</span>
+                          <span>{money(l.amount)}</span>
+                        </div>
+                      ))
+                    ) : est.tax.isInterState ? (
                       <div className="flex justify-between">
                         <span>IGST</span>
                         <span>{money(est.tax.igst)}</span>

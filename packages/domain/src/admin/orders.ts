@@ -10,6 +10,8 @@ import { toCountryCode } from "../orders/shipping-rules.ts";
 import { allocateDiscount } from "../orders/pricing.ts";
 import { calculateGstLineItem, normalizeState } from "../orders/invoices.ts";
 import { calculateTax } from "../orders/tax-engine.ts";
+import { loadCheckoutMarket, type CheckoutMarket } from "../markets/lookup.ts";
+import { computeTax, taxRegime } from "../markets/rules.ts";
 import { resolveTaxClass } from "./tax-settings.ts";
 import { reserveInventory, commitReservation, InsufficientInventoryError } from "../catalog/inventory-reservations.ts";
 import { transitionOrder } from "../orders/state-machine.ts";
@@ -436,6 +438,24 @@ export interface EstimateDraftOrderInput {
   shippingMethod?: string | undefined;
 }
 
+/**
+ * Tax of an admin-created order outside the GST regime: the base market's own rows, or nothing. Admin orders are priced
+ * in the store currency, so the base market is the one that applies.
+ */
+function draftMarketTax(mkt: CheckoutMarket, lineAmounts: number[], shippingAmount: number, address: unknown) {
+  if (!mkt.taxCollect) return { lines: [], addedTotal: 0, containedTotal: 0 };
+  const a = (address ?? {}) as { country?: string; state?: string };
+  return computeTax({
+    lineAmounts,
+    shippingAmount,
+    taxShippingToo: mkt.taxShippingToo,
+    pricesIncludeTax: mkt.pricesIncludeTax,
+    country: toCountryCode(a.country) ?? mkt.merchantCountry,
+    region: a.state,
+    rules: mkt.taxRules,
+  });
+}
+
 export async function estimateAdminDraftOrder(
   rt: Runtime,
   ctx: TenantContext,
@@ -536,6 +556,20 @@ export async function estimateAdminDraftOrder(
 
     let originState: string;
     let destinationState: string;
+
+    const mkt = await loadCheckoutMarket(tx, ctx.tenantId, null);
+    if (taxRegime(mkt) !== "gst") {
+      const discounts = allocateDiscount(itemCalculations.map((it) => it.lineTotal), discountTotal);
+      const marketTax = draftMarketTax(mkt, itemCalculations.map((it, i) => it.lineTotal - (discounts[i] ?? 0)), shippingTotal, input.shippingAddress);
+      return {
+        subtotal,
+        discountTotal,
+        shippingTotal,
+        availableShippingRates,
+        tax: { isInterState: false, cgst: 0, sgst: 0, igst: 0, totalTax: marketTax.containedTotal, lines: marketTax.lines },
+        grandTotal: subtotal - discountTotal + shippingTotal + marketTax.addedTotal,
+      };
+    }
 
     if (gstV2Enabled) {
       if (!configuredSellerState || !configuredSellerState.trim()) {
@@ -827,7 +861,13 @@ export async function createAdminDraftOrder(
     let originState: string;
     let destinationState: string;
 
-    if (gstV2Enabled) {
+    const mkt = await loadCheckoutMarket(tx, ctx.tenantId, null);
+    const regime = taxRegime(mkt);
+
+    if (regime !== "gst") {
+      originState = configuredSellerState ?? "";
+      destinationState = typeof shippingAddrState === "string" ? shippingAddrState.trim() : "";
+    } else if (gstV2Enabled) {
       if (!configuredSellerState || !configuredSellerState.trim()) {
         throw new Error("Bad Request: Seller state is missing. Please configure your registered state in Settings > Taxes.");
       }
@@ -841,7 +881,7 @@ export async function createAdminDraftOrder(
       destinationState = typeof shippingAddrState === "string" && shippingAddrState.trim() ? shippingAddrState.trim() : "Delhi";
     }
 
-    const pricesIncludeTax = storeCfg.tax.pricesIncludeTax;
+    const pricesIncludeTax = regime === "gst" ? storeCfg.tax.pricesIncludeTax : mkt.pricesIncludeTax;
     const isInterState = normalizeState(originState) !== normalizeState(destinationState);
 
     const lineTotals = itemCalculations.map((it) => it.lineTotal);
@@ -851,6 +891,7 @@ export async function createAdminDraftOrder(
     let totalSgst = 0;
     let totalIgst = 0;
     let grandTax: number;
+    const marketTax = regime === "gst" ? null : draftMarketTax(mkt, lineTotals.map((t, i) => t - (allocatedDiscounts[i] ?? 0)), shippingTotal, input.shippingAddress);
 
     interface LineTaxSnapshot {
       taxRateBps: number;
@@ -864,7 +905,12 @@ export async function createAdminDraftOrder(
     }
     const lineTaxCalcs: LineTaxSnapshot[] = [];
 
-    if (gstV2Enabled) {
+    if (marketTax) {
+      grandTax = marketTax.containedTotal;
+      itemCalculations.forEach((it, idx) => {
+        lineTaxCalcs.push({ taxRateBps: 0, hsn: it.hsn, discountAmount: allocatedDiscounts[idx] ?? 0, taxableAmount: null, taxPaise: null, cgst: 0, sgst: 0, igst: 0 });
+      });
+    } else if (gstV2Enabled) {
       const itemTaxLines = [];
       for (let idx = 0; idx < itemCalculations.length; idx++) {
         const it = itemCalculations[idx];
@@ -1039,7 +1085,9 @@ export async function createAdminDraftOrder(
         customerId: input.customerId ?? null,
         email: input.email,
         phone: input.phone || "",
-        currency: "INR",
+        currency: mkt.currency,
+        marketId: mkt.id,
+        taxBreakdown: regime === "market" ? (marketTax?.lines ?? []) : null,
         status,
         paymentStatus,
         fulfillmentStatus: "unfulfilled",
@@ -1100,7 +1148,7 @@ export async function createAdminDraftOrder(
         orderId: order.id,
         provider: "manual",
         amount: grandTotal,
-        currency: "INR",
+        currency: mkt.currency,
         status: "captured",
         providerOrderId: input.paymentReference ?? null,
       });
@@ -1124,7 +1172,7 @@ export async function createAdminDraftOrder(
         orderId: order.id,
         provider: "cod",
         amount: grandTotal,
-        currency: "INR",
+        currency: mkt.currency,
         status: "cod_pending",
       });
     } else {
@@ -1133,7 +1181,7 @@ export async function createAdminDraftOrder(
         orderId: order.id,
         provider: "manual",
         amount: grandTotal,
-        currency: "INR",
+        currency: mkt.currency,
         status: "created",
       });
     }
