@@ -23,9 +23,11 @@ export interface RefundSummary {
   status: string;
   canSendToGateway?: boolean;
   providerRefundId?: string | null;
+  awaitingApproval?: boolean;
+  canApprove?: boolean;
 }
 
-type Step = "pay" | "cancel" | "send" | "succeeded" | "failed";
+type Step = "approve" | "pay" | "cancel" | "send" | "succeeded" | "failed";
 
 const localToday = () => new Date().toLocaleDateString("en-CA");
 
@@ -50,11 +52,14 @@ export function RefundActions({ refund }: { refund: RefundSummary }) {
   const cancel = useMutation(orpc.admin.refunds.cancel.mutationOptions({ onSuccess: done("Refund cancelled."), onError }));
   const send = useMutation(orpc.admin.refunds.send.mutationOptions({ onSuccess: done("Sent to the payment gateway."), onError }));
   const check = useMutation(orpc.admin.refunds.check.mutationOptions({ onSuccess: (r) => done(`Status: ${REFUND_STATUS_LABELS[r.status] ?? r.status}`)(), onError }));
-  const busy = pay.isPending || resolve.isPending || cancel.isPending || send.isPending;
+  const approve = useMutation(orpc.admin.refunds.approve.mutationOptions({ onSuccess: done("Refund approved."), onError }));
+  const busy = approve.isPending || pay.isPending || resolve.isPending || cancel.isPending || send.isPending;
 
   if (refund.status !== "pending" && refund.status !== "processing") return null;
   const amount = formatMoney(refund.amount, refund.currency, { alwaysShowFraction: true });
+  const blocked = refund.awaitingApproval && !refund.canApprove;
   const copy: Record<Step, { title: string; description: string; confirm: string }> = {
+    approve: { title: `Approve the ${amount} refund?`, description: `Order ${refund.orderNumber}. No money moves yet. Staff with refund access can then pay it out.`, confirm: "Approve refund" },
     pay: { title: `Mark ${amount} as paid`, description: `Order ${refund.orderNumber}. Confirm only after you have sent the money. The customer is told, and this cannot be undone.`, confirm: "Mark as paid" },
     send: { title: `Send ${amount} back through the gateway?`, description: `Order ${refund.orderNumber}. The money goes to the original payment method and cannot be pulled back.`, confirm: "Send refund" },
     cancel: { title: `Cancel the ${amount} refund?`, description: `Order ${refund.orderNumber}. No money is moved. You can start a new refund later.`, confirm: "Cancel refund" },
@@ -65,6 +70,7 @@ export function RefundActions({ refund }: { refund: RefundSummary }) {
   const submit = () => {
     if (step === "pay") pay.mutate({ id: refund.id, method, paidOn, ...(reference.trim() ? { reference: reference.trim() } : {}) });
     else if (step === "cancel") cancel.mutate({ id: refund.id });
+    else if (step === "approve") approve.mutate({ id: refund.id });
     else if (step === "send") send.mutate({ id: refund.id });
     else if (step) resolve.mutate({ id: refund.id, outcome: step });
   };
@@ -74,8 +80,10 @@ export function RefundActions({ refund }: { refund: RefundSummary }) {
     <div className="flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
       {refund.status === "pending" ? (
         <>
-          {refund.canSendToGateway ? <Button size="sm" onClick={() => setStep("send")}>Send through gateway</Button> : null}
-          <Button size="sm" variant={refund.canSendToGateway ? "outline" : "default"} onClick={() => setStep("pay")}>Mark as paid</Button>
+          {blocked ? <span className="text-muted-foreground self-center text-sm">Waiting for admin approval</span> : null}
+          {refund.awaitingApproval && refund.canApprove ? <Button size="sm" variant="outline" onClick={() => setStep("approve")}>Approve</Button> : null}
+          {!blocked && refund.canSendToGateway ? <Button size="sm" onClick={() => setStep("send")}>Send through gateway</Button> : null}
+          {!blocked ? <Button size="sm" variant={refund.canSendToGateway ? "outline" : "default"} onClick={() => setStep("pay")}>Mark as paid</Button> : null}
           <Button size="sm" variant="outline" onClick={() => setStep("cancel")}>Cancel refund</Button>
         </>
       ) : (

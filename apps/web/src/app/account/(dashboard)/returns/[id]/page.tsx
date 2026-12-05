@@ -19,7 +19,7 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
   if (!UUID.test(id)) notFound();
   const ret = await getCustomerReturnDetail(ctx.store.rt._db.db, ctx.store.tenantId, ctx.customer.id, id);
   if (!ret) notFound();
-  const st = describeReturnStatus(ret.status);
+  const st = describeReturnStatus(ret.status, ret.refundState);
   const done = returnProgress(ret.status);
   const exchange = ret.resolution === "replacement";
 
@@ -84,7 +84,7 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
                 <span className="font-semibold">Refund: </span>
                 {ret.refundAmount ? <Money paise={ret.refundAmount} /> : null}
                 {ret.refundMethod ? ` by ${ret.refundMethod.replace(/_/g, " ")}` : ""}
-                {ret.refundedAt ? ` on ${when(ret.refundedAt)}` : ""}
+                {ret.refundState === "in_progress" ? " (in progress)" : ret.refundState ? " (not completed yet)" : ret.refundedAt ? ` on ${when(ret.refundedAt)}` : ""}
               </div>
             ) : null}
           </div>

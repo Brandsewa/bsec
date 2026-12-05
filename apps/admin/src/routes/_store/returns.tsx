@@ -155,6 +155,7 @@ type ReturnRow = {
   refundReference?: string | null | undefined;
   refundAmount?: number | null | undefined;
   refundedAt?: string | null | undefined;
+  refundState?: "in_progress" | "not_sent" | null | undefined;
   exchangeNote?: string | null | undefined;
   exchangeOrderId?: string | null | undefined;
   photosCount: number;
@@ -169,7 +170,10 @@ type ReturnRow = {
   computedRefundAmount: number;
 };
 
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({ status, refundState }: { status: string; refundState?: "in_progress" | "not_sent" | null | undefined }) {
+  if (status === "refunded" && refundState) {
+    return <Badge variant="outline" className="bg-amber-500/10 text-amber-700 border-amber-300">{refundState === "in_progress" ? "Refund in progress" : "Refund not sent"}</Badge>;
+  }
   switch (status) {
     case "requested":
       return <Badge variant="outline" className="bg-amber-500/10 text-amber-700 border-amber-300">Needs review</Badge>;
@@ -454,7 +458,7 @@ export function ReturnsWorkbenchPage() {
       {
         id: "status",
         header: "Status",
-        cell: (row) => <StatusBadge status={row.status} />,
+        cell: (row) => <StatusBadge status={row.status} refundState={row.refundState} />,
       },
       {
         id: "amount",
@@ -882,7 +886,7 @@ export function ReturnsWorkbenchPage() {
                 <div className="grid min-w-0 flex-1 gap-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-foreground text-xs">{r.number}</span>
-                    <StatusBadge status={r.status} />
+                    <StatusBadge status={r.status} refundState={r.refundState} />
                   </div>
                   <div className="text-xs text-muted-foreground truncate">{r.customerName || r.customerEmail || r.orderNumber}</div>
                   <div className="flex items-center justify-between text-xs pt-1">

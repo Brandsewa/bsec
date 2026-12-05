@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { returnRefundStates, type ReturnRefundState } from "../orders/return-refund-state.ts";
 import { type Db, orders, orderItems, orderEvents, returns, returnItems, withTenant } from "@bs/db";
 import { ownedBy } from "./orders.ts";
 import { getReturnableItems } from "../orders/manual-lifecycle.ts";
@@ -53,6 +54,7 @@ export interface CustomerReturnSummary {
   /** What the store settled on (refund, replacement, store credit). */
   resolution: string;
   units: number;
+  refundState: ReturnRefundState;
   createdAt: Date;
 }
 
@@ -81,7 +83,8 @@ export async function getCustomerReturns(db: Db, tenantId: string, customerId: s
       .where(and(eq(returnItems.tenantId, tenantId), inArray(returnItems.returnId, rows.map((r) => r.id))))
       .groupBy(returnItems.returnId);
     const units = new Map(qty.map((q) => [q.returnId, q.units]));
-    return rows.map((r) => ({ ...r, units: units.get(r.id) ?? 0 }));
+    const states = await returnRefundStates(tx, tenantId, rows);
+    return rows.map((r) => ({ ...r, units: units.get(r.id) ?? 0, refundState: states.get(r.id) ?? null }));
   });
 }
 
@@ -101,6 +104,7 @@ export interface CustomerReturnDetail {
   refundMethod: string | null;
   refundAmount: number | null;
   refundedAt: Date | null;
+  refundState: ReturnRefundState;
   createdAt: Date;
   order: { id: string; number: string };
   items: Array<{ id: string; title: string; variantTitle: string | null; quantity: number; unitPrice: number }>;
@@ -162,6 +166,9 @@ export async function getCustomerReturnDetail(db: Db, tenantId: string, customer
       if (label && e.type !== "return.request") timeline.push({ label, at: e.createdAt });
     }
 
+    const refundState = (await returnRefundStates(tx, tenantId, [ret])).get(ret.id) ?? null;
+    if (refundState) for (const step of timeline) if (step.label === "Refund issued") step.label = "Refund started";
+
     const { readReturnSettings } = await import("../admin/return-settings.ts");
     const settings = await readReturnSettings(tx, tenantId);
 
@@ -179,6 +186,7 @@ export async function getCustomerReturnDetail(db: Db, tenantId: string, customer
       refundMethod: ret.refundMethod,
       refundAmount: ret.refundAmount,
       refundedAt: ret.refundedAt,
+      refundState,
       createdAt: ret.createdAt,
       order: { id: ret.orderId, number: row.orderNumber },
       items: lines,

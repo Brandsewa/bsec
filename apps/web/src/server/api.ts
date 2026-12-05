@@ -261,6 +261,7 @@ import {
   listAdminReturns,
   listAdminRefunds,
   sendPendingRefund,
+  approveRefund,
   checkRefundStatus,
   updateRefundReference,
   addRefundNote,
@@ -2888,6 +2889,13 @@ export const storeRouter = os.router({
     },
 
     refunds: {
+      approve: os.admin.refunds.approve
+        .use(requireAdmin)
+        .use(requirePermission("orders.refund"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return await approveRefund(context.rt, context.tenantCtx, input);
+        }),
       send: os.admin.refunds.send
         .use(requireAdmin)
         .use(requirePermission("orders.refund"))

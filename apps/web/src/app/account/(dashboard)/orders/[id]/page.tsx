@@ -39,7 +39,7 @@ export default async function AccountOrderPage({ params }: { params: Promise<{ i
             <div className="flex flex-wrap items-center gap-3">
               {returnsHere.map((r) => (
                 <Link key={r.id} href={`/account/returns/${r.id}`} className="text-xs font-semibold text-[var(--brand-ink)] hover:opacity-70">
-                  {r.number} · {describeReturnStatus(r.status).label}
+                  {r.number} · {describeReturnStatus(r.status, r.refundState).label}
                 </Link>
               ))}
               {canReturn ? (

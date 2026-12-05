@@ -1,6 +1,6 @@
 # ADR-055: Refunds have a lifecycle and a log
 
-- **Status:** Proposed
+- **Status:** Accepted (owner, 2026-12-05)
 - **Date:** 2026-12-04
 - **Plan reference:** PLAN §5.7
 
@@ -33,3 +33,11 @@ called inside the database transaction, and no screen lists refunds.
 - Phases 3 and 4 are built. Cancelling a paid order creates a `pending` refund (owner decision 2026-12-04), so the
   books keep the money until it is paid out. A return refunded by hand is `pending` unless staff say it was already sent.
 - Open: the GST credit note is still issued at return time. Accountant to confirm.
+
+## Amendment 2026-12-05 (owner decisions)
+
+- **Large refunds need a store admin.** When everything paid or promised on an order goes above the store's limit (default Rs 5,000 for rupee stores, off for others until set; `order_settings.refundApprovalAbovePaise`, changed only by an admin), a refund by non-admin staff waits as pending until an owner or admin approves it (`refunds.approved_at`). An admin's own refund counts as approved. With a limit set, an order in another currency than the store's always needs approval, because amounts cannot be compared. This replaces "no second approval in the first version".
+- **A return never says "Refunded" before the money moves.** It shows "Refund in progress" (pending or processing) or "Refund not sent / not completed" (failed or cancelled).
+- **Staff can search by the RF- code** (the last six characters of the refund id).
+- **COD payout links: later.** Razorpay and Cashfree offer them; payment-provider work stays under AGENTS.md rule 14.
+- **Credit note timing** at return time is left to the separate tax work.
