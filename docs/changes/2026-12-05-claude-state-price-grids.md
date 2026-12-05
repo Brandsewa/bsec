@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Agent:** Claude
-- **Branch:** `fix/state-price-grids`
+- **Branch:** `fix/state-price-grids` (merged in #367, f332052a)
 - **Type:** fix
 - **Area:** storefront, State Pricing
 
@@ -29,4 +29,4 @@ Cloudflare managed transform "Add visitor location headers" was switched on for 
 ## Open questions
 - Product blocks in the blog templates still load without a price scope (default prices).
 - `normalizeIndianState` has no alias for `CT` (old code for Chhattisgarh); not confirmed that Cloudflare sends it.
-- Notion not yet updated.
+- The `main` run for f332052a passed, including the production deploy. The grids and carousels were not checked on the live store by the agent.
