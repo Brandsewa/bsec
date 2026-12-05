@@ -288,7 +288,7 @@ function ProductsBulkEditPage() {
     { id: "lengthCm", header: "Length (cm)", group: "Shipping", width: 90, align: "right", defaultHidden: true, cell: V((v) => text(v.id, "lengthCm", dim(v, "lengthCm"), { align: "right" })) },
     { id: "widthCm", header: "Width (cm)", group: "Shipping", width: 90, align: "right", defaultHidden: true, cell: V((v) => text(v.id, "widthCm", dim(v, "widthCm"), { align: "right" })) },
     { id: "heightCm", header: "Height (cm)", group: "Shipping", width: 90, align: "right", defaultHidden: true, cell: V((v) => text(v.id, "heightCm", dim(v, "heightCm"), { align: "right" })) },
-    { id: "hsn", header: "HSN code", group: "Shipping", width: 110, defaultHidden: true, cell: P((p) => text(p.id, "hsn", p.hsn ?? "", { mono: true, inline: true })) },
+    { id: "hsn", header: "HSN / HS code", group: "Shipping", width: 110, defaultHidden: true, cell: P((p) => text(p.id, "hsn", p.hsn ?? "", { mono: true, inline: true })) },
     { id: "requiresShipping", header: "Requires shipping", group: "Shipping", width: 110, defaultHidden: true, cell: P((p) => check(p.id, "requiresShipping", p.requiresShipping, "Requires shipping")) },
     { id: "returnable", header: "Returnable", group: "Shipping", width: 90, defaultHidden: true, cell: P((p) => check(p.id, "returnable", p.returnable ?? true, "Returnable")) },
 

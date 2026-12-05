@@ -2046,6 +2046,8 @@ export const CreateTaxClassInput = z.object({
     .nullable()
     .optional(),
   isDefault: z.boolean().optional(),
+  /** Set when the class comes from the suggested list the merchant reviewed and accepted (ADR-056). */
+  suggestedAsOf: z.string().max(40).optional(),
 });
 export type CreateTaxClassInput = z.infer<typeof CreateTaxClassInput>;
 
@@ -2683,6 +2685,32 @@ export const adminContract = {
       /** `replacementId`: the class that takes over the deleted class's products. */
       .input(z.object({ id: z.string().uuid(), replacementId: z.string().uuid().optional() }))
       .output(z.object({ ok: z.literal(true) })),
+  },
+  taxPlaces: {
+    get: oc
+      .route({ method: "GET", path: "/admin/settings/taxes/places" })
+      .output(z.object({
+        merchantCountry: z.string(),
+        regions: z.record(z.string(), z.array(z.object({ code: z.string(), name: z.string() }))),
+        registrations: z.array(z.object({ country: z.string(), region: z.string(), number: z.string() })),
+      })),
+    setRegistrations: oc
+      .route({ method: "PUT", path: "/admin/settings/taxes/places/{country}/registrations" })
+      .input(z.object({ country: z.string().length(2), rows: z.array(z.object({ region: z.string().max(10), number: z.string().trim().min(1).max(40) })).max(70) }))
+      .output(z.object({ ok: z.literal(true) })),
+    test: oc
+      .route({ method: "POST", path: "/admin/settings/taxes/places/test" })
+      .input(z.object({ country: z.string().length(2), region: z.string().max(40), taxClassId: z.string().uuid(), amount: z.number().int().min(0).max(1_000_000_000) }))
+      .output(z.object({
+        source: z.enum(["market", "gst", "none"]),
+        marketName: z.string(),
+        /** false while the market that holds the country is not live; "" name means no market sells there. */
+        live: z.boolean(),
+        currency: z.string(),
+        included: z.boolean(),
+        lines: z.array(z.object({ name: z.string(), rateBps: z.number(), amount: z.number() })),
+        tax: z.number(),
+      })),
   },
   notificationSettings: {
     get: oc

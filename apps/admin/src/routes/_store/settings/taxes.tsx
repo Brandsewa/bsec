@@ -12,10 +12,12 @@ import { Input } from "@bs/ui";
 import { Field } from "@bs/ui";
 import { HeaderActions, SettingsCard, SettingsPageFrame, useUnsavedGuard } from "../../../components/settings/settings-page.tsx";
 import { SimpleSelect } from "@bs/ui";
-import { orpc } from "../../../lib/orpc.ts";
+import { orpc, type client } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 import { INDIAN_STATES } from "../../../lib/india.ts";
 import { TaxClassesCard } from "../../../components/settings/tax-classes.tsx";
+import { TaxRegions } from "../../../components/settings/tax-regions.tsx";
+import { TaxTestCard } from "../../../components/settings/tax-test.tsx";
 import { MediaField } from "@bs/content-admin/media/media-field.tsx";
 
 export const Route = createFileRoute("/_store/settings/taxes")({
@@ -24,12 +26,14 @@ export const Route = createFileRoute("/_store/settings/taxes")({
 });
 
 const TITLE = "Taxes";
-const DESCRIPTION = "GST details used on your tax invoices. Your state decides whether a sale is charged CGST + SGST or IGST.";
+const DESCRIPTION = "What tax your store charges and prints on invoices.";
+const INDIA_DESCRIPTION = "GST details used on your tax invoices. Your state decides whether a sale is charged CGST + SGST or IGST.";
 
 export function TaxSettingsPage() {
   const query = useQuery(orpc.admin.taxSettings.get.queryOptions());
+  const places = useQuery(orpc.admin.taxPlaces.get.queryOptions());
 
-  if (query.isLoading) {
+  if (query.isLoading || places.isLoading) {
     return (
       <SettingsPageFrame title={TITLE} description={DESCRIPTION}>
         <SettingsCard>
@@ -38,22 +42,22 @@ export function TaxSettingsPage() {
       </SettingsPageFrame>
     );
   }
-  if (query.isError || !query.data) {
+  if (query.isError || !query.data || !places.data) {
     return (
       <SettingsPageFrame title={TITLE} description={DESCRIPTION}>
         <SettingsCard>
           <EmptyState
             icon={AlertTriangle}
             title="Could not load tax settings"
-            description={errorMessage(query.error)}
-            action={<Button onClick={() => void query.refetch()}>Try again</Button>}
+            description={errorMessage(query.error ?? places.error)}
+            action={<Button onClick={() => void Promise.all([query.refetch(), places.refetch()])}>Try again</Button>}
           />
         </SettingsCard>
       </SettingsPageFrame>
     );
   }
 
-  return <TaxForm initial={query.data} />;
+  return <TaxForm initial={query.data} places={places.data} />;
 }
 
 interface TaxData {
@@ -68,7 +72,8 @@ interface TaxData {
   version: number;
 }
 
-function TaxForm({ initial }: { initial: TaxData }) {
+function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<ReturnType<typeof client.admin.taxPlaces.get>> }) {
+  const india = places.merchantCountry === "IN";
   const queryClient = useQueryClient();
   const update = useMutation(orpc.admin.taxSettings.update.mutationOptions());
 
@@ -121,7 +126,7 @@ function TaxForm({ initial }: { initial: TaxData }) {
   }
 
   return (
-    <SettingsPageFrame title={TITLE} description={DESCRIPTION}>
+    <SettingsPageFrame title={TITLE} description={india ? INDIA_DESCRIPTION : DESCRIPTION}>
       {guard}
       <HeaderActions>
         <Button type="submit" form="settings-taxes" disabled={update.isPending || !dirty}>
@@ -129,13 +134,15 @@ function TaxForm({ initial }: { initial: TaxData }) {
         </Button>
       </HeaderActions>
 
-      <form id="settings-taxes" onSubmit={onSubmit} className="space-y-6">
-        {!initial.sellerState && taxCollection ? (
+      <form id="settings-taxes" onSubmit={onSubmit} className="min-w-0 space-y-6">
+        {india && !initial.sellerState && taxCollection ? (
           <Alert role="alert">
             Your state is not set. Choose your state below so CGST/SGST and IGST are calculated accurately.
           </Alert>
         ) : null}
 
+        {india ? (
+          <>
         <SettingsCard
           title="Tax collection"
           description="Enable or disable GST tax lines on invoices and checkout"
@@ -213,6 +220,8 @@ function TaxForm({ initial }: { initial: TaxData }) {
             </SettingsCard>
           </>
         ) : null}
+          </>
+        ) : null}
 
         <SettingsCard title="Invoice signature" description="Printed above “Authorised signatory” on your invoices">
           <MediaField
@@ -225,7 +234,9 @@ function TaxForm({ initial }: { initial: TaxData }) {
         </SettingsCard>
       </form>
 
-      {taxCollection ? <TaxClassesCard classes={initial.classes} /> : null}
+      {!india || taxCollection ? <TaxClassesCard classes={initial.classes} india={india} /> : null}
+      <TaxRegions places={places} />
+      <TaxTestCard classes={initial.classes} regions={places.regions} merchantCountry={places.merchantCountry} />
     </SettingsPageFrame>
   );
 }

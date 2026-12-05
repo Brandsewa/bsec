@@ -62,5 +62,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [053](053-dashboard-search-and-shortcuts.md) | Search and keyboard shortcuts in the two dashboards | Accepted |
 | [054](054-order-status-revert-and-one-invoice.md) | Staff can step an order status back; one tax invoice per order | Accepted |
 | [055](055-refund-lifecycle.md) | Refunds have a lifecycle and a log | Proposed |
+| [056](056-tax-rates-by-class-and-suggestions.md) | Tax rates by region and class, registration numbers, suggested rates | Proposed |
 
-**Next number: 056.**
+**Next number: 057.**

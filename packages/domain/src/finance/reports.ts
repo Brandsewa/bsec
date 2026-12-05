@@ -343,12 +343,20 @@ export async function getTaxSummary(
     };
   });
 
+  const named = await db.execute<{ name: string; total: string }>(sql`
+    SELECT line->>'name' AS name, COALESCE(SUM((line->>'amount')::bigint), 0) AS total
+    FROM orders o, jsonb_array_elements(o.tax_breakdown) AS line
+    WHERE o.tenant_id = ${tenantId} AND o.currency = ${currency} AND o.status <> 'cancelled'
+      AND o.created_at >= ${from.toISOString()}::timestamptz AND o.created_at <= ${to.toISOString()}::timestamptz
+    GROUP BY 1 ORDER BY 1`);
+
   return {
     currency,
     taxCollectedPaise,
     taxRefundedPaise,
     taxOwedPaise,
     gstMonthlyBreakdown,
+    namedTaxes: named.rows.map((r) => ({ name: r.name, totalTaxPaise: Number(r.total) })),
   };
 }
 

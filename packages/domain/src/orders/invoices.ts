@@ -4,6 +4,7 @@ import {
   orders,
   orderItems,
   storeSettings,
+  taxRegistrations,
   withTenant,
   type Db,
 } from "@bs/db";
@@ -65,6 +66,10 @@ export interface InvoiceTotals {
   isInterState: boolean;
   /** Set on invoices taxed by a market's own rows (not GST): one row per tax name. Their cgst/sgst/igst are 0. */
   taxLines?: Array<{ name: string; rateBps: number; amount: number }> | undefined;
+  /** Market tax: the combined rate on shipping, when the order says which rows taxed it. */
+  shippingRateBps?: number | undefined;
+  /** The seller's tax registration numbers for the destination, as they were when invoiced (ADR-056). */
+  registrations?: string[] | undefined;
 }
 
 import { isFeatureEnabled } from "../features.ts";
@@ -72,6 +77,7 @@ import { normalizeState } from "./tax-engine.ts";
 import { resolveTaxClass } from "../admin/tax-settings.ts";
 import { orderInvoiceTax } from "./invoice-tax.ts";
 import { roundHalfUp } from "../markets/rules.ts";
+import { toCountryCode } from "./shipping-rules.ts";
 
 export interface GenerateInvoiceInput {
   orderId: string;
@@ -336,6 +342,11 @@ export async function generateInvoice(
 
     const lineCalculations: TaxLineCalculation[] = [];
     const marketTaxAmounts = tax.marketLines.map(() => 0);
+    // Orders placed since ADR-056 say what each line was charged; older ones apply every order row to every line.
+    type Charged = Array<{ name: string; rateBps: number; amount: number }>;
+    const chargedOn = (it: (typeof items)[number]) => (it.taxLines ?? null) as Charged | null;
+    const hasLineTax = tax.regime !== "gst" && items.length > 0 && items.every((it) => chargedOn(it) !== null);
+    const ruleKey = (r: { name: string; rateBps: number }) => `${r.name}|${r.rateBps}`;
 
     for (const it of items) {
       // If generating credit note with specific returned items, filter/scale
@@ -354,7 +365,12 @@ export async function generateInvoice(
 
       if (tax.regime !== "gst") {
         const net = Math.max(0, it.unitPrice * qty - proportionalDiscount);
-        const perRule = tax.marketLines.map((rule) => taxOn(net, rule.rateBps, pricesIncludeTax));
+        const own = hasLineTax ? chargedOn(it) : null;
+        const perRule = tax.marketLines.map((rule) => {
+          if (!own) return taxOn(net, rule.rateBps, pricesIncludeTax);
+          const charged = own.filter((l) => ruleKey(l) === ruleKey(rule)).reduce((sum, l) => sum + l.amount, 0);
+          return Math.round((charged * qty) / Math.max(1, it.quantity));
+        });
         perRule.forEach((amount, i) => (marketTaxAmounts[i] = (marketTaxAmounts[i] ?? 0) + amount));
         const lineTax = perRule.reduce((a, b) => a + b, 0);
         const taxable = pricesIncludeTax ? net - lineTax : net;
@@ -363,7 +379,7 @@ export async function generateInvoice(
         lineCalculations.push({
           orderItemId: it.id, variantId: it.variantId, sku: it.sku, productTitle: it.productTitle, hsn,
           quantity: qty, unitPrice: it.unitPrice, discountAmount: proportionalDiscount, taxableAmount: taxable,
-          taxRateBps: tax.marketLines.reduce((a, r) => a + r.rateBps, 0), isInterState: false,
+          taxRateBps: (own ?? tax.marketLines).reduce((a, r) => a + r.rateBps, 0), isInterState: false,
           cgst: 0, sgst: 0, igst: 0, totalTax: lineTax, lineTotal: taxable + lineTax,
         });
         continue;
@@ -420,7 +436,19 @@ export async function generateInvoice(
 
     // Market tax: shipping was taxed when the order's tax is more than the lines alone account for.
     let shippingMarketTax = 0;
-    if (tax.regime !== "gst" && !isCreditNote) {
+    let shippingMarketBps: number | undefined;
+    if (hasLineTax && !isCreditNote) {
+      // Whatever the order charged beyond its lines was charged on shipping.
+      shippingMarketBps = 0;
+      for (const [i, rule] of tax.marketLines.entries()) {
+        const amount = Math.max(0, rule.amount - (marketTaxAmounts[i] ?? 0));
+        if (amount === 0) continue;
+        marketTaxAmounts[i] = (marketTaxAmounts[i] ?? 0) + amount;
+        shippingMarketTax += amount;
+        shippingMarketBps += rule.rateBps;
+      }
+      if (pricesIncludeTax) shippingTaxable = shippingTotal - shippingMarketTax;
+    } else if (tax.regime !== "gst" && !isCreditNote) {
       const base = order.shippingTotal;
       const shippingTaxed = tax.marketLines.some((rule, i) => rule.amount > (marketTaxAmounts[i] ?? 0));
       if (shippingTaxed) {
@@ -475,7 +503,19 @@ export async function generateInvoice(
 
     const multiplier = isCreditNote ? -1 : 1;
 
+    const registrationRows =
+      tax.regime === "market"
+        ? await db.select().from(taxRegistrations).where(eq(taxRegistrations.tenantId, ctx.tenantId))
+        : [];
+    const shipTo = (order.shippingAddress ?? {}) as { country?: string; state?: string };
+    const country = toCountryCode(shipTo.country) ?? tax.merchantCountry;
+    const registrations = registrationRows
+      .filter((r) => r.country === country && (r.region === "*" || r.region === (shipTo.state ?? "").trim().toUpperCase()))
+      .map((r) => `Tax registration${r.region === "*" ? "" : ` (${r.region})`}: ${r.number}`);
+
     const totals: InvoiceTotals = {
+      ...(shippingMarketBps !== undefined ? { shippingRateBps: shippingMarketBps } : {}),
+      ...(registrations.length > 0 ? { registrations } : {}),
       subtotal: multiplier * (isCreditNote ? computedSubtotal : order.subtotal),
       discountTotal: multiplier * totalDiscount,
       taxableAmount: multiplier * grandTaxable,

@@ -21,6 +21,7 @@ import {
   type RoundingMode,
   type TaxRuleRow,
 } from "./rules.ts";
+import { regionsFor } from "./addresses.ts";
 
 export interface MarketRecord {
   id: string;
@@ -424,7 +425,7 @@ export async function readMarketDetail(tx: Db, tenantId: string, marketId: strin
       sortOrder: x.sortOrder,
       ...gatewayCurrencyCheck({ provider: x.provider, currency: m.currency, merchantCountry: baseCountry }),
     })),
-    taxRules: taxRules.map((r) => ({ id: r.id, country: r.country, region: r.region, taxName: r.taxName, rateBps: r.rateBps })),
+    taxRules: taxRules.map((r) => ({ id: r.id, country: r.country, region: r.region, taxName: r.taxName, rateBps: r.rateBps, taxClassId: r.taxClassId, mode: r.mode as "add" | "replace" })),
     policy: {
       returnSettings: (policy?.returnSettings as Record<string, unknown> | null) ?? null,
       cancellation: (policy?.cancellation as Record<string, unknown> | null) ?? null,
@@ -725,7 +726,9 @@ export async function setMarketTaxRules(
   rt: Runtime,
   ctx: TenantContext,
   marketId: string,
-  rules: { country: string; region: string; taxName: string; rateBps: number }[],
+  rules: { country: string; region: string; taxName: string; rateBps: number; taxClassId?: string | null | undefined; mode?: "add" | "replace" | undefined }[],
+  /** The merchant accepted the suggested rates of this date; recorded in the audit log. */
+  suggestedAsOf?: string,
 ): Promise<MarketDetail> {
   assertPermission(ctx, "markets.manage");
   if (rules.length > 200) fail("Bad Request", "Too many tax rows");
@@ -735,14 +738,22 @@ export async function setMarketTaxRules(
       if (!r.taxName.trim()) fail("Bad Request", "Every tax row needs a name");
       if (!Number.isInteger(r.rateBps) || r.rateBps < 0 || r.rateBps > 10_000) fail("Bad Request", "A tax rate must be between 0% and 100%");
       if (!detail.countries.includes(r.country.toUpperCase())) fail("Bad Request", `${r.country} is not one of this market's countries`);
+      const region = r.region.trim().toUpperCase();
+      const known = regionsFor(r.country);
+      if (region && region !== "*" && known.length > 0 && !known.some((o) => o.code === region)) fail("Bad Request", `${region} is not a state or province of ${r.country.toUpperCase()}`);
+    }
+    const classIds = [...new Set(rules.map((r) => r.taxClassId).filter((id): id is string => !!id))];
+    if (classIds.length > 0) {
+      const found = await tx.select({ id: schema.taxClasses.id }).from(schema.taxClasses).where(and(eq(schema.taxClasses.tenantId, ctx.tenantId), inArray(schema.taxClasses.id, classIds)));
+      if (found.length !== classIds.length) fail("Bad Request", "Choose a tax class of this store");
     }
     await tx.delete(schema.marketTaxRules).where(and(eq(schema.marketTaxRules.tenantId, ctx.tenantId), eq(schema.marketTaxRules.marketId, marketId)));
     if (rules.length > 0) {
       await tx.insert(schema.marketTaxRules).values(
-        rules.map((r, i) => ({ tenantId: ctx.tenantId, marketId, country: r.country.toUpperCase(), region: r.region.trim() === "" ? "*" : r.region.trim().toUpperCase(), taxName: r.taxName.trim(), rateBps: r.rateBps, sortOrder: i })),
+        rules.map((r, i) => ({ tenantId: ctx.tenantId, marketId, country: r.country.toUpperCase(), region: r.region.trim() === "" ? "*" : r.region.trim().toUpperCase(), taxName: r.taxName.trim(), rateBps: r.rateBps, taxClassId: r.taxClassId ?? null, mode: r.mode ?? "add", sortOrder: i })),
       );
     }
-    await audit(tx, ctx, "markets.tax_rules_update", marketId, { rows: rules.length });
+    await audit(tx, ctx, "markets.tax_rules_update", marketId, { rows: rules.length, ...(suggestedAsOf ? { suggestedRatesAccepted: suggestedAsOf } : {}) });
   });
   await invalidateCache(rt, ctx, { type: "markets_changed" });
   return getMarketDetail(rt, ctx, marketId);

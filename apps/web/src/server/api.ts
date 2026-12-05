@@ -388,6 +388,9 @@ import {
   createTaxClass,
   updateTaxClass,
   deleteTaxClass,
+  getTaxPlaces,
+  setTaxRegistrations,
+  testTaxPlace,
   getNotificationSettings,
   updateNotificationSettings,
   getStoreNotificationRules,
@@ -1129,7 +1132,7 @@ export const storeRouter = os.router({
         .use(requirePermission("markets.manage"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return setMarketTaxRules(context.rt, context.tenantCtx, input.id, input.rules).catch((e) => {
+          return setMarketTaxRules(context.rt, context.tenantCtx, input.id, input.rules, input.suggestedAsOf).catch((e) => {
             throw mapAuthError(e);
           });
         }),
@@ -1424,6 +1427,29 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return updateTaxSettings(context.rt, context.tenantCtx, input);
+        }),
+    },
+    taxPlaces: {
+      get: os.admin.taxPlaces.get
+        .use(requireAdmin)
+        .use(requirePermission("settings.read"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getTaxPlaces(context.rt, context.tenantCtx);
+        }),
+      setRegistrations: os.admin.taxPlaces.setRegistrations
+        .use(requireAdmin)
+        .use(requirePermission("taxes.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return setTaxRegistrations(context.rt, context.tenantCtx, input).catch((e) => { throw mapAuthError(e); });
+        }),
+      test: os.admin.taxPlaces.test
+        .use(requireAdmin)
+        .use(requirePermission("settings.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return testTaxPlace(context.rt, context.tenantCtx, input).catch((e) => { throw mapAuthError(e); });
         }),
     },
     taxClasses: {

@@ -159,7 +159,13 @@ export interface CheckoutMarket {
 }
 
 /** Everything checkout needs to know about the cart's market, read once. A missing marketId means the base market. */
-export async function loadCheckoutMarket(tx: Db, tenantId: string, marketId: string | null | undefined): Promise<CheckoutMarket> {
+export async function loadCheckoutMarket(
+  tx: Db,
+  tenantId: string,
+  marketId: string | null | undefined,
+  /** Admin previews only: read a market that is not live yet. */
+  opts: { allowNotLive?: boolean } = {},
+): Promise<CheckoutMarket> {
   const all = await tx.select().from(schema.markets).where(eq(schema.markets.tenantId, tenantId));
   const base = all.find((m) => m.isBase);
   const [tenantRow] = await tx.select({ country: schema.tenants.country, currency: schema.tenants.currency }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
@@ -189,7 +195,7 @@ export async function loadCheckoutMarket(tx: Db, tenantId: string, marketId: str
   }
   const row = marketId ? all.find((m) => m.id === marketId) : base;
   if (!row) throw new Error("Bad Request: This region is no longer available. Please refresh the page.");
-  if (!row.isBase && row.status !== "active") throw new Error("Bad Request: This region is no longer available. Please refresh the page.");
+  if (!row.isBase && row.status !== "active" && !opts.allowNotLive) throw new Error("Bad Request: This region is no longer available. Please refresh the page.");
 
   const countries = (await tx.select().from(schema.marketCountries).where(and(eq(schema.marketCountries.tenantId, tenantId), eq(schema.marketCountries.marketId, row.id)))).map((c) => c.country);
   const rules = await tx
@@ -222,7 +228,7 @@ export async function loadCheckoutMarket(tx: Db, tenantId: string, marketId: str
     taxCollect: row.taxCollect,
     taxShippingToo: row.taxShippingToo,
     pricesIncludeTax: row.taxDisplay === "inclusive",
-    taxRules: rules.map((r) => ({ country: r.country, region: r.region, taxName: r.taxName, rateBps: r.rateBps })),
+    taxRules: rules.map((r) => ({ country: r.country, region: r.region, taxName: r.taxName, rateBps: r.rateBps, taxClassId: r.taxClassId, mode: r.mode as "add" | "replace" })),
     paymentProviders: methods.length === 0 && row.isBase ? null : methods.filter((m) => m.enabled).map((m) => m.provider),
     policy: policy ? { text: policy.policyText, returnSettings: policy.returnSettings, cancellation: policy.cancellation } : null,
   };

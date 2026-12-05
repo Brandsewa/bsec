@@ -7,7 +7,7 @@ import { calculateTax } from "./tax-engine.ts";
 
 export type CheckoutTax =
   | { kind: "none" }
-  | { kind: "market"; included: boolean; shippingToo: boolean; rules: TaxRuleRow[]; lineAmounts: number[] }
+  | { kind: "market"; included: boolean; shippingToo: boolean; rules: TaxRuleRow[]; lineAmounts: number[]; lineClassIds?: Array<string | null> | undefined }
   /** India GST: the amount does not depend on the state, which only decides how it is split on the invoice. */
   | { kind: "gst"; included: boolean; shippingTaxed: boolean; lines: Array<{ amount: number; rateBps: number }> };
 
@@ -23,6 +23,7 @@ export function estimateCheckoutTax(tax: CheckoutTax, input: { shipping: number;
   if (tax.kind === "market") {
     const result = computeTax({
       lineAmounts: tax.lineAmounts,
+      lineClassIds: tax.lineClassIds,
       shippingAmount: input.shipping,
       taxShippingToo: tax.shippingToo,
       pricesIncludeTax: tax.included,

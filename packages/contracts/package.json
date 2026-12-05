@@ -9,6 +9,7 @@
     "./rich-text": "./src/rich-text.ts",
     "./discount-rules": "./src/discount-rules.ts",
     "./countries": "./src/countries.ts",
+    "./tax-suggestions": "./src/tax-suggestions.ts",
     "./units": "./src/units.ts",
     "./product-bulk-io": "./src/product-bulk-io/index.ts",
     "./variant-grid": "./src/variant-grid.ts"

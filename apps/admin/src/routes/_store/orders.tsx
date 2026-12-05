@@ -591,7 +591,7 @@ export function OrdersPage() {
           <PackageCheck /> Mark delivered
         </DropdownMenuItem>
         <DropdownMenuItem disabled={!ACTIONS.invoice.eligible(o) || bulk.busy} onClick={() => void runAction("invoice", [o])}>
-          <FileText /> GST invoice
+          <FileText /> Tax invoice
         </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" disabled={!ACTIONS.cancel.eligible(o) || bulk.busy} onClick={() => ask("cancel", [o])}>
           <XCircle /> Cancel order
@@ -708,7 +708,7 @@ export function OrdersPage() {
               <PackageCheck className="mr-1.5" /> Mark delivered
             </Button>
             <Button variant="outline" size="sm" disabled={bulk.busy || sel.allResults} onClick={() => void runAction("invoice", sel.picked)}>
-              <FileText className="mr-1.5" /> GST invoices
+              <FileText className="mr-1.5" /> Invoices
             </Button>
             {s.view === "archived" ? (
               <Button

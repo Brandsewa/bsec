@@ -109,6 +109,8 @@ export const orderItems = tenantTable(
     taxRateBps: integer("tax_rate_bps").notNull().default(0),
     taxableValuePaise: integer("taxable_value_paise"),
     taxPaise: integer("tax_paise"),
+    /** ADR-056: [{ name, rateBps, amount }] charged on this line by the market tax rows; null for other orders. */
+    taxLines: jsonb("tax_lines"),
     cgst: bigint("cgst", { mode: "number" }).notNull().default(0),
     sgst: bigint("sgst", { mode: "number" }).notNull().default(0),
     igst: bigint("igst", { mode: "number" }).notNull().default(0),

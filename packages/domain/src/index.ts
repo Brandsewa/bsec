@@ -208,6 +208,7 @@ export * from "./customers/social/google.ts";
 export * from "./admin/plan-and-billing.ts";
 export * from "./platform/plan-change-requests.ts";
 export * from "./admin/tax-settings.ts";
+export * from "./admin/tax-places.ts";
 export * from "./orders/tax-engine.ts";
 export * from "./orders/gst-validation.ts";
 export * from "./admin/notification-settings.ts";

@@ -78,7 +78,7 @@ describe("computeTax", () => {
   });
   it("adds nothing without a matching row", () => {
     const r = computeTax({ lineAmounts: [10_000], shippingAmount: 500, taxShippingToo: true, pricesIncludeTax: false, country: "US", region: "TX", rules: ca });
-    expect(r).toEqual({ lines: [], addedTotal: 0, containedTotal: 0 });
+    expect(r).toEqual({ lines: [], addedTotal: 0, containedTotal: 0, lineTaxes: [[]], shippingTaxes: [] });
   });
   it("rounds per line, half up", () => {
     const r = computeTax({ lineAmounts: [333, 333, 333], shippingAmount: 0, taxShippingToo: false, pricesIncludeTax: false, country: "US", region: "CA", rules: ca });

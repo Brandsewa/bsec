@@ -6,7 +6,7 @@ import { allocateApplications } from "../discounts/engine.ts";
 import { loadCheckoutMarket } from "../markets/lookup.ts";
 import { taxRegime } from "../markets/rules.ts";
 import { isFeatureEnabled } from "../features.ts";
-import { resolveTaxClass } from "../admin/tax-settings.ts";
+import { resolveTaxClass, variantTaxClassIds } from "../admin/tax-settings.ts";
 import type { CheckoutTax } from "./tax-estimate.ts";
 
 /** What the checkout page needs to show the tax of this cart. Reads the same settings placeOrder reads. */
@@ -18,7 +18,8 @@ export async function getCheckoutTax(rt: Runtime, tenantId: string, cart: Storef
     const regime = taxRegime(mkt);
 
     if (regime === "market") {
-      return { kind: "market", included: mkt.pricesIncludeTax, shippingToo: mkt.taxShippingToo, rules: mkt.taxRules, lineAmounts };
+      const lineClassIds = await variantTaxClassIds(tx as unknown as Db, tenantId, cart.items.map((it) => it.variantId));
+      return { kind: "market", included: mkt.pricesIncludeTax, shippingToo: mkt.taxShippingToo, rules: mkt.taxRules, lineAmounts, lineClassIds };
     }
     if (regime !== "gst" || !(await isFeatureEnabled(tx, tenantId, "settings.gst_v2"))) return { kind: "none" };
 

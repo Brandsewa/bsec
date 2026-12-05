@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import type {
   TaxSettings,
@@ -117,6 +117,8 @@ export async function createTaxClass(
   assertPermission(ctx, "taxes.manage");
 
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    // A store that has no class yet gets its default first, or this new class would silently act as the default.
+    await ensureDefaultTaxClass(tx, ctx.tenantId);
     if (input.isDefault) {
       // Clear previous default
       await tx
@@ -155,6 +157,7 @@ export async function createTaxClass(
           defaultHsn: created.defaultHsn,
           isDefault: created.isDefault,
         },
+        ...(input.suggestedAsOf ? { suggestedRatesAccepted: input.suggestedAsOf } : {}),
       },
     });
 
@@ -544,4 +547,16 @@ export async function resolveTaxClass(
     rateBps: def.rateBps,
     defaultHsn: def.defaultHsn ?? null,
   };
+}
+
+/** The tax class of each variant (its product's class, else the store default), in the order asked. */
+export async function variantTaxClassIds(tx: Db, tenantId: string, variantIds: readonly string[]): Promise<string[]> {
+  if (variantIds.length === 0) return [];
+  const fallback = (await ensureDefaultTaxClass(tx, tenantId)).id;
+  const rows = await tx
+    .select({ id: schema.variants.id, taxClassId: schema.products.taxClassId })
+    .from(schema.variants)
+    .innerJoin(schema.products, and(eq(schema.products.tenantId, schema.variants.tenantId), eq(schema.products.id, schema.variants.productId)))
+    .where(and(eq(schema.variants.tenantId, tenantId), inArray(schema.variants.id, [...variantIds])));
+  return variantIds.map((id) => rows.find((r) => r.id === id)?.taxClassId ?? fallback);
 }
