@@ -4,7 +4,8 @@ import { RazorpayProvider, StripeProvider } from "@bs/payments";
 import { getTenantPaymentSecrets } from "../payments/credentials.ts";
 import { transitionOrder } from "../orders/state-machine.ts";
 import type { Runtime } from "../runtime.ts";
-import { assertPermission, type TenantContext } from "../context.ts";
+import { assertPermission, isStoreAdmin, type TenantContext } from "../context.ts";
+import { parseRefundApprovalLimit } from "./order-settings-config.ts";
 
 export const REFUND_STATUSES = ["pending", "processing", "succeeded", "failed", "cancelled"] as const;
 export type RefundStatus = (typeof REFUND_STATUSES)[number];
@@ -37,7 +38,10 @@ export async function listAdminRefunds(rt: Runtime, ctx: TenantContext, input: L
   const search = input.search?.trim();
   if (search) {
     const term = `%${search}%`;
-    conditions.push(sql`(${orders.number} ILIKE ${term} OR ${orders.email} ILIKE ${term} OR ${refunds.reference} ILIKE ${term} OR ${refunds.bankReference} ILIKE ${term})`);
+    // The RF- code staff read out is the last six characters of the id.
+    const code = /^(?:rf-?)?([0-9a-f]{6})$/i.exec(search)?.[1];
+    const byCode = code ? sql` OR right(${refunds.id}::text, 6) = ${code.toLowerCase()}` : sql``;
+    conditions.push(sql`(${orders.number} ILIKE ${term} OR ${orders.email} ILIKE ${term} OR ${refunds.reference} ILIKE ${term} OR ${refunds.bankReference} ILIKE ${term}${byCode})`);
   }
   const where = and(...conditions);
 
@@ -62,6 +66,9 @@ export async function listAdminRefunds(rt: Runtime, ctx: TenantContext, input: L
         failureReason: refunds.failureReason,
         reasonCategory: refunds.reasonCategory,
         bankReference: refunds.bankReference,
+        approvedAt: refunds.approvedAt,
+        // Everything paid or promised on the same order, for the approval limit.
+        orderRefunds: sql<string>`(select coalesce(sum(r.amount), 0) from refunds r where r.tenant_id = ${refunds.tenantId} and r.order_id = ${refunds.orderId} and r.status in ('pending', 'processing', 'succeeded'))`,
       })
       .from(refunds)
       .innerJoin(orders, onOrder)
@@ -71,8 +78,15 @@ export async function listAdminRefunds(rt: Runtime, ctx: TenantContext, input: L
       .limit(pageSize)
       .offset((page - 1) * pageSize);
 
+    const limit = await approvalLimit(tx, ctx.tenantId);
     return {
-      items: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString(), completedAt: r.completedAt?.toISOString() ?? null })),
+      items: rows.map(({ approvedAt, orderRefunds, ...r }) => ({
+        ...r,
+        createdAt: r.createdAt.toISOString(),
+        completedAt: r.completedAt?.toISOString() ?? null,
+        awaitingApproval: r.status === "pending" && !approvedAt && isOverLimit(limit, r.currency, Number(orderRefunds)),
+      })),
+      canApprove: isStoreAdmin(ctx),
       total: count?.total ?? 0,
       page,
       pageSize,
@@ -125,6 +139,51 @@ async function audit(tx: Tx, ctx: TenantContext, action: string, refund: RefundR
     targetId: refund.orderId,
     diff: { refundId: refund.id, amount: refund.amount, ...diff },
   });
+}
+
+// ---- Admin approval of large refunds -----------------------------------------------------------------------------
+
+async function approvalLimit(tx: Tx, tenantId: string) {
+  const [tenant] = await tx.select({ currency: schema.tenants.currency }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
+  const [settings] = await tx.select({ orderSettings: schema.storeSettings.orderSettings }).from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, tenantId)).limit(1);
+  const currency = tenant?.currency ?? "INR";
+  return { currency, above: parseRefundApprovalLimit(settings?.orderSettings, currency) };
+}
+
+/** The total counts every refund on the order, so splitting one does not get round the limit. */
+function isOverLimit(limit: { currency: string; above: number }, orderCurrency: string, orderTotal: number): boolean {
+  if (limit.above <= 0) return false;
+  // The limit is in the store's currency; an order in another one cannot be compared, so an admin looks at it.
+  return orderCurrency !== limit.currency || orderTotal > limit.above;
+}
+
+async function orderRefundTotal(tx: Tx, tenantId: string, orderId: string): Promise<number> {
+  const [row] = await tx
+    .select({ total: sql<string>`coalesce(sum(${schema.refunds.amount}), 0)` })
+    .from(schema.refunds)
+    .where(and(eq(schema.refunds.tenantId, tenantId), eq(schema.refunds.orderId, orderId), inArray(schema.refunds.status, OPEN_OR_DONE)));
+  return Number(row?.total ?? 0);
+}
+
+/** Money may not leave on a large refund until a store admin has approved it (an admin's own action is the approval). */
+async function assertApproved(tx: Tx, ctx: TenantContext, refund: RefundRow) {
+  if (isStoreAdmin(ctx) || refund.approvedAt) return;
+  const [order] = await tx.select({ currency: schema.orders.currency }).from(schema.orders).where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, refund.orderId))).limit(1);
+  if (isOverLimit(await approvalLimit(tx, ctx.tenantId), order?.currency ?? "INR", await orderRefundTotal(tx, ctx.tenantId, refund.orderId))) {
+    throw new Error("Forbidden: This refund is above the store's approval limit. A store admin has to approve it first.");
+  }
+}
+
+export async function approveRefund(rt: Runtime, ctx: TenantContext, input: { id: string }) {
+  assertPermission(ctx, "orders.refund");
+  if (!isStoreAdmin(ctx)) throw new Error("Forbidden: Only a store admin can approve a refund");
+  await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const locked = await lockRefund(tx, ctx, input.id, "pending");
+    if (locked.approvedAt) return;
+    await tx.update(schema.refunds).set({ approvedAt: new Date(), updatedAt: new Date() }).where(mineWhere(ctx.tenantId, locked.id));
+    await audit(tx, ctx, "refund.approved", locked);
+  });
+  return { success: true };
 }
 
 /** Locks the order so two refunds cannot both pass the limit check. */
@@ -313,7 +372,10 @@ export async function refundAdminOrder(
     const left = Number(intent.amount) - existing.reduce((sum, r) => sum + Number(r.amount), 0);
     if (input.amount > left) throw bad(`Only ${(Math.max(0, left) / 100).toFixed(2)} ${order.currency} is left to refund (refunds not yet paid out count too).`);
 
-    const gateway = await gatewayFor(tx, ctx.tenantId, intent);
+    const total = existing.reduce((sum, r) => sum + Number(r.amount), 0) + input.amount;
+    const held = !isStoreAdmin(ctx) && isOverLimit(await approvalLimit(tx, ctx.tenantId), order.currency, total);
+    // A held refund waits as pending: nothing reaches the gateway before an admin approves.
+    const gateway = held ? null : await gatewayFor(tx, ctx.tenantId, intent);
     if (gateway && existing.some((r) => r.status === "processing")) throw bad("A refund for this order is still processing. Wait for it to finish first.");
 
     const [refund] = await tx
@@ -326,11 +388,12 @@ export async function refundAdminOrder(
         status: gateway ? "processing" : "pending",
         method: gateway ? "original_payment_method" : null,
         reason: input.reason ?? "Admin initiated refund",
-        reasonCategory: input.reasonCategory ?? null,
+        reasonCategory: input.reasonCategory ?? (/^Return /.test(input.reason ?? "") ? "return" : null),
+        approvedAt: isStoreAdmin(ctx) ? new Date() : null,
       })
       .returning();
     if (!refund) throw new Error("Failed to insert refund record");
-    await audit(tx, ctx, "refund.created", refund, { status: refund.status });
+    await audit(tx, ctx, "refund.created", refund, { status: refund.status, ...(held ? { awaitingApproval: true } : {}) });
     return { refund, gateway };
   });
 
@@ -350,7 +413,10 @@ export async function openReturnRefund(
   tx: Tx,
   input: { orderId: string; intent: IntentRow | null; amount: number; reason: string; method?: string | undefined; reference?: string | undefined; paid: boolean },
 ): Promise<OpenedRefund> {
-  const gateway = input.method === "original_payment_method" ? await gatewayFor(tx, ctx.tenantId, input.intent) : null;
+  const [order] = await tx.select({ currency: schema.orders.currency }).from(schema.orders).where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, input.orderId))).limit(1);
+  const total = (await orderRefundTotal(tx, ctx.tenantId, input.orderId)) + input.amount;
+  const held = !isStoreAdmin(ctx) && isOverLimit(await approvalLimit(tx, ctx.tenantId), order?.currency ?? "INR", total);
+  const gateway = !held && input.method === "original_payment_method" ? await gatewayFor(tx, ctx.tenantId, input.intent) : null;
   const [refund] = await tx
     .insert(schema.refunds)
     .values({
@@ -363,11 +429,12 @@ export async function openReturnRefund(
       reference: input.reference?.trim() || null,
       reason: input.reason,
       reasonCategory: "return",
+      approvedAt: isStoreAdmin(ctx) ? new Date() : null,
     })
     .returning();
   if (!refund) throw new Error("Failed to insert refund record");
-  await audit(tx, ctx, "refund.created", refund, { status: refund.status });
-  const succeeded = !gateway && input.paid;
+  await audit(tx, ctx, "refund.created", refund, { status: refund.status, ...(held ? { awaitingApproval: true } : {}) });
+  const succeeded = !held && !gateway && input.paid;
   if (succeeded) {
     await complete(rt, ctx, tx, refund, {});
     await audit(tx, ctx, "refund.succeeded", refund, { method: refund.method, reference: refund.reference });
@@ -386,6 +453,7 @@ export async function sendPendingRefund(rt: Runtime, ctx: TenantContext, input: 
   const { refunds, paymentIntents } = schema;
   const opened = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const locked = await lockRefund(tx, ctx, input.id, "pending");
+    await assertApproved(tx, ctx, locked);
     const [intent] = locked.intentId
       ? await tx.select().from(paymentIntents).where(and(eq(paymentIntents.tenantId, ctx.tenantId), eq(paymentIntents.id, locked.intentId))).limit(1)
       : [];
@@ -417,6 +485,7 @@ export async function markRefundPaid(
 
   const refund = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const locked = await lockRefund(tx, ctx, input.id, "pending");
+    await assertApproved(tx, ctx, locked);
     await complete(rt, ctx, tx, locked, { method: input.method, reference, completedAt: paidAt });
     await audit(tx, ctx, "refund.succeeded", locked, { method: input.method, reference });
     return locked;
@@ -662,6 +731,8 @@ export async function getAdminRefund(rt: Runtime, ctx: TenantContext, input: { i
       providerPaymentId: attempt?.providerPaymentId ?? null,
       providerRefundId: refund.providerRefundId,
       canSendToGateway: refund.status === "pending" && gateway !== null,
+      awaitingApproval: refund.status === "pending" && !refund.approvedAt && isOverLimit(await approvalLimit(tx, ctx.tenantId), order.currency, sum(OPEN_OR_DONE)),
+      canApprove: isStoreAdmin(ctx),
       order: {
         id: order.id,
         number: order.number,

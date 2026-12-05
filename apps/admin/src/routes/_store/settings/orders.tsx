@@ -25,6 +25,7 @@ interface OrderSettingsFormState {
   nextValue: number;
   stockHoldMinutes: number;
   minimumOrderRupees: number;
+  refundApprovalAbove: number;
 }
 
 const TITLE = "Order settings";
@@ -71,6 +72,7 @@ function OrderSettingsForm({
     currentNextValue: number;
     stockHoldMinutes?: number;
     minimumOrderPaise?: number;
+    refundApprovalAbovePaise: number;
     tracking: TrackingSettings;
   };
 }) {
@@ -79,12 +81,15 @@ function OrderSettingsForm({
   const initialStockHold = initial.stockHoldMinutes ?? 30;
   const initialMinRupees = Math.round((initial.minimumOrderPaise ?? 0) / 100);
 
+  const initialApproval = Math.round(initial.refundApprovalAbovePaise / 100);
+
   const [form, setForm] = useState<OrderSettingsFormState>({
     prefix: initial.prefix,
     padding: initial.padding,
     nextValue: initial.nextValue,
     stockHoldMinutes: initialStockHold,
     minimumOrderRupees: initialMinRupees,
+    refundApprovalAbove: initialApproval,
   });
 
   const [tracking, setTracking] = useState<TrackingSettings>(initial.tracking);
@@ -95,7 +100,8 @@ function OrderSettingsForm({
     form.padding !== initial.padding ||
     form.nextValue !== initial.nextValue ||
     form.stockHoldMinutes !== initialStockHold ||
-    form.minimumOrderRupees !== initialMinRupees;
+    form.minimumOrderRupees !== initialMinRupees ||
+    form.refundApprovalAbove !== initialApproval;
 
   const guard = useUnsavedGuard(dirty);
 
@@ -124,6 +130,8 @@ function OrderSettingsForm({
       nextValue: form.nextValue,
       stockHoldMinutes: form.stockHoldMinutes,
       minimumOrderPaise: Math.round(form.minimumOrderRupees * 100),
+      // Sent only when changed: only an admin may change it, and an untouched store keeps the default.
+      ...(form.refundApprovalAbove === initialApproval ? {} : { refundApprovalAbovePaise: form.refundApprovalAbove * 100 }),
       tracking: { ...tracking, carriers: tracking.carriers.filter((c) => c.name.trim() !== "") },
     });
   }
@@ -262,6 +270,27 @@ function OrderSettingsForm({
                     if (!Number.isNaN(val)) {
                       setForm((f) => ({ ...f, minimumOrderRupees: Math.min(10000, Math.max(0, val)) }));
                     }
+                  }}
+                />
+                <span className="text-xs text-muted-foreground">{currencySymbol(storeCurrency)}</span>
+              </div>
+            </Field>
+
+            <Field
+              id="refundApprovalAbove"
+              label="Refunds needing admin approval"
+              hint="Refunds on an order totalling more than this must be approved by a store admin (0 for no approval). Only an admin can change it."
+            >
+              <div className="flex items-center gap-2">
+                <Input
+                  id="refundApprovalAbove"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={form.refundApprovalAbove}
+                  onChange={(e) => {
+                    const val = parseInt(e.target.value, 10);
+                    setForm((f) => ({ ...f, refundApprovalAbove: Number.isNaN(val) ? 0 : Math.max(0, val) }));
                   }}
                 />
                 <span className="text-xs text-muted-foreground">{currencySymbol(storeCurrency)}</span>

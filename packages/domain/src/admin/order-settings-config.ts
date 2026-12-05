@@ -39,6 +39,16 @@ export function parseOrderProcessingConfig(raw: unknown): OrderProcessingConfig 
   };
 }
 
+/** Refunds above this need a store admin, for rupee stores that never changed it: Rs 5,000 (ADR-055). */
+export const DEFAULT_REFUND_APPROVAL_PAISE = 5_000_00;
+
+/** The approval limit in the store currency's minor units; 0 = no approval needed. */
+export function parseRefundApprovalLimit(raw: unknown, storeCurrency: string): number {
+  const v = (raw as Record<string, unknown> | null | undefined)?.["refundApprovalAbovePaise"];
+  if (typeof v === "number" && Number.isFinite(v) && v >= 0) return Math.round(v);
+  return storeCurrency === "INR" ? DEFAULT_REFUND_APPROVAL_PAISE : 0;
+}
+
 /** How the public /track page identifies a shopper's order. */
 export type TrackingLookup = "either" | "email" | "phone";
 

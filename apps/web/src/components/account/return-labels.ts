@@ -1,7 +1,9 @@
 import type { StatusTone } from "@bs/ui";
 
 /** A return's status in the shopper's words. */
-export function describeReturnStatus(status: string): { label: string; tone: StatusTone } {
+export function describeReturnStatus(status: string, refundState?: string | null): { label: string; tone: StatusTone } {
+  // Never "Refunded" while the money has not reached the shopper (ADR-055).
+  if (status === "refunded" && refundState) return { label: refundState === "in_progress" ? "Refund in progress" : "Refund not completed", tone: "info" };
   switch (status) {
     case "requested":
       return { label: "Requested", tone: "warning" };

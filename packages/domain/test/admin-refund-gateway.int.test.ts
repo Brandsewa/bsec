@@ -18,6 +18,8 @@ import {
   resendRefundEmail,
   checkRefundStatus,
   sendPendingRefund,
+  approveRefund,
+  updateOrderSettings,
   applyGatewayRefund,
   gatewayRefundNews,
   provisionTenant,
@@ -297,5 +299,46 @@ describe("refund detail, references and gateway news (real DB)", () => {
     const { refundId: id } = await refundAdminOrder(rt, ctx, { id: orderId, amount: 1000 });
     await expect(sendPendingRefund(rt, ctx, { id })).rejects.toThrow(/no online payment/);
     await expect(checkRefundStatus(rt, ctx, { id })).rejects.toThrow(/Bad Request/);
+  });
+});
+
+describe("admin approval of large refunds (real DB)", () => {
+  const staff = (): TenantContext => ({ ...ctx, roles: ["order_manager"] });
+
+  it("holds a staff refund above Rs 5,000 until an admin approves it", async () => {
+    const orderId = await seedPaid("manual", null, 1_500_000);
+    const made = await refundAdminOrder(rt, staff(), { id: orderId, amount: 600_000 });
+    expect(made.status).toBe("pending");
+    await expect(markRefundPaid(rt, staff(), { id: made.refundId, method: "upi" })).rejects.toThrow(/approve/);
+    await expect(approveRefund(rt, staff(), { id: made.refundId })).rejects.toThrow(/admin/);
+    expect((await getAdminRefund(rt, staff(), { id: made.refundId })).awaitingApproval).toBe(true);
+    await approveRefund(rt, ctx, { id: made.refundId });
+    await markRefundPaid(rt, staff(), { id: made.refundId, method: "upi" });
+    expect((await getAdminRefund(rt, ctx, { id: made.refundId })).status).toBe("succeeded");
+  });
+
+  it("counts earlier refunds on the order, so splitting does not avoid approval", async () => {
+    const orderId = await seedPaid("manual", null, 1_500_000);
+    const first = await refundAdminOrder(rt, staff(), { id: orderId, amount: 500_000 });
+    await markRefundPaid(rt, staff(), { id: first.refundId, method: "cash" });
+    const second = await refundAdminOrder(rt, staff(), { id: orderId, amount: 100 });
+    await expect(markRefundPaid(rt, staff(), { id: second.refundId, method: "cash" })).rejects.toThrow(/approve/);
+  });
+
+  it("does not send a large online refund to the gateway for staff", async () => {
+    const orderId = await seedPaid("razorpay", "pay_held_1", 900_000);
+    const made = await refundAdminOrder(rt, staff(), { id: orderId, amount: 900_000 });
+    expect(made.status).toBe("pending");
+    await expect(sendPendingRefund(rt, staff(), { id: made.refundId })).rejects.toThrow(/approve/);
+  });
+
+  it("finds a refund by its RF- code and lets only an admin change the limit", async () => {
+    const orderId = await seedPaid("manual", null);
+    const made = await refundAdminOrder(rt, ctx, { id: orderId, amount: 100 });
+    const code = `RF-${made.refundId.replace(/-/g, "").slice(-6).toUpperCase()}`;
+    const found = await listAdminRefunds(rt, ctx, { search: code });
+    expect(found.items.map((r) => r.id)).toContain(made.refundId);
+    await expect(updateOrderSettings(rt, staff(), { refundApprovalAbovePaise: 0 })).rejects.toThrow(/admin/);
+    expect((await updateOrderSettings(rt, ctx, { refundApprovalAbovePaise: 100_000 })).refundApprovalAbovePaise).toBe(100_000);
   });
 });
