@@ -16,6 +16,14 @@ export class QuotaExceededError extends Error {
   }
 }
 
+/** Bytes of digital product files a store holds in the private bucket (ADR-060). */
+export async function getTenantDigitalBytes(db: Db, tenantId: string): Promise<number> {
+  const res = await withTenant(db, tenantId, (tx) =>
+    tx.execute<{ total: string }>(sql`SELECT COALESCE(SUM(bytes), 0)::text AS total FROM digital_assets WHERE tenant_id = ${tenantId} AND kind = 'file' AND status = 'active';`),
+  );
+  return parseInt(res.rows[0]?.total ?? "0", 10);
+}
+
 export type PlanQuotaKey =
   | "products"
   | "variants"
@@ -25,6 +33,8 @@ export type PlanQuotaKey =
   | "media_image_mb"
   | "media_video_mb"
   | "media_document_mb"
+  | "digital_storage_mb"
+  | "digital_file_mb"
   | "orders_month"
   | "emails_month"
   | "uncached_storefront_rpm"
@@ -74,6 +84,8 @@ export const DEFAULT_TIER_TABLE: Record<
   media_image_mb: { unit: "MB", enforcement: "hard", XS: 5, S: 5, M: 5, L: 5, desc: "Max image size" },
   media_video_mb: { unit: "MB", enforcement: "hard", XS: 10, S: 10, M: 10, L: 10, desc: "Max video size" },
   media_document_mb: { unit: "MB", enforcement: "hard", XS: 5, S: 5, M: 5, L: 5, desc: "Max document size" },
+  digital_storage_mb: { unit: "MB", enforcement: "hard", XS: 1024, S: 10240, M: 51200, L: 51200, desc: "Digital product storage" },
+  digital_file_mb: { unit: "MB", enforcement: "hard", XS: 100, S: 500, M: 2048, L: 2048, desc: "Max digital file size" },
   orders_month: { unit: "orders", enforcement: "soft", XS: 300, S: 3000, M: 20000, L: 1000000, desc: "Monthly orders" },
   emails_month: { unit: "emails", enforcement: "soft", XS: 2000, S: 15000, M: 80000, L: 300000, desc: "Monthly emails" },
   uncached_storefront_rpm: { unit: "rpm", enforcement: "hard", XS: 3000, S: 4500, M: 9000, L: 18000, desc: "Storefront RPM" },
@@ -609,6 +621,7 @@ export async function getTenantUsageReport(db: Db, tenantId: string): Promise<Te
     }),
     getTenantMediaUsageStats(db, tenantId),
   ]);
+  const digitalBytes = await getTenantDigitalBytes(db, tenantId);
 
   const counts: Partial<Record<PlanQuotaKey, number>> = {
     products: parseInt(prodRes.rows[0]?.count ?? "0", 10),
@@ -621,6 +634,8 @@ export async function getTenantUsageReport(db: Db, tenantId: string): Promise<Te
     media_image_mb: 0,
     media_video_mb: 0,
     media_document_mb: 0,
+    digital_storage_mb: Math.round(digitalBytes / (1024 * 1024)),
+    digital_file_mb: 0,
     emails_month: 0,
     uncached_storefront_rpm: 0,
     admin_api_rpm: 0,
@@ -637,6 +652,7 @@ export async function getTenantUsageReport(db: Db, tenantId: string): Promise<Te
     "media_image_mb",
     "media_video_mb",
     "media_document_mb",
+    "digital_storage_mb",
     "orders_month",
     "emails_month",
     "custom_domains",
@@ -728,4 +744,31 @@ export async function runNightlyQuotaRecommendationsJob(db: Db): Promise<{
     inspectedTenants: tenantsRes.rows.length,
     recommendations,
   };
+}
+
+
+/**
+ * Digital product files (ADR-060): one file may not exceed `digital_file_mb` and the store's private files together may
+ * not exceed `digital_storage_mb`. Both are plan quotas that Super Admin can change per tier or per store.
+ */
+export async function assertDigitalUploadQuota(db: Db, tenantId: string, bytes: number, replacingBytes = 0): Promise<void> {
+  const fileLimit = await resolveEffectiveQuota(db, tenantId, "digital_file_mb");
+  if (bytes > fileLimit.limit * 1024 * 1024) {
+    throw new QuotaExceededError(
+      `A digital file can be up to ${fileLimit.limit} MB on your plan. This file is ${(bytes / (1024 * 1024)).toFixed(1)} MB.`,
+      "digital_file_mb",
+      Math.round(bytes / (1024 * 1024)),
+      fileLimit.limit,
+    );
+  }
+  const totalLimit = await resolveEffectiveQuota(db, tenantId, "digital_storage_mb");
+  const used = await getTenantDigitalBytes(db, tenantId);
+  if (used - replacingBytes + bytes > totalLimit.limit * 1024 * 1024) {
+    throw new QuotaExceededError(
+      `Your store has used ${(used / (1024 * 1024 * 1024)).toFixed(1)} GB of ${(totalLimit.limit / 1024).toFixed(1)} GB for digital files. Delete unused files first.`,
+      "digital_storage_mb",
+      Math.round(used / (1024 * 1024)),
+      totalLimit.limit,
+    );
+  }
 }

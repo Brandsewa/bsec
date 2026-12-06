@@ -822,6 +822,16 @@ export async function createAdminDraftOrder(
       });
     }
 
+    // Digital items are prepaid only (ADR-060): nothing can be taken back once it is downloaded.
+    if (paymentOutcome === "cod" && itemCalculations.length > 0) {
+      const [d] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(schema.variants)
+        .innerJoin(schema.products, and(eq(schema.products.tenantId, schema.variants.tenantId), eq(schema.products.id, schema.variants.productId)))
+        .where(and(eq(schema.variants.tenantId, ctx.tenantId), inArray(schema.variants.id, itemCalculations.map((i) => i.variant.id)), eq(schema.products.kind, "digital")));
+      if (Number(d?.n ?? 0) > 0) throw new Error("Bad Request: Digital products cannot be cash on delivery. Take payment first.");
+    }
+
     let discountTotal = 0;
     if (input.manualDiscount) {
       if (input.manualDiscount.type === "percent") {
@@ -1176,6 +1186,8 @@ export async function createAdminDraftOrder(
           kind: "order",
           id: order.id,
         });
+        // Digital lines get their access once this commits; the 5-minute sweep catches it if the job runs too early.
+        await rt._jobs.send(QUEUE_NAMES.DIGITAL_GRANT, { tenantId: ctx.tenantId, orderId: order.id });
       }
       if (input.customerId && rt._jobs) {
         await rt._jobs.send(QUEUE_NAMES.CUSTOMERS_REFRESH_METRICS, {

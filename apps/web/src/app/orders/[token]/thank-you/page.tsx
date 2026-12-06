@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { buildPurchaseEvent, evaluateStorefrontAccess, getOrderByActionToken } from "@bs/domain";
+import { buildPurchaseEvent, evaluateStorefrontAccess, getOrderByActionToken, orderHasDigitalItems } from "@bs/domain";
 import { ShopEvent } from "@/components/analytics/ShopEvent.tsx";
 import { server } from "@/server/runtime.ts";
 import { getCachedDefaultPages } from "@/server/cached-storefront.ts";
@@ -34,6 +34,7 @@ export default async function ThankYouPage({ params }: ThankYouPageProps) {
   const order = await getOrderByActionToken(rt._db.db, access.tenantId, token);
   if (!order) notFound();
 
+  const hasDigital = await orderHasDigitalItems(rt, access.tenantId, order.id);
   const copy = (await getCachedDefaultPages(access.tenantId)).orderSuccess;
   const status = describeOrderStatus(order.status);
   const cancelled = order.status === "cancelled";
@@ -140,6 +141,15 @@ export default async function ThankYouPage({ params }: ThankYouPageProps) {
         <div className="mt-6 rounded-xl border border-border bg-card p-5 text-center">
           <p className="text-sm text-muted-foreground">Your payment has not been completed yet. Your order is held for you until it is paid.</p>
           <PayNowButton orderToken={token} />
+        </div>
+      ) : null}
+
+      {hasDigital && order.paymentStatus === "paid" && !cancelled ? (
+        <div className="mt-6 rounded-xl border border-border bg-card p-5 text-center">
+          <p className="text-sm text-muted-foreground">Your digital items are ready in your account. We also emailed you a link.</p>
+          <Link href="/account/downloads" className="mt-3 inline-block">
+            <Button variant="primary">Go to my downloads</Button>
+          </Link>
         </div>
       ) : null}
 

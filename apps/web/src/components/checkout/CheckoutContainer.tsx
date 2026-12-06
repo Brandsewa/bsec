@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { StorefrontCart, StorefrontCheckoutConsent } from "@bs/domain";
 import { priceOrder, toPricingDiscounts, estimateCheckoutTax, canDeliverTo, deliveryRefusal, type CheckoutTax } from "@bs/domain/pricing";
 import { CheckoutForm, type CheckoutCountryPicker, type CheckoutDisplay, type CheckoutRegion, type CheckoutShippingRate, type CheckoutPaymentOptions, type SavedCheckoutAddress } from "./CheckoutForm.tsx";
+import type { StorefrontDigitalCheckout } from "@bs/domain";
 import { useMoney } from "@/components/market/MarketProvider.tsx";
 import { OrderSummary } from "./OrderSummary.tsx";
 
@@ -22,6 +23,8 @@ export interface CheckoutContainerProps {
   savedAddresses?: SavedCheckoutAddress[];
   customerEmail?: string;
   signedIn?: boolean;
+  /** Set when the cart holds digital items (ADR-060). */
+  digital?: StorefrontDigitalCheckout | undefined;
   /** The countries this market ships to (ADR-040); omitted for India-only stores. */
   region?: CheckoutRegion | undefined;
   display?: CheckoutDisplay | undefined;
@@ -32,7 +35,7 @@ export interface CheckoutContainerProps {
   turnstileBridgeOrigin?: string | null | undefined;
 }
 
-export function CheckoutContainer({ cart, tax = { kind: "none" }, shippingRates: initialRates, paymentOptions, consent, savedAddresses, customerEmail, signedIn, region, display, countryPicker, turnstileSiteKey, turnstileBridgeOrigin }: CheckoutContainerProps) {
+export function CheckoutContainer({ cart, tax = { kind: "none" }, shippingRates: initialRates, paymentOptions, consent, savedAddresses, customerEmail, signedIn, digital, region, display, countryPicker, turnstileSiteKey, turnstileBridgeOrigin }: CheckoutContainerProps) {
   const router = useRouter();
   const money = useMoney();
   const summaryId = useId();
@@ -44,7 +47,7 @@ export function CheckoutContainer({ cart, tax = { kind: "none" }, shippingRates:
   const [destination, setDestination] = useState({ state: "", country: region?.defaultCountry ?? "IN" });
   const refreshRates = useCallback(async (state: string, country: string) => {
     setDestination({ state, country });
-    if (!state) return;
+    if (!state || digital?.digitalOnly) return;
     try {
       const res = await fetch("/api/storefront/checkout/shipping-rates", {
         method: "POST",
@@ -60,12 +63,15 @@ export function CheckoutContainer({ cart, tax = { kind: "none" }, shippingRates:
     } catch {
       // Keep the options already shown; placing the order re-checks them on the server.
     }
-  }, []);
+  }, [digital?.digitalOnly]);
   const [summaryOpen, setSummaryOpen] = useState(false);
 
-  const firstMethod = paymentOptions.methods ? (paymentOptions.methods[0] === "razorpay" ? "online" : paymentOptions.methods[0]) : paymentOptions.codEnabled ? "cod" : "online";
+  // Digital items are prepaid only (owner decision 2026-12-06): COD is never offered when the cart holds one.
+  const noCod = Boolean(digital?.hasDigital);
+  const onlineMethods = paymentOptions.methods?.filter((m) => !(noCod && m === "cod"));
+  const firstMethod = onlineMethods ? (onlineMethods[0] === "razorpay" ? "online" : onlineMethods[0]) : paymentOptions.codEnabled && !noCod ? "cod" : "online";
   const [paymentMethod, setPaymentMethod] = useState<"cod" | "online" | "stripe" | "paypal">(firstMethod ?? "cod");
-  const codOffered = paymentOptions.methods ? paymentOptions.methods.includes("cod") : paymentOptions.codEnabled;
+  const codOffered = !noCod && (paymentOptions.methods ? paymentOptions.methods.includes("cod") : paymentOptions.codEnabled);
   const codFeePaise = paymentMethod === "cod" && codOffered ? paymentOptions.codFeePaise : 0;
 
   const shippingPaise = shippingRates.find((r) => r.method === shippingMethod)?.amount ?? shippingRates[0]?.amount ?? 0;
@@ -124,6 +130,7 @@ export function CheckoutContainer({ cart, tax = { kind: "none" }, shippingRates:
           savedAddresses={savedAddresses ?? []}
           customerEmail={customerEmail ?? ""}
           signedIn={signedIn ?? false}
+          digital={digital}
           region={region}
           display={display}
           countryPicker={countryPicker}

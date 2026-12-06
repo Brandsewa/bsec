@@ -14,6 +14,8 @@ export const EMAIL_CLASS: Record<string, EmailClass> = {
   order_confirmation: "transactional",
   order_shipped: "transactional",
   order_delivered: "transactional",
+  digital_delivery: "transactional",
+  digital_updated: "transactional",
   order_rto: "transactional",
   return_requested: "transactional",
   refund_processed: "transactional",

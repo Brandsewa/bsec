@@ -15,6 +15,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ProductSavesCard } from "../../../components/wishlist/product-saves-card.tsx";
 import { SeoCard } from "../../../components/seo-card.tsx";
 import { VariantBuilderCard } from "../../../components/product/variant-builder.tsx";
+import { DigitalFilesCard } from "../../../components/product/digital-files-card.tsx";
+import { ProductKindCard } from "../../../components/product/product-kind-card.tsx";
 import { CustomFieldsCard } from "../../../components/product/custom-fields-card.tsx";
 import { CopyableId, SimpleSelect } from "@bs/ui";
 import { formatProductId } from "@bs/contracts";
@@ -100,6 +102,7 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
   const [shortDescription, setShortDescription] = useState(product.shortDescription ?? "");
   const [descriptionJson, setDescriptionJson] = useState<RichDescription | null>(() => initialProductDescription(product.descriptionJson));
   const [tags, setTags] = useState(product.tags.join(", "));
+  const [kind, setKind] = useState<"physical" | "digital">(product.kind === "digital" ? "digital" : "physical");
   const [requiresShipping, setRequiresShipping] = useState(product.requiresShipping);
   const [priceOnRequest, setPriceOnRequest] = useState(Boolean(product.priceOnRequest));
   const [returnable, setReturnable] = useState(product.returnable ?? true);
@@ -213,9 +216,10 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean),
-      requiresShipping,
+      kind,
+      requiresShipping: kind === "digital" ? false : requiresShipping,
       priceOnRequest,
-      returnable,
+      returnable: kind === "digital" ? false : returnable,
       isFeatured,
       taxClassId: taxClassId || null,
       hsn: hsn.trim() || null,
@@ -431,7 +435,18 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
             primaryCategoryError={errors["primaryCategory"]}
           />
 
+          <ProductKindCard
+            kind={kind}
+            onChange={(k) => {
+              setKind(k);
+              setRequiresShipping(k === "physical");
+              setReturnable(k === "physical");
+            }}
+          />
+          {kind === "digital" ? <DigitalFilesCard productId={product.id} /> : null}
+
           {/* Returns & Policy Card */}
+          {kind === "digital" ? null : (
           <Card>
             <CardHeader>
               <CardTitle className="text-base font-semibold">Returns & Policy</CardTitle>
@@ -458,10 +473,13 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
             </CardContent>
           </Card>
 
+          )}
+
           {/* Stock / Inventory Summary */}
           <StockSummary product={product} onManage={() => go("/inventory")} />
 
           {/* Shipping Card */}
+          {kind === "digital" ? null : (
           <Card>
             <CardHeader>
               <CardTitle className="text-base font-semibold">Shipping</CardTitle>
@@ -485,6 +503,8 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
               </Field>
             </CardContent>
           </Card>
+
+          )}
 
           {/* Tax & GST Card */}
           <Card>

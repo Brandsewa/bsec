@@ -1,4 +1,4 @@
-import { Bot, BellRing, CornerDownRight, SearchCheck, Mail, CreditCard, Globe, Heart,
+import { Bot, BellRing, Download, CornerDownRight, SearchCheck, Mail, CreditCard, Globe, Heart,
   ListPlus, Puzzle, HardDrive, History, Landmark, LayoutDashboard, LifeBuoy, Receipt, RotateCcw, ShoppingBag, ShoppingCart, Sparkles, Store, Truck, UserCheck, UserCog } from "lucide-react";
 import type { ComponentType } from "react";
 import { hasPermission, type StorePermission } from "@bs/auth/permissions";
@@ -52,6 +52,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
       { id: "checkout", label: "Checkout", href: "/settings/checkout", description: "Fields, account options, recovery", icon: ShoppingCart, perm: "checkout.manage" },
       { id: "customer-accounts", label: "Customer accounts", href: "/settings/customer-accounts", description: "Sign-in methods, returns, portal", icon: UserCheck, perm: "checkout.manage" },
       { id: "wishlist", label: "Wishlist", href: "/settings/wishlist", description: "Saved products, alerts, sharing", icon: Heart, perm: "settings.write" },
+      { id: "digital", label: "Digital products", href: "/settings/digital", description: "Downloads, access, consent", icon: Download, perm: "settings.write" },
       { id: "payments", label: "Payments", href: "/settings/payments", description: "COD and online gateways", icon: CreditCard, perm: "payments.manage" },
       { id: "apps", label: "Apps", href: "/settings/apps", description: "Install features for your store", icon: Puzzle, perm: "apps.manage" },
       { id: "ai-access", label: "AI access", href: "/settings/ai-access", description: "Connect Claude and set what it can do", icon: Bot, perm: "ai.manage" },
