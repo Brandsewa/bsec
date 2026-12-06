@@ -69,6 +69,9 @@ export interface EmailData {
   refundAmount?: number | undefined;
   /** Link back to the cart, for the abandoned-cart reminder. */
   cartUrl?: string | undefined;
+  /** Digital delivery (ADR-060): what the buyer can now download and where to find it. */
+  digitalItems?: Array<{ title: string; variant?: string | null | undefined }> | undefined;
+  libraryUrl?: string | undefined;
   [key: string]: unknown;
 }
 
@@ -292,7 +295,30 @@ function shippedParcelBlock(d: EmailData): { html: string; text: string } | null
   return { html, text };
 }
 
+/** The list of digital items and the button to the buyer's library (sign-in required). */
+function digitalItemsBlock(d: EmailData): { html: string; text: string } | null {
+  const items = d.digitalItems ?? [];
+  const link = d.libraryUrl && /^https?:\/\/\S+$/i.test(d.libraryUrl) ? d.libraryUrl : null;
+  if (items.length === 0 && !link) return null;
+  const line = (it: { title: string; variant?: string | null | undefined }) => `${it.title}${it.variant && it.variant !== "Default" ? ` (${it.variant})` : ""}`;
+  const html =
+    (items.length > 0 ? `<ul style="margin:0 0 14px;padding-left:18px;font-size:%%fs%%;line-height:1.6;color:%%text%%">${items.map((it) => `<li>${escapeHtml(line(it))}</li>`).join("")}</ul>` : "") +
+    (link ? button("Go to my downloads", link) : "");
+  const text = [items.length > 0 ? items.map((it) => `- ${line(it)}`).join("\n") : "", link ? `Your downloads (sign in required): ${link}` : ""].filter(Boolean).join("\n\n");
+  return { html, text };
+}
+
 const TEMPLATES: Record<string, Builder> = {
+  digital_delivery: orderEmail({
+    title: "Your download is ready",
+    intro: (d) => `Thank you! Your digital purchase${d.order ? ` from order ${d.order.number}` : ""} is ready. Sign in to your account to download it.`,
+    after: digitalItemsBlock,
+  }),
+  digital_updated: orderEmail({
+    title: "Your download was updated",
+    intro: () => "The files for something you bought have been updated. The new version is waiting in your account.",
+    after: digitalItemsBlock,
+  }),
   order_confirmation: orderEmail({
     title: "Thank you for your order!",
     intro: (d) => `We have received your order${d.order ? ` ${d.order.number}` : ""} and will let you know when it ships.`,

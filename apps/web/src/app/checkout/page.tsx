@@ -2,7 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import { headers, cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { buildBeginCheckoutEvent, getClientIp, recordServerEvent, getCustomerAddresses, getCustomerProfile, evaluateStorefrontAccess, getOrCreateCart, getTenantShippingRates, getStorefrontCheckoutOptions, getStorefrontCheckoutConsent, getCheckoutTurnstileSiteKey, getCheckoutTax } from "@bs/domain";
+import { buildBeginCheckoutEvent, getClientIp, recordServerEvent, getCustomerAddresses, getCustomerProfile, evaluateStorefrontAccess, getOrCreateCart, getTenantShippingRates, getStorefrontCheckoutOptions, getStorefrontCheckoutConsent, getCheckoutTurnstileSiteKey, getCheckoutTax, getStorefrontDigitalCheckout } from "@bs/domain";
 import { accountContext } from "@/server/customer-session.ts";
 import { server } from "@/server/runtime.ts";
 import { getCachedDefaultPages } from "@/server/cached-storefront.ts";
@@ -56,7 +56,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   // The store's own shipping options, priced by the same function the order uses, so the total shown is the total charged.
   const options = await getStorefrontCheckoutOptions(rt, access.tenantId, cart.marketId);
   const cartMarket = marketCtx.markets.find((m) => m.id === cart.marketId);
-  const rates = await getTenantShippingRates(rt._db.db, access.tenantId, cart.subtotal, cartMarket ? { market: { id: cartMarket.id, isBase: cartMarket.isBase }, destination: { country: options.defaultCountry } } : {});
+  // Digital items (ADR-060): a cart that ships nothing needs no shipping options, address or COD.
+  const digital = await getStorefrontDigitalCheckout(rt, access.tenantId, cart.items.map((i) => i.variantId));
+  const rates = digital.digitalOnly ? [] : await getTenantShippingRates(rt._db.db, access.tenantId, cart.subtotal, cartMarket ? { market: { id: cartMarket.id, isBase: cartMarket.isBase }, destination: { country: options.defaultCountry } } : {});
   const shippingRates = rates.map((r) => ({
     method: r.method,
     title: r.title,
@@ -126,7 +128,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         </p>
       ) : null}
 
-      <CheckoutContainer cart={cart} tax={tax} shippingRates={shippingRates} paymentOptions={paymentOptions} consent={consent} savedAddresses={savedAddresses} customerEmail={customerEmail} signedIn={Boolean(account)} region={region} display={options.display} countryPicker={countryPicker} turnstileSiteKey={turnstileSiteKey} turnstileBridgeOrigin={turnstileSiteKey && challenge.mode === "bridge" ? challenge.origin : null} />
+      <CheckoutContainer cart={cart} tax={tax} shippingRates={shippingRates} paymentOptions={paymentOptions} consent={consent} savedAddresses={savedAddresses} customerEmail={customerEmail} signedIn={Boolean(account)} digital={digital.hasDigital ? digital : undefined} region={region} display={options.display} countryPicker={countryPicker} turnstileSiteKey={turnstileSiteKey} turnstileBridgeOrigin={turnstileSiteKey && challenge.mode === "bridge" ? challenge.origin : null} />
 
       {copy.showTrustBadges ? (
         <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">

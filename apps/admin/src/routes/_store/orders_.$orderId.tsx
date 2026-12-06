@@ -15,6 +15,7 @@ import { orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { downloadOrderInvoicePdf } from "../../lib/invoice-download.ts";
 import { StatusBadge, money } from "../../components/order-parts.tsx";
+import { DigitalDeliveryCard } from "../../components/order/digital-delivery-card.tsx";
 import { REFUND_STATUS_LABELS, RefundActions } from "../../components/refund-actions.tsx";
 import { REFUND_REASON_LABELS, refundCode } from "../../lib/refund-labels.ts";
 
@@ -464,6 +465,8 @@ function OrderDetailPage() {
               ))}
             </CardContent>
           </Card>
+
+          <DigitalDeliveryCard orderId={orderId} canWrite={can("orders.write")} />
 
           {invoices.length > 0 ? (
             <Card>

@@ -163,6 +163,8 @@ export interface StorefrontProductDetail {
   tags: string[];
   seo: unknown;
   requiresShipping: boolean;
+  /** 'digital' products are delivered from the buyer's account (ADR-060). */
+  kind?: "physical" | "digital";
   isFeatured: boolean;
   priceOnRequest: boolean;
   ratingAvg: string;
@@ -516,6 +518,7 @@ export async function getStorefrontProduct(
       tags: p.tags,
       seo: p.seo,
       requiresShipping: p.requiresShipping,
+      kind: p.kind === "digital" ? "digital" : "physical",
       isFeatured: p.isFeatured,
       priceOnRequest: Boolean(p.priceOnRequest),
       ratingAvg: p.ratingAvg,

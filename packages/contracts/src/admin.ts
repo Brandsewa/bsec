@@ -9,6 +9,7 @@ import { analyticsContract } from "./analytics.ts";
 import { ConsentSettings } from "./consent.ts";
 import { blogContract } from "./blog.ts";
 import { adminWishlistContract } from "./wishlist.ts";
+import { adminDigitalContract } from "./digital.ts";
 import { adminSearchContract } from "./search.ts";
 import { storeNotificationsContract } from "./notifications.ts";
 import { UNIT_SYSTEMS, WEIGHT_UNITS } from "./units.ts";
@@ -544,6 +545,7 @@ export const Product = z.object({
   taxClassId: z.string().uuid().nullable().optional(),
   hsn: z.string().nullable().optional(),
   requiresShipping: z.boolean(),
+  kind: z.enum(["physical", "digital"]).default("physical"),
   isFeatured: z.boolean(),
   publishedAt: z.string().nullable().optional(),
   priceOnRequest: z.boolean().default(false),
@@ -1433,6 +1435,7 @@ export const BulkProductPatch = z.object({
   productType: z.string().max(100).optional(),
   tags: z.array(z.string().max(60)).max(100).optional(),
   requiresShipping: z.boolean().optional(),
+  kind: z.enum(["physical", "digital"]).optional(),
   isFeatured: z.boolean().optional(),
   priceOnRequest: z.boolean().optional(),
   returnable: z.boolean().optional(),
@@ -2931,6 +2934,7 @@ export const adminContract = {
           productType: z.string().optional(),
           tags: z.array(z.string()).default([]),
           requiresShipping: z.boolean().default(true),
+          kind: z.enum(["physical", "digital"]).default("physical"),
           isFeatured: z.boolean().default(false),
           priceOnRequest: z.boolean().default(false),
           returnable: z.boolean().default(true),
@@ -2983,6 +2987,7 @@ export const adminContract = {
           productType: z.string().optional(),
           tags: z.array(z.string()).optional(),
           requiresShipping: z.boolean().optional(),
+          kind: z.enum(["physical", "digital"]).optional(),
           isFeatured: z.boolean().optional(),
           priceOnRequest: z.boolean().optional(),
           returnable: z.boolean().optional(),
@@ -5724,5 +5729,6 @@ export const adminContract = {
   analytics: analyticsContract,
   blog: blogContract,
   wishlist: adminWishlistContract,
+  digital: adminDigitalContract,
   notifications: storeNotificationsContract,
 };

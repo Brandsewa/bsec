@@ -26,14 +26,16 @@ import { CUSTOMER_COOKIE_NAME } from "@/server/customer-session.ts";
 const PlaceOrderSchema = z.object({
   email: z.string().email("Valid email is required"),
   // Phone and postal code are checked per country on the server (India keeps its exact rules, ADR-040).
-  phone: z.string().trim().min(7, "Phone number required").max(20),
+  // Required for anything that ships; a cart of only digital items needs no phone unless the store asks (checked in placeOrder).
+  phone: z.string().trim().max(20).default(""),
   country: z.string().trim().length(2).optional(),
   fullName: z.string().min(1, "Full name is required"),
-  addressLine1: z.string().min(1, "Address line 1 is required"),
+  // The delivery address fields are checked in placeOrder, because only it knows whether the cart ships anything.
+  addressLine1: z.string().default(""),
   addressLine2: z.string().optional(),
-  city: z.string().min(1, "City is required"),
+  city: z.string().default(""),
   state: z.string().min(1, "State is required"),
-  pincode: z.string().trim().min(2, "Postal code required").max(12),
+  pincode: z.string().trim().max(12).default(""),
   // The method id of one of the store's own shipping rates (as listed on the checkout page).
   shippingMethod: z.string().min(1).max(64).optional(),
   paymentMethod: z.enum(["cod", "razorpay", "stripe", "paypal", "online"]).default("cod"),
@@ -41,6 +43,7 @@ const PlaceOrderSchema = z.object({
   // Cloudflare Turnstile token; checked only when the store platform has both Turnstile keys set (audit A3-04).
   turnstileToken: z.string().max(4096).optional(),
   termsConsent: z.boolean().optional(),
+  digitalConsent: z.boolean().optional(),
   marketingConsent: z.boolean().optional(),
   // A business buyer: company name, and the GSTIN when they want it on the invoice.
   // A guest ticked "Create an account": after the order is placed we send them the usual set-your-password email.
@@ -179,6 +182,7 @@ export async function POST(req: Request) {
       paymentMethod,
       notes: parsed.data.notes,
       termsConsent: parsed.data.termsConsent,
+      digitalConsent: parsed.data.digitalConsent,
       marketingConsent: parsed.data.marketingConsent,
       businessOrder: parsed.data.businessOrder,
       shipTo: parsed.data.shipTo ? { ...parsed.data.shipTo, email: parsed.data.shipTo.email || undefined } : undefined,

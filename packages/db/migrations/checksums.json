@@ -123,5 +123,6 @@
   "0127_refund_approval.sql": "42644c43615dbcf5ac10960a37c1c4fe552eb2ade6042a871d9ec438e381c08d",
   "0128_order_gst_status.sql": "43c947ca7f38c9a6e1c3371bee0ec61f01fd8cf39a618a461b4d17908e6178a9",
   "0129_wishlist.sql": "e526d580fb2aa773ecec5cfa63045d06d10063f5f85ace7591761846e65cab0a",
-  "0130_editable_store_roles.sql": "cd80cef43163b54f2e725806079d590587ba0e7baa2403262d2d8080c969759b"
+  "0130_editable_store_roles.sql": "cd80cef43163b54f2e725806079d590587ba0e7baa2403262d2d8080c969759b",
+  "0131_digital_products.sql": "7eec7e48c5b415de5e0f4c2e8a37775cc78fb303973f18468ce37aafae73e5f7"
 }

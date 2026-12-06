@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, like, sql, type SQL } from "drizzle-orm";
+import { revokeDigitalForOrder } from "../digital/revoke.ts";
 import { QUEUE_NAMES, schema, withTenant, type Db } from "@bs/db";
 import { RazorpayProvider, StripeProvider } from "@bs/payments";
 import { getTenantPaymentSecrets } from "../payments/credentials.ts";
@@ -245,6 +246,8 @@ async function complete(rt: Runtime, ctx: TenantContext, tx: Tx, refund: RefundR
         { type: full ? "payment.refund" : "payment.partial_refund", intentId: intent.id, amount: refund.amount, reason: refund.reason ?? "Refund" },
         tx,
       );
+      // A fully refunded order no longer owns its downloads (ADR-060). A partial refund leaves access; staff can revoke by hand.
+      if (full) await revokeDigitalForOrder(tx, ctx.tenantId, refund.orderId, "refund");
     }
   }
   const now = new Date();

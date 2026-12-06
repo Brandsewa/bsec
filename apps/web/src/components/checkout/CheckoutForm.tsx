@@ -129,6 +129,8 @@ function addressFields(a: SavedCheckoutAddress) {
   };
 }
 
+import type { StorefrontDigitalCheckout } from "@bs/domain";
+
 export interface CheckoutFormProps {
   /** The signed-in shopper's saved addresses, default first; empty for a guest. */
   savedAddresses?: SavedCheckoutAddress[];
@@ -136,6 +138,8 @@ export interface CheckoutFormProps {
   customerEmail?: string;
   /** True when a customer is signed in: no Login link, no Create an account box. */
   signedIn?: boolean;
+  /** Set when the cart holds digital items: prepaid only, signed in, and (digital-only) no address or shipping. */
+  digital?: StorefrontDigitalCheckout | undefined;
 
   cart: StorefrontCart;
   shippingRates: CheckoutShippingRate[];
@@ -164,6 +168,7 @@ export function CheckoutForm({
   savedAddresses = [],
   customerEmail = "",
   signedIn = false,
+  digital,
   cart,
   shippingRates,
   paymentOptions,
@@ -257,9 +262,13 @@ export function CheckoutForm({
   // Method
   const [internalShippingMethod, setInternalShippingMethod] = useState<string>(shippingRates[0]?.method ?? "");
   const shippingMethod = controlledShippingMethod ?? internalShippingMethod;
-  const available: PaymentChoice[] = paymentOptions.methods
+  const digitalOnly = digital?.digitalOnly === true;
+  const hasDigital = digital?.hasDigital === true;
+  const allMethods: PaymentChoice[] = paymentOptions.methods
     ? paymentOptions.methods.map((m) => (m === "razorpay" ? "online" : m))
     : [...(paymentOptions.codEnabled ? (["cod"] as const) : []), ...(paymentOptions.onlineAvailable ? (["online"] as const) : [])];
+  // Digital items are prepaid only (owner decision 2026-12-06).
+  const available = hasDigital ? allMethods.filter((m) => m !== "cod") : allMethods;
   const [internalPaymentMethod, setInternalPaymentMethod] = useState<PaymentChoice>(available[0] ?? "cod");
   const paymentMethod = controlledPaymentMethod ?? internalPaymentMethod;
   const setPaymentMethod = (method: PaymentChoice) => {
@@ -271,6 +280,7 @@ export function CheckoutForm({
   const [notes, setNotes] = useState("");
   const [notesOpen, setNotesOpen] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [digitalAccepted, setDigitalAccepted] = useState(false);
   const [marketingAccepted, setMarketingAccepted] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -346,21 +356,34 @@ export function CheckoutForm({
 
     // Phone and postal code are checked for the country being shipped to (India keeps its exact rules).
     const cleanPhone = phone.replace(/\D/g, "");
-    const phoneIssue = phoneProblem(country, phone);
+    const phoneIssue = digitalOnly && !phone.trim() ? null : phoneProblem(country, phone);
     if (phoneIssue) {
       setError(country === "IN" ? "Please enter a valid 10-digit Indian mobile number" : phoneIssue);
       return;
     }
 
     const cleanPincode = pincode.trim();
-    const postalIssue = postalCodeProblem(country, cleanPincode);
+    const postalIssue = digitalOnly ? null : postalCodeProblem(country, cleanPincode);
     if (postalIssue) {
       setError(country === "IN" ? "Please enter a valid 6-digit Indian Pincode" : postalIssue);
       return;
     }
 
-    if (!fullName.trim() || !addressLine1.trim() || !city.trim() || !state.trim()) {
+    if (hasDigital && !signedIn) {
+      setError("Please sign in to buy digital items. Your downloads are kept in your account.");
+      return;
+    }
+    if (digitalOnly) {
+      if (!fullName.trim() || !state.trim()) {
+        setError("Please enter your name and choose your state or region");
+        return;
+      }
+    } else if (!fullName.trim() || !addressLine1.trim() || !city.trim() || !state.trim()) {
       setError("Please fill in all required shipping address fields");
+      return;
+    }
+    if (digital?.consentText && !digitalAccepted) {
+      setError("Please tick the box to confirm your digital items are delivered now and cannot be returned");
       return;
     }
 
@@ -377,7 +400,7 @@ export function CheckoutForm({
     }
 
     const cleanShipPhone = shipPhone.replace(/\D/g, "");
-    if (shipDifferent) {
+    if (shipDifferent && !digitalOnly) {
       if (!shipName.trim() || !shipAddress1.trim() || !shipCity.trim() || !shipState.trim()) {
         setError("Please fill in all required shipping address fields");
         return;
@@ -425,17 +448,17 @@ export function CheckoutForm({
           email: email.trim(),
           phone: cleanPhone,
           fullName: fullName.trim(),
-          addressLine1: addressLine1.trim(),
-          city: city.trim(),
+          addressLine1: digitalOnly ? "" : addressLine1.trim(),
+          city: digitalOnly ? "" : city.trim(),
           state: state.trim(),
-          pincode: cleanPincode,
+          pincode: digitalOnly ? "" : cleanPincode,
           country,
           shippingMethod,
           paymentMethod,
           notes: notes.trim() || undefined,
           createAccount: !signedIn && createAccount ? true : undefined,
           businessOrder: isBusiness ? { companyName: companyName.trim(), taxId: taxId || undefined } : undefined,
-          shipTo: shipDifferent
+          shipTo: shipDifferent && !digitalOnly
             ? {
                 fullName: shipName.trim(),
                 email: shipEmail.trim() || undefined,
@@ -448,6 +471,7 @@ export function CheckoutForm({
               }
             : undefined,
           termsConsent: consent.termsRequired ? termsAccepted : undefined,
+          digitalConsent: digital?.consentText ? digitalAccepted : undefined,
           marketingConsent: consent.marketing ? marketingAccepted : undefined,
           turnstileToken: turnstileSiteKey ? (turnstileToken ?? undefined) : undefined,
         }),
@@ -526,7 +550,7 @@ export function CheckoutForm({
             <TextField id="checkout-fullname" name="name" autoComplete="name" label="Full name *" required value={fullName} onChange={setFullName} />
           </div>
           <TextField id="checkout-email" name="email" autoComplete="email" label="Email address *" type="email" required value={email} onChange={setEmail} />
-          <PhoneField id="checkout-phone" section={shipDifferent ? "billing" : "shipping"} label="Phone number *" value={phone} onChange={setPhone} country={country} />
+          <PhoneField id="checkout-phone" section={shipDifferent ? "billing" : "shipping"} label={digitalOnly ? "Phone number (optional)" : "Phone number *"} value={phone} onChange={setPhone} country={country} required={!digitalOnly} />
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5">
@@ -591,13 +615,15 @@ export function CheckoutForm({
       {/* 2. Billing and shipping address; one form, or two when the order ships elsewhere */}
       <section className={CARD}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">{shipDifferent ? "Billing Address" : "Billing & Shipping Address"}</h2>
-          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-            <input type="checkbox" checked={shipDifferent} onChange={(e) => setShipDifferent(e.target.checked)} className="h-3.5 w-3.5 rounded border-border/70" />
-            Ship to a different address?
-          </label>
+          <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">{digitalOnly ? "Billing details" : shipDifferent ? "Billing Address" : "Billing & Shipping Address"}</h2>
+          {digitalOnly ? null : (
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+              <input type="checkbox" checked={shipDifferent} onChange={(e) => setShipDifferent(e.target.checked)} className="h-3.5 w-3.5 rounded border-border/70" />
+              Ship to a different address?
+            </label>
+          )}
         </div>
-        {savedAddresses.length > 0 && addrMode === "saved" ? (
+        {!digitalOnly && savedAddresses.length > 0 && addrMode === "saved" ? (
           <div className="space-y-2" data-testid="saved-addresses">
             {savedAddresses.filter((a) => a.id === selectedId).map((a) => (
               <SavedAddressCard key={a.id} a={a} chosen onPick={pickSaved} onEdit={() => setAddrMode("form")} />
@@ -649,7 +675,7 @@ export function CheckoutForm({
           </div>
         ) : (
           <>
-            {savedAddresses.length > 0 ? (
+            {!digitalOnly && savedAddresses.length > 0 ? (
               <button type="button" onClick={() => { const a = savedAddresses.find((x) => x.id === selectedId) ?? savedAddresses.find((x) => addressFields(x).state); if (a) pickSaved(a); }} className="mb-2.5 text-sm font-semibold text-foreground hover:opacity-70 transition-opacity">
                 Use a saved address
               </button>
@@ -658,6 +684,7 @@ export function CheckoutForm({
           section={shipDifferent ? "billing" : "shipping"}
           idPrefix="checkout"
           showName={false}
+          regionOnly={digitalOnly}
           country={country}
           countries={countryPicker ? [country] : region.countries}
           onCountryChange={(c) => changeCountry(c, setCountry, setState)}
@@ -674,7 +701,7 @@ export function CheckoutForm({
         )}
       </section>
 
-      {shipDifferent ? (
+      {shipDifferent && !digitalOnly ? (
         <section data-testid="shipping-address-fields" className={CARD}>
           <h2 className="mb-2.5 text-base font-semibold tracking-tight text-foreground sm:text-lg">Shipping Address</h2>
           <div className="space-y-3">
@@ -705,7 +732,8 @@ export function CheckoutForm({
         </section>
       ) : null}
 
-      {/* 3. Shipping Method: the store's own options and prices */}
+      {/* 3. Shipping Method: the store's own options and prices (nothing ships for a digital-only cart) */}
+      {digitalOnly ? null : (
       <section className={CARD}>
         <h2 className="mb-3 text-base font-semibold tracking-tight text-foreground sm:text-lg">{display.shippingTitle}</h2>
         <div className="grid grid-cols-1 gap-2">
@@ -735,6 +763,7 @@ export function CheckoutForm({
           ))}
         </div>
       </section>
+      )}
 
       {/* 4. Payment Method: only what this store can really take */}
       <section className={CARD}>
@@ -798,7 +827,9 @@ export function CheckoutForm({
 
           {noPaymentMethod && (
             <p className="text-sm text-muted-foreground" role="alert">
-              This store is not taking orders online right now. Please contact the store to place your order.
+              {hasDigital
+                ? "Digital items are paid online, and this store has not switched on online payment yet. Please contact the store."
+                : "This store is not taking orders online right now. Please contact the store to place your order."}
             </p>
           )}
         </div>
@@ -832,6 +863,27 @@ export function CheckoutForm({
           />
         </div>
       </section>
+
+      {hasDigital ? (
+        <section className={CARD} data-testid="digital-notice">
+          <h2 className="mb-1.5 text-base font-semibold tracking-tight text-foreground sm:text-lg">{digitalOnly ? "Digital delivery" : "Digital items in your order"}</h2>
+          <p className="text-sm text-muted-foreground">
+            {digitalOnly ? "Your files are available in your account right after payment, and we email you a link. " : "Your digital items are available in your account right after payment; the rest of your order ships. "}
+            Digital items are paid online only.
+          </p>
+          {signedIn ? null : (
+            <p className="mt-2 text-sm text-foreground" role="status">
+              Please <a href="/account/login?next=/checkout" className="font-semibold underline">sign in or create an account</a> to continue. Your downloads are kept there.
+            </p>
+          )}
+          {digital?.consentText ? (
+            <label className="mt-3 flex items-start gap-3 text-sm text-foreground">
+              <input type="checkbox" checked={digitalAccepted} onChange={(e) => setDigitalAccepted(e.target.checked)} required className="mt-0.5 h-4 w-4 rounded border-border/70" />
+              <span>{digital.consentText}</span>
+            </label>
+          ) : null}
+        </section>
+      ) : null}
 
       {/* 6. Consent: one terms box that also covers order emails, plus the optional marketing box */}
       <section className="space-y-3">
@@ -1041,7 +1093,10 @@ function AddressFields({
   countries = ["IN"],
   onCountryChange,
   section,
+  regionOnly = false,
 }: {
+  /** Digital-only cart: only country and state are asked (the state decides the tax). */
+  regionOnly?: boolean;
   section: AutofillSection;
   idPrefix: string;
   values: Record<AddressKey, string>;
@@ -1073,9 +1128,9 @@ function AddressFields({
         </div>
       ) : null}
       {showName ? <TextField id={`${idPrefix}-fullname`} {...ac("name")} label="Full name *" required value={values.fullName} onChange={(v) => onChange("fullName", v)} /> : null}
-      <TextField id={`${idPrefix}-address1`} {...ac("address-line1")} label={indian ? "Address (flat, building, street) *" : "Address (street, apartment) *"} required value={values.addressLine1} onChange={(v) => onChange("addressLine1", v)} />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <TextField id={`${idPrefix}-city`} {...ac("address-level2")} label="City *" required value={values.city} onChange={(v) => onChange("city", v)} />
+      {regionOnly ? null : <TextField id={`${idPrefix}-address1`} {...ac("address-line1")} label={indian ? "Address (flat, building, street) *" : "Address (street, apartment) *"} required value={values.addressLine1} onChange={(v) => onChange("addressLine1", v)} />}
+      <div className={`grid grid-cols-1 gap-3 ${regionOnly ? "" : "sm:grid-cols-3"}`}>
+        {regionOnly ? null : <TextField id={`${idPrefix}-city`} {...ac("address-level2")} label="City *" required value={values.city} onChange={(v) => onChange("city", v)} />}
         {indian || regions.length > 0 ? (
           <div className="relative">
             <select id={`${idPrefix}-state`} {...ac("address-level1")} value={values.state} required onChange={(e) => onChange("state", e.target.value)} className={`${FIELD_CLASS} appearance-none pr-8`}>
@@ -1096,7 +1151,7 @@ function AddressFields({
         ) : (
           <TextField id={`${idPrefix}-state`} {...ac("address-level1")} label={regionLabel} required value={values.state} onChange={(v) => onChange("state", v)} />
         )}
-        <TextField
+        {regionOnly ? null : <TextField
           id={`${idPrefix}-pincode`}
           {...ac("postal-code")}
           inputMode={indian ? "numeric" : "text"}
@@ -1107,7 +1162,7 @@ function AddressFields({
           error={indian ? "Enter a 6-digit pincode." : undefined}
           value={values.pincode}
           onChange={(v) => onChange("pincode", indian ? v.replace(/\D/g, "") : v.toUpperCase())}
-        />
+        />}
       </div>
     </div>
   );

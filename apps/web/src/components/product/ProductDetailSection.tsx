@@ -142,7 +142,11 @@ export function ProductDetailSection({
       // eslint-disable-next-line @next/next/no-img-element
       <img src={paymentImageUrl ?? "/secure-payment.svg"} alt={options.paymentImageAlt || "Secure payment"} loading="lazy" className="h-auto w-full max-w-md self-start" />
     ) : null,
-    delivery: options.showDeliveryEstimate ? (
+    delivery: product.kind === "digital" ? (
+      <p className="text-sm text-muted-foreground" data-testid="digital-delivery-note">
+        Instant digital delivery after payment. Find it under Downloads in your account; we also email you a link. Digital items cannot be returned once delivered.
+      </p>
+    ) : options.showDeliveryEstimate ? (
       <DeliveryEstimate
         cutoffHour={options.cutoffHour ?? 14}
         deliveryDays={options.deliveryDays ?? 3}
