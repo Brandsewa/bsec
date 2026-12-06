@@ -19,6 +19,8 @@ export interface DomainRow {
 }
 
 const LIVE = new Set(["active", "degraded"]);
+/** The store's own platform address: provisioning writes "subdomain", the column default is "platform_subdomain". */
+const PLATFORM_TYPES = new Set(["subdomain", "platform_subdomain"]);
 
 /**
  * Pure rule: the hostname `requested` should be redirected to, or null. `all` is every domain of the same store.
@@ -27,7 +29,7 @@ const LIVE = new Set(["active", "degraded"]);
 export function canonicalHostFor(requested: string, all: readonly DomainRow[]): string | null {
   const host = normalizeHost(requested);
   const current = all.find((d) => normalizeHost(d.hostname) === host);
-  if (!current || (current.type !== "custom" && current.type !== "platform_subdomain")) return null;
+  if (!current || (current.type !== "custom" && !PLATFORM_TYPES.has(current.type))) return null;
   // A custom domain moves only while it is itself live; the platform address always moves once the primary is live.
   if (current.type === "custom" && !LIVE.has(current.status)) return null;
   const primary = all.find((d) => d.isPrimary);
@@ -45,7 +47,7 @@ export async function findCanonicalHost(db: Db, requested: string): Promise<stri
   if (hit && Date.now() - hit.at < TTL_MS) return hit.to;
   const [row] = await db.select({ tenantId: schema.domains.tenantId, type: schema.domains.type }).from(schema.domains).where(eq(schema.domains.hostname, host)).limit(1);
   let to: string | null = null;
-  if (row && (row.type === "custom" || row.type === "platform_subdomain")) {
+  if (row && (row.type === "custom" || PLATFORM_TYPES.has(row.type))) {
     const siblings = await db
       .select({ hostname: schema.domains.hostname, type: schema.domains.type, status: schema.domains.status, isPrimary: schema.domains.isPrimary })
       .from(schema.domains)
