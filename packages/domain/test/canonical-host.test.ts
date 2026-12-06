@@ -24,6 +24,12 @@ describe("canonicalHostFor", () => {
     expect(canonicalHostFor("shop.com", [d("shop.com"), d("shop.bcom.si", { type: "platform_subdomain", isPrimary: true })])).toBeNull();
   });
 
+  it("treats the provisioned type \"subdomain\" as the platform address too", () => {
+    const platform = d("shop.bcom.si", { type: "subdomain" });
+    expect(canonicalHostFor("shop.bcom.si", [www, platform])).toBe("www.shop.com");
+    expect(canonicalHostFor("shop.bcom.si", [platform, d("www.shop.com", { status: "awaiting_dns" })])).toBeNull();
+  });
+
   it("keeps the platform address working until the custom domain is primary and live", () => {
     const platform = d("shop.bcom.si", { type: "platform_subdomain", isPrimary: true });
     expect(canonicalHostFor("shop.bcom.si", [platform])).toBeNull();
