@@ -560,7 +560,7 @@ export const ProductDetailSchema = z.object({
         /** "custom_field" shows the product's own value of the custom field `fieldKey` (hidden when the product has none); "static" shows `text`. */
         source: z.enum(["static", "custom_field"]).default("static"),
         fieldKey: z.string().max(80).optional(),
-        text: z.string().max(2000).optional(),
+        text: z.string().max(20000).optional(),
       }),
     )
     .max(8)
@@ -1304,7 +1304,7 @@ export const TabsSectionSchema = z.object({
         title: z.string().min(1).max(80),
         icon: iconNameSchema.optional(),
         /** Markdown: **bold**, *italic*, [link](url), lists, line breaks. `{{field:key}}` pulls in that product custom field. */
-        content: z.string().max(5000).default(""),
+        content: z.string().max(20000).default(""),
       }),
     )
     .min(1)

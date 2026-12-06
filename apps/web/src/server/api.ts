@@ -56,6 +56,7 @@ import {
   setMarketTaxRules,
   acknowledgeMarketCompliance,
   setMarketProductVisibility,
+  listMarketProductVisibility,
   saveCashfreeCredentials,
   getStorePaymentProvider,
   clearProviderCredentials,
@@ -1151,6 +1152,15 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return acknowledgeMarketCompliance(context.rt, context.tenantCtx, input.id).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      listProductVisibility: os.admin.markets.listProductVisibility
+        .use(requireAdmin)
+        .use(requirePermission("markets.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listMarketProductVisibility(context.rt, context.tenantCtx, input.id).catch((e) => {
             throw mapAuthError(e);
           });
         }),

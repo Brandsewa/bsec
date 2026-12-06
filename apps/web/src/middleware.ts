@@ -289,8 +289,9 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
   // The market header is only ever set here, never trusted from the visitor; the original path (without the prefix) is passed on
   // so the layout can write hreflang links and the market switcher can return to the same page.
   // One address per store: a request on a secondary custom domain (for example the bare domain when www is primary) is sent to the
-  // primary one, same path and query. GET and HEAD only; the platform address is never redirected.
-  if (access.canonicalHost && (request.method === "GET" || request.method === "HEAD")) {
+  // primary one, same path and query. GET and HEAD only. The platform address redirects too once a custom domain is primary and live,
+  // except for a preview/bypass visit by the merchant.
+  if (access.canonicalHost && !access.isBypass && (request.method === "GET" || request.method === "HEAD")) {
     return NextResponse.redirect(`https://${access.canonicalHost}${request.nextUrl.pathname}${request.nextUrl.search}`, 308);
   }
   // A redirect the merchant set up (ADR-051): a real HTTP redirect before any page renders. A relative target keeps the visitor's

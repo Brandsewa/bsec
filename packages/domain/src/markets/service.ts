@@ -773,6 +773,22 @@ export async function acknowledgeMarketCompliance(rt: Runtime, ctx: TenantContex
   return getMarketDetail(rt, ctx, marketId);
 }
 
+export async function listMarketProductVisibility(
+  rt: Runtime,
+  ctx: TenantContext,
+  marketId: string,
+): Promise<{ items: { productId: string; published: boolean }[] }> {
+  assertPermission(ctx, "markets.manage");
+  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    await loadMarket(tx, ctx.tenantId, marketId);
+    const rows = await tx
+      .select({ productId: schema.marketProducts.productId, published: schema.marketProducts.published })
+      .from(schema.marketProducts)
+      .where(and(eq(schema.marketProducts.tenantId, ctx.tenantId), eq(schema.marketProducts.marketId, marketId)));
+    return { items: rows };
+  });
+}
+
 export async function setMarketProductVisibility(
   rt: Runtime,
   ctx: TenantContext,

@@ -18,10 +18,17 @@ describe("canonicalHostFor", () => {
     expect(canonicalHostFor("shop.com", [d("shop.com", { isPrimary: true })])).toBeNull();
   });
 
-  it("never redirects the store's platform address, or to one", () => {
-    const platform = d("shop.bcom.si", { type: "platform_subdomain", isPrimary: false });
-    expect(canonicalHostFor("shop.bcom.si", [www, platform])).toBeNull();
+  it("sends the platform address to a live primary custom domain, never the other way round", () => {
+    const platform = d("shop.bcom.si", { type: "platform_subdomain" });
+    expect(canonicalHostFor("shop.bcom.si", [www, platform])).toBe("www.shop.com");
     expect(canonicalHostFor("shop.com", [d("shop.com"), d("shop.bcom.si", { type: "platform_subdomain", isPrimary: true })])).toBeNull();
+  });
+
+  it("keeps the platform address working until the custom domain is primary and live", () => {
+    const platform = d("shop.bcom.si", { type: "platform_subdomain", isPrimary: true });
+    expect(canonicalHostFor("shop.bcom.si", [platform])).toBeNull();
+    expect(canonicalHostFor("shop.bcom.si", [platform, d("www.shop.com", { status: "awaiting_dns" })])).toBeNull();
+    expect(canonicalHostFor("shop.bcom.si", [d("shop.bcom.si", { type: "platform_subdomain" }), d("www.shop.com", { isPrimary: true, status: "awaiting_dns" })])).toBeNull();
   });
 
   it("only moves visitors between live domains", () => {
