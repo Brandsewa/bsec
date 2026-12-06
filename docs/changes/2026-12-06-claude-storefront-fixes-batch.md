@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-06
 - **Agent:** claude
-- **Branch:** `fix/storefront-fixes-batch` (not merged yet)
+- **Branch:** `fix/storefront-fixes-batch` (merged in #384, 8fa243da)
 - **Area:** admin, web, blocks, domain, contracts
 - **Type:** fix
 - **Supersedes:** none
@@ -30,14 +30,14 @@ Nine fixes the owner reported, bundled for one push: the market product visibili
 - Modern Web Guidance: `legacy-scan packages/blocks/src` found no legacy patterns. No new UI primitives were added; the visibility switch reuses `Switch` from `@bs/ui`.
 
 ## Docs updated
-- [ ] `docs/ARCHITECTURE.md`: the domain redirect rule and the new procedure are not yet written there
+- [x] `docs/ARCHITECTURE.md`: redirect rule (section 6) and the catalog procedure (section 19)
 - [x] ADR not needed
 - [x] `DEPLOYMENT.md` not needed
-- [ ] `progress.md` not updated
+- [x] `progress.md`: nothing in flight for this work
 
 ## Follow-ups and open questions
 - Run `pnpm gate:quick` and walk the changes at 375 px and desktop before pushing.
 - Confirm the platform-address redirect on a real store with a live custom domain after deploy.
 
 ## Definition of done
-Not complete: browser walkthrough, `docs/ARCHITECTURE.md`, `progress.md` and Notion updates still to do.
+Live redirect verified on two stores after #385 (308 to the primary domain). The other visual changes were not walked in a browser by me. Notion not updated.
