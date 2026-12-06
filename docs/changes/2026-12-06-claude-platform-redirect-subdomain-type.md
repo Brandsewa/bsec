@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-06
 - **Agent:** claude
-- **Branch:** `fix/platform-address-redirect-subdomain-type` (not merged yet)
+- **Branch:** `fix/platform-address-redirect-subdomain-type` (merged in #385, 591d1a83)
 - **Area:** domain
 - **Type:** fix
 - **Supersedes:** none
@@ -16,11 +16,11 @@ The redirect added in `2026-12-06-claude-storefront-fixes-batch.md` did nothing 
 
 ## Verification
 - Ran: `canonical-host.test.ts` 6 pass; `@bs/domain` typecheck pass.
-- NOT verified live yet: re-test `https://sikkimsupreme.bcom.si/` after deploy (expect 308 to `https://sikkimsupreme.co.in/`).
+- Live after deploy: `sikkimsupreme.bcom.si` and `tasteofhills.bcom.si` return 308 to their primary custom domains; the primary domains return 200.
 - Modern Web Guidance: not applicable (backend only).
 
 ## Follow-ups and open questions
 - The first change's unit tests used the wrong type name, so they passed while production failed; this one covers the real value.
 
 ## Definition of done
-Live re-test, `docs/ARCHITECTURE.md` and `progress.md` updates still open.
+Live re-test done after deploy: `sikkimsupreme.bcom.si` and `tasteofhills.bcom.si` return 308 to their primary domains, paths and queries kept.
