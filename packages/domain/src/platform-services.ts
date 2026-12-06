@@ -630,22 +630,44 @@ export async function getPlatformOverviewMetrics(
     .from(schema.orders)
     .where(sql`${schema.orders.status} NOT IN ('cancelled', 'failed')`);
 
-  // Active subscriptions & MRR
+  // Active subscriptions & MRR: each subscription counts at its own interval (yearly / 12) and in its own currency. Stores
+  // outside India are billed in USD, so they add to the USD figure instead of being priced in rupees.
   const subRows = await db
     .select({
-      planCode: schema.plans.code,
+      interval: schema.subscriptions.interval,
+      country: schema.tenants.country,
       priceMonthlyPaise: schema.plans.priceMonthlyPaise,
+      priceYearlyPaise: schema.plans.priceYearlyPaise,
+      priceMonthlyUsdCents: schema.plans.priceMonthlyUsdCents,
+      priceYearlyUsdCents: schema.plans.priceYearlyUsdCents,
     })
     .from(schema.subscriptions)
     .innerJoin(schema.plans, eq(schema.plans.id, schema.subscriptions.planId))
+    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.subscriptions.tenantId))
     .where(eq(schema.subscriptions.status, "active"));
 
-  const mrrPaise = subRows.reduce((acc, s) => acc + Number(s.priceMonthlyPaise), 0);
+  let mrrPaise = 0;
+  let mrrUsdCents = 0;
+  for (const s of subRows) {
+    const yearly = s.interval === "yearly";
+    if (s.country && s.country !== "IN") {
+      const cents = yearly ? (s.priceYearlyUsdCents ?? Math.round(Number(s.priceYearlyPaise) / 80)) : (s.priceMonthlyUsdCents ?? Math.round(Number(s.priceMonthlyPaise) / 80));
+      mrrUsdCents += Math.round(Number(cents) / (yearly ? 12 : 1));
+    } else {
+      mrrPaise += Math.round(Number(yearly ? s.priceYearlyPaise : s.priceMonthlyPaise) / (yearly ? 12 : 1));
+    }
+  }
 
   // Conversion rate (trial -> active paid)
   const totalLeads = Number(signups30dRes?.count ?? 0);
-  const activeSubsCount = subRows.length;
-  const conversionRatePct = totalLeads > 0 ? Math.round((activeSubsCount / totalLeads) * 100) : 0;
+  // Same group on both sides: of the stores that signed up in the last 30 days, how many are paying now. (Counting every active
+  // subscription ever against only the last 30 days of signups overstated it.)
+  const [cohortPaid] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(schema.subscriptions)
+    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.subscriptions.tenantId))
+    .where(and(eq(schema.subscriptions.status, "active"), gte(schema.tenants.createdAt, d30)));
+  const conversionRatePct = totalLeads > 0 ? Math.min(100, Math.round((Number(cohortPaid?.count ?? 0) / totalLeads) * 100)) : 0;
 
   // Failed jobs & DB size
   let failedJobsCount: number;
@@ -682,6 +704,7 @@ export async function getPlatformOverviewMetrics(
     platformGmvPaise: Number(gmvRes?.totalGmv ?? 0),
     ordersToday: Number(ordersTodayRes?.count ?? 0),
     mrrPaise,
+    mrrUsdCents,
     failedJobsCount,
     webhookErrorsCount: Number(webhookFailuresRes?.count ?? 0),
     dbSizeBytes,

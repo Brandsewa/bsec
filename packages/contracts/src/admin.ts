@@ -1959,7 +1959,7 @@ export const PlanAndBillingInvoiceItem = z.object({
   taxPaise: z.number().int(),
   /** Currency of the amounts (minor units): INR, or USD for stores outside India. Absent on old responses means INR. */
   currency: z.string().optional(),
-  status: z.enum(["issued", "paid", "void"]),
+  status: z.enum(["issued", "paid", "void", "trial"]),
   downloadable: z.boolean(),
 });
 export type PlanAndBillingInvoiceItem = z.infer<typeof PlanAndBillingInvoiceItem>;

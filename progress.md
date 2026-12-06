@@ -7,6 +7,7 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 - Claude · `feat/wishlist` · wishlist, insights, alerts and sharing (docs/WISHLIST-PLAN.md) · 2026-12-05
 
 - Claude · `feat/refund-approval` · large-refund approval, refund search and return labels · 2026-12-05
+- Claude · `fix/billing-audit-invoices-tiers` · billing audit fixes, trial statements, Super Admin invoice view and download, tier delete · 2026-12-06
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 

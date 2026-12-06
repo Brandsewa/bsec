@@ -18,6 +18,8 @@ export interface InvoicePdfData {
   taxPaise: number;
   /** Currency of the amounts (minor units). INR gets a GST tax invoice; anything else a plain invoice with no GST. */
   currency?: string;
+  /** "trial" marks a no-charge statement for a free or promotional period: no tax, nothing due. */
+  status?: string;
   planName: string;
   interval: string;
   seller: InvoiceProfile;
@@ -47,6 +49,12 @@ export function taxSplit(taxPaise: number, sellerState: string | null, buyerStat
     { label: "CGST", paise: half },
     { label: "SGST", paise: taxPaise - half },
   ];
+}
+
+/** Super Admin: any store's invoice by id (the caller has already checked the platform staff role). */
+export async function loadPlatformInvoicePdfData(rt: Runtime, invoiceId: string): Promise<InvoicePdfData | null> {
+  const [inv] = await rt._db.db.select({ tenantId: schema.platformInvoices.tenantId }).from(schema.platformInvoices).where(eq(schema.platformInvoices.id, invoiceId)).limit(1);
+  return inv ? loadInvoicePdfData(rt, inv.tenantId, invoiceId) : null;
 }
 
 export async function loadInvoicePdfData(rt: Runtime, tenantId: string, invoiceId: string): Promise<InvoicePdfData | null> {
@@ -91,7 +99,7 @@ export async function loadInvoicePdfData(rt: Runtime, tenantId: string, invoiceI
     };
   });
 
-  return { number: inv.number, issuedAt: inv.issuedAt, paidAt: inv.paidAt, amountPaise: inv.amountPaise, taxPaise: inv.taxPaise, currency: inv.currency, planName, interval, seller, buyer };
+  return { number: inv.number, issuedAt: inv.issuedAt, paidAt: inv.paidAt, amountPaise: inv.amountPaise, taxPaise: inv.taxPaise, currency: inv.currency, status: inv.status, planName, interval, seller, buyer };
 }
 
 export function renderPlatformInvoicePdf(d: InvoicePdfData): Promise<Buffer> {
@@ -107,10 +115,11 @@ export function renderPlatformInvoicePdf(d: InvoicePdfData): Promise<Buffer> {
     const right = 547;
 
     const currency = (d.currency ?? "INR").toUpperCase();
-    const gst = currency === "INR";
+    const trial = d.status === "trial";
+    const gst = currency === "INR" && !trial;
     const money = (minor: number) => pdfAmount(minor, currency);
     doc.font("Helvetica-Bold").fontSize(18).text(gst ? "TAX INVOICE" : "INVOICE", left, 48);
-    doc.font("Helvetica").fontSize(9).fillColor("#555555").text(d.paidAt ? "Paid" : "Issued", right - 100, 52, { width: 100, align: "right" });
+    doc.font("Helvetica").fontSize(9).fillColor("#555555").text(trial ? "No payment due" : d.paidAt ? "Paid" : "Issued", right - 100, 52, { width: 100, align: "right" });
     doc.fillColor("#000000");
 
     // Seller and invoice details
@@ -144,7 +153,7 @@ export function renderPlatformInvoicePdf(d: InvoicePdfData): Promise<Buffer> {
 
     const taxable = d.amountPaise - d.taxPaise;
     doc.font("Helvetica").fontSize(10);
-    doc.text(`${d.planName} plan (${d.interval})`, left + 8, top + 34, { width: 270 });
+    doc.text(`${d.planName} plan (${d.interval})${trial ? " - free trial period" : ""}`, left + 8, top + 34, { width: 270 });
     if (gst) doc.text(d.seller.sac ?? "-", 330, top + 34, { width: 60 });
     doc.text(money(taxable), 430, top + 34, { width: right - 438, align: "right" });
 
@@ -168,7 +177,9 @@ export function renderPlatformInvoicePdf(d: InvoicePdfData): Promise<Buffer> {
 
     doc.font("Helvetica").fontSize(8).fillColor("#666666");
     doc.text(
-      gst
+      trial
+        ? "This is a statement for a free trial or promotional period. Nothing is due and no tax is charged. A tax invoice is issued when a payment is taken."
+        : gst
         ? "The plan price includes GST. This is a computer generated invoice and needs no signature."
         : "No GST is charged on this invoice (export of services). This is a computer generated invoice and needs no signature.",
       left,

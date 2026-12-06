@@ -62,6 +62,8 @@ function formatINR(paise: number, currency = "INR"): string {
   return formatMoney(paise, currency);
 }
 
+const SYSTEM_TIERS = new Set(["XS", "S", "M", "L"]);
+
 export function Quotas() {
   const queryClient = useQueryClient();
   const isAdmin = useHasRole("platform_admin");
@@ -94,6 +96,9 @@ export function Quotas() {
   // Deactivate Tier Confirmation State
   const [deactivateTierTarget, setDeactivateTierTarget] = useState<QuotaTierView | null>(null);
   const [deactivateLoading, setDeactivateLoading] = useState(false);
+  // Permanent delete of a custom tier (XS, S, M and L are system tiers: plans depend on them, so they can only be deactivated).
+  const [deleteTierTarget, setDeleteTierTarget] = useState<QuotaTierView | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   // Quota Definition Metadata Dialog State
   const [defDialogOpen, setDefDialogOpen] = useState(false);
@@ -246,6 +251,22 @@ export function Quotas() {
       toast.error(messageOf(err, "Failed to save tier"));
     } finally {
       setTierSubmitting(false);
+    }
+  };
+
+  const handleDeleteTier = async () => {
+    if (!deleteTierTarget || !isAdmin) return;
+    setDeleteLoading(true);
+    try {
+      await client.quotas.deleteTier({ code: deleteTierTarget.code });
+      toast.success(`Deleted tier '${deleteTierTarget.code}'`);
+      refetch();
+      queryClient.invalidateQueries({ queryKey: ["platform", "quotas"] });
+    } catch (err) {
+      toast.error(messageOf(err, "Failed to delete tier"));
+    } finally {
+      setDeleteLoading(false);
+      setDeleteTierTarget(null);
     }
   };
 
@@ -485,6 +506,18 @@ export function Quotas() {
                           <Button size="sm" variant="ghost" onClick={() => openEditTier(t)} className="h-7 px-2 text-xs">
                             <Pencil className="mr-1 h-3 w-3" /> Edit
                           </Button>
+                          {(
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={t.storeCount > 0 || SYSTEM_TIERS.has(t.code.toUpperCase())}
+                              title={SYSTEM_TIERS.has(t.code.toUpperCase()) ? "System tier: plans depend on it, so it can only be deactivated" : t.storeCount > 0 ? `${t.storeCount} store(s) are on this tier. Move them first.` : "Delete this custom tier"}
+                              onClick={() => setDeleteTierTarget(t)}
+                              className="h-7 px-2 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/20"
+                            >
+                              Delete
+                            </Button>
+                          )}
                           {t.isActive ? (
                             <Button
                               size="sm"
@@ -786,6 +819,18 @@ export function Quotas() {
         destructive={true}
         pending={deactivateLoading}
         onConfirm={handleDeactivateTier}
+      />
+
+      {/* DELETE CONFIRMATION DIALOG */}
+      <ConfirmDialog
+        open={Boolean(deleteTierTarget)}
+        onOpenChange={(open) => !open && setDeleteTierTarget(null)}
+        title={deleteTierTarget ? `Delete tier '${deleteTierTarget.code}'?` : "Delete tier"}
+        description={deleteTierTarget ? `This permanently removes the tier '${deleteTierTarget.code}' and its limits. It cannot be undone (the change is kept in the audit log). Tiers with stores on them are refused.` : ""}
+        confirmLabel="Delete tier"
+        destructive={true}
+        pending={deleteLoading}
+        onConfirm={handleDeleteTier}
       />
 
       {/* DEFINITION METADATA DIALOG */}

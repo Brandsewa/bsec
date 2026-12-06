@@ -241,6 +241,9 @@ import {
   createPlatformQuotaTier,
   updatePlatformQuotaTier,
   deactivatePlatformQuotaTier,
+  deletePlatformQuotaTier,
+  loadPlatformInvoicePdfData,
+  renderPlatformInvoicePdf,
   updatePlatformQuotaLimits,
   updatePlatformQuotaDefinition,
   createLogger,
@@ -817,6 +820,10 @@ export const platformRouter = os.router({
       const staffUserId = actor(context);
       return deactivatePlatformQuotaTier(context.rt, staffUserId, input.code, context.meta);
     }),
+    deleteTier: os.quotas.deleteTier.use(requireStaff("platform_admin")).handler(async ({ context, input }) => {
+      const staffUserId = actor(context);
+      return deletePlatformQuotaTier(context.rt, staffUserId, input.code, context.meta);
+    }),
     updateLimits: os.quotas.updateLimits.use(requireStaff("platform_admin")).handler(async ({ context, input }) => {
       const staffUserId = actor(context);
       return updatePlatformQuotaLimits(context.rt, staffUserId, input, context.meta);
@@ -1300,6 +1307,31 @@ export function createApp(rt: Runtime, rootLog: Logger, contentRt?: Runtime) {
       "Content-Disposition": `attachment; filename="store-export-${file.tenantId}-${exportId}.json.gz"`,
       "X-Content-SHA256": file.sha256,
       "Cache-Control": "no-store",
+    });
+  });
+
+  /**
+   * A merchant's platform invoice as a PDF for Super Admin: shown in the browser by default, `?download=1` saves it. Same
+   * session and MFA rules as the invoice list (any platform staff role may read it).
+   */
+  app.get("/api/platform/invoices/:id/pdf", async (c) => {
+    const session = await readPlatformSession(rt, c.req.raw.headers);
+    if (!session) return c.text("Unauthorized: sign in first", 401);
+    try {
+      await assertPlatformStaff(rt, session.user.id, { createdAt: session.createdAt });
+    } catch {
+      return c.text("Forbidden", 403);
+    }
+    const id = c.req.param("id");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return c.text("Not found", 404);
+    const data = await loadPlatformInvoicePdfData(rt, id);
+    if (!data) return c.text("Not found", 404);
+    const pdf = await renderPlatformInvoicePdf(data);
+    const name = `invoice-${data.number.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`;
+    return c.body(new Uint8Array(pdf), 200, {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `${c.req.query("download") === "1" ? "attachment" : "inline"}; filename="${name}"`,
+      "Cache-Control": "private, no-store",
     });
   });
 

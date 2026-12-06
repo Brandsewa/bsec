@@ -492,6 +492,18 @@ const CASES: Record<string, Case> = {
       return { code };
     },
   },
+  "quotas.deleteTier": {
+    role: "platform_admin",
+    action: "quota_tier.deleted",
+    input: async () => {
+      const code = `TX_${++seq}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      await proc("quotas.createTier")(
+        { code, name: `Tier ${seq}` },
+        { context: ctxFor(owner.userId, owner.freshSessionAt) },
+      );
+      return { code };
+    },
+  },
   "plans.updatePlan": {
     role: "platform_admin",
     action: "plan.update",
