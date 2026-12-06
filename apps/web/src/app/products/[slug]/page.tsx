@@ -230,7 +230,7 @@ const templateContext = {
     },
     renderProductCoupons: couponCards,
     renderProductReviews: () => (
-      <div className="bs-site-w mx-auto px-4 pb-10">
+      <div className="bs-site-w mx-auto w-full px-4 pb-10">
         <ProductReviewsSection productId={product.id} productTitle={product.title} />
       </div>
     ),
@@ -261,7 +261,7 @@ const templateContext = {
           {hasReviewsBlock ? null : (
             <>
               {/* No Reviews block in the theme: reviews follow the product's own blocks; recommendations and anything else come after them. */}
-              <div className="bs-site-w mx-auto px-4 pb-10">
+              <div className="bs-site-w mx-auto w-full px-4 pb-10">
                 <ProductReviewsSection productId={product.id} productTitle={product.title} />
               </div>
               <BlockRenderer blocks={afterReviews} renderData={renderData} context={templateContext} />
@@ -274,7 +274,7 @@ const templateContext = {
         </>
       )}
       {template ? null : (
-        <div className="bs-site-w mx-auto px-4 pb-10">
+        <div className="bs-site-w mx-auto w-full px-4 pb-10">
           <ProductReviewsSection productId={product.id} productTitle={product.title} />
         </div>
       )}

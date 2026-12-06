@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Eye, Search } from "lucide-react";
-import { Button, FormSkeleton, Input, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast } from "@bs/ui";
+import { Search } from "lucide-react";
+import { FormSkeleton, Input, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast } from "@bs/ui";
 import type { MarketDetail } from "@bs/contracts";
 import { client, orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
@@ -28,6 +28,11 @@ export function MarketCatalogTab({
     }),
   );
 
+  const visibilityQuery = useQuery(orpc.admin.markets.listProductVisibility.queryOptions({ input: { id: market.id } }));
+  const savedRows = new Map((visibilityQuery.data?.items ?? []).map((r) => [r.productId, r.published]));
+  // A product with no saved row follows the mode: shown in "all", hidden in "selected".
+  const isVisible = (productId: string) => savedRows.get(productId) ?? catalogMode === "all";
+
   async function handleToggleMode(newMode: "all" | "selected") {
     setIsUpdatingMode(true);
     try {
@@ -52,8 +57,8 @@ export function MarketCatalogTab({
         id: market.id,
         items: [{ productId, published: !currentPublished }],
       });
-      toast.success(`Product visibility updated`);
-      void productsQuery.refetch();
+      toast.success(currentPublished ? "Product hidden in this market" : "Product shown in this market");
+      await visibilityQuery.refetch();
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -145,15 +150,17 @@ export function MarketCatalogTab({
                         </TableCell>
                         <TableCell className="capitalize text-muted-foreground">{p.status}</TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs"
-                            disabled={isToggling}
-                            onClick={() => handleToggleProductPublish(p.id, true)}
-                          >
-                            <Eye className="mr-1.5 h-3 w-3" /> Toggle Visibility
-                          </Button>
+                          <div className="flex items-center justify-end gap-2">
+                            <span className={isVisible(p.id) ? "text-foreground" : "text-muted-foreground"}>
+                              {isVisible(p.id) ? "Visible" : "Hidden"}
+                            </span>
+                            <Switch
+                              checked={isVisible(p.id)}
+                              disabled={isToggling || visibilityQuery.isLoading}
+                              onCheckedChange={() => handleToggleProductPublish(p.id, isVisible(p.id))}
+                              aria-label={`Show ${p.title} in this market`}
+                            />
+                          </div>
                         </TableCell>
                       </TableRow>
                     );

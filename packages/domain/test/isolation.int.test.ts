@@ -171,6 +171,7 @@ import {
   setMarketTaxRules,
   acknowledgeMarketCompliance,
   setMarketProductVisibility,
+  listMarketProductVisibility,
   saveStripeCredentials,
   getStorePaymentProvider,
   clearProviderCredentials,
@@ -2676,6 +2677,8 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await setMarketTaxRules(rt, ctx, await isoMarket(rt, ctx), [{ country: "US", region: "CA", taxName: "Tax", rateBps: 700 }]);
       case "markets.acknowledgeCompliance":
         return await acknowledgeMarketCompliance(rt, ctx, await isoMarket(rt, ctx));
+      case "markets.listProductVisibility":
+        return await listMarketProductVisibility(rt, ctx, await isoMarket(rt, ctx));
       case "markets.setProductVisibility": {
         const id = await isoMarket(rt, ctx);
         const v = await isoVariant(ctx);

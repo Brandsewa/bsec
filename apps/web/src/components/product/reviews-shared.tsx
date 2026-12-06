@@ -35,7 +35,7 @@ export const dateOf = (iso: string) => new Date(iso).toLocaleDateString("en-IN",
 
 export function ReviewCard({ rev, full }: { rev: Review; full?: boolean }) {
   return (
-    <article className={`flex ${full ? "" : "h-full "}flex-col gap-2 rounded-xl border border-border bg-card/60 p-4 shadow-sm`}>
+    <article className={`flex ${full ? "" : "h-full "}flex-col gap-2 rounded-xl border border-border bg-surface p-4`}>
       <Stars value={rev.rating} />
       {rev.title ? <h4 className="text-sm font-semibold text-foreground">{rev.title}</h4> : null}
       <p className={`whitespace-pre-line text-sm leading-relaxed text-muted-foreground ${full ? "" : "line-clamp-5"}`}>{rev.body}</p>

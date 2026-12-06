@@ -1575,10 +1575,12 @@ const UserIcon = (
   </svg>
 );
 
+/** The same cart icon the storefront's listing cards use (apps/web CardCartButton), so every card has one look. */
 const BAG_ICON = (
   <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M6 7h12l1 13H5L6 7z" />
-    <path d="M9 7a3 3 0 0 1 6 0" />
+    <circle cx="8" cy="21" r="1" />
+    <circle cx="19" cy="21" r="1" />
+    <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
   </svg>
 );
 
