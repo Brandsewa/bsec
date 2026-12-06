@@ -31,7 +31,7 @@
     "@tiptap/pm": "3.35.1",
     "@tiptap/react": "3.35.1",
     "@tiptap/starter-kit": "3.35.1",
-    "lucide-react": "1.85.0",
+    "lucide-react": "1.86.0",
     "react-hook-form": "7.92.0"
   },
   "devDependencies": {
