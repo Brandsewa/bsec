@@ -27,7 +27,7 @@ export interface ListFormSubmissionsInput {
 }
 
 export async function listAdminFormSubmissions(rt: Runtime, ctx: TenantContext, input: ListFormSubmissionsInput = {}) {
-  assertPermission(ctx, "customers.read");
+  assertPermission(ctx, "leads.read");
   const limit = Math.min(100, Math.max(1, input.limit ?? 25));
   const offset = Math.max(0, input.offset ?? 0);
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
@@ -100,7 +100,7 @@ export interface ListLeadsInput {
 
 /** Newsletter signups from the footer and blog forms, with their source and consent date. Not customers until they order. */
 export async function listAdminLeads(rt: Runtime, ctx: TenantContext, input: ListLeadsInput = {}) {
-  assertPermission(ctx, "customers.read");
+  assertPermission(ctx, "leads.read");
   const limit = Math.min(100, Math.max(1, input.limit ?? 25));
   const offset = Math.max(0, input.offset ?? 0);
   const t = schema.newsletterSubscribers;

@@ -1381,7 +1381,7 @@ export async function cancelAdminOrder(
   ctx: TenantContext,
   input: { id: string; reason: string },
 ) {
-  assertPermission(ctx, "orders.write");
+  assertPermission(ctx, "orders.cancel");
   await transitionOrder(
     rt,
     ctx,

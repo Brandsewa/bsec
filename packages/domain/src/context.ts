@@ -7,7 +7,7 @@ import type { Runtime } from "./runtime.ts";
  * Every domain service takes ctx first (PLAN §3). The tenant is never taken from the client:
  * it comes from the host (storefront) or session membership + X-Store-Id (admin). Built in M1.
  */
-import { hasPermission, STORE_PERMISSIONS, systemRoleDefinedPermissions, systemRoleFinancePermissions, type StorePermission } from "@bs/auth";
+import { hasPermission, STORE_PERMISSIONS, systemRoleDefinedPermissions, type StorePermission } from "@bs/auth";
 
 import { validateSupportSessionToken } from "./platform/support-sessions.ts";
 import { isAdminAccessAllowed, isAdminReadOnly } from "./system/tenant-lifecycle.ts";
@@ -39,10 +39,11 @@ const SETTINGS_CAPABILITY_FAMILIES: readonly StorePermission[] = [
   "markets.manage",
   "apps.manage",
   "ai.manage",
+  "billing.read",
 ];
 
 export const SUPPORT_READ_PERMISSIONS: readonly StorePermission[] = STORE_PERMISSIONS.filter(
-  (p) => p.endsWith(".read") && p !== "settings.read" && p !== "audit.read" && p !== "finance.read",
+  (p) => p.endsWith(".read") && p !== "settings.read" && p !== "audit.read" && p !== "finance.read" && p !== "billing.read" && p !== "taxes.read",
 );
 const SUPPORT_WRITE_DENIED: readonly StorePermission[] = [
   "staff.manage",
@@ -52,6 +53,7 @@ const SUPPORT_WRITE_DENIED: readonly StorePermission[] = [
   "orders.delete",
   "finance.read",
   "finance.write",
+  "taxes.read",
   ...SETTINGS_CAPABILITY_FAMILIES,
 ];
 export const SUPPORT_WRITE_PERMISSIONS: readonly StorePermission[] = STORE_PERMISSIONS.filter(
@@ -88,11 +90,24 @@ export function isStoreAdmin(ctx: TenantContext): boolean {
 }
 
 /**
+ * The storefront and system jobs build their own read contexts holding `settings.write` (never from a role). Those keep the old
+ * meaning of it. People and connected apps get exactly what their role holds, so unticking a permission really removes it (ADR-058).
+ */
+const INTERNAL_SETTINGS_READS: readonly StorePermission[] = SETTINGS_CAPABILITY_FAMILIES.filter((p) => p !== "payments.manage" && p !== "ai.manage" && p !== "billing.read");
+
+function contextHasPermission(ctx: TenantContext, needed: StorePermission): boolean {
+  if (hasPermission(ctx.permissions, needed)) return true;
+  const type = ctx.actor?.type;
+  const internal = type === "anonymous" || type === "customer" || type === "system";
+  return internal && ctx.permissions.includes("settings.write") && INTERNAL_SETTINGS_READS.includes(needed);
+}
+
+/**
  * Asserts that the TenantContext possesses a required store permission (PLAN §4).
  * Throws a Forbidden error if the permission is not granted.
  */
 export function assertPermission(ctx: TenantContext, needed: StorePermission): void {
-  if (!hasPermission(ctx.permissions, needed)) {
+  if (!contextHasPermission(ctx, needed)) {
     throw new Error(`Forbidden: missing required permission '${needed}'`);
   }
 }
@@ -248,9 +263,6 @@ export async function buildTenantContext(
       row.tenantStatus === "active" ? "live" : (row.tenantStatus as StoreStatus);
 
     let permissions = row.permissions ?? [];
-    // finance.* come from the system role definition, so stores that predate the Finance section keep working.
-    const finance = systemRoleFinancePermissions(row.roleName);
-    if (finance.length > 0) permissions = [...new Set([...permissions, ...finance])];
     // The owner role is defined as holding everything: stores that predate a permission (payments.manage) keep owners whole.
     const defined = systemRoleDefinedPermissions(row.roleName);
     if (defined.length > 0) permissions = [...new Set([...permissions, ...defined])];
@@ -300,4 +312,11 @@ export async function buildTenantContext(
     permissions: [],
     requestId,
   };
+}
+
+/** For reads that more than one narrow permission may open (ADR-058). The first one names the error. */
+export function assertAnyPermission(ctx: TenantContext, needed: readonly [StorePermission, ...StorePermission[]]): void {
+  if (!needed.some((p) => contextHasPermission(ctx, p))) {
+    throw new Error(`Forbidden: missing required permission '${needed[0]}'`);
+  }
 }

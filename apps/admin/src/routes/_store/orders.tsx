@@ -37,6 +37,7 @@ import { SimpleSelect } from "@bs/ui";
 import { downloadCsv, toCsv } from "../../lib/csv.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { client, orpc } from "../../lib/orpc.ts";
+import { useAccess } from "../../lib/use-can.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // URL state (the source of truth for filters, sort, search and paging)
@@ -283,6 +284,7 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 // ---------------------------------------------------------------------------------------------------------------
 
 export function OrdersPage() {
+  const canCreate = useAccess().can("orders.write");
   const storeCurrency = useStoreCurrency();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -634,9 +636,11 @@ export function OrdersPage() {
       <div className="grid justify-items-center gap-1">
         <p className="text-sm font-medium text-foreground">No orders yet</p>
         <p className="text-muted-foreground">Orders from your storefront will show up here.</p>
-        <Button size="sm" className="mt-2" nativeButton={false} render={<Link to="/orders/new" />}>
-          <Plus className="mr-1.5 size-3.5" aria-hidden /> Create order
-        </Button>
+        {canCreate ? (
+          <Button size="sm" className="mt-2" nativeButton={false} render={<Link to="/orders/new" />}>
+            <Plus className="mr-1.5 size-3.5" aria-hidden /> Create order
+          </Button>
+        ) : null}
       </div>
     );
 
@@ -654,10 +658,12 @@ export function OrdersPage() {
               <Download className="mr-1.5 size-3.5" aria-hidden />
               Export
             </Button>
-            <Button size="sm" nativeButton={false} render={<Link to="/orders/new" />}>
-              <Plus className="mr-1.5 size-3.5" aria-hidden />
-              Create order
-            </Button>
+            {canCreate ? (
+              <Button size="sm" nativeButton={false} render={<Link to="/orders/new" />}>
+                <Plus className="mr-1.5 size-3.5" aria-hidden />
+                Create order
+              </Button>
+            ) : null}
           </div>
         }
       />

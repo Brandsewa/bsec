@@ -5,6 +5,7 @@
  * - stores that predate the Finance section still get finance.* for their system roles;
  * - the finance role exists for old stores, and only owners/admins can hand it out.
  */
+import { SYSTEM_STORE_ROLES } from "@bs/auth";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createDb, schema, withTenant, type DbHandle } from "@bs/db";
@@ -62,17 +63,18 @@ afterAll(async () => {
 });
 
 describe("Finance roles", () => {
-  it("a provisioned store has the finance system role holding only finance.read and finance.write", async () => {
+  it("a provisioned store has the finance system role with its default permissions", async () => {
     const roles = await withTenant(dbRw.db, tenantId, (tx) => tx.select().from(schema.roles).where(eq(schema.roles.tenantId, tenantId)));
     const finance = roles.find((r) => r.name === "store_finance");
     expect(finance?.isSystem).toBe(true);
-    expect([...(finance?.permissions ?? [])].sort()).toEqual(["finance.read", "finance.write"]);
+    expect([...(finance?.permissions ?? [])].sort()).toEqual([...SYSTEM_STORE_ROLES.store_finance].sort());
   });
 
   it("the finance role can read and write the books but cannot export or reach anything else", async () => {
     const ctx = await ctxFor(financeUserId);
     expect(ctx.roles).toEqual(["store_finance"]);
-    expect([...ctx.permissions].sort()).toEqual(["finance.read", "finance.write"]);
+    expect([...ctx.permissions].sort()).toEqual([...SYSTEM_STORE_ROLES.store_finance].sort());
+    expect(ctx.permissions).not.toContain("orders.write");
     await expect(getFinanceOverview(dbRw, ctx, { named: "all" })).resolves.toBeDefined();
     expect(() => assertCanExportFinance(ctx)).toThrow(/exports\.run/);
     // even with exports.run, the role itself is not allowed to export
@@ -89,7 +91,7 @@ describe("Finance roles", () => {
     expect(() => assertCanExportFinance(admin)).not.toThrow();
   });
 
-  it("stores that predate the Finance section: stale role arrays still get finance.* from the system role", async () => {
+  it("stores that predate the Finance section: a stale owner row is still topped up to everything", async () => {
     await withTenant(dbRw.db, tenantId, (tx) =>
       tx.update(schema.roles).set({ permissions: ["products.read"] }).where(and(eq(schema.roles.tenantId, tenantId), eq(schema.roles.name, "store_owner"))),
     );

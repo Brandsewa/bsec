@@ -140,7 +140,7 @@ export async function listAdminDiscounts(
   ctx: TenantContext,
   input: ListDiscountsInput = {},
 ) {
-  assertPermission(ctx, "discounts.write");
+  assertPermission(ctx, "discounts.read");
   const db = rt._db.db;
   const limit = input.limit ?? 50;
   const offset = input.offset ?? 0;
@@ -314,7 +314,7 @@ export async function createAdminDiscount(
 }
 
 export async function getAdminDiscount(rt: Runtime, ctx: TenantContext, input: { id: string }) {
-  assertPermission(ctx, "discounts.write");
+  assertPermission(ctx, "discounts.read");
   return await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const [d] = await tx.select().from(schema.discounts).where(and(eq(schema.discounts.tenantId, ctx.tenantId), eq(schema.discounts.id, input.id))).limit(1);
     if (!d) throw new Error(`Discount not found: ${input.id}`);
@@ -477,7 +477,7 @@ export async function deleteAdminDiscount(
  * a use but is left out of the money so two currencies are never added together. Cancelled orders are not counted.
  */
 export async function getAdminDiscountStats(rt: Runtime, ctx: TenantContext, input: { id: string; days?: number | undefined }) {
-  assertPermission(ctx, "discounts.write");
+  assertPermission(ctx, "discounts.read");
   const days = Math.min(Math.max(input.days ?? 30, 1), 365);
   return await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const [exists] = await tx.select({ id: schema.discounts.id }).from(schema.discounts).where(and(eq(schema.discounts.tenantId, ctx.tenantId), eq(schema.discounts.id, input.id))).limit(1);

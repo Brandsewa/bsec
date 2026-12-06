@@ -72,7 +72,7 @@ beforeAll(async () => {
     storeStatus: "live",
     actor: { type: "staff", userId: t.ownerId },
     roles: ["store_owner"],
-    permissions: ["products.read", "products.write", "orders.read", "orders.write", "orders.refund"],
+    permissions: ["products.read", "products.write", "orders.read", "orders.write", "orders.cancel", "orders.refund"],
     requestId: "r",
   };
   await createProduct(rtWeb, ctx, { title: "Pickle", status: "active", primaryCategoryId: await primaryCategory(rtWeb, ctx), variants: [{ sku: "L-1", title: "Default", price: 10000 }] });

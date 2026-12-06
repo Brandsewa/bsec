@@ -27,7 +27,9 @@ import {
 } from "@bs/ui";
 import { AppShell } from "@/components/app-shell";
 import { GlobalSearch } from "../components/global-search.tsx";
-import { NAV } from "../lib/commands.ts";
+import { hasPermission, type StorePermission } from "@bs/auth/permissions";
+import { NAV, pagePermission } from "../lib/commands.ts";
+import { visibleSettingsGroups } from "../components/settings/settings-nav.ts";
 import { fetchMe, signOut } from "../lib/auth.ts";
 import { orpc } from "../lib/orpc.ts";
 import { appHref, appIcon, isAppOn } from "../lib/app-meta.ts";
@@ -35,12 +37,20 @@ import { getActiveStoreId, setActiveStoreId } from "../lib/session.ts";
 import { clearSupportSession } from "../lib/support.ts";
 import { ActivateStore } from "../components/billing/activate-store.tsx";
 
+/** Settings opens for anyone with at least one section, landing on the first one they may open (ADR-058). */
+function settingsHref(permissions: readonly string[]): string | undefined {
+  return visibleSettingsGroups(permissions)[0]?.items[0]?.href;
+}
+
 function visibleNav(permissions: readonly string[]): NavGroup[] {
+  const settings = settingsHref(permissions);
   return NAV
     .map((g) => ({
       ...(g.label ? { label: g.label } : {}),
       ...(g.icon ? { icon: g.icon } : {}),
-      items: g.items.filter((i) => !i.perm || permissions.includes(i.perm)).map(({ label, href, icon }) => ({ label, href, icon })),
+      items: g.items
+        .filter((i) => (i.href === "/settings" ? Boolean(settings) : !i.perm || hasPermission(permissions, i.perm as StorePermission)))
+        .map(({ label, href, icon }) => ({ label, href: href === "/settings" ? (settings ?? href) : href, icon })),
     }))
     .filter((g) => g.items.length > 0);
 }
@@ -68,6 +78,8 @@ function StoreShell() {
   const canManageApps = (store?.permissions ?? []).includes("apps.manage");
   const appsQuery = useQuery({ ...orpc.admin.apps.list.queryOptions(), enabled: canManageApps, staleTime: 30_000 });
   const pinnedApps = (appsQuery.data ?? []).filter((a) => a.pinned && isAppOn(a) && appHref(a.key));
+
+  const needed = pagePermission(pathname);
 
   async function onSignOut() {
     if (me.support) {
@@ -207,7 +219,13 @@ function StoreShell() {
           </>
         }
       >
-        <Outlet />
+        {needed && !hasPermission(store.permissions, needed) ? (
+          <PageContainer size="small">
+            <EmptyState title="You do not have access to this page" description="Ask the store owner or an admin if your role should include it." />
+          </PageContainer>
+        ) : (
+          <Outlet />
+        )}
       </AppShell>
     </>
   );

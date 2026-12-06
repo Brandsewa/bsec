@@ -1,3 +1,4 @@
+import { hasPermission, type StorePermission } from "@bs/auth/permissions";
 /**
  * The Merchant Dashboard's pages and actions: one registry for the sidebar, the command palette, the keyboard shortcuts
  * and their help, so they cannot drift apart. Everything here only navigates or opens a form.
@@ -90,11 +91,11 @@ export const NAV: readonly NavSection[] = [
     icon: Users,
     items: [
       { label: "Customers", href: "/customers", icon: Users, perm: "customers.read", key: "c", keywords: "buyers" },
-      { label: "Segments", href: "/segments", icon: Slice, perm: "customers.read" },
+      { label: "Segments", href: "/segments", icon: Slice, perm: "leads.read" },
       { label: "Saved products", href: "/saved-products", icon: Heart, perm: "customers.read", keywords: "wishlist favourites popular" },
-      { label: "Discounts", href: "/discounts", icon: BadgePercent, perm: "discounts.write", key: "d", keywords: "coupons offers promo" },
-      { label: "Leads", href: "/leads", icon: MailPlus, perm: "customers.read", keywords: "subscribers newsletter" },
-      { label: "Form submissions", href: "/form-submissions", icon: Inbox, perm: "customers.read", keywords: "contact enquiries" },
+      { label: "Discounts", href: "/discounts", icon: BadgePercent, perm: "discounts.read", key: "d", keywords: "coupons offers promo" },
+      { label: "Leads", href: "/leads", icon: MailPlus, perm: "leads.read", keywords: "subscribers newsletter" },
+      { label: "Form submissions", href: "/form-submissions", icon: Inbox, perm: "leads.read", keywords: "contact enquiries" },
     ],
   },
   {
@@ -126,7 +127,7 @@ export const NAV: readonly NavSection[] = [
   {
     // One entry: the Settings workspace has its own section navigation.
     label: "Settings",
-    items: [{ label: "Settings", href: "/settings", icon: Settings, perm: "settings.write", key: "s" }],
+    items: [{ label: "Settings", href: "/settings", icon: Settings, perm: "settings.read", key: "s" }],
   },
 ];
 
@@ -145,6 +146,18 @@ const SETTINGS_KEYWORDS: Record<string, string> = {
   "plan-and-billing": "subscription invoice upgrade",
   policies: "terms privacy refund",
 };
+
+/**
+ * The permission a pasted or bookmarked page needs, from the same entries the sidebar uses. Settings has its own
+ * per-section check, and sub-pages of Apps belong to individual apps, so neither is decided here.
+ */
+export function pagePermission(pathname: string): StorePermission | undefined {
+  const match = NAV.flatMap((s) => s.items)
+    .filter((i) => i.href !== "/" && i.href !== "/settings")
+    .filter((i) => pathname === i.href || (i.href !== "/apps" && pathname.startsWith(`${i.href}/`)))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  return match?.perm as StorePermission | undefined;
+}
 
 export interface Command extends ShortcutCommand {
   icon?: LucideIcon;
@@ -184,7 +197,7 @@ export interface PinnedApp {
  * create actions disappear here too.
  */
 export function buildCommands(permissions: readonly string[], pinned: readonly PinnedApp[] = []): Command[] {
-  const can = (perm?: string) => !perm || permissions.includes(perm);
+  const can = (perm?: string) => !perm || hasPermission(permissions, perm as StorePermission);
   const create = CREATE.filter((c) => can(c.perm)).map(
     (c): Command => ({
       id: `create:${c.id}`,

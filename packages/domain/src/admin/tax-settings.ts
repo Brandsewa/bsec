@@ -9,7 +9,7 @@ import type {
   UpdateTaxClassInput,
 } from "@bs/contracts";
 import type { Runtime } from "../runtime.ts";
-import { assertPermission, type TenantContext } from "../context.ts";
+import { assertAnyPermission, assertPermission, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
 import { validateGstin } from "../orders/gst-validation.ts";
 
@@ -85,7 +85,7 @@ export async function listTaxClasses(
   rt: Runtime,
   ctx: TenantContext,
 ): Promise<TaxClassItem[]> {
-  assertPermission(ctx, "settings.read");
+  assertAnyPermission(ctx, ["taxes.read", "settings.read"]);
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     // Check if lazy seeding is needed
     await ensureDefaultTaxClass(tx, ctx.tenantId);
@@ -401,7 +401,7 @@ export async function getTaxSettings(
   rt: Runtime,
   ctx: TenantContext,
 ): Promise<TaxSettings> {
-  assertPermission(ctx, "settings.read");
+  assertAnyPermission(ctx, ["taxes.read", "settings.read"]);
   return withTenant(rt._db.db, ctx.tenantId, (tx) => readTaxSettingsFromTx(tx, ctx.tenantId));
 }
 

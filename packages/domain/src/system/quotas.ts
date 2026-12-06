@@ -267,11 +267,16 @@ export async function assertProductQuota(db: Db, tenantId: string): Promise<void
 /**
  * Hard enforcement check for staff seat invitations (PLAN §6.1).
  */
-export async function assertStaffQuota(db: Db, tenantId: string): Promise<void> {
+export async function assertStaffQuota(db: Db, tenantId: string, opts: { includePendingExcept?: string } = {}): Promise<void> {
   const { limit } = await resolveEffectiveQuota(db, tenantId, "staff_seats");
   const countRes = await withTenant(db, tenantId, async (tx) => {
     return tx.execute<{ count: string }>(sql`
-      SELECT COUNT(*)::text as count FROM memberships WHERE tenant_id = ${tenantId} AND status = 'active';
+      SELECT (
+        (SELECT COUNT(*) FROM memberships WHERE tenant_id = ${tenantId} AND status = 'active')
+        + (SELECT COUNT(*) FROM staff_invitations
+           WHERE tenant_id = ${tenantId} AND accepted_at IS NULL AND expires_at > now()
+             AND ${opts.includePendingExcept ?? null}::text IS NOT NULL AND lower(email::text) <> ${opts.includePendingExcept ?? null}::text)
+      )::text as count;
     `);
   });
   const current = parseInt(countRes.rows[0]?.count ?? "0", 10);

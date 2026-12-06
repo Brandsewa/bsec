@@ -869,6 +869,13 @@
       "when": 1795644000000,
       "tag": "0129_wishlist",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1795730400000,
+      "tag": "0130_editable_store_roles",
+      "breakpoints": true
     }
   ]
 }

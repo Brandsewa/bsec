@@ -84,6 +84,9 @@ import {
   revokeInvitation,
   saveRazorpayCredentials,
   setMemberRole,
+  setMemberStatus,
+  updateRolePermissions,
+  resetRolePermissions,
   checkHealth,
   createBrand,
   createCategory,
@@ -1265,6 +1268,27 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listStoreRoles(context.rt, context.tenantCtx);
         }),
+      updateRole: os.admin.memberships.updateRole
+        .use(requireAdmin)
+        .use(requirePermission("staff.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return updateRolePermissions(context.rt, context.tenantCtx, input);
+        }),
+      resetRole: os.admin.memberships.resetRole
+        .use(requireAdmin)
+        .use(requirePermission("staff.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return resetRolePermissions(context.rt, context.tenantCtx, input);
+        }),
+      setStatus: os.admin.memberships.setStatus
+        .use(requireAdmin)
+        .use(requirePermission("staff.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return setMemberStatus(context.rt, context.tenantCtx, input);
+        }),
       setRole: os.admin.memberships.setRole
         .use(requireAdmin)
         .use(requirePermission("staff.manage"))
@@ -1340,7 +1364,7 @@ export const storeRouter = os.router({
     settingsOverview: {
       get: os.admin.settingsOverview.get
         .use(requireAdmin)
-        .use(requirePermission("settings.write"))
+        .use(requirePermission("settings.read"))
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getSettingsOverview(context.rt, context.tenantCtx);
@@ -1422,7 +1446,7 @@ export const storeRouter = os.router({
     taxSettings: {
       get: os.admin.taxSettings.get
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("taxes.read"))
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getTaxSettings(context.rt, context.tenantCtx);
@@ -1438,7 +1462,7 @@ export const storeRouter = os.router({
     taxPlaces: {
       get: os.admin.taxPlaces.get
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("taxes.read"))
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getTaxPlaces(context.rt, context.tenantCtx);
@@ -1452,7 +1476,7 @@ export const storeRouter = os.router({
         }),
       test: os.admin.taxPlaces.test
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("taxes.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return testTaxPlace(context.rt, context.tenantCtx, input).catch((e) => { throw mapAuthError(e); });
@@ -1461,7 +1485,7 @@ export const storeRouter = os.router({
     taxClasses: {
       list: os.admin.taxClasses.list
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("taxes.read"))
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listTaxClasses(context.rt, context.tenantCtx);
@@ -2215,7 +2239,7 @@ export const storeRouter = os.router({
         }),
       adjust: os.admin.inventory.adjust
         .use(requireAdmin)
-        .use(requirePermission("products.write"))
+        .use(requirePermission("inventory.write"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return adjustInventory(context.rt, context.tenantCtx, input);
@@ -2748,7 +2772,7 @@ export const storeRouter = os.router({
         }),
       cancel: os.admin.orders.cancel
         .use(requireAdmin)
-        .use(requirePermission("orders.write"))
+        .use(requirePermission("orders.cancel"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return cancelAdminOrder(context.rt, context.tenantCtx, input);
@@ -3050,14 +3074,14 @@ export const storeRouter = os.router({
     returnSettings: {
       get: os.admin.returnSettings.get
         .use(requireAdmin)
-        .use(requirePermission("settings.write"))
+        .use(requirePermission("returns.manage"))
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getReturnSettings(context.rt, context.tenantCtx);
         }),
       update: os.admin.returnSettings.update
         .use(requireAdmin)
-        .use(requirePermission("settings.write"))
+        .use(requirePermission("returns.manage"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return updateReturnSettings(context.rt, context.tenantCtx, input);
@@ -3270,14 +3294,14 @@ export const storeRouter = os.router({
     segments: {
       list: os.admin.segments.list
         .use(requireAdmin)
-        .use(requirePermission("customers.read"))
+        .use(requirePermission("leads.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listSegments(context.rt, context.tenantCtx, input);
         }),
       get: os.admin.segments.get
         .use(requireAdmin)
-        .use(requirePermission("customers.read"))
+        .use(requirePermission("leads.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getSegment(context.rt, context.tenantCtx, input);
@@ -3374,7 +3398,7 @@ export const storeRouter = os.router({
     forms: {
       list: os.admin.forms.list
         .use(requireAdmin)
-        .use(requirePermission("customers.read"))
+        .use(requirePermission("leads.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listAdminFormSubmissions(context.rt, context.tenantCtx, input);
@@ -3397,7 +3421,7 @@ export const storeRouter = os.router({
     leads: {
       list: os.admin.leads.list
         .use(requireAdmin)
-        .use(requirePermission("customers.read"))
+        .use(requirePermission("leads.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listAdminLeads(context.rt, context.tenantCtx, input);
@@ -3415,7 +3439,7 @@ export const storeRouter = os.router({
     discounts: {
       list: os.admin.discounts.list
         .use(requireAdmin)
-        .use(requirePermission("discounts.write"))
+        .use(requirePermission("discounts.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listAdminDiscounts(context.rt, context.tenantCtx, input);
@@ -3429,7 +3453,7 @@ export const storeRouter = os.router({
         }),
       get: os.admin.discounts.get
         .use(requireAdmin)
-        .use(requirePermission("discounts.write"))
+        .use(requirePermission("discounts.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getAdminDiscount(context.rt, context.tenantCtx, input);
@@ -3450,7 +3474,7 @@ export const storeRouter = os.router({
         }),
       stats: os.admin.discounts.stats
         .use(requireAdmin)
-        .use(requirePermission("discounts.write"))
+        .use(requirePermission("discounts.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getAdminDiscountStats(context.rt, context.tenantCtx, input);
@@ -3465,7 +3489,7 @@ export const storeRouter = os.router({
           }),
         list: os.admin.discounts.codes.list
           .use(requireAdmin)
-          .use(requirePermission("discounts.write"))
+          .use(requirePermission("discounts.read"))
           .handler(({ context, input }) => {
             if (!context.tenantCtx) throw new Error("Missing tenant context");
             return listDiscountCodes(context.rt, context.tenantCtx, input);
@@ -3688,7 +3712,7 @@ export const storeRouter = os.router({
     billing: {
       getSubscription: os.admin.billing.getSubscription
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("billing.read"))
         .handler(async ({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           const data = await getTenantSubscription(context.rt, context.tenantCtx.tenantId);
@@ -3729,7 +3753,7 @@ export const storeRouter = os.router({
     planAndBilling: {
       get: os.admin.planAndBilling.get
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("billing.read"))
         .handler(async ({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getPlanAndBilling(context.rt, context.tenantCtx).catch((e) => {
@@ -3740,21 +3764,21 @@ export const storeRouter = os.router({
         }),
       availablePlans: os.admin.planAndBilling.availablePlans
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("billing.read"))
         .handler(async ({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listAvailablePlans(context.rt, context.tenantCtx);
         }),
       compare: os.admin.planAndBilling.compare
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("billing.read"))
         .handler(async ({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getPlanCompare(context.rt, context.tenantCtx);
         }),
       subscribe: os.admin.planAndBilling.subscribe
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("billing.read"))
         .handler(async ({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return subscribeToPlan(context.rt, context.tenantCtx, input).catch((e) => {
@@ -3763,7 +3787,7 @@ export const storeRouter = os.router({
         }),
       cancelSubscription: os.admin.planAndBilling.cancelSubscription
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("billing.read"))
         .handler(async ({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return cancelPlanSubscription(context.rt, context.tenantCtx).catch((e) => {

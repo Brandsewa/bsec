@@ -38,6 +38,16 @@ export const StaffInvitation = z.object({
 });
 export type StaffInvitation = z.infer<typeof StaffInvitation>;
 
+export const StoreRole = z.object({
+  id: z.string(),
+  name: z.string(),
+  permissions: z.array(z.string()),
+  memberCount: z.number(),
+  editable: z.boolean(),
+  assignable: z.boolean(),
+});
+export type StoreRole = z.infer<typeof StoreRole>;
+
 /** Segment rules (Customers Segments PLAN §3): validated strictly again in the domain service. */
 export const SegmentRulesInput = z.object({
   match: z.enum(["all", "any"]),
@@ -2562,7 +2572,19 @@ export const adminContract = {
       .output(z.array(Membership)),
     roles: oc
       .route({ method: "GET", path: "/admin/memberships/roles" })
-      .output(z.array(z.object({ id: z.string(), name: z.string() }))),
+      .output(z.array(StoreRole)),
+    updateRole: oc
+      .route({ method: "PUT", path: "/admin/memberships/roles/{id}" })
+      .input(z.object({ id: z.string().uuid(), permissions: z.array(z.string().max(60)).max(100) }))
+      .output(StoreRole),
+    resetRole: oc
+      .route({ method: "POST", path: "/admin/memberships/roles/{id}/reset" })
+      .input(z.object({ id: z.string().uuid() }))
+      .output(StoreRole),
+    setStatus: oc
+      .route({ method: "POST", path: "/admin/memberships/{id}/status" })
+      .input(z.object({ id: z.string().uuid(), status: z.enum(["active", "suspended"]) }))
+      .output(z.object({ ok: z.literal(true) })),
     setRole: oc
       .route({ method: "PATCH", path: "/admin/memberships/{id}" })
       .input(z.object({ id: z.string().uuid(), roleId: z.string().uuid() }))

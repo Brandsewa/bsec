@@ -948,7 +948,7 @@ export async function adjustInventory(
   ctx: TenantContext,
   input: AdjustInventoryInput,
 ) {
-  assertPermission(ctx, "products.write");
+  assertPermission(ctx, "inventory.write");
   const db = rt._db.db;
 
   const result = await withTenant(db, ctx.tenantId, async (tx) => {
