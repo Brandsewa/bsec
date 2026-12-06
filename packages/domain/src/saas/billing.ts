@@ -420,8 +420,9 @@ export class PayPalBillingSubscriptionProvider implements SubscriptionBillingPro
     return { status: "cancelled" };
   }
 
+  /** Never true: PayPal verifies through an API call with the request headers, done in handlePayPalBillingWebhook. Fails closed if anyone routes a PayPal body through the generic check. */
   verifyWebhookSignature(_rawBody: string, _signature: string, _timestamp?: string): boolean {
-    return true; // Webhook verification for PayPal uses verifyWebhook with headers and API call; handled in handlePayPalBillingWebhook
+    return false;
   }
 }
 
@@ -470,8 +471,10 @@ export function financialYearSeries(at: Date): string {
  * Issues the next number in the financial-year invoice series, for example BS/26-27/00001. The counter row is locked by
  * the calling transaction, so a rolled-back invoice never leaves a gap (GST needs a consecutive series).
  */
-export async function nextPlatformInvoiceNumber(tx: Db, at: Date = new Date()): Promise<string> {
-  const series = financialYearSeries(at);
+export async function nextPlatformInvoiceNumber(tx: Db, at: Date = new Date(), kind: "tax" | "trial" = "tax"): Promise<string> {
+  // No-charge trial statements have their own counter ("BS-T/26-27/00001") so they never leave gaps in the GST series.
+  const fy = financialYearSeries(at);
+  const series = kind === "trial" ? `T${fy}` : fy;
   const res = await tx.execute<{ last_number: number }>(sql`
     INSERT INTO platform_invoice_counters (series, last_number) VALUES (${series}, 1)
     ON CONFLICT (series) DO UPDATE SET last_number = platform_invoice_counters.last_number + 1
@@ -479,7 +482,7 @@ export async function nextPlatformInvoiceNumber(tx: Db, at: Date = new Date()): 
   `);
   const n = res.rows[0]?.last_number;
   if (!n) throw new Error("Failed to issue an invoice number");
-  return `${PLATFORM_INVOICE_PREFIX}/${series}/${String(n).padStart(5, "0")}`;
+  return `${PLATFORM_INVOICE_PREFIX}${kind === "trial" ? "-T" : ""}/${fy}/${String(n).padStart(5, "0")}`;
 }
 
 export interface PlatformBillingWebhookResult {
@@ -1353,6 +1356,17 @@ export async function changeTenantPlan(
     .where(eq(schema.subscriptions.tenantId, params.tenantId))
     .orderBy(desc(schema.subscriptions.createdAt))
     .limit(1);
+
+  // A gateway subscription this one replaces (an unfinished mandate, or a late payer starting over) must not keep charging
+  // behind our back: its id is about to be overwritten, so its webhooks would match no store. Best effort; the failure is logged.
+  if (existingSub?.providerSubscriptionId && existingSub.providerSubscriptionId !== result.providerSubscriptionId && existingSub.status !== "cancelled") {
+    try {
+      const old = await resolveBillingProvider(db, existingSub.provider === "cashfree" ? "cashfree" : existingSub.provider === "paypal" ? "paypal" : "razorpay");
+      if (typeof old.isConfigured !== "function" || old.isConfigured()) await old.cancelSubscription(existingSub.providerSubscriptionId, { atCycleEnd: false });
+    } catch (err) {
+      console.error("[billing] could not cancel the replaced gateway subscription", { subscriptionId: existingSub.id, gateway: existingSub.provider, message: err instanceof Error ? err.message : String(err) });
+    }
+  }
 
   if (existingSub) {
     await db

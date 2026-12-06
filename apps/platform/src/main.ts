@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/node";
 import { serve } from "@hono/node-server";
-import { warnIfEncryptionKeyMissing, createLogger, createRuntime, endDuePromotions, runBillingDunningSweep, endDueCashfreeCancellations, runDueTenantDeletions } from "@bs/domain";
+import { warnIfEncryptionKeyMissing, createLogger, createRuntime, endDuePromotions, runBillingDunningSweep, endDueCashfreeCancellations, markOverdueSubscriptionsPastDue, issueTrialStatements, runDueTenantDeletions } from "@bs/domain";
 import { createApp } from "./app.ts";
 
 warnIfEncryptionKeyMissing();
@@ -63,6 +63,12 @@ const dunningSweep = async () => {
     // Cashfree cancels at once, so a cancelled store keeps its plan until the paid period ends; end those here (ADR-037).
     const ended = await endDueCashfreeCancellations(rt);
     if (ended.ended > 0) log.info(ended, "billing cancellations ended");
+    // A paid period that ended with no renewal (lost webhook, PayPal one-time orders) becomes past due, so dunning limits it.
+    const overdue = await markOverdueSubscriptionsPastDue(rt);
+    if (overdue.marked > 0) log.info(overdue, "overdue subscriptions marked past due");
+    // No-charge monthly statements for trials longer than 7 days.
+    const statements = await issueTrialStatements(rt);
+    if (statements.issued > 0) log.info(statements, "trial statements issued");
   } catch (err) {
     log.error({ err }, "billing dunning sweep failed");
   }

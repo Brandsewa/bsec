@@ -194,6 +194,7 @@ export * from "./platform/billing-settings.ts";
 export * from "./platform/billing-plans.ts";
 export * from "./saas/dunning.ts";
 export * from "./saas/invoice-pdf.ts";
+export * from "./saas/billing-sweeps.ts";
 export * from "./saas/promotion-math.ts";
 export * from "./platform/email-settings.ts";
 export * from "./platform/settings.ts";

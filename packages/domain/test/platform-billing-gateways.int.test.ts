@@ -121,19 +121,25 @@ afterAll(async () => {
 });
 
 describe("region gateway order", () => {
-  it("defaults to Razorpay then Cashfree for India and PayPal then Razorpay outside India", async () => {
+  it("defaults to Razorpay for India and for outside India (owner decision 2026-12-06), PayPal as the international backup", async () => {
     await resetBilling();
     await enableAll();
     const s = await getPlatformBillingSettings(rt, owner);
-    expect(s).toMatchObject({ provider: "razorpay", internationalProvider: "paypal", nationalBackupEnabled: true, internationalBackupEnabled: true });
+    expect(s).toMatchObject({ provider: "razorpay", internationalProvider: "razorpay", nationalBackupEnabled: true, internationalBackupEnabled: true });
     // Cashfree has no keys, so India has only Razorpay to try; outside India both are usable.
     expect(await resolveBillingGateways(rt._db.db, "national")).toEqual(["razorpay"]);
+    expect(await resolveBillingGateways(rt._db.db, "international")).toEqual(["razorpay", "paypal"]);
+  });
+
+  it("PayPal is the international primary only when Super Admin chooses it", async () => {
+    await resetBilling();
+    await enableAll({ internationalProvider: "paypal" });
     expect(await resolveBillingGateways(rt._db.db, "international")).toEqual(["paypal", "razorpay"]);
   });
 
   it("the backup switch removes the backup, and the primary can be switched", async () => {
     await resetBilling();
-    await enableAll();
+    await enableAll({ internationalProvider: "paypal" });
     await updatePlatformBillingSettings(rt, owner, { internationalBackupEnabled: false });
     expect(await resolveBillingGateways(rt._db.db, "international")).toEqual(["paypal"]);
     await updatePlatformBillingSettings(rt, owner, { internationalBackupEnabled: true, internationalProvider: "razorpay" });
@@ -147,7 +153,7 @@ describe("region gateway order", () => {
 
   it("PayPal off leaves Razorpay as the only international gateway, and with the backup off there is none", async () => {
     await resetBilling();
-    await enableAll();
+    await enableAll({ internationalProvider: "paypal" });
     await updatePlatformBillingSettings(rt, owner, { paypalEnabled: false });
     expect(await resolveBillingGateways(rt._db.db, "international")).toEqual(["razorpay"]);
     await updatePlatformBillingSettings(rt, owner, { internationalBackupEnabled: false });
@@ -179,9 +185,9 @@ describe("USD plans", () => {
 });
 
 describe("subscribing with a primary and a backup", () => {
-  it("a store outside India goes to PayPal first, and the Razorpay USD plan is not touched", async () => {
+  it("a store outside India goes to PayPal first when PayPal is the primary, and the Razorpay USD plan is not touched", async () => {
     await resetBilling();
-    await enableAll();
+    await enableAll({ internationalProvider: "paypal" });
     const s = await makeStore("US");
     const view = await getPlanAndBilling(rt, s.ctx);
     expect(view.billing).toMatchObject({ provider: "paypal", currency: "USD", available: true });
@@ -240,7 +246,7 @@ describe("subscribing with a primary and a backup", () => {
 
   it("with the backup off the primary's failure is reported and nothing is created", async () => {
     await resetBilling();
-    await enableAll({ internationalBackupEnabled: false });
+    await enableAll({ internationalBackupEnabled: false, internationalProvider: "paypal" });
     const s = await makeStore("DE");
     fakeGateways({ failPayPal: true });
     vi.spyOn(console, "error").mockImplementation(() => undefined);

@@ -132,6 +132,8 @@ export const PlatformOverviewMetrics = z.object({
   platformGmvPaise: z.number(),
   ordersToday: z.number(),
   mrrPaise: z.number(),
+  /** Monthly recurring revenue from stores billed in USD (outside India), in cents. */
+  mrrUsdCents: z.number().optional(),
   failedJobsCount: z.number(),
   webhookErrorsCount: z.number(),
   dbSizeBytes: z.number(),
@@ -815,6 +817,10 @@ export const platformQuotasContract = {
     .output(z.object({ ok: z.boolean() })),
   deactivateTier: oc
     .route({ method: "POST", path: "/platform/quotas/tiers/{code}/deactivate" })
+    .input(z.object({ code: z.string() }))
+    .output(z.object({ ok: z.boolean() })),
+  deleteTier: oc
+    .route({ method: "DELETE", path: "/platform/quotas/tiers/{code}" })
     .input(z.object({ code: z.string() }))
     .output(z.object({ ok: z.boolean() })),
   updateLimits: oc

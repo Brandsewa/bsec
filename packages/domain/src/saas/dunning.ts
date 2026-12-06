@@ -37,7 +37,7 @@ export function renderDunningEmail(kind: DunningKind, d: DunningEmailInput): { s
     failed: {
       subject: `Payment failed for ${d.storeName}`,
       lines: [
-        `We could not charge your plan payment for ${d.storeName}. Razorpay will retry automatically.`,
+        `We could not charge your plan payment for ${d.storeName}. Your payment provider may retry automatically, but the quickest fix is to check your payment method.`,
         `To keep every feature, make sure your card or UPI AutoPay mandate is valid and has funds. If it is still unpaid on ${date}, your store moves to the restricted plan (the storefront and checkout keep working).`,
       ],
     },

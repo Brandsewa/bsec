@@ -76,6 +76,7 @@ const MIN_ROLE: Record<string, Role | "public"> = {
   "quotas.createTier": "platform_admin",
   "quotas.updateTier": "platform_admin",
   "quotas.deactivateTier": "platform_admin",
+  "quotas.deleteTier": "platform_admin",
   "quotas.updateLimits": "platform_admin",
   "quotas.updateDefinition": "platform_admin",
   "features.list": "platform_support",
@@ -275,6 +276,7 @@ const INPUT: Record<string, unknown> = {
   "quotas.createTier": { code: "RBAC_TIER", name: "RBAC Tier" },
   "quotas.updateTier": { code: "XS", name: "Renamed XS" },
   "quotas.deactivateTier": { code: "NON_EXISTENT" },
+  "quotas.deleteTier": { code: "NON_EXISTENT" },
   "quotas.updateLimits": { updates: [{ tierCode: "XS", quotaKey: "products", value: 50 }] },
   "quotas.updateDefinition": { key: "products", description: "Desc" },
 };

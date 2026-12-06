@@ -426,7 +426,7 @@ export function PlanAndBillingPage() {
                         </td>
                         <td className="p-3">
                           <Badge variant={inv.status === "paid" ? "outline" : "secondary"}>
-                            {inv.status}
+                            {inv.status === "trial" ? "Free trial" : inv.status}
                           </Badge>
                         </td>
                         <td className="p-3 text-right">

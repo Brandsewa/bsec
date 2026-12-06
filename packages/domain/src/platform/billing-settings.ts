@@ -247,7 +247,7 @@ export async function loadPlatformBillingCredentials(db: Db, provider?: BillingP
  * active mode). The caller falls through to the next one when the primary cannot create the payment; a subscription that
  * already exists is never moved, and a store is never charged by two gateways for one plan.
  *   national (India, INR):          primary razorpay | cashfree, backup the other
- *   international (outside, USD):   primary paypal | razorpay,   backup the other
+ *   international (outside, USD):   primary razorpay (default) | paypal, backup the other
  */
 export async function resolveBillingGateways(db: Db, region: "national" | "international"): Promise<BillingProviderId[]> {
   const row = await loadRow(db);
@@ -258,7 +258,9 @@ export async function resolveBillingGateways(db: Db, region: "national" | "inter
     order = primary === "cashfree" ? ["cashfree", "razorpay"] : ["razorpay", "cashfree"];
     backup = row?.nationalBackupEnabled ?? true;
   } else {
-    const primary = row?.internationalProvider === "razorpay" ? "razorpay" : "paypal";
+    // Razorpay is the default for stores outside India too (owner decision 2026-12-06: the account takes international cards).
+    // PayPal is primary only when Super Admin chose it.
+    const primary = row?.internationalProvider === "paypal" ? "paypal" : "razorpay";
     order = primary === "razorpay" ? ["razorpay", "paypal"] : ["paypal", "razorpay"];
     backup = row?.internationalBackupEnabled ?? true;
   }
@@ -306,7 +308,7 @@ export async function getPlatformBillingSettings(rt: Runtime, staffUserId: strin
   return {
     provider: activeProviderOf(row),
     paypalEnabled: row?.paypalEnabled ?? false,
-    internationalProvider: row?.internationalProvider === "razorpay" ? "razorpay" : "paypal",
+    internationalProvider: row?.internationalProvider === "paypal" ? "paypal" : "razorpay",
     nationalBackupEnabled: row?.nationalBackupEnabled ?? true,
     internationalBackupEnabled: row?.internationalBackupEnabled ?? true,
     mode: row?.mode === "live" ? "live" : "test",
@@ -503,7 +505,7 @@ export async function updatePlatformBillingSettings(
     if (input.provider !== undefined && input.provider !== activeProviderOf(existing) && !hasNationalKeys) {
       throw new Error(`Bad Request: save the ${nationalKeysText} before switching to ${gateway}`);
     }
-    const internationalProvider = input.internationalProvider ?? (existing?.internationalProvider === "razorpay" ? "razorpay" : "paypal");
+    const internationalProvider = input.internationalProvider ?? (existing?.internationalProvider === "paypal" ? "paypal" : "razorpay");
     const nationalBackupEnabled = input.nationalBackupEnabled ?? existing?.nationalBackupEnabled ?? true;
     const internationalBackupEnabled = input.internationalBackupEnabled ?? existing?.internationalBackupEnabled ?? true;
     // Razorpay can bill stores outside India (USD cards) from the same account, so it needs the same key set as the national Razorpay.
@@ -520,7 +522,7 @@ export async function updatePlatformBillingSettings(
     }
     if (input.provider !== undefined && input.provider !== activeProviderOf(existing)) changed.push("provider");
     if (input.paypalEnabled !== undefined && input.paypalEnabled !== (existing?.paypalEnabled ?? false)) changed.push("paypalEnabled");
-    if (input.internationalProvider !== undefined && input.internationalProvider !== (existing?.internationalProvider ?? "paypal")) changed.push("internationalProvider");
+    if (input.internationalProvider !== undefined && input.internationalProvider !== (existing?.internationalProvider ?? "razorpay")) changed.push("internationalProvider");
     if (input.nationalBackupEnabled !== undefined && input.nationalBackupEnabled !== (existing?.nationalBackupEnabled ?? true)) changed.push("nationalBackupEnabled");
     if (input.internationalBackupEnabled !== undefined && input.internationalBackupEnabled !== (existing?.internationalBackupEnabled ?? true)) changed.push("internationalBackupEnabled");
     if (input.mode !== undefined && input.mode !== (existing?.mode ?? "test")) changed.push("mode");
