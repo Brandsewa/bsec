@@ -1,9 +1,18 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
-import { hashPassword, SYSTEM_STORE_ROLES } from "@bs/auth";
+import {
+  hashPassword,
+  roleMayHold,
+  STORE_PERMISSIONS,
+  STORE_ROLE_NAMES,
+  SYSTEM_STORE_ROLES,
+  type StorePermission,
+  type StoreRoleName,
+} from "@bs/auth";
+import { ensureSystemRoles } from "./create-owner.ts";
 import type { Runtime } from "../runtime.ts";
-import { assertPermission, type TenantContext } from "../context.ts";
+import { assertPermission, hasPermission, type TenantContext } from "../context.ts";
 import { assertStaffQuota } from "../system/quotas.ts";
 
 export interface MembershipRecord {
@@ -67,24 +76,136 @@ export async function listMemberships(rt: Runtime, ctx: TenantContext): Promise<
   });
 }
 
-export async function listStoreRoles(rt: Runtime, ctx: TenantContext): Promise<Array<{ id: string; name: string }>> {
+export interface StoreRoleRecord {
+  id: string;
+  name: string;
+  permissions: string[];
+  memberCount: number;
+  /** Whether the signed-in person may change this role's permissions. */
+  editable: boolean;
+  /** Whether the signed-in person may invite or move someone into this role. */
+  assignable: boolean;
+}
+
+type Tx = Parameters<Parameters<typeof withTenant>[2]>[0];
+
+function canManageRole(ctx: TenantContext, roleName: string): boolean {
+  if (ctx.roles.includes("store_owner")) return true;
+  // Everyone else keeps away from owner and admin; the finance role (the books) is for owners and admins only.
+  if (roleName === "store_owner" || roleName === "store_admin") return false;
+  return ctx.roles.includes("store_admin") || roleName !== "store_finance";
+}
+
+export async function listStoreRoles(rt: Runtime, ctx: TenantContext): Promise<StoreRoleRecord[]> {
   assertPermission(ctx, "staff.manage");
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    // Stores created before the Finance section have no finance role yet: create the system role on first use.
-    await tx
-      .insert(schema.roles)
-      .values({ tenantId: ctx.tenantId, name: "store_finance", isSystem: true, permissions: [...SYSTEM_STORE_ROLES.store_finance] })
-      .onConflictDoNothing();
-    return tx.select({ id: schema.roles.id, name: schema.roles.name }).from(schema.roles).orderBy(schema.roles.name);
+    await ensureSystemRoles(tx, ctx.tenantId);
+    const rows = await tx
+      .select({ id: schema.roles.id, name: schema.roles.name, permissions: schema.roles.permissions })
+      .from(schema.roles);
+    const members = await tx.select({ roleId: schema.memberships.roleId }).from(schema.memberships);
+    // Custom roles from before ADR-058 go after the six standard ones.
+    const order = (n: string) => {
+      const i = (STORE_ROLE_NAMES as readonly string[]).indexOf(n);
+      return i === -1 ? STORE_ROLE_NAMES.length : i;
+    };
+    return rows
+      .sort((x, y) => order(x.name) - order(y.name))
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        permissions: r.name === "store_owner" ? [...STORE_PERMISSIONS] : (r.permissions ?? []),
+        memberCount: members.filter((m) => m.roleId === r.id).length,
+        editable: r.name !== "store_owner" && canManageRole(ctx, r.name),
+        assignable: canManageRole(ctx, r.name),
+      }));
   });
 }
 
-/** Owners and admins may hand out the finance role; it exposes the books, so not any staff.manage holder. */
-function canManageFinanceRole(ctx: TenantContext): boolean {
-  return ctx.roles.includes("store_owner") || ctx.roles.includes("store_admin");
+/** Changes what a role may do (ADR-058 guard rails). The change takes effect on each member's next request. */
+export async function updateRolePermissions(
+  rt: Runtime,
+  ctx: TenantContext,
+  input: { id: string; permissions: string[] },
+): Promise<StoreRoleRecord> {
+  assertPermission(ctx, "staff.manage");
+  const known = new Set<string>(STORE_PERMISSIONS);
+  if (input.permissions.some((p) => !known.has(p))) throw new Error("Bad Request: unknown permission");
+  const wanted = [...new Set(input.permissions)] as StorePermission[];
+  await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const [role] = await tx
+      .select({ name: schema.roles.name, permissions: schema.roles.permissions })
+      .from(schema.roles)
+      .where(eq(schema.roles.id, input.id))
+      .limit(1)
+      .for("update");
+    if (!role) throw new Error("Not Found: role not found");
+    if (role.name === "store_owner") throw new Error("Forbidden: the owner role cannot be changed");
+    if (!canManageRole(ctx, role.name)) throw new Error("Forbidden: you cannot change this role");
+    const before = role.permissions ?? [];
+    const changed = [...wanted.filter((p) => !before.includes(p)), ...before.filter((p) => !wanted.includes(p as StorePermission))] as StorePermission[];
+    if (changed.some((p) => !hasPermission(ctx.permissions, p))) {
+      throw new Error("Forbidden: you cannot add or remove a permission you do not have yourself");
+    }
+    // Only additions are checked, so a role that already holds one can still be saved.
+    if (wanted.some((p) => !before.includes(p) && !roleMayHold(role.name, p))) {
+      throw new Error("Forbidden: this permission cannot be given to this role");
+    }
+    await tx.update(schema.roles).set({ permissions: wanted, updatedAt: sql`now()` }).where(eq(schema.roles.id, input.id));
+    await tx.insert(schema.auditLogs).values({
+      tenantId: ctx.tenantId,
+      actorType: ctx.actor.type,
+      actorId: ctx.actor.type === "staff" ? ctx.actor.userId : null,
+      action: "staff_role.update",
+      targetType: "roles",
+      targetId: input.id,
+      diff: { permissions: { before, after: wanted } },
+    });
+  });
+  const updated = (await listStoreRoles(rt, ctx)).find((r) => r.id === input.id);
+  if (!updated) throw new Error("Not Found: role not found");
+  return updated;
 }
 
-async function activeOwnerCount(tx: Parameters<Parameters<typeof withTenant>[2]>[0]): Promise<number> {
+export async function resetRolePermissions(rt: Runtime, ctx: TenantContext, input: { id: string }): Promise<StoreRoleRecord> {
+  assertPermission(ctx, "staff.manage");
+  const role = (await listStoreRoles(rt, ctx)).find((r) => r.id === input.id);
+  if (!role) throw new Error("Not Found: role not found");
+  const defaults = SYSTEM_STORE_ROLES[role.name as StoreRoleName];
+  if (!defaults) throw new Error("Bad Request: this role has no default");
+  return updateRolePermissions(rt, ctx, { id: input.id, permissions: [...defaults] });
+}
+
+/** Suspends or restores a member. A suspended member keeps their role but cannot open the store. */
+export async function setMemberStatus(
+  rt: Runtime,
+  ctx: TenantContext,
+  input: { id: string; status: "active" | "suspended" },
+): Promise<{ ok: true }> {
+  assertPermission(ctx, "staff.manage");
+  if (input.status === "active") await assertStaffQuota(rt._db.db, ctx.tenantId);
+  await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const [target] = await tx
+      .select({ userId: schema.memberships.userId, status: schema.memberships.status, roleName: schema.roles.name })
+      .from(schema.memberships)
+      .innerJoin(schema.roles, and(eq(schema.roles.id, schema.memberships.roleId), eq(schema.roles.tenantId, schema.memberships.tenantId)))
+      .where(eq(schema.memberships.id, input.id))
+      .limit(1);
+    if (!target) throw new Error("Not Found: member not found");
+    // "invited" is an owner who has not accepted yet: only the invitation can activate them.
+    if (target.status !== "active" && target.status !== "suspended") throw new Error("Conflict: this person has not joined yet");
+    if (!canManageRole(ctx, target.roleName)) throw new Error("Forbidden: you cannot change this member");
+    if (ctx.actor.type === "staff" && ctx.actor.userId === target.userId) throw new Error("Conflict: you cannot suspend yourself");
+    if (input.status === "suspended" && target.roleName === "store_owner" && (await activeOwnerCount(tx)) <= 1) {
+      throw new Error("Conflict: a store must keep at least one owner");
+    }
+    await tx.update(schema.memberships).set({ status: input.status, updatedAt: sql`now()` }).where(eq(schema.memberships.id, input.id));
+    await auditAccess(tx, ctx, "staff_membership.status_change", input.id, { status: { before: target.status, after: input.status } });
+  });
+  return { ok: true };
+}
+
+async function activeOwnerCount(tx: Tx): Promise<number> {
   const rows = await tx
     .select({ id: schema.memberships.id })
     .from(schema.memberships)
@@ -100,7 +221,7 @@ async function activeOwnerCount(tx: Parameters<Parameters<typeof withTenant>[2]>
 
 /** Access changes are audited (AGENTS.md rule 6): who changed whose role or invitation, never a token or email. */
 async function auditAccess(
-  tx: Parameters<Parameters<typeof withTenant>[2]>[0],
+  tx: Tx,
   ctx: TenantContext,
   action: string,
   targetId: string,
@@ -123,7 +244,6 @@ export async function setMemberRole(
   input: { id: string; roleId: string },
 ): Promise<MembershipRecord> {
   assertPermission(ctx, "staff.manage");
-  const isOwner = ctx.roles.includes("store_owner");
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const [target] = await tx
       .select({ id: schema.memberships.id, roleName: schema.roles.name })
@@ -137,13 +257,7 @@ export async function setMemberRole(
     if (!target) throw new Error("Not Found: member not found");
     const [newRole] = await tx.select({ name: schema.roles.name }).from(schema.roles).where(eq(schema.roles.id, input.roleId)).limit(1);
     if (!newRole) throw new Error("Bad Request: role not found");
-    if ((newRole.name === "store_finance" || target.roleName === "store_finance") && !canManageFinanceRole(ctx)) {
-      throw new Error("Forbidden: only store owners and admins can assign or modify the finance role");
-    }
-    if (
-      (newRole.name === "store_owner" || newRole.name === "store_admin" || target.roleName === "store_owner" || target.roleName === "store_admin") &&
-      !isOwner
-    ) {
+    if (!canManageRole(ctx, newRole.name) || !canManageRole(ctx, target.roleName)) {
       throw new Error("Forbidden: only store owners can assign or modify owner and admin roles");
     }
     if (target.roleName === "store_owner" && newRole.name !== "store_owner" && (await activeOwnerCount(tx)) <= 1) {
@@ -163,7 +277,6 @@ export async function setMemberRole(
 
 export async function removeMember(rt: Runtime, ctx: TenantContext, input: { id: string }): Promise<{ ok: true }> {
   assertPermission(ctx, "staff.manage");
-  const isOwner = ctx.roles.includes("store_owner");
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const [target] = await tx
       .select({ id: schema.memberships.id, userId: schema.memberships.userId, roleName: schema.roles.name })
@@ -175,7 +288,7 @@ export async function removeMember(rt: Runtime, ctx: TenantContext, input: { id:
       .where(eq(schema.memberships.id, input.id))
       .limit(1);
     if (!target) throw new Error("Not Found: member not found");
-    if ((target.roleName === "store_owner" || target.roleName === "store_admin") && !isOwner) {
+    if (!canManageRole(ctx, target.roleName)) {
       throw new Error("Forbidden: only store owners can remove owner or admin members");
     }
     if (ctx.actor.type === "staff" && ctx.actor.userId === target.userId) {
@@ -197,17 +310,14 @@ export async function inviteStaff(
   input: { email: string; roleId: string },
 ): Promise<StaffInvitationRecord> {
   assertPermission(ctx, "staff.manage");
-  const isOwner = ctx.roles.includes("store_owner");
-  await assertStaffQuota(rt._db.db, ctx.tenantId);
   const email = input.email.trim().toLowerCase();
+  // Pending invitations hold a seat too. Re-inviting the same address replaces its invitation, so it is not counted twice.
+  await assertStaffQuota(rt._db.db, ctx.tenantId, { includePendingExcept: email });
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const [role] = await tx.select({ id: schema.roles.id, name: schema.roles.name }).from(schema.roles).where(eq(schema.roles.id, input.roleId)).limit(1);
     if (!role) throw new Error("Bad Request: role not found");
-    if ((role.name === "store_owner" || role.name === "store_admin") && !isOwner) {
-      throw new Error("Forbidden: only store owners can invite owner or admin members");
-    }
-    if (role.name === "store_finance" && !canManageFinanceRole(ctx)) {
-      throw new Error("Forbidden: only store owners and admins can invite finance members");
+    if (!canManageRole(ctx, role.name)) {
+      throw new Error(role.name === "store_finance" ? "Forbidden: only store owners and admins can invite finance members" : "Forbidden: only store owners can invite owner or admin members");
     }
 
     const [alreadyMember] = await tx
@@ -271,6 +381,8 @@ export async function acceptInvitation(
 ): Promise<{ ok: true; email: string }> {
   const db = rt._db.db;
   const invalid = () => new Error("Bad Request: this invitation link is invalid or has expired");
+  // The plan may have filled up, or shrunk, since the invitation was sent.
+  await assertStaffQuota(db, input.storeId);
   return withTenant(db, input.storeId, async (tx) => {
     const [inv] = await tx
       .select()

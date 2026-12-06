@@ -11,6 +11,7 @@
  * 6. True PostgreSQL Row Level Security (RLS) enforcement: direct queries across tenants
  *    return 0 rows, and queries without tenant context return 0 rows under app_rw.
  */
+import { SYSTEM_STORE_ROLES } from "@bs/auth";
 import { DEFAULT_CONSENT_SETTINGS } from "@bs/contracts";
 import fs from "node:fs";
 import os from "node:os";
@@ -250,6 +251,9 @@ import {
   listAdminOrders,
   listInvitations,
   listStoreRoles,
+  updateRolePermissions,
+  resetRolePermissions,
+  setMemberStatus,
   listBrands,
   listCategories,
   listCollections,
@@ -671,23 +675,8 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
           tenantId: tenantA,
           name: "store_admin",
           isSystem: true,
-          permissions: [
-            "staff.manage",
-            "settings.write",
-            "products.read",
-            "products.write",
-            "content.write",
-            "theme.publish",
-            "orders.read",
-            "orders.write",
-            "orders.refund",
-            "orders.delete",
-            "customers.read",
-            "customers.write",
-            "discounts.write",
-            "finance.read",
-            "finance.write",
-          ],
+          // The admin role as it ships: everything but payments (ADR-058 stores it explicitly).
+          permissions: [...SYSTEM_STORE_ROLES.store_admin],
         },
         {
           id: roleLimitedA,
@@ -886,7 +875,7 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
           tenantId: tenantB,
           name: "store_admin",
           isSystem: true,
-          permissions: ["staff.manage", "settings.write", "settings.read", "payments.manage"],
+          permissions: [...SYSTEM_STORE_ROLES.store_owner],
         },
       ]);
 
@@ -1109,6 +1098,19 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
     switch (procPath) {
       case "memberships.roles":
         return await listStoreRoles(rt, ctx);
+      case "memberships.updateRole": {
+        // Not roleLimitedA: other cases rely on it holding only analytics.read.
+        const role = (await listStoreRoles(rt, ctx)).find((r) => r.name === "store_marketer")!;
+        return await updateRolePermissions(rt, ctx, { id: role.id, permissions: role.permissions });
+      }
+      case "memberships.resetRole": {
+        const staffRole = (await listStoreRoles(rt, ctx)).find((r) => r.name === "store_staff")!;
+        return await resetRolePermissions(rt, ctx, { id: staffRole.id });
+      }
+      case "memberships.setStatus": {
+        const m = await addTeamMember(rt, ctx);
+        return await setMemberStatus(rt, ctx, { id: m.id, status: "suspended" });
+      }
       case "memberships.setRole": {
         const m = await addTeamMember(rt, ctx);
         return await setMemberRole(rt, ctx, { id: m.id, roleId: roleLimitedA });
@@ -2970,23 +2972,7 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
           expect(authCtx).not.toBeNull();
           expect(authCtx!.tenantId).toBe(tenantA);
           expect(authCtx!.actor).toEqual({ type: "staff", userId: userA });
-          expect(authCtx!.permissions).toEqual([
-            "staff.manage",
-            "settings.write",
-            "products.read",
-            "products.write",
-            "content.write",
-            "theme.publish",
-            "orders.read",
-            "orders.write",
-            "orders.refund",
-            "orders.delete",
-            "customers.read",
-            "customers.write",
-            "discounts.write",
-            "finance.read",
-            "finance.write",
-          ]);
+          expect([...authCtx!.permissions].sort()).toEqual([...SYSTEM_STORE_ROLES.store_admin].sort());
 
           // Credential writes are owner-only (ADR-020): store_admin's set lacks payments.manage, so prove the
           // denial first, then run the procedure as an owner-level context.
@@ -3004,11 +2990,11 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
           }
           const exportOnly = proc === "products.exportRows";
           if (exportOnly) {
-            await expect(executeAdminProcedure(proc, rtApp, authCtx!)).rejects.toThrow(/exports.run/);
+            await expect(executeAdminProcedure(proc, rtApp, { ...authCtx!, permissions: authCtx!.permissions.filter((p) => p !== "exports.run") })).rejects.toThrow(/exports\.run/);
           }
           const analyticsOnly = proc.startsWith("analytics.");
           if (analyticsOnly) {
-            await expect(executeAdminProcedure(proc, rtApp, authCtx!)).rejects.toThrow(/analytics\.read/);
+            await expect(executeAdminProcedure(proc, rtApp, { ...authCtx!, permissions: authCtx!.permissions.filter((p) => p !== "analytics.read") })).rejects.toThrow(/analytics\.read/);
           }
           const runCtx = analyticsOnly
             ? { ...authCtx!, permissions: [...authCtx!.permissions, "analytics.read"] }

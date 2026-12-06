@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useAccess } from "../../lib/use-can.ts";
 import { Archive, ArchiveRestore, Check, Copy, Download, MoreHorizontal, Pencil, Percent, Plus, Power, Tag, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { MetricCard, MetricCardSkeleton, PageContainer, PageHeader, PageSection, PageSkeleton, TableSkeleton, toast } from "@bs/ui";
@@ -135,6 +136,8 @@ const exportRow = (d: DiscountRow) => [
 // ---------------------------------------------------------------------------------------------------------------
 
 export function DiscountsPage() {
+  const { can } = useAccess();
+  const canWrite = can("discounts.write");
   const storeCurrency = useStoreCurrency();
   const queryClient = useQueryClient();
   const [s, update] = useUrlTableState(parseDiscountsSearch);
@@ -285,6 +288,8 @@ export function DiscountsPage() {
             <Copy /> Copy code
           </DropdownMenuItem>
         ) : null}
+        {canWrite ? (
+          <>
         <DropdownMenuItem render={<Link to="/discounts/$id" params={{ id: d.id }} />}>
           <Pencil /> Edit
         </DropdownMenuItem>
@@ -300,6 +305,8 @@ export function DiscountsPage() {
         <DropdownMenuItem variant="destructive" disabled={bulk.busy} onClick={() => setToDelete([d])}>
           <Trash2 /> Delete
         </DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -319,9 +326,11 @@ export function DiscountsPage() {
       <div className="grid justify-items-center gap-1">
         <p className="text-sm font-medium text-foreground">No discounts yet</p>
         <p className="text-muted-foreground">Create your first promotional discount code.</p>
+        {canWrite ? (
         <Button size="sm" className="mt-2" nativeButton={false} render={<Link to="/discounts/new" />}>
           <Plus className="mr-1.5 size-3.5" aria-hidden /> Create discount
         </Button>
+        ) : null}
       </div>
     );
 
@@ -336,10 +345,12 @@ export function DiscountsPage() {
               <Download className="mr-1.5 size-3.5" aria-hidden />
               Export
             </Button>
+            {canWrite ? (
             <Button size="sm" nativeButton={false} render={<Link to="/discounts/new" />}>
               <Plus className="mr-1.5 size-3.5" aria-hidden />
               Create discount
             </Button>
+            ) : null}
           </div>
         }
       />

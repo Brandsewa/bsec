@@ -1,3 +1,4 @@
+import { useAccess } from "../../lib/use-can.ts";
 import { createFileRoute, Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle } from "lucide-react";
 import { useState } from "react";
@@ -81,6 +82,7 @@ function OrderDetailPage() {
   const [trackingUrl, setTrackingUrl] = useState("");
   const [notify, setNotify] = useState(false);
   const [pick, setPick] = useState<Record<string, { on: boolean; qty: number }>>({});
+  const { can } = useAccess();
   const [refundOpen, setRefundOpen] = useState(false);
   const [refundRupees, setRefundRupees] = useState("");
   const [refundReason, setRefundReason] = useState("");
@@ -307,7 +309,7 @@ function OrderDetailPage() {
         aside={
           <div className="flex flex-wrap items-center gap-2">
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" disabled={cancelled || order.status === "returned" || fulfilmentBusy} />}>
+              <DropdownMenuTrigger render={<Button variant="outline" disabled={!can("orders.write") || cancelled || order.status === "returned" || fulfilmentBusy} />}>
                 {fulfilmentLabel}
                 <ChevronDown className="ml-1.5 size-4" />
               </DropdownMenuTrigger>
@@ -344,6 +346,7 @@ function OrderDetailPage() {
                 ) : null}
               </DropdownMenuContent>
             </DropdownMenu>
+            {can("orders.refund") ? (
             <Button
               variant="outline"
               disabled={!canRefund}
@@ -355,6 +358,7 @@ function OrderDetailPage() {
             >
               <Undo2 className="mr-1.5 size-4" /> Refund
             </Button>
+            ) : null}
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
                 <MoreHorizontal className="size-4" />
@@ -365,22 +369,24 @@ function OrderDetailPage() {
                     <Download className="mr-2 size-4" /> Download invoice
                   </DropdownMenuItem>
                 ) : (
-                  <DropdownMenuItem disabled={invoice.isPending} onClick={() => invoice.mutate({ id: orderId })}>
+                  <DropdownMenuItem disabled={invoice.isPending || !can("orders.write")} onClick={() => invoice.mutate({ id: orderId })}>
                     <FileText className="mr-2 size-4" /> Create invoice
                   </DropdownMenuItem>
                 )}
                 {order.archivedAt ? (
-                  <DropdownMenuItem disabled={unarchive.isPending} onClick={() => unarchive.mutate({ ids: [orderId] })}>
+                  <DropdownMenuItem disabled={unarchive.isPending || !can("orders.write")} onClick={() => unarchive.mutate({ ids: [orderId] })}>
                     <ArchiveRestore className="mr-2 size-4" /> Unarchive order
                   </DropdownMenuItem>
                 ) : (
-                  <DropdownMenuItem disabled={archive.isPending} onClick={() => archive.mutate({ ids: [orderId] })}>
+                  <DropdownMenuItem disabled={archive.isPending || !can("orders.write")} onClick={() => archive.mutate({ ids: [orderId] })}>
                     <Archive className="mr-2 size-4" /> Archive order
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem variant="destructive" disabled={cancelled} onClick={() => setCancelOpen(true)}>
-                  <XCircle className="mr-2 size-4" /> Cancel order
-                </DropdownMenuItem>
+                {can("orders.cancel") ? (
+                  <DropdownMenuItem variant="destructive" disabled={cancelled} onClick={() => setCancelOpen(true)}>
+                    <XCircle className="mr-2 size-4" /> Cancel order
+                  </DropdownMenuItem>
+                ) : null}
                 {Boolean(order.archivedAt) && canDeleteOrders ? (
                   <DropdownMenuItem
                     variant="destructive"

@@ -157,7 +157,7 @@ export async function readReturnSettings(tx: Db, _tenantId: string): Promise<Ret
 
 /** Gets return settings for the current tenant. */
 export async function getReturnSettings(rt: Runtime, ctx: TenantContext): Promise<ReturnSettings> {
-  assertPermission(ctx, "settings.write");
+  assertPermission(ctx, "returns.manage");
   return await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     return await readReturnSettings(tx, ctx.tenantId);
   });
@@ -178,7 +178,7 @@ export async function updateReturnSettings(
   ctx: TenantContext,
   input: UpdateReturnSettingsInput,
 ): Promise<ReturnSettings> {
-  assertPermission(ctx, "settings.write");
+  assertPermission(ctx, "returns.manage");
   const result = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const before = await readReturnSettings(tx, ctx.tenantId);
 

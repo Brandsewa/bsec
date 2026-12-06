@@ -12,6 +12,8 @@ import { SimpleSelect } from "@bs/ui";
 import { orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 import { useCreateIntent } from "../../../lib/url-intents.ts";
+import { RoleEditor } from "../../../components/team/role-editor.tsx";
+import { roleDescription, roleDisplayName } from "../../../lib/access-summary.ts";
 
 export const Route = createFileRoute("/_store/settings/users")({
   pendingComponent: () => <PageSkeleton />,
@@ -23,16 +25,18 @@ const DESCRIPTION = "People who can sign in to this store's admin, and what they
 
 export function UsersSettingsPage() {
   const queryClient = useQueryClient();
-  let store: { tenantId: string } | undefined;
+  let store: { tenantId: string; permissions?: string[] } | undefined;
   try {
     const ctx = Route.useRouteContext() as Record<string, unknown> | undefined;
     if (ctx && typeof ctx === "object" && "store" in ctx) {
-      store = ctx.store as { tenantId: string };
+      store = ctx.store as { tenantId: string; permissions?: string[] };
     }
   } catch {
     // In isolated unit tests where parent route tree is not mounted
     store = undefined;
   }
+  // Nobody can suspend, remove or re-role themselves, so their own row offers no controls.
+  const account = useQuery(orpc.admin.account.get.queryOptions());
   const members = useQuery(orpc.admin.memberships.list.queryOptions());
   const roles = useQuery(orpc.admin.memberships.roles.queryOptions());
   const invitations = useQuery(orpc.admin.memberships.invitations.queryOptions());
@@ -40,6 +44,7 @@ export function UsersSettingsPage() {
   const setRole = useMutation(orpc.admin.memberships.setRole.mutationOptions());
   const remove = useMutation(orpc.admin.memberships.remove.mutationOptions());
   const revoke = useMutation(orpc.admin.memberships.revokeInvitation.mutationOptions());
+  const setStatus = useMutation(orpc.admin.memberships.setStatus.mutationOptions());
 
   const [email, setEmail] = useState("");
   useCreateIntent("staff.manage", () => document.getElementById("inviteEmail")?.focus());
@@ -48,8 +53,11 @@ export function UsersSettingsPage() {
   const [toRemove, setToRemove] = useState<{ id: string; email: string } | null>(null);
 
   const roleList = roles.data ?? [];
-  const effectiveRoleId = roleId || roleList.find((r) => r.name === "store_admin")?.id || roleList[0]?.id || "";
-  const roleOptions = roleList.map((r) => ({ value: r.id, label: r.name.replace("store_", "") }));
+  // Only roles this person may hand out; the least powerful everyday role is preselected.
+  const assignable = roleList.filter((r) => r.assignable);
+  const effectiveRoleId = roleId || assignable.find((r) => r.name === "store_staff")?.id || assignable[0]?.id || "";
+  const roleOptions = assignable.map((r) => ({ value: r.id, label: roleDisplayName(r.name) }));
+  const inviteDescription = roleDescription(roleList.find((r) => r.id === effectiveRoleId)?.name ?? "");
 
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: orpc.admin.memberships.key() });
@@ -57,8 +65,13 @@ export function UsersSettingsPage() {
 
   function onInvite(e: FormEvent) {
     e.preventDefault();
+    sendInvite(email.trim(), effectiveRoleId);
+  }
+
+  /** Inviting an address again replaces its invitation, which is also how a link is resent. */
+  function sendInvite(address: string, role: string) {
     invite.mutate(
-      { email: email.trim(), roleId: effectiveRoleId },
+      { email: address, roleId: role },
       {
         onSuccess: (res) => {
           setEmail("");
@@ -159,6 +172,9 @@ export function UsersSettingsPage() {
                   <span className="text-xs text-muted-foreground">{m.email}</span>
                 </div>
                 <div className="flex items-center gap-2">
+                  {m.status === "suspended" ? <span className="text-[11px] text-muted-foreground">Suspended</span> : null}
+                  {m.userId !== account.data?.id && assignable.some((r) => r.id === m.roleId) ? (
+                  <>
                   <SimpleSelect
                     ariaLabel={`Role for ${m.email}`}
                     className="w-32"
@@ -180,6 +196,27 @@ export function UsersSettingsPage() {
                       )
                     }
                   />
+                  {m.status === "active" || m.status === "suspended" ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={setStatus.isPending}
+                      onClick={() =>
+                        setStatus.mutate(
+                          { id: m.id, status: m.status === "active" ? "suspended" : "active" },
+                          {
+                            onSuccess: () => {
+                              toast.success(m.status === "active" ? "Member suspended" : "Member restored");
+                              refresh();
+                            },
+                            onError: (err) => toast.error(errorMessage(err)),
+                          },
+                        )
+                      }
+                    >
+                      {m.status === "active" ? "Suspend" : "Restore"}
+                    </Button>
+                  ) : null}
                   <Button
                     variant="outline"
                     size="sm"
@@ -188,6 +225,13 @@ export function UsersSettingsPage() {
                   >
                     Remove
                   </Button>
+                  </>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      {roleDisplayName(m.roleName ?? "")}
+                      {m.userId === account.data?.id ? " (you)" : ""}
+                    </span>
+                  )}
                 </div>
               </li>
             ))}
@@ -210,6 +254,7 @@ export function UsersSettingsPage() {
             {invite.isPending ? "Creating…" : "Create invite"}
           </Button>
         </form>
+        <p className="mt-2 text-xs text-muted-foreground">{inviteDescription}</p>
         {link ? (
           <div className="mt-3 grid gap-2 rounded-lg border border-border bg-muted/30 p-3">
             <p className="text-xs text-foreground">Email delivery is deferred on this environment. Share this one-time link with the member (valid for 7 days):</p>
@@ -243,6 +288,11 @@ export function UsersSettingsPage() {
                 <span className="font-medium text-foreground">{inv.email}</span>
                 <span className="flex items-center gap-3">
                   <span className="text-muted-foreground text-[11px]">expires {inv.expiresAt ? new Date(inv.expiresAt).toLocaleDateString("en-IN") : "soon"}</span>
+                  {assignable.some((r) => r.id === inv.roleId) ? (
+                    <Button variant="outline" size="sm" disabled={invite.isPending} onClick={() => sendInvite(inv.email, inv.roleId)}>
+                      New link
+                    </Button>
+                  ) : null}
                   <Button
                     variant="outline"
                     size="sm"
@@ -268,6 +318,8 @@ export function UsersSettingsPage() {
           </ul>
         </SettingsCard>
       ) : null}
+
+      <RoleEditor roles={roleList} mine={store?.permissions ?? []} />
 
       <ConfirmDialog
         open={toRemove !== null}

@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import { schema, withTenant, withUser } from "@bs/db";
-import { systemRoleDefinedPermissions, systemRoleFinancePermissions } from "@bs/auth";
+import { systemRoleDefinedPermissions } from "@bs/auth";
 import type { Runtime } from "../runtime.ts";
 import type { TenantContext } from "../context.ts";
 
@@ -81,8 +81,7 @@ export async function getAdminMe(rt: Runtime, userId: string): Promise<AdminMe> 
       slug: tenant.slug,
       status: tenant.status,
       role: role.name,
-      // finance.* follow the system role definition, so stores that predate the Finance section see the nav too
-      permissions: [...new Set([...(role.permissions ?? []), ...systemRoleFinancePermissions(role.name), ...systemRoleDefinedPermissions(role.name)])],
+      permissions: [...new Set([...(role.permissions ?? []), ...systemRoleDefinedPermissions(role.name)])],
     });
   }
 

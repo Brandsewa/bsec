@@ -51,7 +51,7 @@ beforeAll(async () => {
     storeStatus: "live",
     actor: { type: "staff", userId: "0199a0e5-0000-7000-8000-000000000001" },
     roles: ["owner"],
-    permissions: ["finance.read", "finance.write", "orders.read", "orders.write", "products.read", "products.write"],
+    permissions: ["finance.read", "finance.write", "orders.read", "orders.write", "orders.cancel", "products.read", "products.write"],
     requestId: "req-reports",
   } as unknown as TenantContext;
 

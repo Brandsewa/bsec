@@ -112,7 +112,7 @@ export async function getPlanAndBilling(
   rt: Runtime,
   ctx: TenantContext,
 ): Promise<PlanAndBillingView> {
-  assertPermission(ctx, "settings.read");
+  assertPermission(ctx, "billing.read");
   const isOwner = ctx.roles.includes("store_owner");
 
   const db = rt._db.db;
@@ -338,7 +338,7 @@ export async function listAvailablePlans(
   rt: Runtime,
   ctx: TenantContext,
 ): Promise<AvailablePlanSummary[]> {
-  assertPermission(ctx, "settings.read");
+  assertPermission(ctx, "billing.read");
   const db = rt._db.db;
 
   const [sub] = await db
@@ -373,7 +373,7 @@ export async function listAvailablePlans(
 
 /** The long comparison table for the plan screen. Same data as signup. */
 export async function getPlanCompare(rt: Runtime, ctx: TenantContext) {
-  assertPermission(ctx, "settings.read");
+  assertPermission(ctx, "billing.read");
   return listPublicPlanCompare(rt._db.db);
 }
 
@@ -643,7 +643,7 @@ export async function subscribeToPlan(
   firstChargeAt: string | null;
   testMode: boolean;
 }> {
-  assertPermission(ctx, "settings.read");
+  assertPermission(ctx, "billing.read");
   const userId = storeOwnerId(ctx, "subscribe to a plan");
   const db = rt._db.db;
   const [tenantRow] = await db
@@ -758,7 +758,7 @@ export async function subscribeToPlan(
 
 /** Cancels the store's paid subscription at the end of the paid period (billing B3). Owner only. */
 export async function cancelPlanSubscription(rt: Runtime, ctx: TenantContext): Promise<{ cancelAt: string | null }> {
-  assertPermission(ctx, "settings.read");
+  assertPermission(ctx, "billing.read");
   const userId = storeOwnerId(ctx, "cancel the subscription");
   const res = await cancelTenantSubscription(rt, ctx.tenantId);
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {

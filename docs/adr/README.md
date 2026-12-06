@@ -64,6 +64,7 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [055](055-refund-lifecycle.md) | Refunds have a lifecycle and a log | Proposed |
 | [056](056-tax-rates-by-class-and-suggestions.md) | Tax rates by region and class, registration numbers, suggested rates | Proposed |
 | [057](057-gst-registration-status.md) | A store's GST status decides tax, documents and where it delivers | Proposed |
+| [058](058-editable-store-roles.md) | Six store roles with permissions the merchant can edit | Accepted |
 | [059](059-wishlist.md) | Wishlist, saved-product insights and alerts | Proposed |
 
-**Next number: 060** (058 is taken by the staff-roles branch).
+**Next number: 060.**

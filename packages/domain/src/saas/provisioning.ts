@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { QUEUE_NAMES, schema, type Db } from "@bs/db";
 import { defaultWeightUnit, type UnitSystem } from "@bs/contracts/units";
-import { hashPassword, STORE_PERMISSIONS, SYSTEM_STORE_ROLES } from "@bs/auth";
+import { hashPassword, STORE_PERMISSIONS } from "@bs/auth";
+import { ensureSystemRoles } from "../admin/create-owner.ts";
 import { saasDb, type Runtime } from "../runtime.ts";
 import { tierForPlan } from "./plan-tiers.ts";
 import { buildOwnerInviteUrl, issueOwnerInviteInTx } from "./invite-token.ts";
@@ -264,19 +265,7 @@ export async function provisionTenant(
       throw new Error("Failed to create store owner role");
     }
 
-    await tx.insert(schema.roles).values({
-      tenantId,
-      name: "store_admin",
-      isSystem: true,
-      permissions: [...SYSTEM_STORE_ROLES.store_admin],
-    });
-
-    await tx.insert(schema.roles).values({
-      tenantId,
-      name: "store_finance",
-      isSystem: true,
-      permissions: [...SYSTEM_STORE_ROLES.store_finance],
-    });
+    await ensureSystemRoles(tx, tenantId);
 
     // Membership: if existing user in self-service, mark invited until invite is accepted
     await tx.insert(schema.memberships).values({

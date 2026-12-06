@@ -40,6 +40,8 @@ describe("M2 Domain Services", () => {
       "products.read",
       "products.write",
       "settings.write",
+      "settings.read",
+      "branding.manage",
       "theme.publish",
       "content.write",
     ],

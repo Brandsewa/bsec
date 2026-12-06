@@ -23,14 +23,14 @@ export interface SettingsNavGroup {
 /**
  * The sections of the Settings workspace in display order, grouped per the rebuild plan
  * (docs/SETTINGS-REBUILD-PLAN.md §2; builder prompt §B). Permissions stay per-item on the existing
- * model (`settings.write`/`staff.manage`) so a later granular permission split only touches this file.
+ * model (one narrow permission per section, ADR-058).
  */
 export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
   {
     id: "overview",
     label: "Overview",
     items: [
-      { id: "overview", label: "Overview", href: "/settings", description: "Store status and setup", icon: LayoutDashboard, perm: "settings.write" },
+      { id: "overview", label: "Overview", href: "/settings", description: "Store status and setup", icon: LayoutDashboard, perm: "settings.read" },
     ],
   },
   {
@@ -57,7 +57,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
       { id: "ai-access", label: "AI access", href: "/settings/ai-access", description: "Connect Claude and set what it can do", icon: Bot, perm: "ai.manage" },
       { id: "markets", label: "Markets", href: "/settings/markets", description: "Regional pricing, currencies, and countries", icon: Globe, perm: "markets.manage" },
       { id: "shipping", label: "Shipping", href: "/settings/shipping", description: "Zones, rates, free delivery", icon: Truck, perm: "shipping.manage" },
-      { id: "taxes", label: "Taxes", href: "/settings/taxes", description: "GST and place of supply", icon: Landmark, perm: "taxes.manage" },
+      { id: "taxes", label: "Taxes", href: "/settings/taxes", description: "GST and place of supply", icon: Landmark, perm: "taxes.read" },
     ],
   },
   {
@@ -65,7 +65,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     label: "Operations",
     items: [
       { id: "orders", label: "Orders", href: "/settings/orders", description: "Numbering, processing, recovery", icon: ShoppingBag, perm: "orders.settings.manage" },
-      { id: "returns", label: "Returns", href: "/settings/returns", description: "Returns and exchanges", icon: RotateCcw, perm: "settings.write" },
+      { id: "returns", label: "Returns", href: "/settings/returns", description: "Returns and exchanges", icon: RotateCcw, perm: "returns.manage" },
       { id: "notifications", label: "Notifications", href: "/settings/notifications", description: "Customer & staff emails", icon: LifeBuoy, perm: "notifications.manage" },
       { id: "notification-alerts", label: "Team alerts", href: "/settings/notification-alerts", description: "Order and billing alerts", icon: BellRing, perm: "notifications.manage" },
       { id: "email-branding", label: "Email branding", href: "/settings/email-branding", description: "Logo, colours, footer", icon: Mail, perm: "notifications.manage" },
@@ -78,7 +78,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     label: "People & account",
     items: [
       { id: "users", label: "Users", href: "/settings/users", description: "Members and invitations", icon: UserCog, perm: "staff.manage" },
-      { id: "plan-and-billing", label: "Plan & billing", href: "/settings/plan-and-billing", description: "Subscription, usage, invoices", icon: Receipt, perm: "settings.read" },
+      { id: "plan-and-billing", label: "Plan & billing", href: "/settings/plan-and-billing", description: "Subscription, usage, invoices", icon: Receipt, perm: "billing.read" },
     ],
   },
   {
