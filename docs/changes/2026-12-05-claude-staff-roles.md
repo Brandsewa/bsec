@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Agent:** claude
-- **Branch:** `feat/staff-roles` (not committed or merged yet; based on 2d13762d)
+- **Branch:** `feat/staff-roles` (merged in #382, c8423661; deployed to production, `main` run 47621755217 green)
 - **Area:** auth, db, domain, contracts, web API, admin
 - **Type:** feature
 - **Supersedes:** none
@@ -26,7 +26,7 @@ See ADR-058. Developers keep domain add and verify only.
 Run after merging `origin/main` at 2d13762d (refund approval, GST status):
 - `pnpm typecheck`, `pnpm lint` (19/19 each), `pnpm build` (6/6), `pnpm docs:check`: pass.
 - Unit tests: auth 16, admin 168, domain fast 869, web 331: pass.
-- Domain integration (serial, own Postgres): 181 files, 3475 tests, all passed. In the single run two files (`product-export`, `webhook-inbox-retention`) did not load because a Windows worker process crashed; both passed when run alone (7 and 1 tests).
+- Domain integration (serial, own Postgres, before the last rebase onto the wishlist merge; CI then ran all shards green on #382): 181 files, 3475 tests, all passed. In the single run two files (`product-export`, `webhook-inbox-retention`) did not load because a Windows worker process crashed; both passed when run alone (7 and 1 tests).
 - Migration 0130 ran on a private copy of local dev data (before the merge; the SQL is unchanged apart from the ADR number).
 - Browser (local, before the merge): Users screen as owner (role list, select all except finance, save, reset, custom role, own row, keyboard toggle with Space, 375 px without sideways scroll); Marketer menus and a pasted `/orders` link; Developer settings menu and Domains page.
 - Found and fixed in the walkthrough: endless loading on pages the role cannot open (now a no-access message), "Create order" shown without permission, "Reset to default" on custom roles, custom roles listed first, Suspend and Remove on your own row.
@@ -47,4 +47,4 @@ Run after merging `origin/main` at 2d13762d (refund approval, GST status):
 - Action hiding covers the main sensitive actions only; other screens still rely on the server to refuse.
 
 ## Definition of done
-Not done: not committed, no PR.
+Done: merged in #382 and deployed (the `main` run passed its deploy job). Branch, worktree and stash removed. Not checked live (needs the owner's yes).
