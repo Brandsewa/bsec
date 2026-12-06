@@ -445,6 +445,25 @@ import {
   getAiAuthorization,
   approveAuthorizationRequest,
   denyAuthorizationRequest,
+  getDigitalSettings,
+  updateDigitalSettings,
+  getDigitalUsage,
+  listDigitalAssets,
+  setProductDigitalTerms,
+  requestDigitalUpload,
+  finalizeDigitalUpload,
+  createDigitalAsset,
+  updateDigitalAsset,
+  deleteDigitalAsset,
+  addLicenseKeys,
+  listOrderEntitlements,
+  listDownloadLog,
+  resendDigitalEmail,
+  resetDownloads,
+  extendAccess,
+  revokeAccess,
+  restoreAccess,
+  notifyProductBuyers,
 } from "../src/index.ts";
 import { createR2Client } from "../src/media/storage.ts";
 
@@ -1583,6 +1602,46 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         const req = await requestReturn(rt, ctx, { orderId: draft.orderId, reason: "Changed my mind", items: [{ orderItemId: line!.id, quantity: 1 }] });
         return await actOnReturn(rt, ctx, { id: req.returnId, action: "approve" });
       }
+
+      // --- Digital products (ADR-060) ---
+      case "digital.getSettings":
+        return await getDigitalSettings(rt, ctx);
+      case "digital.updateSettings":
+        return await updateDigitalSettings(rt, ctx, { defaultDownloadLimit: 5, defaultAccessDays: null, requireConsent: true, consentText: "", emailOnDelivery: true });
+      case "digital.usage":
+        return await getDigitalUsage(rt, ctx);
+      case "digital.listAssets":
+        return await listDigitalAssets(rt, ctx, testProductA);
+      case "digital.setProductTerms":
+        return await setProductDigitalTerms(rt, ctx, { productId: testProductA, overrides: {} });
+      case "digital.requestUpload":
+        return await requestDigitalUpload(rt, ctx, { productId: testProductA, variantId: null, filename: "book.pdf", mime: "application/pdf", bytes: 1000 }).catch(notAvailable);
+      case "digital.finalizeUpload":
+        return await finalizeDigitalUpload(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "digital.createAsset":
+        return await createDigitalAsset(rt, ctx, { productId: testProductA, variantId: null, kind: "message", name: "Welcome", body: "Thanks" });
+      case "digital.updateAsset":
+        return await updateDigitalAsset(rt, ctx, { id: "00000000-0000-4000-8000-000000000000" }).catch(notAvailable);
+      case "digital.deleteAsset":
+        return await deleteDigitalAsset(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "digital.addLicenseKeys":
+        return await addLicenseKeys(rt, ctx, { assetId: "00000000-0000-4000-8000-000000000000", keys: ["AAA-111"] }).catch(notAvailable);
+      case "digital.orderEntitlements":
+        return await listOrderEntitlements(rt, ctx, testOrderA);
+      case "digital.downloadLog":
+        return await listDownloadLog(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "digital.resend":
+        return await resendDigitalEmail(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "digital.resetDownloads":
+        return await resetDownloads(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "digital.extend":
+        return await extendAccess(rt, ctx, { id: "00000000-0000-4000-8000-000000000000", extraDownloads: 1 }).catch(notAvailable);
+      case "digital.revoke":
+        return await revokeAccess(rt, ctx, { id: "00000000-0000-4000-8000-000000000000", reason: "test" }).catch(notAvailable);
+      case "digital.restore":
+        return await restoreAccess(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "digital.notifyBuyers":
+        return await notifyProductBuyers(rt, ctx, testProductA).catch(notAvailable);
 
       // --- Wishlist (ADR-059) ---
       case "wishlist.getSettings":

@@ -49,6 +49,7 @@ import { trackSoftQuotaUsage } from "../system/quotas.ts";
 import { isCheckoutAllowed } from "../system/tenant-lifecycle.ts";
 import { canDeliverTo, deliveryRefusal, isGstExempt } from "./gst-status.ts";
 import { calculateTax } from "./tax-engine.ts";
+import { parseDigitalSettings, DEFAULT_DIGITAL_CONSENT } from "@bs/contracts/digital";
 import { validateGstin } from "./gst-validation.ts";
 import { resolveTaxClass, variantTaxClassIds } from "../admin/tax-settings.ts";
 
@@ -75,6 +76,8 @@ export interface PlaceOrderInput {
   customerId?: string | undefined;
   marketingConsent?: boolean | undefined;
   termsConsent?: boolean | undefined;
+  /** The shopper ticked "deliver now, no returns" for a cart with digital items (ADR-060). */
+  digitalConsent?: boolean | undefined;
   /** A business buyer: the company name and, optionally, its GSTIN, kept on the billing address (and on the invoice). */
   businessOrder?: { companyName: string; taxId?: string | undefined } | undefined;
   /** Where to deliver when that differs from the billing address above; it has its own contact. */
@@ -248,26 +251,46 @@ export async function placeOrder(
     // 1b. The cart's market decides currency, prices, countries, zones, gateways and tax (ADR-040). A store without
     // markets yet is the legacy India store and behaves exactly as before.
     const mkt = await loadCheckoutMarket(tx as unknown as Db, tenantId, cart.marketId);
+    // Digital products (ADR-060): a cart of only digital items ships nothing, so it needs no delivery address or rates.
+    const lineKinds = await tx
+      .select({ variantId: variants.id, kind: products.kind })
+      .from(variants)
+      .innerJoin(products, and(eq(products.tenantId, variants.tenantId), eq(products.id, variants.productId)))
+      .where(and(eq(variants.tenantId, tenantId), inArray(variants.id, cart.items.map((i) => i.variantId))));
+    const hasDigital = lineKinds.some((r) => r.kind === "digital");
+    const digitalOnly = lineKinds.length > 0 && lineKinds.every((r) => r.kind === "digital");
+    if (hasDigital && !input.customerId) {
+      throw new Error("Bad Request: Please sign in or create an account to buy digital products. Your downloads are kept in your account.");
+    }
     const rawDestination = toCountryCode(input.shipTo?.country ?? input.country);
     const destCountry = rawDestination ?? (mkt.isBase ? "IN" : (mkt.countries[0] ?? "IN"));
-    if (!mkt.legacy && mkt.countries.length > 0 && !mkt.countries.includes(destCountry)) {
+    if (!digitalOnly && !mkt.legacy && mkt.countries.length > 0 && !mkt.countries.includes(destCountry)) {
       throw new Error(`Bad Request: This order cannot be shipped to ${destCountry} from the ${mkt.name} store. Choose your country again to see the right prices.`);
     }
-    const billingProblem = addressProblem({ country: (toCountryCode(input.country) ?? destCountry), state: input.state, postalCode: input.pincode, ...(input.phone ? { phone: input.phone } : {}) });
+    if (!digitalOnly) {
+      // Anything that ships needs the full delivery address and a phone (the route leaves these optional for digital carts).
+      if (!input.addressLine1?.trim()) throw new Error("Bad Request: Address line 1 is required");
+      if (!input.city?.trim()) throw new Error("Bad Request: City is required");
+      if (!input.state?.trim()) throw new Error("Bad Request: State is required");
+      if (!input.pincode?.trim()) throw new Error("Bad Request: Postal code required");
+      if (!input.phone?.trim()) throw new Error("Bad Request: Phone number required");
+    }
+    if (digitalOnly && !input.state?.trim()) throw new Error("Bad Request: Please choose your state or region. It decides the tax on your invoice.");
+    const billingProblem = digitalOnly ? null : addressProblem({ country: (toCountryCode(input.country) ?? destCountry), state: input.state, postalCode: input.pincode, ...(input.phone ? { phone: input.phone } : {}) });
     if (billingProblem) throw new Error(`Bad Request: ${billingProblem}`);
 
     // 2. Calculate amounts (in minor units) using canonical shipping calculation (PLAN §5.4, §7 / M7)
     const subtotal = cart.subtotal;
     // Zone, weight tiers and price tiers are all decided here on the server from the cart and the shipping address.
-    const resolvedRates = await getTenantShippingRates(tx, tenantId, subtotal, {
+    const resolvedRates = digitalOnly ? [] : await getTenantShippingRates(tx, tenantId, subtotal, {
       weightGrams: await cartWeightGrams(tx, cart.items.map((i) => ({ variantId: i.variantId, quantity: i.quantity }))),
       destination: { country: destCountry, state: input.shipTo?.state ?? input.state },
       ...(mkt.id ? { market: { id: mkt.id, isBase: mkt.isBase } } : {}),
     });
-    if (!mkt.isBase && resolvedRates.length === 0) {
+    if (!digitalOnly && !mkt.isBase && resolvedRates.length === 0) {
       throw new Error("Bad Request: There is no shipping available to your address yet.");
     }
-    if (input.shippingMethod && !resolvedRates.some((r) => r.method === input.shippingMethod)) {
+    if (!digitalOnly && input.shippingMethod && !resolvedRates.some((r) => r.method === input.shippingMethod)) {
       throw new Error("Bad Request: the chosen shipping method is not available for this store");
     }
     const shipping = (input.shippingMethod ? resolvedRates.find((r) => r.method === input.shippingMethod) : undefined) ?? resolvedRates[0];
@@ -283,6 +306,9 @@ export async function placeOrder(
     const gatewayCheck = gatewayCurrencyCheck({ provider: chosenMethod, currency: mkt.currency, merchantCountry: mkt.merchantCountry });
     if (gatewayCheck.blocking && !mkt.legacy) throw new Error(`Bad Request: ${gatewayCheck.blocking}`);
 
+    if (isCod && hasDigital) {
+      throw new Error("Bad Request: Digital products must be paid online. Please choose another way to pay.");
+    }
     if (isCod) {
       const codMethod = paymentMethodsList.find((m) => m.provider === "cod");
       if (!codMethod || codMethod.status !== "active") {
@@ -310,6 +336,7 @@ export async function placeOrder(
         checkout: schema.storeSettings.checkout,
         orderSettings: schema.storeSettings.orderSettings,
         address: schema.storeSettings.address,
+        digital: schema.storeSettings.digitalSettings,
       })
       .from(schema.storeSettings)
       .where(eq(schema.storeSettings.tenantId, tenantId))
@@ -321,6 +348,12 @@ export async function placeOrder(
     // Guest checkout enforcement
     if (!checkoutSettings.guestCheckout && !input.customerId) {
       throw new Error("Guest checkout is not permitted for this store. Please sign in to place an order.");
+    }
+
+    // Consent to immediate delivery and no returns, kept with the order (EU/UK distance-selling and our own policy).
+    const digitalSettings = hasDigital ? parseDigitalSettings(stRow?.digital) : null;
+    if (digitalSettings?.requireConsent && !input.digitalConsent) {
+      throw new Error("Bad Request: Please confirm you want your digital items delivered now and understand they cannot be returned.");
     }
 
     const contactProblem = checkoutContactProblem(input);
@@ -847,6 +880,17 @@ export async function placeOrder(
         grandTotal,
       },
     });
+
+    if (hasDigital) {
+      await tx.insert(orderEvents).values({
+        tenantId,
+        orderId,
+        type: "digital.consent",
+        message: digitalOnly ? "Buyer agreed to immediate digital delivery and no returns." : "Buyer agreed that the digital items are delivered now and cannot be returned.",
+        actorType: "customer",
+        data: { text: digitalSettings?.consentText || DEFAULT_DIGITAL_CONSENT, accepted: Boolean(input.digitalConsent), at: new Date().toISOString() },
+      });
+    }
 
     // 11. Mark cart converted and, if it was abandoned, mark recovered (ORDERS-ABANDONED-CHECKOUTS-PLAN §4.1)
     const [cartRow] = await tx

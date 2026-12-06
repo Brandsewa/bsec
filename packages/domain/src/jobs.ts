@@ -94,6 +94,20 @@ export async function handleOrderCreatedJob(
     });
     return;
   }
+  // Digital items are delivered the moment payment is confirmed (ADR-060). Orders without digital lines return at once.
+  try {
+    const { grantAndAnnounce } = await import("./digital/entitlements.ts");
+    await grantAndAnnounce({ _db: { db }, _jobs: undefined }, tenantId, orderId).then(async (r) => {
+      if (r.newEntitlementIds.length > 0) {
+        const { sendDigitalEmail } = await import("./digital/entitlements.ts");
+        await sendDigitalEmail(db, log, { tenantId, orderId, kind: "delivery" });
+      }
+    });
+  } catch (err) {
+    // The sweep retries the grant; never block the confirmation email on it.
+    log.warn({ err, orderId }, "Digital grant failed, the sweep will retry");
+  }
+
   const eventRef = `order_created_${orderId}`;
   const [alreadySent] = order.email
     ? await withTenant(db, tenantId, async (tx) => {
@@ -972,6 +986,55 @@ export async function startJobs(opts: {
     }
   });
 
+  // Digital products (ADR-060): grant after payment, email, and a safety-net sweep for anything missed.
+  await boss.work<{ tenantId: string; orderId: string }>(QUEUE_NAMES.DIGITAL_GRANT, { localConcurrency: 2 }, async (batch) => {
+    for (const job of batch) {
+      try {
+        const { grantDigitalForOrder, sendDigitalEmail } = await import("./digital/entitlements.ts");
+        const r = await grantDigitalForOrder(db, job.data.tenantId, job.data.orderId);
+        if (r.newEntitlementIds.length > 0) await sendDigitalEmail(db, opts.log, { tenantId: job.data.tenantId, orderId: job.data.orderId, kind: "delivery" });
+        opts.log.info({ job_id: job.id, granted: r.granted }, "digital.grant processed");
+      } catch (err) {
+        opts.log.error({ err, job_id: job.id }, "digital.grant failed");
+        throw err;
+      }
+    }
+  });
+  await boss.work<{ tenantId: string; orderId?: string; entitlementId?: string; kind: "delivery" | "updated"; resendNonce?: string }>(QUEUE_NAMES.DIGITAL_DELIVER, { localConcurrency: 2 }, async (batch) => {
+    for (const job of batch) {
+      try {
+        const { sendDigitalEmail } = await import("./digital/entitlements.ts");
+        await sendDigitalEmail(db, opts.log, job.data);
+      } catch (err) {
+        opts.log.error({ err, job_id: job.id }, "digital.deliver failed");
+        throw err;
+      }
+    }
+  });
+  await boss.work<{ tenantId?: string }>(QUEUE_NAMES.DIGITAL_SWEEP, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      try {
+        const { findOrdersAwaitingGrant, grantDigitalForOrder, sendDigitalEmail, topUpPendingKeys } = await import("./digital/entitlements.ts");
+        const { sweepAbandonedDigitalUploads } = await import("./digital/assets.ts");
+        const all = job.data?.tenantId ? [{ id: job.data.tenantId }] : await db.select({ id: schema.tenants.id }).from(schema.tenants);
+        let granted = 0;
+        for (const t of all) {
+          for (const orderId of await findOrdersAwaitingGrant(db, t.id)) {
+            const r = await grantDigitalForOrder(db, t.id, orderId);
+            granted += r.granted;
+            if (r.newEntitlementIds.length > 0) await sendDigitalEmail(db, opts.log, { tenantId: t.id, orderId, kind: "delivery" });
+          }
+          await topUpPendingKeys(db, t.id);
+          await sweepAbandonedDigitalUploads(db, t.id);
+        }
+        opts.log.info({ job_id: job.id, granted }, "digital.sweep processed");
+      } catch (err) {
+        opts.log.error({ err, job_id: job.id }, "digital.sweep failed");
+        throw err;
+      }
+    }
+  });
+
   // Handle cart.recovery_sweep recurring job
   await boss.work<{ tenantId?: string }>(QUEUE_NAMES.CART_RECOVERY_SWEEP, { localConcurrency: 1 }, async (batch) => {
     for (const job of batch) {
@@ -1476,6 +1539,7 @@ export async function startJobs(opts: {
     await boss.schedule(QUEUE_NAMES.BACKUP_CHECK, "*/30 * * * *", {});
     await boss.schedule(QUEUE_NAMES.CART_RECOVERY_SWEEP, "0 * * * *", {});
     await boss.schedule(QUEUE_NAMES.WISHLIST_ALERT_SWEEP, "17 * * * *", {});
+    await boss.schedule(QUEUE_NAMES.DIGITAL_SWEEP, "*/5 * * * *", {});
     await boss.schedule(QUEUE_NAMES.SUBSCRIPTION_TRIAL_EXPIRY_SWEEP, "0 * * * *", {});
     await boss.schedule(QUEUE_NAMES.DOMAINS_SWEEP, "*/5 * * * *", {});
     await boss.schedule(QUEUE_NAMES.NOTIFICATION_RETENTION_SWEEP, "30 3 * * *", {});

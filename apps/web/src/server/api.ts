@@ -311,6 +311,25 @@ import {
   getSegmentActivity,
   getAdminCustomerDetail,
   getAdminWishlistSettings,
+  getDigitalSettings,
+  updateDigitalSettings,
+  getDigitalUsage,
+  listDigitalAssets,
+  setProductDigitalTerms,
+  requestDigitalUpload,
+  finalizeDigitalUpload,
+  createDigitalAsset,
+  updateDigitalAsset,
+  deleteDigitalAsset,
+  addLicenseKeys,
+  listOrderEntitlements,
+  listDownloadLog,
+  resendDigitalEmail,
+  resetDownloads,
+  extendAccess,
+  revokeAccess,
+  restoreAccess,
+  notifyProductBuyers,
   updateWishlistSettings,
   getPopularWishlistProducts,
   getCustomerWishlistView,
@@ -3110,6 +3129,141 @@ export const storeRouter = os.router({
           throw err;
         }
       }),
+    },
+    digital: {
+      getSettings: os.admin.digital.getSettings
+        .use(requireAdmin)
+        .use(requirePermission("products.read"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getDigitalSettings(context.rt, context.tenantCtx);
+        }),
+      updateSettings: os.admin.digital.updateSettings
+        .use(requireAdmin)
+        .use(requirePermission("settings.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return updateDigitalSettings(context.rt, context.tenantCtx, input);
+        }),
+      usage: os.admin.digital.usage
+        .use(requireAdmin)
+        .use(requirePermission("products.read"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getDigitalUsage(context.rt, context.tenantCtx);
+        }),
+      listAssets: os.admin.digital.listAssets
+        .use(requireAdmin)
+        .use(requirePermission("products.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listDigitalAssets(context.rt, context.tenantCtx, input.productId);
+        }),
+      setProductTerms: os.admin.digital.setProductTerms
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return setProductDigitalTerms(context.rt, context.tenantCtx, input);
+        }),
+      requestUpload: os.admin.digital.requestUpload
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return requestDigitalUpload(context.rt, context.tenantCtx, input);
+        }),
+      finalizeUpload: os.admin.digital.finalizeUpload
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return finalizeDigitalUpload(context.rt, context.tenantCtx, input.assetId);
+        }),
+      createAsset: os.admin.digital.createAsset
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return createDigitalAsset(context.rt, context.tenantCtx, input);
+        }),
+      updateAsset: os.admin.digital.updateAsset
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return updateDigitalAsset(context.rt, context.tenantCtx, input);
+        }),
+      deleteAsset: os.admin.digital.deleteAsset
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return deleteDigitalAsset(context.rt, context.tenantCtx, input.id);
+        }),
+      addLicenseKeys: os.admin.digital.addLicenseKeys
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return addLicenseKeys(context.rt, context.tenantCtx, input);
+        }),
+      orderEntitlements: os.admin.digital.orderEntitlements
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listOrderEntitlements(context.rt, context.tenantCtx, input.orderId);
+        }),
+      downloadLog: os.admin.digital.downloadLog
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listDownloadLog(context.rt, context.tenantCtx, input.id);
+        }),
+      resend: os.admin.digital.resend
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return resendDigitalEmail(context.rt, context.tenantCtx, input.id);
+        }),
+      resetDownloads: os.admin.digital.resetDownloads
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return resetDownloads(context.rt, context.tenantCtx, input.id);
+        }),
+      extend: os.admin.digital.extend
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return extendAccess(context.rt, context.tenantCtx, input);
+        }),
+      revoke: os.admin.digital.revoke
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return revokeAccess(context.rt, context.tenantCtx, input);
+        }),
+      restore: os.admin.digital.restore
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return restoreAccess(context.rt, context.tenantCtx, input.id);
+        }),
+      notifyBuyers: os.admin.digital.notifyBuyers
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return notifyProductBuyers(context.rt, context.tenantCtx, input.productId);
+        }),
     },
     wishlist: {
       getSettings: os.admin.wishlist.getSettings

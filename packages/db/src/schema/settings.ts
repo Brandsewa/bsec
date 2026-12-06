@@ -40,6 +40,8 @@ export const storeSettings = tenantTable(
     returnSettings: jsonb("return_settings"),
     /** Wishlist switches (ADR-059); null = off. Validated by `wishlistSettingsSchema` in @bs/contracts. */
     wishlistSettings: jsonb("wishlist_settings"),
+    /** Digital product defaults (ADR-060): download limit, access days, consent; null = defaults. */
+    digitalSettings: jsonb("digital_settings"),
     // Blog switches (ADR-033): { enabled, title, description, postsPerPage }; null = defaults.
     blogSettings: jsonb("blog_settings"),
     autoPublishReviews: boolean("auto_publish_reviews").notNull().default(false),

@@ -58,6 +58,10 @@ export const QUEUES = [
   { name: "domains.sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
   // SEO: tells search engines about changed pages (IndexNow), docs/SEO-GEO-AEO-PLAN.md Phase 2
   { name: "seo.indexnow_sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 30 } },
+  // Digital products (ADR-060): grant access after payment, email it, and the safety-net sweep
+  { name: "digital.grant", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
+  { name: "digital.deliver", options: { retryLimit: 5, retryBackoff: true, retryDelay: 10 } },
+  { name: "digital.sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
   // Backup freshness check and Better Stack heartbeat (docs/BACKUP-DR-PLAN.md G4)
   { name: "backup.check", options: { retryLimit: 1, retryBackoff: true, retryDelay: 30 } },
 ] as const;
@@ -74,6 +78,9 @@ export const QUEUE_NAMES = {
   WEBHOOK_PROCESS: "webhook.process",
   IDEMPOTENCY_CLEANUP: "idempotency.cleanup",
   BACKUP_CHECK: "backup.check",
+  DIGITAL_GRANT: "digital.grant",
+  DIGITAL_DELIVER: "digital.deliver",
+  DIGITAL_SWEEP: "digital.sweep",
   FULFILLMENT_CREATED: "fulfillment.created",
   FULFILLMENT_DELIVERED: "fulfillment.delivered",
   FULFILLMENT_RTO: "fulfillment.rto",

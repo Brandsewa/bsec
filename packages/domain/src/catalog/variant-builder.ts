@@ -5,6 +5,7 @@ import { assertPermission, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
 import { syncMediaUsages } from "../media-services.ts";
 import { loadProductDetailInternal } from "../catalog-services.ts";
+import { untrackDigitalVariants } from "../digital/untracked.ts";
 import { syncVariantMarketPrices } from "../markets/service.ts";
 import type { OrderStatus } from "../orders/state-machine.ts";
 import { planVariantGrid } from "@bs/contracts/variant-grid";
@@ -143,6 +144,7 @@ export async function setProductOptions(rt: Runtime, ctx: TenantContext, input: 
       }
     }
 
+    await untrackDigitalVariants(tx, ctx.tenantId, input.productId);
     if (unmatchedCombos.length > 0) {
       const ids = await tx.select({ id: schema.variants.id }).from(schema.variants).where(and(eq(schema.variants.productId, input.productId), eq(schema.variants.tenantId, ctx.tenantId)));
       await syncVariantMarketPrices(tx, ctx.tenantId, ids.map((r) => r.id));
@@ -222,6 +224,7 @@ export async function createVariant(rt: Runtime, ctx: TenantContext, input: Crea
       })
       .returning();
     if (!created) throw new Error("Failed to create variant");
+    await untrackDigitalVariants(tx, ctx.tenantId, input.productId);
     await syncVariantMarketPrices(tx, ctx.tenantId, [created.id]);
     if (input.imageMediaId) {
       await syncMediaUsages(tx, ctx, { ownerType: "variant", ownerId: created.id, field: "image", mediaIds: [input.imageMediaId] });
