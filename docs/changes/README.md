@@ -10,6 +10,7 @@ The shared, append-only log of **what changed, by which agent, and why**. It exi
 | [`progress.md`](../../progress.md) | Where are we: milestone status, known gaps, what is in flight | Updated in place when status changes |
 | [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) | How the system is built, where things live | Updated in place when structure changes |
 | [`docs/adr/`](../adr/README.md) | Why an architectural choice was made | New ADR per decision |
+| [`CHANGELOG.md`](../../CHANGELOG.md) | Short, plain-language history by month | One line per merchant-visible change |
 | `git log` | The exact diff | automatic |
 
 **Why one file per change instead of one big log:** parallel agents on different branches all appending to one file collide on every merge. Separate files never conflict, sort by date, and can be searched or archived by folder.

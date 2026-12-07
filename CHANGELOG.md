@@ -1,0 +1,78 @@
+# Changelog
+
+What changed in the Bs Commerce platform, newest first, in plain language. This is the short version for people and AI chats who need the picture in one read.
+
+- **Detail and verification** for every change: one file per change set in [`docs/changes/`](docs/changes/README.md).
+- **Merchant-facing release notes** (the owner publishes these): the Notion *Release Notes* database under BCOM Platform OS.
+- **Status and known gaps:** [`progress.md`](progress.md). **How it is built:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+There are no version numbers or git tags yet, so entries are grouped by month. Keep it current: when a change record has a merchant-visible `## Release note`, add one line here under the right month (Added, Changed, Fixed). Internal-only work (CI, refactors, dependency bumps, audits, infra) is not listed; find it in `docs/changes/`.
+
+## 2026-12
+
+### Added
+- Search palette and keyboard shortcuts in the store admin and Super Admin.
+- Refund log, refund detail page with gateway status, one flow for returns and cancellations, approval for large refunds, and refund search.
+- Six editable store roles for staff.
+- Wishlist, saved-product insights, alerts and share links.
+- Digital products: files, links, messages and licence keys, delivered from the buyer's account.
+
+### Changed
+- GST invoice PDF redesigned around the required particulars; one downloadable invoice per order; order status can be stepped back.
+- Tax: stores outside India are never charged GST; stores that are not GST-registered or on composition charge no GST; rates by region and class on one Taxes screen; editable tax classes; the cash-on-delivery fee is taxed the same at checkout and on the invoice.
+- Modern Web Guidance pass: dialogs, forms, menus and the mobile drawer follow current web standards for keyboard, screen reader and Indic-keyboard use.
+- State prices show on product cards in grids, carousels and search.
+
+### Fixed
+- Market product visibility, platform-address redirect, branding errors, negative margins, header logo, footer and product description fixes.
+
+## 2026-11
+
+### Added
+- Apps area with State Pricing (state-wise prices, bulk grid); pincode directory from the Super Admin Marketplace.
+- Discounts engine: free-item offers, automatic discounts, discount links, and offers shown in the cart, mini cart, checkout and product page.
+- Bulk editor for products, categories and collections.
+- Embedded checkout: Stripe Payment Element and Razorpay forms inside the store checkout.
+- Page version history with safe restore; homepage versions with one live.
+- AI access over MCP: connect Claude or Google Antigravity to a store (Settings > AI access); products, categories, collections, blog, pages, menus and redirects.
+- Account and Profile pages for store staff, platform staff and shoppers.
+- Page builder: copy and paste sections, Tabs widget, variant cards, movable product-page reviews.
+- Cloudflare Turnstile bot check at checkout.
+- Redirects, canonical domain and link-health report.
+- Rich product descriptions.
+- Admin dashboard colours in Branding (light and dark).
+- Super Admin: platform branding, marketing website section and builder, backups page.
+
+### Changed
+- Storefront SEO: structured data, share image and favicon, hreflang, image sitemap, headings, blog titles (two audits).
+- Markets: silent country detection, footer country selector, shipping zones on a market.
+- Storefront speed: responsive hero images and video, footer layout shift, link prefetch on intent.
+
+### Fixed
+- Checkout re-checks every cart line against the catalog; signed-in customers can order when guest checkout is off.
+- Theme editor no longer saves the old page's blocks after a page switch.
+- Product editor: stale storefront price, option pickers, image upload before save, variant delete with finished orders.
+
+## 2026-10
+
+### Added
+- Orders: abandoned checkouts, returns and exchanges, quotes, pre-orders, create-order parity, archive and delete, order page redesign, partial shipments and shopper tracking.
+- Catalog: categories, collections, brands, locations, reviews; product bulk export and import.
+- Customers: rebuilt list and profile, CSV import, consent history, segments.
+- Settings rebuilt into groups (store, branding, domains, checkout, payments, shipping, taxes, notifications, privacy).
+- Finance: double-entry accounting, reports, expenses.
+- Media library; blog; navigation builder.
+- Online payments at checkout: Razorpay, Stripe, Cashfree; orders appear only once paid.
+- Multi-market stores (currency, shipping, SEO per market; PayPal for international).
+- Notification manager; Google sign-in for owners and customers.
+- Visual page builder: responsive per-device controls, global colours, Button widget; new widgets (Multi card, Collection products, Blog slider, Trust strip) and an icon library.
+- Super Admin: platform billing (Razorpay, Cashfree, PayPal), restore a deleted store, reset platform data.
+
+### Changed
+- One design system across the store admin and Super Admin; pages no longer scroll sideways on phones.
+- Custom domains: clearer DNS steps, ownership proven first, "connected" means reachable.
+- Plan and billing screens: choose-a-plan prompts, automatic-payment status, activation.
+- Phone storefront polish: header, cart, checkout, sign-in, search, variants, footer.
+
+### Fixed
+- Cancelling an order before it ships gives its stock back.
