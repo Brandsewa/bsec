@@ -15,9 +15,13 @@ import {
   updateVariant,
   createRuntime,
   extendAccess,
+  getDigitalSettings,
   getOrCreateCart,
   grantDigitalForOrder,
   listCustomerLibrary,
+  listOrderDeliveryContent,
+  updateDigitalAsset,
+  updateDigitalSettings,
   listOrderEntitlements,
   placeOrder,
   provisionTenant,
@@ -129,15 +133,24 @@ describe("digital checkout rules", () => {
     const cart = await getOrCreateCart(web, a.ctx, undefined);
     await addToCart(web, a.ctx, { token: cart.token, variantId: a.variantId, quantity: 1 });
     await expect(
-      placeOrder(web, a.ctx, { cartToken: cart.token, email: "x@example.com", phone: "9876543210", fullName: "X", addressLine1: "", city: "", state: "Maharashtra", pincode: "", country: "IN", paymentMethod: "cod", customerId: a.customerId, digitalConsent: true }),
+      placeOrder(web, a.ctx, { cartToken: cart.token, email: "x@example.com", phone: "9876543210", fullName: "X", addressLine1: "1 Road", city: "Pune", state: "Maharashtra", pincode: "411001", country: "IN", paymentMethod: "cod", customerId: a.customerId, digitalConsent: true }),
     ).rejects.toThrow(/paid online/i);
+  });
+
+  it("needs the full billing address, and only for a country the market sells to", async () => {
+    const cart = await getOrCreateCart(web, a.ctx, undefined);
+    await addToCart(web, a.ctx, { token: cart.token, variantId: a.variantId, quantity: 1 });
+    const base = { cartToken: cart.token, email: "x@example.com", phone: "", fullName: "X", state: "Maharashtra", country: "IN", paymentMethod: "online" as const, customerId: a.customerId, digitalConsent: true };
+    await expect(placeOrder(web, a.ctx, { ...base, addressLine1: "", city: "Pune", pincode: "411001" })).rejects.toThrow(/billing address/i);
+    await expect(placeOrder(web, a.ctx, { ...base, addressLine1: "1 Road", city: "", pincode: "411001" })).rejects.toThrow(/city/i);
+    await expect(placeOrder(web, a.ctx, { ...base, addressLine1: "1 Road", city: "Pune", pincode: "" })).rejects.toThrow(/postal/i);
   });
 
   it("needs a signed-in customer", async () => {
     const cart = await getOrCreateCart(web, a.ctx, undefined);
     await addToCart(web, a.ctx, { token: cart.token, variantId: a.variantId, quantity: 1 });
     await expect(
-      placeOrder(web, a.ctx, { cartToken: cart.token, email: "x@example.com", phone: "", fullName: "X", addressLine1: "", city: "", state: "Maharashtra", pincode: "", country: "IN", paymentMethod: "online", digitalConsent: true }),
+      placeOrder(web, a.ctx, { cartToken: cart.token, email: "x@example.com", phone: "", fullName: "X", addressLine1: "1 Road", city: "Pune", state: "Maharashtra", pincode: "411001", country: "IN", paymentMethod: "online", digitalConsent: true }),
     ).rejects.toThrow(/sign in/i);
   });
 });
@@ -215,6 +228,51 @@ describe("stock", () => {
     );
     expect(rows.map((r) => r.track)).toEqual([false, false]);
     expect(rows.map((r) => r.id).sort()).toEqual([first.id, extra.id].sort());
+  });
+});
+
+describe("messages and links", () => {
+  const rich = { v: 1 as const, blocks: [{ type: "paragraph", text: "Join the group here", marks: [{ type: "link", start: 15, end: 19, href: "https://example.com/group" }] }, { type: "list", style: "unordered", items: ["Step one", "Step two"] }] };
+
+  it("stores a formatted message, keeps its plain text, and refuses an unsafe link", async () => {
+    const m = await createDigitalAsset(web, a.ctx, { productId: a.productId, variantId: null, kind: "message", name: "Welcome note", bodyRich: rich });
+    expect(m.bodyRich?.blocks).toHaveLength(2);
+    expect(m.body).toContain("here (https://example.com/group)");
+    const bad = { v: 1 as const, blocks: [{ type: "paragraph", text: "Click here", marks: [{ type: "link", start: 6, end: 10, href: "javascript:alert(1)" }] }] };
+    await expect(createDigitalAsset(web, a.ctx, { productId: a.productId, variantId: null, kind: "message", name: "Bad", bodyRich: bad })).rejects.toThrow(/Bad Request/);
+    await expect(createDigitalAsset(web, a.ctx, { productId: a.productId, variantId: null, kind: "message", name: "Empty", bodyRich: { v: 1, blocks: [] } })).rejects.toThrow(/Write the message/);
+  });
+
+  it("keeps several links, each with its own behaviour, and lets one be edited", async () => {
+    const one = await createDigitalAsset(web, a.ctx, { productId: a.productId, variantId: null, kind: "link", name: "Course folder", url: "https://drive.google.com/x" });
+    const two = await createDigitalAsset(web, a.ctx, { productId: a.productId, variantId: null, kind: "link", name: "Start here", url: "https://example.com/start", linkMode: "redirect" });
+    expect(one.linkMode).toBe("show");
+    expect(two.linkMode).toBe("redirect");
+    const edited = await updateDigitalAsset(web, a.ctx, { id: one.id, linkMode: "redirect", name: "Course folder (new)" });
+    expect(edited.linkMode).toBe("redirect");
+    await expect(updateDigitalAsset(web, a.ctx, { id: one.id, bodyRich: rich })).rejects.toThrow(/Only a message/);
+  });
+
+  it("shows the order page only the links and messages of a paid order, never a key", async () => {
+    const m = await createDigitalAsset(web, a.ctx, { productId: a.productId, variantId: null, kind: "message", name: "Order page note", bodyRich: rich });
+    const { orderId } = await paidOrder(a);
+    await grantDigitalForOrder(db(), a.ctx.tenantId, orderId);
+    const shown = await listOrderDeliveryContent(db(), a.ctx.tenantId, orderId);
+    const assets = shown.flatMap((i) => i.assets);
+    expect(assets.some((x) => x.id === m.id && x.bodyRich?.blocks.length === 2)).toBe(true);
+    expect(assets.every((x) => x.kind === "link" || x.kind === "message")).toBe(true);
+    expect(assets.every((x) => x.licenseKey === null)).toBe(true);
+    expect(await listOrderDeliveryContent(db(), b.ctx.tenantId, orderId)).toEqual([]);
+  });
+
+  it("validates the delivery email wording before it is stored", async () => {
+    const cur = await getDigitalSettings(web, a.ctx);
+    const saved = await updateDigitalSettings(web, a.ctx, { ...cur, deliveryEmail: { subject: "Hi {{name}}", body: rich } });
+    expect(saved.deliveryEmail.body?.blocks).toHaveLength(2);
+    const unsafe = { v: 1 as const, blocks: [{ type: "paragraph", text: "Open it", marks: [{ type: "link", start: 0, end: 4, href: "data:text/html,x" }] }] };
+    await expect(updateDigitalSettings(web, a.ctx, { ...cur, deliveryEmail: { subject: "", body: unsafe } })).rejects.toThrow(/Bad Request/);
+    expect((await getDigitalSettings(web, b.ctx)).deliveryEmail).toEqual({ subject: "", body: null });
+    await updateDigitalSettings(web, a.ctx, cur);
   });
 });
 

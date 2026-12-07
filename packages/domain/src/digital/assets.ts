@@ -15,6 +15,7 @@ import {
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { assertDigitalUploadQuota, getTenantDigitalBytes, resolveEffectiveQuota } from "../system/quotas.ts";
+import { cleanDigitalRich, digitalRichToPlain, readDigitalRich } from "./rich.ts";
 import {
   checkDigitalFileType,
   deleteDigitalObject,
@@ -29,6 +30,16 @@ import {
 
 const bad = (m: string) => new Error(`Bad Request: ${m}`);
 const notFound = (m: string) => new Error(`Not Found: ${m}`);
+
+/** The block validator throws plain errors; surface them as a Bad Request with the same text. */
+function asBadRequest<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (e) {
+    const m = e instanceof Error ? e.message : "Invalid text";
+    throw m.startsWith("Bad Request") ? e : bad(m);
+  }
+}
 
 type Tx = Parameters<Parameters<typeof withTenant>[2]>[0];
 
@@ -60,7 +71,10 @@ export async function getDigitalSettings(rt: Runtime, ctx: TenantContext): Promi
 
 export async function updateDigitalSettings(rt: Runtime, ctx: TenantContext, input: DigitalSettings): Promise<DigitalSettings> {
   assertPermission(ctx, "settings.write");
-  const next = parseDigitalSettings(input);
+  const parsed = parseDigitalSettings(input);
+  // The email wording is merchant text: every block and link is validated, never stored as sent (ADR-010).
+  const body = asBadRequest(() => cleanDigitalRich(parsed.deliveryEmail.body));
+  const next: DigitalSettings = { ...parsed, deliveryEmail: { subject: parsed.deliveryEmail.subject, body } };
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const [row] = await tx.select({ id: schema.storeSettings.id, s: schema.storeSettings.digitalSettings }).from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, ctx.tenantId)).limit(1);
     if (row) await tx.update(schema.storeSettings).set({ digitalSettings: next, updatedAt: new Date() }).where(eq(schema.storeSettings.id, row.id));
@@ -111,6 +125,8 @@ function toAsset(r: AssetRow, keys?: { available: number; total: number }): Digi
     bytes: r.bytes,
     url: r.url,
     body: r.body,
+    bodyRich: readDigitalRich(r.bodyRich),
+    linkMode: r.linkMode === "redirect" ? "redirect" : "show",
     version: r.version,
     status: r.status as "active" | "archived",
     keysAvailable: keys ? keys.available : null,
@@ -160,7 +176,8 @@ export async function listDigitalAssets(rt: Runtime, ctx: TenantContext, product
 export async function createDigitalAsset(rt: Runtime, ctx: TenantContext, input: DigitalAssetCreate): Promise<DigitalAsset> {
   assertPermission(ctx, "products.write");
   if (input.kind === "link" && !input.url) throw bad("Enter the link buyers should receive.");
-  if (input.kind === "message" && !input.body?.trim()) throw bad("Write the message buyers should see.");
+  const rich = input.kind === "message" && input.bodyRich ? asBadRequest(() => cleanDigitalRich(input.bodyRich)) : null;
+  if (input.kind === "message" && !rich && !input.body?.trim()) throw bad("Write the message buyers should see.");
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     await loadProduct(tx, ctx.tenantId, input.productId);
     await assertVariantOfProduct(tx, ctx.tenantId, input.productId, input.variantId);
@@ -175,7 +192,9 @@ export async function createDigitalAsset(rt: Runtime, ctx: TenantContext, input:
         name: input.name,
         position: Number(pos?.n ?? 0),
         url: input.kind === "link" ? (input.url ?? null) : null,
-        body: input.kind === "message" ? (input.body ?? null) : null,
+        body: input.kind === "message" ? (rich ? digitalRichToPlain(rich.blocks) : (input.body ?? null)) : null,
+        bodyRich: input.kind === "message" && rich ? (rich as unknown as Record<string, unknown>) : null,
+        linkMode: input.kind === "link" && input.linkMode === "redirect" ? "redirect" : "show",
       })
       .returning();
     if (!row) throw new Error("Could not save the deliverable");
@@ -198,10 +217,21 @@ export async function updateDigitalAsset(rt: Runtime, ctx: TenantContext, input:
       if (cur.kind !== "link") throw bad("Only a link has an address.");
       set.url = input.url;
     }
-    if (input.body !== undefined) {
+    if (input.bodyRich !== undefined) {
+      if (cur.kind !== "message") throw bad("Only a message has text.");
+      const rich = asBadRequest(() => cleanDigitalRich(input.bodyRich));
+      if (!rich) throw bad("The message cannot be empty.");
+      set.bodyRich = rich as unknown as Record<string, unknown>;
+      set.body = digitalRichToPlain(rich.blocks);
+    } else if (input.body !== undefined) {
       if (cur.kind !== "message") throw bad("Only a message has text.");
       if (!input.body.trim()) throw bad("The message cannot be empty.");
       set.body = input.body;
+      set.bodyRich = null;
+    }
+    if (input.linkMode !== undefined) {
+      if (cur.kind !== "link") throw bad("Only a link has a behaviour.");
+      set.linkMode = input.linkMode;
     }
     const [row] = await tx.update(schema.digitalAssets).set(set).where(and(eq(schema.digitalAssets.tenantId, ctx.tenantId), eq(schema.digitalAssets.id, input.id))).returning();
     if (!row) throw notFound("Deliverable not found");

@@ -3,13 +3,15 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { buildPurchaseEvent, evaluateStorefrontAccess, getOrderByActionToken, orderHasDigitalItems } from "@bs/domain";
+import { buildPurchaseEvent, evaluateStorefrontAccess, getOrderByActionToken, listOrderDeliveryContent, orderHasDigitalItems, type PolicyBlock } from "@bs/domain";
 import { ShopEvent } from "@/components/analytics/ShopEvent.tsx";
 import { server } from "@/server/runtime.ts";
 import { getCachedDefaultPages } from "@/server/cached-storefront.ts";
 import { describeOrderStatus, describePayment } from "@/components/orders/order-labels.ts";
 import { StatusBadge, Money, Button } from "@bs/ui";
 import { PayNowButton } from "@/components/orders/PayNowButton.tsx";
+import { RichBlocks } from "@/components/storefront/RichBlocks.tsx";
+import { AutoContinue } from "@/components/orders/AutoContinue.tsx";
 import { CreateAccountCard } from "@/components/orders/CreateAccountCard.tsx";
 
 interface ThankYouPageProps {
@@ -35,6 +37,10 @@ export default async function ThankYouPage({ params }: ThankYouPageProps) {
   if (!order) notFound();
 
   const hasDigital = await orderHasDigitalItems(rt, access.tenantId, order.id);
+  // The merchant's own messages and links, shown right here once the order is paid (files and keys stay behind the sign-in).
+  const delivered = hasDigital && order.paymentStatus === "paid" && order.status !== "cancelled" ? await listOrderDeliveryContent(rt._db.db, access.tenantId, order.id) : [];
+  const deliveredAssets = delivered.flatMap((d) => d.assets.map((a) => ({ ...a, product: d.productTitle })));
+  const redirectLink = deliveredAssets.find((a) => a.kind === "link" && a.linkMode === "redirect" && a.url);
   const copy = (await getCachedDefaultPages(access.tenantId)).orderSuccess;
   const status = describeOrderStatus(order.status);
   const cancelled = order.status === "cancelled";
@@ -150,6 +156,32 @@ export default async function ThankYouPage({ params }: ThankYouPageProps) {
           <Link href="/account/downloads" className="mt-3 inline-block">
             <Button variant="primary">Go to my downloads</Button>
           </Link>
+        </div>
+      ) : null}
+
+      {deliveredAssets.length > 0 ? (
+        <div className="mt-6 space-y-4 rounded-xl border border-border bg-card p-5 text-left" data-testid="digital-delivery-content">
+          {deliveredAssets.map((a) => (
+            <div key={a.id}>
+              {a.kind === "message" ? (
+                <>
+                  <p className="text-sm font-semibold text-foreground">{a.name}</p>
+                  {a.bodyRich && a.bodyRich.blocks.length > 0 ? (
+                    <div className="text-sm [&_a]:text-primary [&_p]:my-2">
+                      <RichBlocks blocks={a.bodyRich.blocks as PolicyBlock[]} />
+                    </div>
+                  ) : (
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground">{a.body}</p>
+                  )}
+                </>
+              ) : a.url ? (
+                <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-block">
+                  <Button variant={a.linkMode === "redirect" ? "primary" : "outline"}>{a.name}</Button>
+                </a>
+              ) : null}
+            </div>
+          ))}
+          {redirectLink?.url ? <AutoContinue href={redirectLink.url} label={redirectLink.name} orderToken={token} /> : null}
         </div>
       ) : null}
 

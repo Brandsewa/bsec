@@ -393,6 +393,8 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
           {/* Custom fields (ADR-034) */}
           <CustomFieldsCard resourceType="product" resourceId={product.id} />
 
+          {kind === "digital" ? <DigitalFilesCard productId={product.id} /> : null}
+
           <DescriptionCard id="edit-desc" value={descriptionJson} onChange={setDescriptionJson} />
 
           {/* Search Engine Listing (SEO Card) */}
@@ -443,8 +445,6 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
               setReturnable(k === "physical");
             }}
           />
-          {kind === "digital" ? <DigitalFilesCard productId={product.id} /> : null}
-
           {/* Returns & Policy Card */}
           {kind === "digital" ? null : (
           <Card>

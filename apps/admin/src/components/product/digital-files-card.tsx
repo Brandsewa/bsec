@@ -1,9 +1,11 @@
-import { useRef, useState } from "react";
-import { Download, FileText, KeyRound, Link2, MessageSquare, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Download, FileText, KeyRound, Link2, MessageSquare, Pencil, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, InfoTip, Input, Progress, Switch, Textarea, toast } from "@bs/ui";
 import type { DigitalAsset, DigitalProductOverrides } from "@bs/contracts/digital";
 import { DIGITAL_MAX_ACCESS_DAYS, DIGITAL_MAX_DOWNLOAD_LIMIT } from "@bs/contracts/digital";
+import type { PolicyBlock } from "@bs/contracts";
+import PolicyRichEditor from "../policy-rich-editor.tsx";
 import { errorMessage } from "../../lib/errors.ts";
 import { client, orpc } from "../../lib/orpc.ts";
 
@@ -43,6 +45,7 @@ export function DigitalFilesCard({ productId }: { productId: string }) {
   const replaceTarget = useRef<string | null>(null);
   const [progress, setProgress] = useState<{ name: string; pct: number } | null>(null);
   const [addKind, setAddKind] = useState<"link" | "message" | "license" | null>(null);
+  const [editing, setEditing] = useState<DigitalAsset | null>(null);
   const [keysFor, setKeysFor] = useState<DigitalAsset | null>(null);
   const [pendingDelete, setPendingDelete] = useState<DigitalAsset | null>(null);
   const [confirmNotify, setConfirmNotify] = useState(false);
@@ -107,7 +110,7 @@ export function DigitalFilesCard({ productId }: { productId: string }) {
                     <p className="truncate text-sm font-medium text-foreground">{a.name}</p>
                     <p className="truncate text-xs text-muted-foreground">
                       {a.kind === "file" ? `${a.filename ?? ""} · ${formatBytes(a.bytes)} · version ${a.version}` : null}
-                      {a.kind === "link" ? a.url : null}
+                      {a.kind === "link" ? `${a.linkMode === "redirect" ? "Sent after payment · " : ""}${a.url ?? ""}` : null}
                       {a.kind === "message" ? (a.body ?? "").slice(0, 80) : null}
                       {a.kind === "license" ? `${a.keysAvailable ?? 0} of ${a.keysTotal ?? 0} keys left` : null}
                     </p>
@@ -133,6 +136,11 @@ export function DigitalFilesCard({ productId }: { productId: string }) {
                     >
                       <RefreshCw className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                       Replace
+                    </Button>
+                  ) : null}
+                  {a.kind === "link" || a.kind === "message" ? (
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Edit ${a.name}`} onClick={() => setEditing(a)}>
+                      <Pencil className="h-4 w-4" aria-hidden />
                     </Button>
                   ) : null}
                   <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${a.name}`} onClick={() => setPendingDelete(a)}>
@@ -197,12 +205,16 @@ export function DigitalFilesCard({ productId }: { productId: string }) {
             </Button>
           ) : null}
         </div>
-        {!uploadsAvailable ? <p className="text-xs text-muted-foreground">File uploads are not switched on for this platform yet. Links, messages and licence keys work now.</p> : usage.data ? <p className="text-xs text-muted-foreground">Largest file on your plan: {formatBytes(usage.data.maxFileMb * 1024 * 1024)}. Allowed: PDF, EPUB, ZIP, Office files, audio, video, images, fonts and text. Put programs in a zip.</p> : null}
+        <p className="text-xs text-muted-foreground">
+          {!uploadsAvailable ? "File uploads are not switched on for this platform yet, so use a link for now. " : usage.data ? `Upload PDFs, EPUBs, Office documents, images, text and CSV files, up to ${formatBytes(usage.data.maxFileMb * 1024 * 1024)} each on your plan. ` : ""}
+          Design files, archives (zip), audio, video, large files and programs are not uploaded here: put them on Google Drive, Dropbox or a similar service, set sharing to "anyone with the link", and add the address with "Add a link".
+        </p>
 
         <TermsForm productId={productId} overrides={assets.data?.overrides ?? {}} onSaved={refresh} />
       </CardContent>
 
-      {addKind ? <AddAssetDialog productId={productId} kind={addKind} onClose={() => setAddKind(null)} onDone={refresh} /> : null}
+      {addKind ? <AssetDialog productId={productId} kind={addKind} onClose={() => setAddKind(null)} onDone={refresh} /> : null}
+      {editing && (editing.kind === "link" || editing.kind === "message") ? <AssetDialog productId={productId} kind={editing.kind} asset={editing} onClose={() => setEditing(null)} onDone={refresh} /> : null}
       {keysFor ? <AddKeysDialog asset={keysFor} onClose={() => setKeysFor(null)} onDone={refresh} /> : null}
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -288,61 +300,108 @@ function TermsForm({ productId, overrides, onSaved }: { productId: string; overr
 }
 
 const ADD_COPY = {
-  link: { title: "Add a link", hint: "Shown to the buyer after payment, for example a private video, a community invite or a cloud folder. Anyone with the link can open it, so use an unlisted one." },
-  message: { title: "Add a message", hint: "Text shown to the buyer after payment: instructions, a booking address, a thank-you." },
+  link: {
+    title: "Add a link",
+    hint: "A web address the buyer receives after paying: a private video, a community invite, a Google Drive folder, your own thank-you page. Add as many links as you like, each with its own name.",
+  },
+  message: {
+    title: "Add a message",
+    hint: "Formatted text shown to the buyer on the order page and in their downloads: instructions, a thank-you, steps with links.",
+  },
   license: { title: "Add licence keys", hint: "Create the pool here, then paste your keys. Each buyer gets one key; it is shown in their account and never sent by email." },
 } as const;
 
-function AddAssetDialog({ productId, kind, onClose, onDone }: { productId: string; kind: "link" | "message" | "license"; onClose: () => void; onDone: () => void }) {
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-  const [body, setBody] = useState("");
-  const create = useMutation(
-    orpc.admin.digital.createAsset.mutationOptions({
-      onSuccess: () => {
-        toast.success("Added");
-        onDone();
-        onClose();
-      },
-      onError: (err) => toast.error(errorMessage(err)),
-    }),
-  );
+/** Adds or edits a link, message or licence pool. A message uses the same rich text editor as policies (bold, italic, links, lists; never HTML). */
+function AssetDialog({ productId, kind, asset, onClose, onDone }: { productId: string; kind: "link" | "message" | "license"; asset?: DigitalAsset; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState(asset?.name ?? "");
+  const [url, setUrl] = useState(asset?.url ?? "");
+  const [mode, setMode] = useState<"show" | "redirect">(asset?.linkMode ?? "show");
+  const initial = useMemo<PolicyBlock[]>(() => (asset?.bodyRich?.blocks as PolicyBlock[] | undefined) ?? (asset?.body ? textToPolicyBlocks(asset.body) : []), [asset]);
+  const [blocks, setBlocks] = useState<PolicyBlock[]>(initial);
+  const [formError, setFormError] = useState<string | null>(null);
+  const done = {
+    onSuccess: () => {
+      toast.success(asset ? "Saved" : "Added");
+      onDone();
+      onClose();
+    },
+    onError: (err: unknown) => toast.error(errorMessage(err)),
+  };
+  const create = useMutation(orpc.admin.digital.createAsset.mutationOptions(done));
+  const update = useMutation(orpc.admin.digital.updateAsset.mutationOptions(done));
+  const pending = create.isPending || update.isPending;
   const copy = ADD_COPY[kind];
+
+  function submit() {
+    setFormError(null);
+    if (kind === "message" && blocks.length === 0) {
+      setFormError("Write the message buyers should see.");
+      return;
+    }
+    const rich = { v: 1 as const, blocks };
+    if (asset) {
+      update.mutate({ id: asset.id, name: name.trim(), ...(kind === "link" ? { url: url.trim(), linkMode: mode } : {}), ...(kind === "message" ? { bodyRich: rich } : {}) });
+    } else {
+      create.mutate({ productId, variantId: null, kind, name: name.trim(), ...(kind === "link" ? { url: url.trim(), linkMode: mode } : {}), ...(kind === "message" ? { bodyRich: rich } : {}) });
+    }
+  }
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className={kind === "message" ? "max-w-2xl" : undefined}>
         <DialogHeader>
-          <DialogTitle>{copy.title}</DialogTitle>
+          <DialogTitle>{asset ? `Edit ${kind}` : copy.title}</DialogTitle>
           <DialogDescription>{copy.hint}</DialogDescription>
         </DialogHeader>
         <form
-          id="add-digital-asset"
+          id="digital-asset-form"
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            create.mutate({ productId, variantId: null, kind, name: name.trim(), ...(kind === "link" ? { url: url.trim() } : {}), ...(kind === "message" ? { body: body.trim() } : {}) });
+            submit();
           }}
         >
           <div className="grid gap-1.5">
             <label htmlFor="da-name" className="text-sm font-medium text-foreground">
-              Name the buyer sees
+              {kind === "link" ? "Button text the buyer sees" : "Title the buyer sees"}
             </label>
-            <Input id="da-name" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+            <Input id="da-name" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "link" ? "Open the course folder" : undefined} />
           </div>
           {kind === "link" ? (
-            <div className="grid gap-1.5">
-              <label htmlFor="da-url" className="text-sm font-medium text-foreground">
-                Web address
-              </label>
-              <Input id="da-url" type="url" required placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} />
-            </div>
+            <>
+              <div className="grid gap-1.5">
+                <label htmlFor="da-url" className="text-sm font-medium text-foreground">
+                  Web address
+                </label>
+                <Input id="da-url" type="url" required placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} />
+                <p className="text-xs text-muted-foreground">Anyone with the address can open it, so use an unlisted or private-share link (Google Drive, Dropbox, Notion, YouTube unlisted).</p>
+              </div>
+              <fieldset className="grid gap-2">
+                <legend className="mb-1 text-sm font-medium text-foreground">What happens after payment</legend>
+                {(
+                  [
+                    ["show", "Show it", "Listed on the order page, in the buyer's downloads and kept there."],
+                    ["redirect", "Send the buyer there", "Shown as the main button on the order page, and the buyer is taken to it after a short countdown they can cancel. Only the first such link is used."],
+                  ] as const
+                ).map(([value, title, hint]) => (
+                  <label key={value} className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 has-[:checked]:border-primary/60 has-[:checked]:bg-primary/5">
+                    <input type="radio" name="da-mode" value={value} checked={mode === value} onChange={() => setMode(value)} className="mt-1" />
+                    <span>
+                      <span className="block text-sm font-medium text-foreground">{title}</span>
+                      <span className="block text-xs text-muted-foreground">{hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            </>
           ) : null}
           {kind === "message" ? (
             <div className="grid gap-1.5">
-              <label htmlFor="da-body" className="text-sm font-medium text-foreground">
+              <span id="da-body-label" className="text-sm font-medium text-foreground">
                 Message
-              </label>
-              <Textarea id="da-body" required rows={5} maxLength={5000} value={body} onChange={(e) => setBody(e.target.value)} />
+              </span>
+              <PolicyRichEditor initialBlocks={initial} resetKey={asset?.id ?? "new"} onChange={setBlocks} compact placeholder="Write what the buyer should see, for example how to get started. Select text to add a link." label="Message" />
+              {formError ? <p className="text-xs text-destructive">{formError}</p> : null}
             </div>
           ) : null}
         </form>
@@ -350,14 +409,23 @@ function AddAssetDialog({ productId, kind, onClose, onDone }: { productId: strin
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="add-digital-asset" disabled={create.isPending}>
-            <Plus className="mr-1.5 h-4 w-4" aria-hidden />
-            {create.isPending ? "Adding…" : "Add"}
+          <Button type="submit" form="digital-asset-form" disabled={pending}>
+            {asset ? null : <Plus className="mr-1.5 h-4 w-4" aria-hidden />}
+            {pending ? "Saving…" : asset ? "Save" : "Add"}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
+}
+
+/** A message that was written before formatting existed: its lines become paragraphs. */
+function textToPolicyBlocks(text: string): PolicyBlock[] {
+  return text
+    .split(/\n{2,}|\n/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .map((t) => ({ type: "paragraph" as const, text: t.slice(0, 2000) }));
 }
 
 function AddKeysDialog({ asset, onClose, onDone }: { asset: DigitalAsset; onClose: () => void; onDone: () => void }) {

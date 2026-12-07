@@ -72,6 +72,8 @@ export interface EmailData {
   /** Digital delivery (ADR-060): what the buyer can now download and where to find it. */
   digitalItems?: Array<{ title: string; variant?: string | null | undefined }> | undefined;
   libraryUrl?: string | undefined;
+  /** The merchant's own wording for the delivery email (already escaped and validated by the digital module). */
+  customIntro?: { html: string; text: string } | undefined;
   [key: string]: unknown;
 }
 
@@ -270,9 +272,9 @@ function orderEmail(opts: {
     const html = layout(
       brand,
       subject,
-      `${heading(opts.title)}${para(intro)}${extra ? para(extra) : ""}${after ? after.html : ""}${block ? block.html : ""}${policyHtml}${o?.orderUrl ? button(opts.cta ?? "View your order", o.orderUrl) : ""}`,
+      `${heading(opts.title)}${data.customIntro ? data.customIntro.html : para(intro)}${extra ? para(extra) : ""}${after ? after.html : ""}${block ? block.html : ""}${policyHtml}${o?.orderUrl ? button(opts.cta ?? "View your order", o.orderUrl) : ""}`,
     );
-    const text = `${opts.title}\n\n${intro}${extra ? `\n${extra}` : ""}${after ? `\n\n${after.text}` : ""}${block ? `\n\n${block.text}` : ""}${policyTextStr}${o?.orderUrl ? `\n\n${opts.cta ?? "View your order"}: ${o.orderUrl}` : ""}${footerText(brand)}`;
+    const text = `${opts.title}\n\n${data.customIntro ? data.customIntro.text : intro}${extra ? `\n${extra}` : ""}${after ? `\n\n${after.text}` : ""}${block ? `\n\n${block.text}` : ""}${policyTextStr}${o?.orderUrl ? `\n\n${opts.cta ?? "View your order"}: ${o.orderUrl}` : ""}${footerText(brand)}`;
     return { html, text };
   };
 }

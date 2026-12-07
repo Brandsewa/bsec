@@ -29,27 +29,21 @@ const isZip = (b: Uint8Array) => b.length > 3 && b[0] === 0x50 && b[1] === 0x4b;
  * What a merchant may sell as a file. An allow-list on purpose: no programs or scripts (exe, msi, apk, bat, sh, js),
  * no SVG or HTML (they can run in a browser). The extension picks the type, the first bytes must agree.
  */
+/**
+ * What may be uploaded to our storage: PDFs and basic documents and images only (owner decision 2026-12-07). Design files, archives, audio,
+ * video and anything large belong on the merchant's own Google Drive, Dropbox or similar, shared as a link deliverable.
+ */
 export const DIGITAL_FILE_TYPES: Record<string, FileType> = {
   pdf: { mimes: ["application/pdf"], magic: (b) => ascii(b, 0, "%PDF") },
   epub: { mimes: ["application/epub+zip"], magic: isZip },
-  zip: { mimes: ["application/zip", "application/x-zip-compressed"], magic: isZip },
   docx: { mimes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"], magic: isZip },
   xlsx: { mimes: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"], magic: isZip },
   pptx: { mimes: ["application/vnd.openxmlformats-officedocument.presentationml.presentation"], magic: isZip },
-  mp3: { mimes: ["audio/mpeg"], magic: (b) => ascii(b, 0, "ID3") || (b[0] === 0xff && ((b[1] ?? 0) & 0xe0) === 0xe0) },
-  m4a: { mimes: ["audio/mp4", "audio/x-m4a"], magic: (b) => ascii(b, 4, "ftyp") },
-  wav: { mimes: ["audio/wav", "audio/x-wav"], magic: (b) => ascii(b, 0, "RIFF") && ascii(b, 8, "WAVE") },
-  mp4: { mimes: ["video/mp4"], magic: (b) => ascii(b, 4, "ftyp") },
-  mov: { mimes: ["video/quicktime"], magic: (b) => ascii(b, 4, "ftyp") || ascii(b, 4, "moov") || ascii(b, 4, "wide") },
   png: { mimes: ["image/png"], magic: (b) => b[0] === 0x89 && ascii(b, 1, "PNG") },
   jpg: { mimes: ["image/jpeg"], magic: (b) => b[0] === 0xff && b[1] === 0xd8 },
   jpeg: { mimes: ["image/jpeg"], magic: (b) => b[0] === 0xff && b[1] === 0xd8 },
   webp: { mimes: ["image/webp"], magic: (b) => ascii(b, 0, "RIFF") && ascii(b, 8, "WEBP") },
   gif: { mimes: ["image/gif"], magic: (b) => ascii(b, 0, "GIF8") },
-  psd: { mimes: ["image/vnd.adobe.photoshop", "application/octet-stream"], magic: (b) => ascii(b, 0, "8BPS") },
-  ttf: { mimes: ["font/ttf", "application/x-font-ttf", "application/octet-stream"], magic: (b) => b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0 },
-  otf: { mimes: ["font/otf", "application/x-font-opentype", "application/octet-stream"], magic: (b) => ascii(b, 0, "OTTO") },
-  woff2: { mimes: ["font/woff2", "application/octet-stream"], magic: (b) => ascii(b, 0, "wOF2") },
   txt: { mimes: ["text/plain"] },
   csv: { mimes: ["text/csv", "text/plain", "application/vnd.ms-excel"] },
 };
@@ -64,7 +58,7 @@ export function checkDigitalFileType(filename: string, declaredMime: string): { 
   const ext = digitalFileExtension(filename);
   const t = DIGITAL_FILE_TYPES[ext];
   if (!t) {
-    throw new Error(`Bad Request: ".${ext || "?"}" files cannot be sold here. Allowed: ${Object.keys(DIGITAL_FILE_TYPES).join(", ")}. Put programs and scripts in a zip and share a link instead.`);
+    throw new Error(`Bad Request: ".${ext || "?"}" files cannot be sold here. Allowed: ${Object.keys(DIGITAL_FILE_TYPES).join(", ")}. For other kinds of files (design files, archives, audio, video, programs) put them on Google Drive or a similar service and add a link instead.`);
   }
   const declared = declaredMime.toLowerCase().split(";")[0]?.trim() ?? "";
   // Browsers report odd types for some extensions, so an unknown declared type falls back to ours; a clearly different family is refused.

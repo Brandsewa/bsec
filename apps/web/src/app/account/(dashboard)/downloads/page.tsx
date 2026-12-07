@@ -1,7 +1,8 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { listCustomerLibrary } from "@bs/domain";
+import { listCustomerLibrary, type PolicyBlock } from "@bs/domain";
+import { RichBlocks } from "@/components/storefront/RichBlocks.tsx";
 import { accountContext } from "@/server/customer-session.ts";
 
 export const metadata: Metadata = { title: "My downloads", robots: { index: false, follow: false } };
@@ -74,7 +75,12 @@ export default async function AccountDownloadsPage({ searchParams }: { searchPar
                             {a.downloadsLeft !== null ? ` · ${a.downloadsLeft} download${a.downloadsLeft === 1 ? "" : "s"} left` : ""}
                           </p>
                         ) : null}
-                        {a.kind === "message" && a.body ? <p className="mt-1 whitespace-pre-wrap break-words text-[var(--muted-foreground)]">{a.body}</p> : null}
+                        {a.kind === "message" && a.bodyRich && a.bodyRich.blocks.length > 0 ? (
+                          <div className="mt-1 text-[var(--muted-foreground)] [&_a]:underline [&_p]:my-2">
+                            <RichBlocks blocks={a.bodyRich.blocks as PolicyBlock[]} />
+                          </div>
+                        ) : null}
+                        {a.kind === "message" && !a.bodyRich && a.body ? <p className="mt-1 whitespace-pre-wrap break-words text-[var(--muted-foreground)]">{a.body}</p> : null}
                         {a.kind === "license" ? (
                           a.licenseKey ? (
                             <code className="mt-1 block select-all whitespace-pre-wrap break-all rounded bg-[var(--muted)] px-2 py-1 text-xs">{a.licenseKey}</code>

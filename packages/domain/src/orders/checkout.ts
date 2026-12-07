@@ -264,19 +264,16 @@ export async function placeOrder(
     }
     const rawDestination = toCountryCode(input.shipTo?.country ?? input.country);
     const destCountry = rawDestination ?? (mkt.isBase ? "IN" : (mkt.countries[0] ?? "IN"));
-    if (!digitalOnly && !mkt.legacy && mkt.countries.length > 0 && !mkt.countries.includes(destCountry)) {
-      throw new Error(`Bad Request: This order cannot be shipped to ${destCountry} from the ${mkt.name} store. Choose your country again to see the right prices.`);
+    if (!mkt.legacy && mkt.countries.length > 0 && !mkt.countries.includes(destCountry)) {
+      throw new Error(digitalOnly ? `Bad Request: The ${mkt.name} store does not sell to ${destCountry}. Choose your country again.` : `Bad Request: This order cannot be shipped to ${destCountry} from the ${mkt.name} store. Choose your country again to see the right prices.`);
     }
-    if (!digitalOnly) {
-      // Anything that ships needs the full delivery address and a phone (the route leaves these optional for digital carts).
-      if (!input.addressLine1?.trim()) throw new Error("Bad Request: Address line 1 is required");
-      if (!input.city?.trim()) throw new Error("Bad Request: City is required");
-      if (!input.state?.trim()) throw new Error("Bad Request: State is required");
-      if (!input.pincode?.trim()) throw new Error("Bad Request: Postal code required");
-      if (!input.phone?.trim()) throw new Error("Bad Request: Phone number required");
-    }
-    if (digitalOnly && !input.state?.trim()) throw new Error("Bad Request: Please choose your state or region. It decides the tax on your invoice.");
-    const billingProblem = digitalOnly ? null : addressProblem({ country: (toCountryCode(input.country) ?? destCountry), state: input.state, postalCode: input.pincode, ...(input.phone ? { phone: input.phone } : {}) });
+    // The full billing address is always required (a business or anyone wanting a proper invoice needs it); anything that ships also needs a phone.
+    if (!input.addressLine1?.trim()) throw new Error(`Bad Request: ${digitalOnly ? "Billing address" : "Address line 1"} is required`);
+    if (!input.city?.trim()) throw new Error("Bad Request: City is required");
+    if (!input.state?.trim()) throw new Error("Bad Request: State is required");
+    if (!input.pincode?.trim()) throw new Error("Bad Request: Postal code required");
+    if (!digitalOnly && !input.phone?.trim()) throw new Error("Bad Request: Phone number required");
+    const billingProblem = addressProblem({ country: (toCountryCode(input.country) ?? destCountry), state: input.state, postalCode: input.pincode, ...(input.phone ? { phone: input.phone } : {}) });
     if (billingProblem) throw new Error(`Bad Request: ${billingProblem}`);
 
     // 2. Calculate amounts (in minor units) using canonical shipping calculation (PLAN §5.4, §7 / M7)
