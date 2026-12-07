@@ -883,6 +883,13 @@
       "when": 1795816800000,
       "tag": "0131_digital_products",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1795903200000,
+      "tag": "0132_digital_rich_messages",
+      "breakpoints": true
     }
   ]
 }

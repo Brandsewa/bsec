@@ -14,6 +14,7 @@ import { assertPermission, type TenantContext } from "../context.ts";
 import { checkRateLimit } from "../system/rate-limit.ts";
 import { dispatchTransactionalEmailOrThrow } from "../jobs.ts";
 import type { Logger } from "../logger.ts";
+import { digitalRichToEmailHtml, digitalRichToPlain, fillPlaceholders, readDigitalRich } from "./rich.ts";
 import { isOwnDigitalKey, presignDigitalDownload, type DigitalStorageOptions } from "./storage.ts";
 
 const bad = (m: string) => new Error(`Bad Request: ${m}`);
@@ -232,12 +233,18 @@ export async function sendDigitalEmail(db: Db, log: Logger, data: { tenantId: st
     const orderId = first.orderId;
     const [o] = await tx.select({ email: schema.orders.email, number: schema.orders.number }).from(schema.orders).where(and(eq(schema.orders.tenantId, tenantId), eq(schema.orders.id, orderId))).limit(1);
     const [c] = await tx.select({ email: schema.customers.email }).from(schema.customers).where(and(eq(schema.customers.tenantId, tenantId), eq(schema.customers.id, first.customerId))).limit(1);
-    const [st] = await tx.select({ s: schema.storeSettings.digitalSettings }).from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, tenantId)).limit(1);
-    return { orderId, number: o?.number ?? "", to: c?.email ?? o?.email ?? null, items: live.map((e) => ({ title: e.title, variant: e.variant })), ids: live.map((e) => e.id), emailOn: parseDigitalSettings(st?.s).emailOnDelivery };
+    const [cn] = await tx.select({ name: schema.customers.name }).from(schema.customers).where(and(eq(schema.customers.tenantId, tenantId), eq(schema.customers.id, first.customerId))).limit(1);
+    const [st] = await tx.select({ s: schema.storeSettings.digitalSettings, storeName: schema.storeSettings.storeName }).from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, tenantId)).limit(1);
+    const settings = parseDigitalSettings(st?.s);
+    return { orderId, number: o?.number ?? "", to: c?.email ?? o?.email ?? null, items: live.map((e) => ({ title: e.title, variant: e.variant })), ids: live.map((e) => e.id), emailOn: settings.emailOnDelivery, template: settings.deliveryEmail, customerName: cn?.name ?? "", storeName: st?.storeName ?? "" };
   });
   if (!info || !info.to) return;
   // A delivery email follows the store switch; a staff resend or an update notice is always sent.
   if (data.kind === "delivery" && !data.resendNonce && !info.emailOn) return;
+  // The merchant's own wording (Settings > Digital products) replaces our default intro of the delivery email.
+  const vars = { name: info.customerName.trim() || "there", order: info.number, product: info.items.map((i) => i.title).join(", "), store: info.storeName };
+  const tplBlocks = data.kind === "delivery" ? readDigitalRich(info.template.body)?.blocks : undefined;
+  const customIntro = tplBlocks && tplBlocks.length > 0 ? { html: digitalRichToEmailHtml(tplBlocks, vars), text: digitalRichToPlain(tplBlocks, vars) } : null;
   const eventRef = `digital_${data.kind}_${data.entitlementId ?? info.orderId}${data.resendNonce ? `_${data.resendNonce}` : ""}`;
   // A retried or duplicated job must not email twice.
   const [sent] = await withTenant(db, tenantId, (tx) => tx.select({ id: schema.emailLog.id }).from(schema.emailLog).where(and(eq(schema.emailLog.tenantId, tenantId), eq(schema.emailLog.eventRef, eventRef), eq(schema.emailLog.status, "sent"))).limit(1));
@@ -246,8 +253,8 @@ export async function sendDigitalEmail(db: Db, log: Logger, data: { tenantId: st
     tenantId,
     template: data.kind === "delivery" ? "digital_delivery" : "digital_updated",
     toEmail: info.to,
-    subject: data.kind === "delivery" ? `Your download is ready (order ${info.number})` : `Updated files for your purchase (order ${info.number})`,
-    data: { orderId: info.orderId, orderNumber: info.number, digitalItems: info.items },
+    subject: data.kind === "delivery" ? fillPlaceholders(info.template.subject.trim() || "Your download is ready (order {{order}})", vars) : `Updated files for your purchase (order ${info.number})`,
+    data: { orderId: info.orderId, orderNumber: info.number, digitalItems: info.items, ...(customIntro ? { customIntro } : {}) },
     eventRef,
   });
 }
@@ -277,12 +284,28 @@ async function usedByAsset(tx: Tx, tenantId: string, entIds: string[]): Promise<
 
 /** Everything a signed-in buyer has bought digitally. Links, messages and keys appear only while access is live. */
 export async function listCustomerLibrary(db: Db, tenantId: string, customerId: string): Promise<DigitalLibraryItem[]> {
+  return loadLibrary(db, tenantId, eq(schema.digitalEntitlements.customerId, customerId));
+}
+
+/**
+ * What the order page may show right after payment: only the links and messages of live access (the merchant's "show on the success
+ * page" content). Files need a sign-in and the download route; licence keys stay in the signed-in library.
+ */
+export async function listOrderDeliveryContent(db: Db, tenantId: string, orderId: string): Promise<DigitalLibraryItem[]> {
+  const items = await loadLibrary(db, tenantId, eq(schema.digitalEntitlements.orderId, orderId));
+  return items
+    .filter((i) => i.state === "active")
+    .map((i) => ({ ...i, assets: i.assets.filter((a) => (a.kind === "link" && a.url) || (a.kind === "message" && (a.body || a.bodyRich))).map((a) => ({ ...a, licenseKey: null })) }))
+    .filter((i) => i.assets.length > 0);
+}
+
+async function loadLibrary(db: Db, tenantId: string, scope: ReturnType<typeof eq>): Promise<DigitalLibraryItem[]> {
   return withTenant(db, tenantId, async (tx) => {
     const ents = await tx
       .select({ e: schema.digitalEntitlements, orderNumber: schema.orders.number })
       .from(schema.digitalEntitlements)
       .innerJoin(schema.orders, and(eq(schema.orders.tenantId, schema.digitalEntitlements.tenantId), eq(schema.orders.id, schema.digitalEntitlements.orderId)))
-      .where(and(eq(schema.digitalEntitlements.tenantId, tenantId), eq(schema.digitalEntitlements.customerId, customerId)))
+      .where(and(eq(schema.digitalEntitlements.tenantId, tenantId), scope))
       .orderBy(desc(schema.digitalEntitlements.grantedAt))
       .limit(200);
     const used = await usedByAsset(tx, tenantId, ents.map((r) => r.e.id));
@@ -318,6 +341,8 @@ export async function listCustomerLibrary(db: Db, tenantId: string, customerId: 
             mime: a.mime,
             url: live && a.kind === "link" ? a.url : null,
             body: live && a.kind === "message" ? a.body : null,
+            bodyRich: live && a.kind === "message" ? readDigitalRich(a.bodyRich) : null,
+            linkMode: a.linkMode === "redirect" ? "redirect" : "show",
             licenseKey: keys.length > 0 ? keys.join("\n") : null,
             downloadsLeft: live ? left : 0,
           };

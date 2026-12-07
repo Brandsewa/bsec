@@ -37,7 +37,8 @@ const PlaceOrderSchema = z.object({
   state: z.string().min(1, "State is required"),
   pincode: z.string().trim().max(12).default(""),
   // The method id of one of the store's own shipping rates (as listed on the checkout page).
-  shippingMethod: z.string().min(1).max(64).optional(),
+  // A cart of only digital items has no shipping rates, so the form sends an empty id: treat it as "none".
+  shippingMethod: z.string().max(64).optional().transform((v) => (v ? v : undefined)),
   paymentMethod: z.enum(["cod", "razorpay", "stripe", "paypal", "online"]).default("cod"),
   notes: z.string().optional(),
   // Cloudflare Turnstile token; checked only when the store platform has both Turnstile keys set (audit A3-04).

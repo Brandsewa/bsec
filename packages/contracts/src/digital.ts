@@ -13,6 +13,15 @@ export type DigitalAssetKind = (typeof DIGITAL_ASSET_KINDS)[number];
 export const DIGITAL_MAX_DOWNLOAD_LIMIT = 100;
 export const DIGITAL_MAX_ACCESS_DAYS = 3650;
 
+/**
+ * Formatted text (the same validated block format as policies: headings, paragraphs with bold, italic and https links, lists; never HTML, ADR-010).
+ * The contract only checks the envelope: the domain validates every block with the policy validator, and the admin reuses the policy editor.
+ */
+export const DigitalRichText = z.object({ v: z.literal(1), blocks: z.array(z.any()).max(80) });
+export type DigitalRichText = z.infer<typeof DigitalRichText>;
+export const DIGITAL_LINK_MODES = ["show", "redirect"] as const;
+export type DigitalLinkMode = (typeof DIGITAL_LINK_MODES)[number];
+
 export const DigitalSettings = z.object({
   /** Downloads allowed per file for each purchase; null = unlimited. Default 5 (owner decision 2026-12-06). */
   defaultDownloadLimit: z.number().int().min(1).max(DIGITAL_MAX_DOWNLOAD_LIMIT).nullable().default(5),
@@ -24,6 +33,13 @@ export const DigitalSettings = z.object({
   consentText: z.string().trim().max(300).default(""),
   /** Email the buyer when access is granted. */
   emailOnDelivery: z.boolean().default(true),
+  /** The merchant's own wording for the delivery email. Placeholders: {{name}}, {{order}}, {{product}}, {{store}}. Empty = our default text. */
+  deliveryEmail: z
+    .object({
+      subject: z.string().trim().max(120).default(""),
+      body: DigitalRichText.nullable().default(null),
+    })
+    .default({ subject: "", body: null }),
 });
 export type DigitalSettings = z.infer<typeof DigitalSettings>;
 
@@ -68,6 +84,9 @@ export const DigitalAsset = z.object({
   bytes: z.number().int(),
   url: z.string().nullable(),
   body: z.string().nullable(),
+  /** Message: the formatted text. Links: how the address is offered. */
+  bodyRich: DigitalRichText.nullable(),
+  linkMode: z.enum(DIGITAL_LINK_MODES),
   version: z.number().int(),
   status: z.enum(["active", "archived"]),
   /** Licence pools: how many keys are left and how many were loaded. */
@@ -92,6 +111,8 @@ export const DigitalAssetCreate = z.object({
   name: AssetName,
   url: AssetUrl.optional(),
   body: z.string().trim().max(5000).optional(),
+  bodyRich: DigitalRichText.optional(),
+  linkMode: z.enum(DIGITAL_LINK_MODES).optional(),
 });
 export type DigitalAssetCreate = z.infer<typeof DigitalAssetCreate>;
 
@@ -101,6 +122,8 @@ export const DigitalAssetUpdate = z.object({
   variantId: z.string().uuid().nullable().optional(),
   url: AssetUrl.optional(),
   body: z.string().trim().max(5000).optional(),
+  bodyRich: DigitalRichText.optional(),
+  linkMode: z.enum(DIGITAL_LINK_MODES).optional(),
   position: z.number().int().min(0).max(1000).optional(),
 });
 export type DigitalAssetUpdate = z.infer<typeof DigitalAssetUpdate>;
@@ -172,6 +195,8 @@ export const DigitalLibraryItem = z.object({
       /** Links and messages are returned here once the entitlement is live; files only through the download route. */
       url: z.string().nullable(),
       body: z.string().nullable(),
+      bodyRich: DigitalRichText.nullable(),
+      linkMode: z.enum(DIGITAL_LINK_MODES),
       licenseKey: z.string().nullable(),
       downloadsLeft: z.number().int().nullable(),
     }),

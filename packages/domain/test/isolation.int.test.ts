@@ -1607,7 +1607,7 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       case "digital.getSettings":
         return await getDigitalSettings(rt, ctx);
       case "digital.updateSettings":
-        return await updateDigitalSettings(rt, ctx, { defaultDownloadLimit: 5, defaultAccessDays: null, requireConsent: true, consentText: "", emailOnDelivery: true });
+        return await updateDigitalSettings(rt, ctx, { defaultDownloadLimit: 5, defaultAccessDays: null, requireConsent: true, consentText: "", emailOnDelivery: true, deliveryEmail: { subject: "", body: null } });
       case "digital.usage":
         return await getDigitalUsage(rt, ctx);
       case "digital.listAssets":

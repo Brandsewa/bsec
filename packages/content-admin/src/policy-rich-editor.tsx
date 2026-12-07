@@ -142,13 +142,18 @@ export interface PolicyRichEditorProps {
   resetKey: string | number;
   onChange: (blocks: PolicyBlock[]) => void;
   disabled?: boolean;
+  /** Wording for other uses of the editor (digital messages, emails); the defaults are the policy wording. */
+  placeholder?: string;
+  label?: string;
+  /** A shorter writing area, for editors inside a dialog or a settings card. */
+  compact?: boolean;
 }
 
 /**
  * One rich text editor per policy (owner request 2026-10-17). It reads and writes the same validated block format
  * as before (ADR-010), so versions, preview, publish and the storefront are unchanged and no raw HTML is stored.
  */
-export default function PolicyRichEditor({ initialBlocks, resetKey, onChange, disabled = false }: PolicyRichEditorProps) {
+export default function PolicyRichEditor({ initialBlocks, resetKey, onChange, disabled = false, placeholder = "Write your policy here...", label = "Policy content", compact = false }: PolicyRichEditorProps) {
   const changeRef = useRef(onChange);
   useEffect(() => {
     changeRef.current = onChange;
@@ -167,11 +172,11 @@ export default function PolicyRichEditor({ initialBlocks, resetKey, onChange, di
         underline: false,
         link: { openOnClick: false, autolink: false },
       }),
-      Placeholder.configure({ placeholder: "Write your policy here..." }),
+      Placeholder.configure({ placeholder }),
     ],
     content: policyBlocksToDoc(initialBlocks),
     onUpdate: ({ editor: e }) => changeRef.current(docToPolicyBlocks(e.getJSON() as RichNode)),
-    editorProps: { attributes: { class: "focus:outline-none", "aria-label": "Policy content" } },
+    editorProps: { attributes: { class: "focus:outline-none", "aria-label": label } },
   });
 
   const loaded = useRef(resetKey);
@@ -192,8 +197,8 @@ export default function PolicyRichEditor({ initialBlocks, resetKey, onChange, di
       <Toolbar editor={editor} />
       <div
         className={cn(
-          "max-h-[70vh] min-h-[360px] overflow-y-auto px-4 py-3 text-[15px] leading-7",
-          "[&_.ProseMirror]:min-h-[330px]",
+          "overflow-y-auto px-4 py-3 text-[15px] leading-7",
+          compact ? "max-h-[50vh] min-h-[180px] [&_.ProseMirror]:min-h-[150px]" : "max-h-[70vh] min-h-[360px] [&_.ProseMirror]:min-h-[330px]",
           "[&_h2]:mt-6 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:text-lg [&_h3]:font-semibold",
           "[&_p]:my-3 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6",
           "[&_a]:text-primary [&_a]:underline [&_hr]:my-6 [&_hr]:border-border",

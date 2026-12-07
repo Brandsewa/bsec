@@ -363,7 +363,7 @@ export function CheckoutForm({
     }
 
     const cleanPincode = pincode.trim();
-    const postalIssue = digitalOnly ? null : postalCodeProblem(country, cleanPincode);
+    const postalIssue = postalCodeProblem(country, cleanPincode);
     if (postalIssue) {
       setError(country === "IN" ? "Please enter a valid 6-digit Indian Pincode" : postalIssue);
       return;
@@ -374,8 +374,8 @@ export function CheckoutForm({
       return;
     }
     if (digitalOnly) {
-      if (!fullName.trim() || !state.trim()) {
-        setError("Please enter your name and choose your state or region");
+      if (!fullName.trim() || !addressLine1.trim() || !city.trim() || !state.trim()) {
+        setError("Please fill in all required billing address fields");
         return;
       }
     } else if (!fullName.trim() || !addressLine1.trim() || !city.trim() || !state.trim()) {
@@ -448,12 +448,12 @@ export function CheckoutForm({
           email: email.trim(),
           phone: cleanPhone,
           fullName: fullName.trim(),
-          addressLine1: digitalOnly ? "" : addressLine1.trim(),
-          city: digitalOnly ? "" : city.trim(),
+          addressLine1: addressLine1.trim(),
+          city: city.trim(),
           state: state.trim(),
-          pincode: digitalOnly ? "" : cleanPincode,
+          pincode: cleanPincode,
           country,
-          shippingMethod,
+          shippingMethod: shippingMethod || undefined,
           paymentMethod,
           notes: notes.trim() || undefined,
           createAccount: !signedIn && createAccount ? true : undefined,
@@ -615,7 +615,7 @@ export function CheckoutForm({
       {/* 2. Billing and shipping address; one form, or two when the order ships elsewhere */}
       <section className={CARD}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">{digitalOnly ? "Billing details" : shipDifferent ? "Billing Address" : "Billing & Shipping Address"}</h2>
+          <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">{digitalOnly ? "Billing address" : shipDifferent ? "Billing Address" : "Billing & Shipping Address"}</h2>
           {digitalOnly ? null : (
             <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
               <input type="checkbox" checked={shipDifferent} onChange={(e) => setShipDifferent(e.target.checked)} className="h-3.5 w-3.5 rounded border-border/70" />
@@ -623,7 +623,7 @@ export function CheckoutForm({
             </label>
           )}
         </div>
-        {!digitalOnly && savedAddresses.length > 0 && addrMode === "saved" ? (
+        {savedAddresses.length > 0 && addrMode === "saved" ? (
           <div className="space-y-2" data-testid="saved-addresses">
             {savedAddresses.filter((a) => a.id === selectedId).map((a) => (
               <SavedAddressCard key={a.id} a={a} chosen onPick={pickSaved} onEdit={() => setAddrMode("form")} />
@@ -675,7 +675,7 @@ export function CheckoutForm({
           </div>
         ) : (
           <>
-            {!digitalOnly && savedAddresses.length > 0 ? (
+            {savedAddresses.length > 0 ? (
               <button type="button" onClick={() => { const a = savedAddresses.find((x) => x.id === selectedId) ?? savedAddresses.find((x) => addressFields(x).state); if (a) pickSaved(a); }} className="mb-2.5 text-sm font-semibold text-foreground hover:opacity-70 transition-opacity">
                 Use a saved address
               </button>
@@ -684,7 +684,6 @@ export function CheckoutForm({
           section={shipDifferent ? "billing" : "shipping"}
           idPrefix="checkout"
           showName={false}
-          regionOnly={digitalOnly}
           country={country}
           countries={countryPicker ? [country] : region.countries}
           onCountryChange={(c) => changeCountry(c, setCountry, setState)}

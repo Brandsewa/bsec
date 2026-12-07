@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Button, EmptyState, FormSkeleton, InfoTip, Input, PageSkeleton, Switch, Textarea, toast } from "@bs/ui";
 import { DEFAULT_DIGITAL_CONSENT, DIGITAL_MAX_ACCESS_DAYS, DIGITAL_MAX_DOWNLOAD_LIMIT, type DigitalSettings } from "@bs/contracts/digital";
 import { HeaderActions, SettingsCard, SettingsPageFrame, useUnsavedGuard } from "../../../components/settings/settings-page.tsx";
+import PolicyRichEditor from "../../../components/policy-rich-editor.tsx";
+import type { PolicyBlock } from "@bs/contracts";
 import { errorMessage } from "../../../lib/errors.ts";
 import { orpc } from "../../../lib/orpc.ts";
 
@@ -77,6 +79,8 @@ function DigitalSettingsForm({ initial }: { initial: DigitalSettings }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState(initial);
   const set = (patch: Partial<DigitalSettings>) => setForm((f) => ({ ...f, ...patch }));
+  const [emailKey, setEmailKey] = useState(0);
+  const emailBlocks = useMemo<PolicyBlock[]>(() => (initial.deliveryEmail.body?.blocks as PolicyBlock[] | undefined) ?? [], [initial]);
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
   const guard = useUnsavedGuard(dirty);
 
@@ -143,6 +147,40 @@ function DigitalSettingsForm({ initial }: { initial: DigitalSettings }) {
               </div>
             ) : null}
             <Toggle id="digital-email" label="Email the buyer when access is ready" tip="A short email with a link to the Downloads page in their account. Files are never attached." checked={form.emailOnDelivery} onChange={(emailOnDelivery) => set({ emailOnDelivery })} />
+          </div>
+        </SettingsCard>
+        <SettingsCard title="Delivery email" description="The email buyers get when their digital purchase is ready. Leave it empty to use our standard wording.">
+          <div className="space-y-4">
+            <div className="grid gap-1.5">
+              <label htmlFor="digital-email-subject" className="text-sm font-medium text-foreground">
+                Subject
+              </label>
+              <Input id="digital-email-subject" maxLength={120} placeholder="Your download is ready (order {{order}})" value={form.deliveryEmail.subject} onChange={(e) => set({ deliveryEmail: { ...form.deliveryEmail, subject: e.target.value } })} />
+            </div>
+            <div className="grid gap-1.5">
+              <span className="flex items-center gap-2 text-sm font-medium text-foreground">
+                Message
+                <InfoTip>Replaces the opening text of the email. The list of items, the button to the buyer's downloads and the order summary are always added below it. Files and keys are never put in an email.</InfoTip>
+              </span>
+              <PolicyRichEditor compact placeholder="Write your own opening text, for example: Hi {{name}}, thank you for buying {{product}}." label="Delivery email message" initialBlocks={emailBlocks} resetKey={emailKey} onChange={(blocks) => set({ deliveryEmail: { ...form.deliveryEmail, body: blocks.length > 0 ? { v: 1, blocks } : null } })} />
+              <p className="text-xs text-muted-foreground">
+                Add the buyer's details by typing <code>{"{{name}}"}</code>, <code>{"{{order}}"}</code>, <code>{"{{product}}"}</code> or <code>{"{{store}}"}</code>. Links must start with https://.
+              </p>
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!form.deliveryEmail.body && !form.deliveryEmail.subject}
+                  onClick={() => {
+                    set({ deliveryEmail: { subject: "", body: null } });
+                    setEmailKey((k) => k + 1);
+                  }}
+                >
+                  Use our standard wording
+                </Button>
+              </div>
+            </div>
           </div>
         </SettingsCard>
         <UsageCard />

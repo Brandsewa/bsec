@@ -26,8 +26,8 @@ for an address and shipping.
   customer session, the entitlement's owner, the limit and the expiry, takes a row lock so two clicks cannot spend the last
   download, logs the attempt, and redirects to the signed URL. Cross-site requests are refused.
 - **Prepaid only.** A cart with a digital line refuses COD at checkout and on draft orders. A signed-in customer is
-  required. Digital-only carts skip shipping, the delivery address (only country and state are asked, for tax) and the
-  country restriction. The buyer ticks a consent box (immediate delivery, no returns); it is saved as an order event.
+  required. Digital-only carts skip shipping and the phone, but ask for the full billing address (country, state, city, postal code,
+  for the invoice and tax) and keep the market's country restriction (amended 2026-12-07). The buyer ticks a consent box (immediate delivery, no returns); it is saved as an order event.
 - **Grant after payment, after commit.** Access is granted when an order settles (the `order.created` job), when the state
   machine marks it paid or an admin draft is created paid (`digital.grant` queue), and by a 5-minute `digital.sweep` that
   also tops up licence keys and removes abandoned uploads. A full refund or a cancellation revokes access
@@ -41,3 +41,8 @@ for an address and shipping.
 - Without a private bucket, file uploads are switched off (links, messages and keys still work).
 - Download counting counts a handed-out link, not a completed transfer.
 - The plan's token-link access was dropped in favour of the account rule above.
+
+## Amendment 2026-12-07
+- Uploads are limited to PDF, EPUB, Office documents, images, TXT and CSV (owner decision). Design files, archives, audio, video and programs are sold as a link to the merchant's own Google Drive or similar.
+- A message is formatted text in the validated policy block format (`digital_assets.body_rich`), and a link has a behaviour, `show` or `redirect` (`link_mode`). The order page shows a paid order's links and messages; a `redirect` link also offers a cancelable countdown. Files and licence keys are never shown on the order page.
+- The delivery email wording is a store setting (`deliveryEmail`), validated like any merchant text.

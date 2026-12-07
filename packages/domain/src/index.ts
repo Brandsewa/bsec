@@ -83,6 +83,7 @@ export * from "./digital/entitlements.ts";
 export * from "./digital/storage.ts";
 export * from "./digital/revoke.ts";
 export * from "./digital/checkout-info.ts";
+export * from "./digital/rich.ts";
 export * from "./system/wishlist-alerts.ts";
 export * from "./customers/orders.ts";
 export * from "./customers/returns.ts";

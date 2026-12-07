@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, index, integer, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, index, integer, jsonb, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { tenantForeignKey, tenantTable } from "../tenant-table.ts";
 import { products } from "./catalog.ts";
 import { customers } from "./customers.ts";
@@ -37,6 +37,10 @@ export const digitalAssets = tenantTable(
     url: text("url"),
     /** Message: plain text instructions (no HTML, ADR-010). */
     body: text("body"),
+    /** Message: the formatted version (validated blocks with bold, italic, links and lists, never HTML). `body` keeps the plain text of it for emails and search. */
+    bodyRich: jsonb("body_rich"),
+    /** Link: "show" lists it in the buyer's library, on the order page and in the email; "redirect" also offers it as the next step right after payment. */
+    linkMode: text("link_mode").notNull().default("show"),
     /** Set while an upload that replaces this asset is waiting to be confirmed. */
     replacesAssetId: uuid("replaces_asset_id"),
     /** Replacing a file bumps this; buyers always get the newest active version. */
