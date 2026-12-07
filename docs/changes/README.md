@@ -22,7 +22,8 @@ The shared, append-only log of **what changed, by which agent, and why**. It exi
 4. **Never edit someone else's record.** To correct or reverse one, write a new record and add `Supersedes: <file>` (and add `Superseded by: <file>` to the old one's header line only).
 5. Write it **before you push or hand off**, in the same branch as the code, so it merges with the code.
 6. Be honest in "Verification": what you ran, what you only read, what you did not do. The next agent trusts this section.
-7. Records are run through `pnpm docs:check` (required header fields, file name). Newest records are the last files in the folder listing.
+7. **Every record dated 2026-12-07 or later has a `## Release note` section** (merchant-facing text, or `Internal only.`). Merchant-visible changes also get a row in the Notion **Release Notes** database (BCOM Platform OS), written for store owners, not engineers.
+8. Records are run through `pnpm docs:check` (required header fields, file name). Newest records are the last files in the folder listing.
 
 ## Reading the log
 
