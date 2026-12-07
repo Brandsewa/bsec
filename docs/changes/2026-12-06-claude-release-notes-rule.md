@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-06
 - **Agent:** claude
-- **Branch:** `docs/release-notes-rule` (not merged yet)
+- **Branch:** `docs/release-notes-rule` (merged in #388, 1d30dc0)
 - **Area:** docs
 - **Type:** docs
 - **Supersedes:** none
