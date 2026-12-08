@@ -1,9 +1,9 @@
 import { useAccess } from "../../lib/use-can.ts";
 import { createFileRoute, Link, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Archive, ArchiveRestore, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle } from "lucide-react";
+import { Archive, ArchiveRestore, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
+import { Badge, ConfirmDialog, CopyableId, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
 import { Alert } from "@bs/ui";
 import { Button } from "@bs/ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@bs/ui";
@@ -13,7 +13,7 @@ import { Input } from "@bs/ui";
 import { Skeleton } from "@bs/ui";
 import { orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
-import { downloadOrderInvoicePdf } from "../../lib/invoice-download.ts";
+import { downloadOrderInvoicePdf, viewOrderInvoicePdf } from "../../lib/invoice-download.ts";
 import { StatusBadge, money } from "../../components/order-parts.tsx";
 import { DigitalDeliveryCard } from "../../components/order/digital-delivery-card.tsx";
 import { REFUND_STATUS_LABELS, RefundActions } from "../../components/refund-actions.tsx";
@@ -37,6 +37,8 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
     </div>
   );
 }
+
+const invoiceDetails = (inv: { type: string; fy: string; issuedAt: string }) => `${inv.type.replace(/_/g, " ")} · FY ${inv.fy} · ${new Date(inv.issuedAt).toLocaleDateString()}`;
 
 const ADDRESS_ORDER = ["fullName", "name", "addressLine1", "addressLine2", "city", "state", "pincode", "country"] as const;
 
@@ -205,6 +207,10 @@ function OrderDetailPage() {
     mutationFn: (inv: { id: string; number: string }) => downloadOrderInvoicePdf(inv.id, inv.number),
     onError,
   });
+  const view = useMutation({
+    mutationFn: (inv: { id: string; number: string }) => viewOrderInvoicePdf(inv.id, inv.number),
+    onError,
+  });
   const revert = useMutation(
     orpc.admin.orders.revertStatus.mutationOptions({
       onSuccess: () => { toast.success("Order status changed back."); setRevertTo(null); refresh(); },
@@ -301,14 +307,17 @@ function OrderDetailPage() {
         back={{ href: "/orders", label: "Orders" }}
         title={
           <span className="flex flex-wrap items-center gap-2">
-            {order.number}
+            <span className="flex items-center gap-1">
+              Order ID: {order.number}
+              <CopyableId value={order.number} label="Copy order ID" iconOnly />
+            </span>
             <StatusBadge status={order.paymentStatus} />
             <StatusBadge status={order.fulfillmentStatus} />
             {cancelled ? <StatusBadge status="cancelled" /> : null}
             {order.archivedAt ? <Badge variant="secondary">Archived</Badge> : null}
           </span>
         }
-        description={`Order ID ${order.number} · ${taxInvoice ? `Invoice ${taxInvoice.number}` : "No invoice yet"} · Placed on ${new Date(order.placedAt).toLocaleString()}`}
+        description={`Placed on ${new Date(order.placedAt).toLocaleString()}`}
         aside={
           <div className="flex flex-wrap items-center gap-2">
             <DropdownMenu>
@@ -472,30 +481,6 @@ function OrderDetailPage() {
 
           <DigitalDeliveryCard orderId={orderId} canWrite={can("orders.write")} />
 
-          {invoices.length > 0 ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Invoices</CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-2">
-                {invoices.map((inv) => (
-                  <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="flex items-center gap-2">
-                      <span className="font-medium text-foreground">{inv.number}</span>
-                      {inv.duplicateOf ? <Badge variant="secondary">Duplicate of {inv.duplicateOf}</Badge> : null}
-                    </span>
-                    <span className="flex items-center gap-2 text-muted-foreground">
-                      {inv.type.replace(/_/g, " ")} · FY {inv.fy} · {new Date(inv.issuedAt).toLocaleDateString()}
-                      <Button variant="outline" size="sm" aria-label={`Download ${inv.number} as PDF`} disabled={download.isPending} onClick={() => download.mutate(inv)}>
-                        <Download className="mr-1.5 size-4" /> Download
-                      </Button>
-                    </span>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          ) : null}
-
           {refundLog.data?.items.length ? (
             <Card>
               <CardHeader>
@@ -536,6 +521,35 @@ function OrderDetailPage() {
               ) : null}
             </CardContent>
           </Card>
+
+          {invoices.length > 0 ? (
+            <Card>
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+                <CardTitle>Invoices</CardTitle>
+                {invoices.length === 1 ? invoices.map((inv) => <span key={inv.id} className="inline-block text-muted-foreground first-letter:uppercase">{invoiceDetails(inv)}</span>) : null}
+              </CardHeader>
+              <CardContent className="grid gap-2">
+                {invoices.map((inv) => (
+                  <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-foreground">{inv.number}</span>
+                      {inv.duplicateOf ? <Badge variant="secondary">Duplicate of {inv.duplicateOf}</Badge> : null}
+                      {/* With several documents each row says which one it is. */}
+                      {invoices.length > 1 ? <span className="text-muted-foreground">{invoiceDetails(inv)}</span> : null}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <Button variant="outline" size="icon" aria-label={`Open ${inv.number} in a new tab`} title="Open in a new tab" disabled={view.isPending} onClick={() => view.mutate(inv)}>
+                        <ExternalLink className="size-3.5" />
+                      </Button>
+                      <Button variant="outline" size="sm" aria-label={`Download ${inv.number} as PDF`} disabled={download.isPending} onClick={() => download.mutate(inv)}>
+                        <Download className="mr-1.5 size-4" /> Download
+                      </Button>
+                    </span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
 
           {can("finance.read") ? <OrderAdditionalCosts orderId={orderId} canEdit={can("finance.write")} /> : null}
 

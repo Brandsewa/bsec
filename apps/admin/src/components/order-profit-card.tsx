@@ -23,6 +23,7 @@ export function OrderProfitCard({ orderId }: { orderId: string }) {
     <Card>
       <CardHeader>
         <CardTitle>Expected profit</CardTitle>
+        {data && data.estimatedCostItems > 0 ? <p className="text-xs text-muted-foreground">Uses today&apos;s cost price for {data.estimatedCostItems} item{data.estimatedCostItems === 1 ? "" : "s"}.</p> : null}
       </CardHeader>
       <CardContent className="grid gap-3">
         {profit.isLoading ? <Skeleton className="h-32 w-full" /> : null}
@@ -35,7 +36,6 @@ export function OrderProfitCard({ orderId }: { orderId: string }) {
                 <Link to="/products" className="underline underline-offset-2">product</Link>.
               </p>
             ) : null}
-            {data.estimatedCostItems > 0 ? <p className="text-xs text-muted-foreground">Uses today&apos;s cost price for {data.estimatedCostItems} item{data.estimatedCostItems === 1 ? "" : "s"}.</p> : null}
             <div className="grid gap-1.5 border-t border-border pt-3">
               <Line label="Revenue (excl. tax)" value={money(data.revenue, data.currency)} />
               <Line label="Product cost" value={`−${money(data.productCost, data.currency)}`} />

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-08
 - **Agent:** claude
-- **Branch:** `fix/order-cost-profit-cards` (not merged yet)
+- **Branch:** `fix/order-cost-profit-cards` (merged in #394, fca2769f)
 - **Area:** admin
 - **Type:** fix
 - **Supersedes:** the cost listing layout of `2026-12-08-claude-order-page-revisions.md`
