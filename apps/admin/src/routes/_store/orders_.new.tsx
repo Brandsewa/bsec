@@ -174,6 +174,13 @@ function CreateOrderPage() {
   const [paymentOutcome, setPaymentOutcome] = useState<"paid" | "pending" | "cod">("pending");
   const [paymentReference, setPaymentReference] = useState("");
 
+  // Back-dating: a past date records a sale that already happened.
+  const [today] = useState(() => new Date().toLocaleDateString("en-CA")); // YYYY-MM-DD in the local time zone
+  const [orderDate, setOrderDate] = useState(today);
+  const [deductStock, setDeductStock] = useState(false);
+  const [alreadyDelivered, setAlreadyDelivered] = useState(true);
+  const backdated = orderDate !== "" && orderDate < today;
+
   // Metadata: Notes & Tags (D5)
   const [notes, setNotes] = useState("");
   const [tagsInput, setTagsInput] = useState("");
@@ -359,7 +366,9 @@ function CreateOrderPage() {
     lines.length > 0 &&
     !hasLinePriceOverrideError &&
     !hasDiscountError &&
-    !hasShippingOverrideError;
+    !hasShippingOverrideError &&
+    orderDate !== "" &&
+    orderDate <= today;
 
   function submit() {
     if (!ready) return;
@@ -418,6 +427,7 @@ function CreateOrderPage() {
       notes: notes.trim() || undefined,
       tags: parsedTags.length > 0 ? parsedTags : undefined,
       quoteId: quoteId || undefined,
+      ...(backdated ? { orderDate, deductStock, alreadyDelivered } : {}),
     });
   }
 
@@ -447,6 +457,34 @@ function CreateOrderPage() {
         }}
       >
         <div className="grid gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Order date</CardTitle>
+              <CardDescription>Keep today for a new order. Pick a past date to record a sale that already happened.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-3">
+              <Field className="sm:max-w-56">
+                <FieldLabel htmlFor="order-date">Date of the order *</FieldLabel>
+                <Input id="order-date" type="date" required min="2000-01-01" max={today} value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
+              </Field>
+              {backdated ? (
+                <>
+                  <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                    <Checkbox checked={alreadyDelivered} onCheckedChange={(v) => setAlreadyDelivered(Boolean(v))} />
+                    The customer has already received it
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                    <Checkbox checked={deductStock} onCheckedChange={(v) => setDeductStock(Boolean(v))} />
+                    Also take these items out of today&apos;s stock
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    Sales and finance reports count the order on this date. Tax uses your current rates, an invoice created now is dated today, and the customer is not messaged.
+                  </p>
+                </>
+              ) : null}
+            </CardContent>
+          </Card>
+
           {/* Customer Selection & Inline Creation (D6) */}
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">

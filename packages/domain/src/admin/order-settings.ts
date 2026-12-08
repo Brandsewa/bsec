@@ -1,16 +1,13 @@
-import { and, eq, sql } from "drizzle-orm";
+import { randomInt } from "node:crypto";
+import { and, eq } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, isStoreAdmin, type TenantContext } from "../context.ts";
-import { allocateSequenceNumber, type AllocatedSequence } from "../orders/sequences.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
 import { parseOrderProcessingConfig, parseRefundApprovalLimit, parseTrackingConfig, type TrackingConfig } from "./order-settings-config.ts";
 
 export interface OrderSettingsRecord {
   prefix: string;
-  padding: number;
-  nextValue: number;
-  currentNextValue: number;
   stockHoldMinutes: number;
   minimumOrderPaise: number;
   refundApprovalAbovePaise: number;
@@ -19,8 +16,6 @@ export interface OrderSettingsRecord {
 
 export interface UpdateOrderSettingsInput {
   prefix?: string | undefined;
-  padding?: number | undefined;
-  nextValue?: number | undefined;
   stockHoldMinutes?: number | undefined;
   minimumOrderPaise?: number | undefined;
   refundApprovalAbovePaise?: number | undefined;
@@ -69,24 +64,12 @@ export async function readOrderSettingsInternal(tx: Db, tenantId: string): Promi
     .where(eq(schema.storeSettings.tenantId, tenantId))
     .limit(1);
 
-  const [ordersCount] = await tx
-    .select({ count: sql<number>`count(*)::int` })
-    .from(schema.orders)
-    .where(eq(schema.orders.tenantId, tenantId));
-
-  const totalOrders = ordersCount?.count ?? 0;
-  const currentNextValue = seqRow ? Number(seqRow.nextValue) : Math.max(1, totalOrders + 1);
-  const prefix = seqRow ? seqRow.prefix : (storeSettingsRow?.orderPrefix ?? "ORD-");
-  const padding = seqRow ? seqRow.padding : 5;
-  const nextValue = currentNextValue;
+  const prefix = seqRow ? seqRow.prefix : (storeSettingsRow?.orderPrefix ?? "");
   const processingConfig = parseOrderProcessingConfig(storeSettingsRow?.orderSettings);
   const [tenant] = await tx.select({ currency: schema.tenants.currency }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
 
   return {
     prefix,
-    padding,
-    nextValue,
-    currentNextValue,
     stockHoldMinutes: processingConfig.stockHoldMinutes,
     minimumOrderPaise: processingConfig.minimumOrderPaise,
     refundApprovalAbovePaise: parseRefundApprovalLimit(storeSettingsRow?.orderSettings, tenant?.currency ?? "INR"),
@@ -98,7 +81,6 @@ export async function readOrderSettingsInternal(tx: Db, tenantId: string): Promi
  * Updates order numbering settings for the tenant (ORDERS-SETTINGS-PLAN §4.1).
  * Updates number_sequences and store_settings.order_prefix in one transaction.
  * Audited with a before-and-after diff.
- * Lowering nextValue below currentNextValue is refused.
  */
 export async function updateOrderSettings(
   rt: Runtime,
@@ -109,14 +91,7 @@ export async function updateOrderSettings(
   const result = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const before = await readOrderSettingsInternal(tx, ctx.tenantId);
 
-    if (input.nextValue !== undefined && input.nextValue < before.currentNextValue) {
-      throw new Error(`Bad Request: Next order number cannot be lower than the current next order number (${before.currentNextValue})`);
-    }
-
     const newPrefix = input.prefix !== undefined ? input.prefix : before.prefix;
-    const newPadding = input.padding !== undefined ? input.padding : before.padding;
-    const newNextValue = input.nextValue !== undefined ? input.nextValue : before.nextValue;
-
     const newStockHoldMinutes =
       input.stockHoldMinutes !== undefined
         ? Math.max(5, Math.min(120, Math.round(input.stockHoldMinutes)))
@@ -149,8 +124,6 @@ export async function updateOrderSettings(
         .update(schema.numberSequences)
         .set({
           prefix: newPrefix,
-          padding: newPadding,
-          nextValue: newNextValue,
           updatedAt: new Date(),
         })
         .where(eq(schema.numberSequences.id, existingSeq.id));
@@ -160,8 +133,6 @@ export async function updateOrderSettings(
         kind: "order",
         scope: "",
         prefix: newPrefix,
-        padding: newPadding,
-        nextValue: newNextValue,
       });
     }
 
@@ -200,14 +171,6 @@ export async function updateOrderSettings(
       diffBefore.prefix = before.prefix;
       diffAfter.prefix = newPrefix;
     }
-    if (newPadding !== before.padding) {
-      diffBefore.padding = before.padding;
-      diffAfter.padding = newPadding;
-    }
-    if (newNextValue !== before.nextValue) {
-      diffBefore.nextValue = before.nextValue;
-      diffAfter.nextValue = newNextValue;
-    }
     if (newStockHoldMinutes !== before.stockHoldMinutes) {
       diffBefore.stockHoldMinutes = before.stockHoldMinutes;
       diffAfter.stockHoldMinutes = newStockHoldMinutes;
@@ -244,9 +207,6 @@ export async function updateOrderSettings(
 
     return {
       prefix: newPrefix,
-      padding: newPadding,
-      nextValue: newNextValue,
-      currentNextValue: newNextValue,
       stockHoldMinutes: newStockHoldMinutes,
       minimumOrderPaise: newMinimumOrderPaise,
       refundApprovalAbovePaise: newRefundLimit,
@@ -258,21 +218,35 @@ export async function updateOrderSettings(
   return result;
 }
 
+/** No 0/O, 1/I/L or U, so an ID can be read out over the phone. */
+const ORDER_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+const ORDER_CODE_LENGTH = 6;
+
 /**
- * Allocates the next order sequence number respecting the store's settings (fixes S1/S2).
- * Reads defaultPrefix from store_settings if the sequence row has not been created yet.
+ * The ID of a new order: a short random code (e.g. K7M4QX) after the store's optional prefix. Deliberately not a running
+ * number: it is separate from the invoice series and does not tell a buyer how many orders the store takes.
+ * The `number_sequences` row with kind "order" now only holds the prefix.
  */
-export async function allocateOrderNumber(tx: Db, tenantId: string): Promise<AllocatedSequence> {
-  const [storeSettingsRow] = await tx
-    .select({ orderPrefix: schema.storeSettings.orderPrefix })
-    .from(schema.storeSettings)
-    .where(eq(schema.storeSettings.tenantId, tenantId))
+export async function allocateOrderNumber(tx: Db, tenantId: string): Promise<{ formatted: string }> {
+  const [sequence] = await tx
+    .select({ prefix: schema.numberSequences.prefix })
+    .from(schema.numberSequences)
+    .where(and(eq(schema.numberSequences.tenantId, tenantId), eq(schema.numberSequences.kind, "order"), eq(schema.numberSequences.scope, "")))
     .limit(1);
+  const [settings] = sequence
+    ? []
+    : await tx.select({ orderPrefix: schema.storeSettings.orderPrefix }).from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, tenantId)).limit(1);
+  const prefix = sequence?.prefix ?? settings?.orderPrefix ?? "";
 
-  const defaultPrefix = storeSettingsRow?.orderPrefix ?? "ORD-";
-
-  return await allocateSequenceNumber(tx, tenantId, "order", "", {
-    defaultPrefix,
-    defaultPadding: 5,
-  });
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = Array.from({ length: ORDER_CODE_LENGTH }, () => ORDER_CODE_ALPHABET[randomInt(ORDER_CODE_ALPHABET.length)]).join("");
+    const formatted = `${prefix}${code}`;
+    const [taken] = await tx
+      .select({ id: schema.orders.id })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.tenantId, tenantId), eq(schema.orders.number, formatted)))
+      .limit(1);
+    if (!taken) return { formatted };
+  }
+  throw new Error("Could not create an order ID, please try again");
 }

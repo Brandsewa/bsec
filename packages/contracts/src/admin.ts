@@ -305,11 +305,28 @@ export const TrackingSettings = z.object({
 });
 export type TrackingSettings = z.infer<typeof TrackingSettings>;
 
+/** The profit card of one order, in the store's currency (minor units). */
+export const OrderProfit = z.object({
+  currency: z.string(),
+  /** What the store keeps: total less tax and refunds. */
+  revenue: z.number(),
+  productCost: z.number(),
+  extraCosts: z.number(),
+  profit: z.number(),
+  /** null when there is no revenue to compare against. */
+  marginPercent: z.number().nullable(),
+  /** The money has not arrived yet. */
+  projected: z.boolean(),
+  /** Lines with no cost price anywhere, so profit is overstated. */
+  missingCostItems: z.number(),
+  /** Lines costed at the product's current cost because none was saved with the order. */
+  estimatedCostItems: z.number(),
+  costs: z.array(z.object({ id: z.string().uuid(), category: z.string(), label: z.string().nullable(), amount: z.number() })),
+});
+export type OrderProfit = z.infer<typeof OrderProfit>;
+
 export const OrderSettings = z.object({
   prefix: z.string().max(10).regex(/^[A-Za-z0-9#\-_/]*$/, "Prefix can only contain letters, numbers, and # - _ /"),
-  padding: z.number().int().min(3).max(8),
-  nextValue: z.number().int().min(1),
-  currentNextValue: z.number().int().min(1),
   stockHoldMinutes: z.number().int().min(5).max(120).default(30),
   minimumOrderPaise: z.number().int().min(0).max(10_000_00).default(0),
   refundApprovalAbovePaise: z.number().int().min(0),
@@ -319,8 +336,6 @@ export type OrderSettings = z.infer<typeof OrderSettings>;
 
 export const UpdateOrderSettingsInput = z.object({
   prefix: z.string().max(10).regex(/^[A-Za-z0-9#\-_/]*$/, "Prefix can only contain letters, numbers, and # - _ /").optional(),
-  padding: z.number().int().min(3).max(8).optional(),
-  nextValue: z.number().int().min(1).optional(),
   stockHoldMinutes: z.number().int().min(5).max(120).optional(),
   minimumOrderPaise: z.number().int().min(0).max(10_000_00).optional(),
   refundApprovalAbovePaise: z.number().int().min(0).max(100_000_000_00).optional(),
@@ -4004,6 +4019,7 @@ export const adminContract = {
               itemsCount: z.number(),
               firstItemTitle: z.string().nullable().optional(),
               archivedAt: z.string().nullable().optional(),
+              invoiceNumber: z.string().nullable().optional(),
             }),
           ),
           total: z.number(),
@@ -4012,6 +4028,10 @@ export const adminContract = {
     stats: oc
       .route({ method: "GET", path: "/admin/orders/stats" })
       .output(OrderStats),
+    profit: oc
+      .route({ method: "GET", path: "/admin/orders/{id}/profit" })
+      .input(z.object({ id: z.string().uuid() }))
+      .output(OrderProfit),
     get: oc
       .route({ method: "GET", path: "/admin/orders/{id}" })
       .input(z.object({ id: z.string().uuid() }))
@@ -4206,6 +4226,10 @@ export const adminContract = {
           notes: z.string().optional(),
           tags: z.array(z.string()).optional(),
           quoteId: z.string().uuid().optional(),
+          // Back-dating: a past order date (YYYY-MM-DD). The two switches below only apply with it.
+          orderDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          deductStock: z.boolean().optional(),
+          alreadyDelivered: z.boolean().optional(),
         }),
       )
       .output(

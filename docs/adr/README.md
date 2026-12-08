@@ -67,5 +67,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [058](058-editable-store-roles.md) | Six store roles with permissions the merchant can edit | Accepted |
 | [059](059-wishlist.md) | Wishlist, saved-product insights and alerts | Proposed |
 | [060](060-digital-products.md) | Digital products: files, links, messages and licence keys, delivered from the buyer's account | Accepted |
+| [061](061-order-ids-backdating-costs-delete.md) | Short order IDs, back-dated orders, order costs, deleting any archived order | Accepted |
 
-**Next number: 061.**
+**Next number: 062.**

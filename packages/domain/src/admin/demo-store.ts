@@ -121,8 +121,7 @@ export async function seedDemoStore(rt: Runtime, input: SeedDemoInput): Promise<
 
   await updateStoreSettings(rt, ctx, {
     storeName: "Demo Store",
-    // Order numbers follow the store setting now, so the demo store says what it uses (the demo, docs and e2e all show ORD-).
-    orderPrefix: "ORD-",
+    orderPrefix: "",
     legalName: "Demo Traders Private Limited",
     supportEmail: `support@${DEMO_EMAIL_DOMAIN}`,
     supportPhone: "+919800000000",
@@ -301,8 +300,10 @@ export async function seedDemoStore(rt: Runtime, input: SeedDemoInput): Promise<
   ];
 
   let returnedOrder: { orderId: string } | undefined;
-  for (const [customerIndex, stage] of plan) {
+  for (const [index, [customerIndex, stage]] of plan.entries()) {
     const placed = await newOrder(customerIndex);
+    // Real order IDs are random; the demo's are fixed so the guided walkthrough and e2e can name them.
+    await db.update(schema.orders).set({ number: `DEMO${String(index + 1).padStart(2, "0")}` }).where(eq(schema.orders.id, placed.orderId));
     if (stage === "pending") continue;
     if (stage === "cancelled") {
       await transitionOrder(rt, ctx, placed.orderId, { type: "order.cancel", reason: "Demo: customer changed their mind" });
