@@ -534,9 +534,10 @@ function OrderDetailPage() {
               {order.baseGrandTotal != null && order.baseCurrency && (order.currency ?? "INR") !== order.baseCurrency ? (
                 <div className="text-right text-xs text-muted-foreground">Base total: ~{money(order.baseGrandTotal, order.baseCurrency)}</div>
               ) : null}
-              {can("finance.read") ? <OrderAdditionalCosts orderId={orderId} canEdit={can("finance.write")} /> : null}
             </CardContent>
           </Card>
+
+          {can("finance.read") ? <OrderAdditionalCosts orderId={orderId} canEdit={can("finance.write")} /> : null}
 
           <Card>
             <CardHeader>
