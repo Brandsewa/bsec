@@ -311,6 +311,8 @@ export const OrderProfit = z.object({
   /** What the store keeps: total less tax and refunds. */
   revenue: z.number(),
   productCost: z.number(),
+  /** Shipping charged on the order, counted as what it costs to ship. */
+  shippingCost: z.number(),
   extraCosts: z.number(),
   profit: z.number(),
   /** null when there is no revenue to compare against. */
@@ -4120,6 +4122,7 @@ export const adminContract = {
               type: z.string(),
               message: z.string(),
               actorType: z.string(),
+              actorName: z.string().nullable().optional(),
               createdAt: z.string(),
             }),
           ),

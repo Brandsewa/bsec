@@ -16,24 +16,28 @@ export interface ProfitInput {
   status: string;
   paymentStatus: string;
   productCost: number;
+  /** Shipping charged on the order, counted as what the store pays to ship it. */
+  shippingTotal: number;
   /** Cost of goods that came back to stock. */
   restockedCost: number;
   extraCosts: number;
 }
 
 /**
- * Profit of one order: what the store keeps (total less tax and refunds) minus what the goods and the order's own costs
- * came to. Tax is never income. A cancelled, unpaid order sells nothing, so only its recorded costs count against it.
+ * Profit of one order: what the store keeps (total less tax and refunds) minus the goods, the shipping and the
+ * order's own costs. Tax is never income. A cancelled, unpaid order sells nothing, so only its recorded costs count against it.
  */
 export function computeOrderProfit(i: ProfitInput) {
   const sold = i.status !== "cancelled" || MONEY_RECEIVED.includes(i.paymentStatus);
   const exTaxShare = i.grandTotal > 0 ? Math.max(0, i.grandTotal - i.taxTotal) / i.grandTotal : 0;
   const revenue = sold ? Math.round((i.grandTotal - i.refunded) * exTaxShare * i.rate) : 0;
   const productCost = i.status === "cancelled" ? 0 : Math.max(0, i.productCost - i.restockedCost);
-  const profit = revenue - productCost - i.extraCosts;
+  const shippingCost = i.status === "cancelled" ? 0 : Math.round(i.shippingTotal * exTaxShare * i.rate);
+  const profit = revenue - productCost - shippingCost - i.extraCosts;
   return {
     revenue,
     productCost,
+    shippingCost,
     profit,
     marginPercent: revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : null,
     projected: sold && !MONEY_RECEIVED.includes(i.paymentStatus),
@@ -101,6 +105,7 @@ export async function getAdminOrderProfit(rt: Runtime, ctx: TenantContext, input
       status: order.status,
       paymentStatus: order.paymentStatus,
       productCost,
+      shippingTotal: Number(order.shippingTotal),
       restockedCost: Number(restock?.total ?? 0),
       extraCosts,
     });

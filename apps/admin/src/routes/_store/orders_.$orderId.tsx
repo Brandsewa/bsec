@@ -18,6 +18,7 @@ import { StatusBadge, money } from "../../components/order-parts.tsx";
 import { DigitalDeliveryCard } from "../../components/order/digital-delivery-card.tsx";
 import { REFUND_STATUS_LABELS, RefundActions } from "../../components/refund-actions.tsx";
 import { REFUND_REASON_LABELS, refundCode } from "../../lib/refund-labels.ts";
+import { OrderAdditionalCosts, OrderCostButton } from "../../components/order-costs.tsx";
 import { OrderProfitCard } from "../../components/order-profit-card.tsx";
 
 export const Route = createFileRoute("/_store/orders_/$orderId")({
@@ -311,7 +312,7 @@ function OrderDetailPage() {
         aside={
           <div className="flex flex-wrap items-center gap-2">
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" disabled={!can("orders.write") || cancelled || order.status === "returned" || fulfilmentBusy} />}>
+              <DropdownMenuTrigger render={<Button size="sm" disabled={!can("orders.write") || cancelled || order.status === "returned" || fulfilmentBusy} />}>
                 {fulfilmentLabel}
                 <ChevronDown className="ml-1.5 size-4" />
               </DropdownMenuTrigger>
@@ -351,6 +352,8 @@ function OrderDetailPage() {
             {can("orders.refund") ? (
             <Button
               variant="outline"
+              size="sm"
+              className="bg-card"
               disabled={!canRefund}
               title={canRefund ? undefined : "Nothing has been paid on this order yet."}
               onClick={() => {
@@ -362,7 +365,7 @@ function OrderDetailPage() {
             </Button>
             ) : null}
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
+              <DropdownMenuTrigger render={<Button variant="outline" size="icon" className="bg-card" aria-label="More actions" />}>
                 <MoreHorizontal className="size-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-48">
@@ -515,8 +518,9 @@ function OrderDetailPage() {
             </Card>
           ) : null}
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
               <CardTitle>Summary</CardTitle>
+              {can("finance.read") && can("finance.write") ? <OrderCostButton orderId={orderId} orderDate={order.placedAt} /> : null}
             </CardHeader>
             <CardContent className="grid gap-2">
               <Row label="Subtotal" value={money(order.subtotal, order.currency ?? "INR")} />
@@ -530,6 +534,7 @@ function OrderDetailPage() {
               {order.baseGrandTotal != null && order.baseCurrency && (order.currency ?? "INR") !== order.baseCurrency ? (
                 <div className="text-right text-xs text-muted-foreground">Base total: ~{money(order.baseGrandTotal, order.baseCurrency)}</div>
               ) : null}
+              {can("finance.read") ? <OrderAdditionalCosts orderId={orderId} canEdit={can("finance.write")} /> : null}
             </CardContent>
           </Card>
 
@@ -546,7 +551,7 @@ function OrderDetailPage() {
                 }}
               >
                 <Input aria-label="Add a note" placeholder="Add a note (visible to staff only)" value={note} onChange={(e) => setNote(e.target.value)} />
-                <Button type="submit" variant="outline" disabled={!note.trim() || addNote.isPending}>
+                <Button type="submit" variant="outline" size="sm" disabled={!note.trim() || addNote.isPending}>
                   Add note
                 </Button>
               </form>
@@ -562,7 +567,7 @@ function OrderDetailPage() {
                     <div key={ev.id}>
                       <p className="font-medium text-foreground">{ev.message}</p>
                       <p className="text-muted-foreground">
-                        {new Date(ev.createdAt).toLocaleString()} · {ev.actorType}
+                        {new Date(ev.createdAt).toLocaleString()} · {ev.actorName ?? ev.actorType}
                       </p>
                     </div>
                   ))
@@ -578,8 +583,6 @@ function OrderDetailPage() {
         </div>
 
         <div className="grid gap-4">
-          {can("finance.read") ? <OrderProfitCard orderId={orderId} orderDate={order.placedAt} canEdit={can("finance.write")} /> : null}
-
           <Card>
             <CardHeader>
               <CardTitle>Customer</CardTitle>
@@ -637,6 +640,7 @@ function OrderDetailPage() {
             </Card>
           ) : null}
 
+          {can("finance.read") ? <OrderProfitCard orderId={orderId} /> : null}
         </div>
       </div>
 

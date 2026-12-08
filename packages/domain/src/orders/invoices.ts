@@ -1,6 +1,7 @@
 import { eq, and } from "drizzle-orm";
 import {
   invoices,
+  orderEvents,
   orders,
   orderItems,
   storeSettings,
@@ -566,6 +567,15 @@ export async function generateInvoice(
     if (!inserted) {
       throw new Error("Failed to insert invoice");
     }
+
+    await db.insert(orderEvents).values({
+      tenantId: ctx.tenantId,
+      orderId: input.orderId,
+      type: invoiceType === "credit_note" ? "invoice.credit_note_issued" : "invoice.issued",
+      message: `${invoiceType === "credit_note" ? "Credit note" : "Invoice"} ${seq.formatted} issued`,
+      actorType: ctx.actor.type,
+      actorId: ctx.actor.type === "staff" ? ctx.actor.userId : null,
+    });
 
     return {
       invoiceId: inserted.id,

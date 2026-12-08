@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-08
 - **Agent:** claude
-- **Branch:** `feat/order-backdate-costs-delete` (not merged yet)
+- **Branch:** `feat/order-backdate-costs-delete` (merged in #392, 87195674)
 - **Area:** db, contracts, domain, web (API), admin
 - **Type:** feature
 - **Supersedes:** the delete refusal checks of ADR-024

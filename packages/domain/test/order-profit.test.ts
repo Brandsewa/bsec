@@ -9,13 +9,18 @@ const paid: ProfitInput = {
   status: "confirmed",
   paymentStatus: "paid",
   productCost: 40_00,
+  shippingTotal: 0,
   restockedCost: 0,
   extraCosts: 10_00,
 };
 
 describe("computeOrderProfit", () => {
   it("takes tax, product cost and order costs off the total", () => {
-    expect(computeOrderProfit(paid)).toEqual({ revenue: 100_00, productCost: 40_00, profit: 50_00, marginPercent: 50, projected: false });
+    expect(computeOrderProfit(paid)).toEqual({ revenue: 100_00, productCost: 40_00, shippingCost: 0, profit: 50_00, marginPercent: 50, projected: false });
+  });
+
+  it("takes the shipping charged off as the cost of shipping, without its tax", () => {
+    expect(computeOrderProfit({ ...paid, shippingTotal: 23_60 })).toMatchObject({ shippingCost: 20_00, profit: 30_00 });
   });
 
   it("counts a refund and the goods that came back", () => {

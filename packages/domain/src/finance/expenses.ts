@@ -185,6 +185,28 @@ export async function listExpenses(
   });
 }
 
+const ORDER_COST_NAMES: Record<string, string> = { logistics_courier: "Additional shipping cost", packaging: "Packaging and labelling", other: "Other cost" };
+
+/** A cost recorded against an order is part of that order's history, wherever it was changed from. */
+async function logOrderCost(
+  tx: Parameters<Parameters<typeof withTenant>[2]>[0],
+  ctx: TenantContext,
+  expense: { orderId: string | null; category: string; payee: string | null; amount: number | bigint; currency: string },
+  action: "added" | "changed" | "removed",
+) {
+  if (!expense.orderId) return;
+  const name = expense.payee || ORDER_COST_NAMES[expense.category] || expense.category.replace(/_/g, " ");
+  const amount = new Intl.NumberFormat("en-IN", { style: "currency", currency: expense.currency, minimumFractionDigits: 0 }).format(Number(expense.amount) / 100);
+  await tx.insert(schema.orderEvents).values({
+    tenantId: ctx.tenantId,
+    orderId: expense.orderId,
+    type: `order.cost_${action}`,
+    message: `Additional cost ${action}: ${name}, ${amount}`,
+    actorType: ctx.actor.type,
+    actorId: ctx.actor.type === "staff" ? ctx.actor.userId : null,
+  });
+}
+
 export async function createExpense(
   dbRw: DbHandle,
   ctx: TenantContext,
@@ -286,6 +308,7 @@ export async function createExpense(
         ...(opts.orderId ? { orderId: opts.orderId } : {}),
       },
     });
+    await logOrderCost(tx, ctx, row, "added");
 
     return toExpenseItem(row);
   });
@@ -423,6 +446,8 @@ export async function updateExpense(
       },
     });
 
+    if (moneyMoved || updated.payee !== existing.payee) await logOrderCost(tx, ctx, updated, "changed");
+
     return toExpenseItem(updated);
   });
 }
@@ -467,6 +492,7 @@ export async function deleteExpense(
     });
 
     await postLedgerEntries(tx, ctx.tenantId, reversalPostings, { strict: true });
+    await logOrderCost(tx, ctx, existing, "removed");
 
     await tx
       .delete(schema.expenses)
