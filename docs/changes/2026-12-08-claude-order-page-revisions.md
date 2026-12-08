@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-08
 - **Agent:** claude
-- **Branch:** `fix/order-page-revisions` (not merged yet)
+- **Branch:** `fix/order-page-revisions` (merged in #393, 9dceaaec)
 - **Area:** ui, admin, contracts, domain
 - **Type:** fix
 - **Supersedes:** the cost entry layout of `2026-12-08-claude-order-backdate-costs-delete.md`

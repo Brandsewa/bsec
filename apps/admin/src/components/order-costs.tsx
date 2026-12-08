@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import { Button, ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input, SimpleSelect, toast } from "@bs/ui";
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input, SimpleSelect, toast } from "@bs/ui";
 import { money } from "./order-parts.tsx";
 import { errorMessage } from "../lib/errors.ts";
 import { orpc } from "../lib/orpc.ts";
@@ -101,7 +101,7 @@ export function OrderCostButton({ orderId, orderDate }: { orderId: string; order
   );
 }
 
-/** The "Additional costs" block under the order total. Renders nothing until a cost exists. */
+/** The "Additional costs" card under the Summary card, laid out like it. Renders nothing until a cost exists. */
 export function OrderAdditionalCosts({ orderId, canEdit }: { orderId: string; canEdit: boolean }) {
   const refresh = useRefreshCosts(orderId);
   const data = useOrderProfit(orderId).data;
@@ -119,27 +119,31 @@ export function OrderAdditionalCosts({ orderId, canEdit }: { orderId: string; ca
   if (!data || data.costs.length === 0) return null;
 
   return (
-    <div className="mt-2 grid gap-1 rounded-md bg-muted px-3 py-2">
-      <p className="font-medium text-foreground">Additional costs <span className="font-normal text-muted-foreground">(your expense, not charged to the customer)</span></p>
-      <ul className="grid gap-1">
+    <Card>
+      <CardHeader>
+        <CardTitle>Additional costs</CardTitle>
+        <CardDescription>Your expense, not charged to the customer.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-2">
         {data.costs.map((c) => (
-          <li key={c.id} className="flex items-center justify-between gap-2">
+          <div key={c.id} className="flex items-center justify-between gap-4">
             <span className="min-w-0 truncate text-muted-foreground">{costName(c.category, c.label)}</span>
-            <span className="flex items-center gap-1 text-foreground tabular-nums">
-              {money(c.amount, data.currency)}
+            <span className="flex items-center gap-2 text-foreground tabular-nums">
               {canEdit ? (
-                <Button variant="ghost" size="icon-sm" aria-label={`Remove ${costName(c.category, c.label)}`} onClick={() => setRemoving({ id: c.id, name: costName(c.category, c.label) })}>
+                // Negative margin: the button must not make its row taller than the Summary rows.
+                <Button variant="ghost" size="icon-sm" className="-my-1.5" aria-label={`Remove ${costName(c.category, c.label)}`} onClick={() => setRemoving({ id: c.id, name: costName(c.category, c.label) })}>
                   <Trash2 className="size-3.5" />
                 </Button>
               ) : null}
+              {money(c.amount, data.currency)}
             </span>
-          </li>
+          </div>
         ))}
-      </ul>
-      <div className="flex items-center justify-between gap-2 border-t border-border pt-1 font-medium text-foreground">
-        <span>Total additional costs</span>
-        <span className={`tabular-nums ${canEdit ? "pr-8" : ""}`}>{money(data.extraCosts, data.currency)}</span>
-      </div>
+        <div className="flex items-center justify-between gap-4 border-t border-border pt-2">
+          <span className="text-muted-foreground">Total</span>
+          <span className="text-sm font-semibold text-foreground tabular-nums">{money(data.extraCosts, data.currency)}</span>
+        </div>
+      </CardContent>
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => { if (!open) setRemoving(null); }}
@@ -150,6 +154,6 @@ export function OrderAdditionalCosts({ orderId, canEdit }: { orderId: string; ca
         pending={remove.isPending}
         onConfirm={() => { if (removing) remove.mutate({ id: removing.id }); }}
       />
-    </div>
+    </Card>
   );
 }
