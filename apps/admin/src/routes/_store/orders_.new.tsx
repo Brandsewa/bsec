@@ -15,7 +15,8 @@ import { Alert } from "@bs/ui";
 import { Badge } from "@bs/ui";
 import { Button } from "@bs/ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@bs/ui";
-import { Checkbox } from "@bs/ui";
+import { Checkbox, DatePicker } from "@bs/ui";
+import { format, parseISO } from "date-fns";
 import {
 } from "@bs/ui";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@bs/ui";
@@ -465,19 +466,28 @@ function CreateOrderPage() {
             <CardContent className="grid gap-3">
               <Field className="sm:max-w-56">
                 <FieldLabel htmlFor="order-date">Date of the order *</FieldLabel>
-                <Input id="order-date" type="date" required min="2000-01-01" max={today} value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
+                <DatePicker
+                  id="order-date"
+                  className="w-full"
+                  min={new Date(2000, 0, 1)}
+                  max={parseISO(today)}
+                  value={parseISO(orderDate)}
+                  onChange={(d) => { if (d) setOrderDate(format(d, "yyyy-MM-dd")); }}
+                />
               </Field>
               {backdated ? (
                 <>
-                  <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-                    <Checkbox checked={alreadyDelivered} onCheckedChange={(v) => setAlreadyDelivered(Boolean(v))} />
-                    The customer has already received it
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-                    <Checkbox checked={deductStock} onCheckedChange={(v) => setDeductStock(Boolean(v))} />
-                    Also take these items out of today&apos;s stock
-                  </label>
-                  <p className="text-xs text-muted-foreground">
+                  <div className="flex flex-wrap gap-x-6 gap-y-2">
+                    <label className="flex cursor-pointer items-center gap-2 text-foreground">
+                      <Checkbox checked={alreadyDelivered} onCheckedChange={(v) => setAlreadyDelivered(Boolean(v))} />
+                      The customer has already received it
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-foreground">
+                      <Checkbox checked={deductStock} onCheckedChange={(v) => setDeductStock(Boolean(v))} />
+                      Also take these items out of today&apos;s stock
+                    </label>
+                  </div>
+                  <p className="rounded-md bg-muted px-3 py-2 text-muted-foreground">
                     Sales and finance reports count the order on this date. Tax uses your current rates, an invoice created now is dated today, and the customer is not messaged.
                   </p>
                 </>

@@ -123,6 +123,11 @@ describe("order costs and profit", () => {
     expect(after.profit).toBe(base.profit - 30_00);
     expect(after.costs).toMatchObject([{ category: "packaging", label: "Boxes", amount: 30_00 }]);
 
+    const timeline = (await getAdminOrderDetail(rt, ctx, { id: created.orderId })).events;
+    const logged = timeline.find((e) => e.type === "order.cost_added");
+    expect(logged?.message).toBe("Additional cost added: Boxes, ₹30");
+    expect(logged?.actorName).toBe("Owner");
+
     const expenses = await listExpenses(rt._db, ctx, { from: today, to: today });
     expect(expenses.items.find((e) => e.orderId === created.orderId)?.orderNumber).toBe(created.orderNumber);
 

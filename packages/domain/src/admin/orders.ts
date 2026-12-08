@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gte, inArray, like, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, like, lt, notInArray, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { schema, withTenant, QUEUE_NAMES, type Db } from "@bs/db";
 import { postLedgerEntries, type LedgerPosting } from "../finance/ledger.ts";
@@ -333,8 +333,9 @@ export async function getAdminOrderDetail(
       .orderBy(asc(schema.invoices.createdAt), asc(schema.invoices.number));
 
     const events = await tx
-      .select()
+      .select({ ...getTableColumns(schema.orderEvents), actorName: schema.users.name })
       .from(schema.orderEvents)
+      .leftJoin(schema.users, sql`${schema.users.id}::text = ${schema.orderEvents.actorId}`)
       .where(eq(schema.orderEvents.orderId, input.id))
       .orderBy(desc(schema.orderEvents.createdAt));
 
@@ -423,6 +424,7 @@ export async function getAdminOrderDetail(
         type: e.type,
         message: e.message,
         actorType: e.actorType,
+        actorName: e.actorName,
         createdAt: e.createdAt.toISOString(),
       })),
       notes: notes.map((n) => ({
