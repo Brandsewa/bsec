@@ -85,6 +85,8 @@ export function AppShell({
   groups,
   activeHref,
   topRight,
+  account,
+  signOut,
   banner,
   children,
 }: {
@@ -92,6 +94,10 @@ export function AppShell({
   groups: NavGroup[];
   activeHref: string;
   topRight?: ReactNode;
+  /** The signed-in person, shown above Settings at the foot of the sidebar. */
+  account?: ReactNode;
+  /** Shown below Settings. */
+  signOut?: ReactNode;
   banner?: ReactNode;
   children: ReactNode;
 }) {
@@ -120,9 +126,10 @@ export function AppShell({
 
   return (
     <TooltipProvider>
-      <SidebarProvider defaultOpen={savedOpen()} style={{ "--sidebar-width": "16rem" } as React.CSSProperties}>
+      <SidebarProvider defaultOpen={savedOpen()} style={{ "--sidebar-width": "14.4rem" } as React.CSSProperties}>
         <Sidebar collapsible="icon">
-          <SidebarHeader>
+          {/* As tall as the top bar, so its line runs straight on from the top bar's. */}
+          <SidebarHeader className="h-12 justify-center border-b border-border-soft">
             <div className="flex h-8 items-center px-2 group-data-[collapsible=icon]:hidden">{brand}</div>
           </SidebarHeader>
           <SidebarContent className="flex flex-col justify-between">
@@ -260,10 +267,11 @@ export function AppShell({
               </SidebarMenu>
             </SidebarGroup>
 
-            {settingsGroup ? (
-              <SidebarGroup className="mt-auto border-t border-border-soft pt-2">
+            {settingsGroup || account || signOut ? (
+              <SidebarGroup className="mt-auto gap-1 border-t border-border-soft pt-2">
+                {account}
                 <SidebarMenu>
-                  {settingsGroup.items.map((item) => {
+                  {settingsGroup?.items.map((item) => {
                     const Icon = item.icon;
                     const active = item.href === current;
                     return (
@@ -280,6 +288,7 @@ export function AppShell({
                     );
                   })}
                 </SidebarMenu>
+                {signOut}
               </SidebarGroup>
             ) : null}
           </SidebarContent>

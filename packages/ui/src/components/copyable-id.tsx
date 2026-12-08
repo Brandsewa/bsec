@@ -23,7 +23,7 @@ export function CopyableId({ value, label, className, iconOnly }: { value: strin
       type="button"
       onClick={() => void copy()}
       aria-label={`${label ?? "Copy"} ${value}`}
-      title="Copy ID"
+      title={label ?? "Copy ID"}
       className={cn(
         "inline-flex items-center gap-1.5 rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
         // The id is already on screen next to the icon-only button, so it is not repeated.

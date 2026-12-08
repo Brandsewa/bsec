@@ -4,21 +4,21 @@ import {
   Plus,
   Search,
   Trash2,
-  User,
   UserPlus,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
 import { Alert } from "@bs/ui";
 import { Badge } from "@bs/ui";
 import { Button } from "@bs/ui";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@bs/ui";
+import { Card, CardContent, CardHeader, CardTitle, InfoTip } from "@bs/ui";
+import { ProductPickerDialog, type PickedVariant } from "../../components/order/product-picker-dialog.tsx";
+import { ProductThumb } from "../../components/order/product-thumb.tsx";
 import { Checkbox, DatePicker } from "@bs/ui";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@bs/ui";
 import { format, parseISO } from "date-fns";
-import {
-} from "@bs/ui";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@bs/ui";
 import { Input } from "@bs/ui";
 import { RadioGroup, RadioGroupItem } from "@bs/ui";
@@ -45,6 +45,9 @@ export const Route = createFileRoute("/_store/orders_/new")({
 });
 
 interface Line {
+  /** Absent on a line prefilled from a quote. */
+  productId?: string;
+  imageUrl?: string | null;
   variantId: string;
   productTitle: string;
   variantTitle: string;
@@ -61,66 +64,6 @@ interface SelectedCustomer {
   name: string;
   email: string;
   phone?: string | null | undefined;
-}
-
-/** One product search hit; loads its variants only when opened. */
-function ProductResult({
-  id,
-  title,
-  onAdd,
-}: {
-  id: string;
-  title: string;
-  onAdd: (l: Omit<Line, "quantity" | "effectivePrice">) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const detail = useQuery(orpc.admin.products.get.queryOptions({ input: { id }, enabled: open }));
-
-  return (
-    <div className="rounded-md border border-border">
-      <button
-        type="button"
-        className="flex w-full items-center justify-between gap-2 p-3 text-left transition-colors hover:bg-muted/50"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-      >
-        <span className="font-medium text-foreground">{title}</span>
-        <span className="text-xs text-muted-foreground">{open ? "Hide variants" : "Choose variant"}</span>
-      </button>
-      {open ? (
-        <div className="grid gap-1 border-t border-border p-2">
-          {detail.isLoading ? <p className="p-2 text-xs text-muted-foreground">Loading variants...</p> : null}
-          {detail.data?.variants.map((v) => (
-            <div key={v.id} className="flex items-center justify-between gap-2 rounded-md p-2 hover:bg-muted">
-              <div>
-                <p className="text-sm font-medium text-foreground">{v.title}</p>
-                <p className="text-xs text-muted-foreground">
-                  {v.sku} · {money(v.price)}
-                  {v.trackInventory ? " · Tracked" : ""}
-                </p>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                type="button"
-                onClick={() =>
-                  onAdd({
-                    variantId: v.id,
-                    productTitle: title,
-                    variantTitle: v.title,
-                    originalPrice: v.price,
-                    trackInventory: v.trackInventory,
-                  })
-                }
-              >
-                <Plus className="mr-1 size-3.5" /> Add
-              </Button>
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 function CreateOrderPage() {
@@ -155,8 +98,8 @@ function CreateOrderPage() {
   const [state, setState] = useState("");
   const [pincode, setPincode] = useState("");
 
-  // Product Search & Lines
-  const [search, setSearch] = useState("");
+  // Products & Lines
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [lines, setLines] = useState<Line[]>([]);
 
   // Manual Discount (D3)
@@ -189,13 +132,6 @@ function CreateOrderPage() {
   // Store payment config for COD availability
   const paymentStatus = useQuery(orpc.admin.payments.get.queryOptions());
   const isCodEnabled = paymentStatus.data?.cod.enabled ?? false;
-
-  // Search queries
-  const productResults = useQuery(
-    orpc.admin.products.list.queryOptions({
-      input: { status: "active", limit: 8, ...(search.trim() ? { search: search.trim() } : {}) },
-    }),
-  );
 
   const customerResults = useQuery(
     orpc.admin.customers.list.queryOptions({
@@ -290,20 +226,11 @@ function CreateOrderPage() {
     }),
   );
 
-  function addLine(l: Omit<Line, "quantity" | "effectivePrice">) {
-    setLines((cur) => {
-      const found = cur.find((x) => x.variantId === l.variantId);
-      return found
-        ? cur.map((x) => (x.variantId === l.variantId ? { ...x, quantity: x.quantity + 1 } : x))
-        : [
-            ...cur,
-            {
-              ...l,
-              quantity: 1,
-              effectivePrice: l.originalPrice,
-            },
-          ];
-    });
+  function addProducts(picked: PickedVariant[]) {
+    setLines((cur) => [
+      ...cur,
+      ...picked.filter((p) => !cur.some((x) => x.variantId === p.variantId)).map((p) => ({ ...p, quantity: 1, effectivePrice: p.originalPrice })),
+    ]);
   }
 
   function setQty(variantId: string, quantity: number) {
@@ -451,7 +378,7 @@ function CreateOrderPage() {
       />
 
       <form
-        className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"
+        className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -459,59 +386,90 @@ function CreateOrderPage() {
       >
         <div className="grid gap-4">
           <Card>
-            <CardHeader>
-              <CardTitle>Order date</CardTitle>
-              <CardDescription>Keep today for a new order. Pick a past date to record a sale that already happened.</CardDescription>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-1.5">
+                <label htmlFor="order-date">Order date</label>
+                <InfoTip>Keep today for a new order. Pick a past date to record a sale that already happened.</InfoTip>
+              </CardTitle>
+              <DatePicker
+                id="order-date"
+                className="min-w-44"
+                min={new Date(2000, 0, 1)}
+                max={parseISO(today)}
+                value={parseISO(orderDate)}
+                onChange={(d) => { if (d) setOrderDate(format(d, "yyyy-MM-dd")); }}
+              />
             </CardHeader>
-            <CardContent className="grid gap-3">
-              <Field className="sm:max-w-56">
-                <FieldLabel htmlFor="order-date">Date of the order *</FieldLabel>
-                <DatePicker
-                  id="order-date"
-                  className="w-full"
-                  min={new Date(2000, 0, 1)}
-                  max={parseISO(today)}
-                  value={parseISO(orderDate)}
-                  onChange={(d) => { if (d) setOrderDate(format(d, "yyyy-MM-dd")); }}
-                />
-              </Field>
-              {backdated ? (
-                <>
-                  <div className="flex flex-wrap gap-x-6 gap-y-2">
-                    <label className="flex cursor-pointer items-center gap-2 text-foreground">
-                      <Checkbox checked={alreadyDelivered} onCheckedChange={(v) => setAlreadyDelivered(Boolean(v))} />
-                      The customer has already received it
-                    </label>
-                    <label className="flex cursor-pointer items-center gap-2 text-foreground">
-                      <Checkbox checked={deductStock} onCheckedChange={(v) => setDeductStock(Boolean(v))} />
-                      Also take these items out of today&apos;s stock
-                    </label>
-                  </div>
-                  <p className="rounded-md bg-muted px-3 py-2 text-muted-foreground">
-                    Sales and finance reports count the order on this date. Tax uses your current rates, an invoice created now is dated today, and the customer is not messaged.
-                  </p>
-                </>
-              ) : null}
-            </CardContent>
+            {backdated ? (
+              <CardContent className="grid gap-3">
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                  <label className="flex cursor-pointer items-center gap-2 text-foreground">
+                    <Checkbox checked={alreadyDelivered} onCheckedChange={(v) => setAlreadyDelivered(Boolean(v))} />
+                    The customer has already received it
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 text-foreground">
+                    <Checkbox checked={deductStock} onCheckedChange={(v) => setDeductStock(Boolean(v))} />
+                    Also take these items out of today&apos;s stock
+                  </label>
+                </div>
+                <p className="rounded-md bg-muted px-3 py-2 text-muted-foreground">
+                  Sales and finance reports count the order on this date. Tax uses your current rates, an invoice created now is dated today, and the customer is not messaged.
+                </p>
+              </CardContent>
+            ) : null}
           </Card>
 
           {/* Customer Selection & Inline Creation (D6) */}
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-              <div>
-                <CardTitle className="flex items-center gap-2">
-                  <User className="size-4" /> Customer
-                </CardTitle>
-                <CardDescription>Link to an existing customer or create a new guest profile.</CardDescription>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-1.5">
+                Customer
+                <InfoTip>Link to an existing customer or create a new guest profile.</InfoTip>
+              </CardTitle>
+              <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+                {selectedCustomer ? null : (
+                  <div
+                    className="relative min-w-0 flex-1 sm:max-w-72"
+                    onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setShowCustomerSearch(false); }}
+                    onKeyDown={(e) => { if (e.key === "Escape") setShowCustomerSearch(false); }}
+                  >
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                    <Input
+                      aria-label="Search existing customers"
+                      className="h-8 pl-8"
+                      placeholder="Search name, email or phone"
+                      autoComplete="off"
+                      value={customerSearch}
+                      onFocus={() => setShowCustomerSearch(true)}
+                      onChange={(e) => {
+                        setCustomerSearch(e.target.value);
+                        setShowCustomerSearch(true);
+                      }}
+                    />
+                    {showCustomerSearch && customerResults.data && customerResults.data.items.length > 0 ? (
+                      <div className="absolute top-full right-0 left-0 z-20 mt-1 max-h-64 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md">
+                        {customerResults.data.items.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            className="flex w-full items-center justify-between gap-2 rounded p-2 text-left hover:bg-muted"
+                            onClick={() => selectCustomer({ id: c.id, name: c.name, email: c.email, phone: c.phone })}
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-foreground">{c.name || c.email}</p>
+                              <p className="truncate text-muted-foreground">{c.email} {c.phone ? `· ${c.phone}` : ""}</p>
+                            </div>
+                            <span className="text-primary">Select</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowNewCustomerDialog(true)}>
+                  <UserPlus className="mr-1.5 size-3.5" /> New customer
+                </Button>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowNewCustomerDialog(true)}
-              >
-                <UserPlus className="mr-1.5 size-3.5" /> New customer
-              </Button>
             </CardHeader>
             <CardContent className="grid gap-4">
               {selectedCustomer ? (
@@ -527,45 +485,14 @@ function CreateOrderPage() {
                     <X className="mr-1 size-3" /> Change
                   </Button>
                 </div>
-              ) : (
-                <div className="grid gap-2">
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                    <Input
-                      aria-label="Search existing customers"
-                      className="pl-8"
-                      placeholder="Search existing customer by name, email or phone..."
-                      value={customerSearch}
-                      onFocus={() => setShowCustomerSearch(true)}
-                      onChange={(e) => {
-                        setCustomerSearch(e.target.value);
-                        setShowCustomerSearch(true);
-                      }}
-                    />
-                  </div>
-                  {showCustomerSearch && customerResults.data && customerResults.data.items.length > 0 ? (
-                    <div className="rounded-md border border-border bg-card p-1 shadow-sm">
-                      {customerResults.data.items.map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          className="flex w-full items-center justify-between rounded p-2 text-left text-sm hover:bg-muted"
-                          onClick={() => selectCustomer({ id: c.id, name: c.name, email: c.email, phone: c.phone })}
-                        >
-                          <div>
-                            <p className="font-medium text-foreground">{c.name || c.email}</p>
-                            <p className="text-xs text-muted-foreground">{c.email} {c.phone ? `· ${c.phone}` : ""}</p>
-                          </div>
-                          <span className="text-xs text-primary">Select</span>
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              )}
+              ) : null}
 
               {/* Shipping Address Inputs */}
               <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="order-name">Customer name *</FieldLabel>
+                  <Input id="order-name" required autoComplete="off" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+                </Field>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
                     <FieldLabel htmlFor="order-email">Customer email *</FieldLabel>
@@ -580,7 +507,10 @@ function CreateOrderPage() {
                     />
                   </Field>
                   <Field>
-                    <FieldLabel htmlFor="order-phone">Phone number *</FieldLabel>
+                    <div className="flex items-center gap-1.5">
+                      <FieldLabel htmlFor="order-phone">Phone number *</FieldLabel>
+                      <InfoTip>Include the country code if the number is not Indian.</InfoTip>
+                    </div>
                     <Input
                       id="order-phone"
                       type="tel"
@@ -590,13 +520,8 @@ function CreateOrderPage() {
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="+919876543210"
                     />
-                    <FieldDescription>Include country code if non-Indian.</FieldDescription>
                   </Field>
                 </div>
-                <Field>
-                  <FieldLabel htmlFor="order-name">Full recipient name *</FieldLabel>
-                  <Input id="order-name" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
-                </Field>
                 <Field>
                   <FieldLabel htmlFor="order-line1">Address line 1 *</FieldLabel>
                   <Input id="order-line1" required value={addressLine1} onChange={(e) => setAddressLine1(e.target.value)} />
@@ -640,52 +565,40 @@ function CreateOrderPage() {
 
           {/* Products Section */}
           <Card>
-            <CardHeader>
-              <CardTitle>Products</CardTitle>
-              <CardDescription>Search catalog and add items. Custom line prices can be overridden with a reason.</CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-1.5">
+                Products
+                <InfoTip>A line price can be changed for this order, with a reason.</InfoTip>
+              </CardTitle>
+              <Button type="button" variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
+                <Plus className="size-3.5" aria-hidden /> Add products
+              </Button>
             </CardHeader>
-            <CardContent className="grid gap-4">
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input
-                  aria-label="Search products"
-                  className="pl-8"
-                  placeholder="Search products..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-              <div className="grid gap-2">
-                {productResults.data?.items.length === 0 ? <p className="text-xs text-muted-foreground">No active products match.</p> : null}
-                {productResults.data?.items.map((p) => (
-                  <ProductResult key={p.id} id={p.id} title={p.title} onAdd={addLine} />
-                ))}
-              </div>
-
-              {/* Line Items List */}
+            <CardContent>
               {lines.length > 0 ? (
-                <div className="grid gap-2" aria-label="Order items">
-                  <p className="text-[0.625rem] font-semibold tracking-wider text-muted-foreground uppercase">In this order</p>
-                  <div className="divide-y divide-border rounded-lg border border-border">
-                    {lines.map((l) => (
-                      <LineItemRow
-                        key={l.variantId}
-                        line={l}
-                        onSetQty={(qty) => setQty(l.variantId, qty)}
-                        onSetPriceOverride={(price, reason) => setLinePriceOverride(l.variantId, price, reason)}
-                      />
-                    ))}
-                  </div>
+                <div className="divide-y divide-border rounded-lg border border-border" aria-label="Order items">
+                  {lines.map((l) => (
+                    <LineItemRow
+                      key={l.variantId}
+                      line={l}
+                      onSetQty={(qty) => setQty(l.variantId, qty)}
+                      onSetPriceOverride={(price, reason) => setLinePriceOverride(l.variantId, price, reason)}
+                    />
+                  ))}
                 </div>
-              ) : null}
+              ) : (
+                <p className="text-muted-foreground">No products added yet.</p>
+              )}
             </CardContent>
           </Card>
 
           {/* Adjustments: Discounts (D3) & Shipping Override (D2) */}
           <Card>
             <CardHeader>
-              <CardTitle>Discounts and shipping</CardTitle>
-              <CardDescription>Set manual order-level adjustments or choose shipping methods.</CardDescription>
+              <CardTitle className="flex items-center gap-1.5">
+                Discounts and shipping
+                <InfoTip>Set manual order-level adjustments or choose shipping methods.</InfoTip>
+              </CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4">
               {/* Manual Discount (D3) */}
@@ -696,7 +609,7 @@ function CreateOrderPage() {
                     checked={hasDiscount}
                     onCheckedChange={(checked) => setHasDiscount(Boolean(checked))}
                   />
-                  <label htmlFor="chk-discount" className="text-sm font-medium text-foreground cursor-pointer">
+                  <label htmlFor="chk-discount" className="cursor-pointer font-medium text-foreground">
                     Apply manual order discount
                   </label>
                 </div>
@@ -751,9 +664,10 @@ function CreateOrderPage() {
                     checked={hasShippingOverride}
                     onCheckedChange={(checked) => setHasShippingOverride(Boolean(checked))}
                   />
-                  <label htmlFor="chk-shipping-override" className="text-sm font-medium text-foreground cursor-pointer">
+                  <label htmlFor="chk-shipping-override" className="cursor-pointer font-medium text-foreground">
                     Override shipping rate (max {formatMoney(1000000, storeCurrency)})
                   </label>
+                  <InfoTip>Standard store shipping rates apply automatically based on the address.</InfoTip>
                 </div>
 
                 {hasShippingOverride ? (
@@ -782,34 +696,30 @@ function CreateOrderPage() {
                       <FieldDescription>Required for financial audit logs.</FieldDescription>
                     </Field>
                   </div>
-                ) : (
+                ) : est?.availableShippingRates && est.availableShippingRates.length > 0 ? (
                   <div className="mt-3 grid gap-2 pl-6">
                     <FieldLabel>Shipping method</FieldLabel>
-                    {est?.availableShippingRates && est.availableShippingRates.length > 0 ? (
-                      <RadioGroup
-                        value={shippingMethod || (est.availableShippingRates[0]?.method ?? "")}
-                        onValueChange={setShippingMethod}
-                        className="gap-2"
-                      >
-                        {est.availableShippingRates.map((r) => (
-                          <label
-                            key={r.method}
-                            className="flex cursor-pointer items-center justify-between rounded-md border border-border p-2.5 hover:bg-muted/50"
-                          >
-                            <div className="flex items-center gap-2">
-                              <RadioGroupItem value={r.method} />
-                              <span className="text-sm font-medium text-foreground">{r.title}</span>
-                              {r.estimatedDays ? <span className="text-xs text-muted-foreground">({r.estimatedDays})</span> : null}
-                            </div>
-                            <span className="text-sm font-semibold">{money(r.amount)}</span>
-                          </label>
-                        ))}
-                      </RadioGroup>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">Standard store shipping rates will apply automatically based on address.</p>
-                    )}
+                    <RadioGroup
+                      value={shippingMethod || (est.availableShippingRates[0]?.method ?? "")}
+                      onValueChange={setShippingMethod}
+                      className="gap-2"
+                    >
+                      {est.availableShippingRates.map((r) => (
+                        <label
+                          key={r.method}
+                          className="flex cursor-pointer items-center justify-between rounded-md border border-border p-2.5 hover:bg-muted/50"
+                        >
+                          <div className="flex items-center gap-2">
+                            <RadioGroupItem value={r.method} />
+                            <span className="font-medium text-foreground">{r.title}</span>
+                            {r.estimatedDays ? <span className="text-muted-foreground">({r.estimatedDays})</span> : null}
+                          </div>
+                          <span className="font-semibold">{money(r.amount)}</span>
+                        </label>
+                      ))}
+                    </RadioGroup>
                   </div>
-                )}
+                ) : null}
               </div>
             </CardContent>
           </Card>
@@ -817,8 +727,10 @@ function CreateOrderPage() {
           {/* Payment Outcome Selection (D4) */}
           <Card>
             <CardHeader>
-              <CardTitle>Payment terms</CardTitle>
-              <CardDescription>Choose how payment is handled for this draft order.</CardDescription>
+              <CardTitle className="flex items-center gap-1.5">
+                Payment terms
+                <InfoTip>Choose how payment is handled for this draft order.</InfoTip>
+              </CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3">
               <RadioGroup
@@ -826,46 +738,22 @@ function CreateOrderPage() {
                 onValueChange={(v) => setPaymentOutcome(v as "paid" | "pending" | "cod")}
                 className="gap-3"
               >
-                <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 hover:bg-muted/50">
-                  <RadioGroupItem value="pending" className="mt-1" />
-                  <div>
-                    <p className="text-sm font-medium text-foreground">Payment pending (pay link)</p>
-                    <p className="text-xs text-muted-foreground">
-                      Creates order as pending. Reserves inventory. Customer receives link to pay online.
-                    </p>
-                  </div>
-                </label>
+                <PaymentOption value="pending" title="Payment pending (pay link)" info="Creates the order as pending and reserves stock. The customer receives a link to pay online." />
 
-                <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 hover:bg-muted/50">
-                  <RadioGroupItem value="paid" className="mt-1" />
-                  <div>
-                    <p className="text-sm font-medium text-foreground">Payment received (mark paid now)</p>
-                    <p className="text-xs text-muted-foreground">
-                      Mark as already paid (cash, bank transfer, external POS). Commits inventory and updates customer spend.
-                    </p>
-                    {paymentOutcome === "paid" ? (
-                      <div className="mt-2.5">
-                        <Input
-                          placeholder="Optional reference / UTR / receipt number"
-                          value={paymentReference}
-                          onChange={(e) => setPaymentReference(e.target.value)}
-                          className="h-8 text-xs"
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-                </label>
+                <PaymentOption value="paid" title="Payment received (mark paid now)" info="Mark it as already paid (cash, bank transfer, external POS). Commits stock and updates the customer's spend.">
+                  {paymentOutcome === "paid" ? (
+                    <Input
+                      aria-label="Payment reference"
+                      placeholder="Optional reference / UTR / receipt number"
+                      value={paymentReference}
+                      onChange={(e) => setPaymentReference(e.target.value)}
+                      className="mt-2.5 h-8 text-xs"
+                    />
+                  ) : null}
+                </PaymentOption>
 
                 {isCodEnabled ? (
-                  <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 hover:bg-muted/50">
-                    <RadioGroupItem value="cod" className="mt-1" />
-                    <div>
-                      <p className="text-sm font-medium text-foreground">Cash on delivery (COD)</p>
-                      <p className="text-xs text-muted-foreground">
-                        Order will be collected upon delivery. Standard store COD fee applies.
-                      </p>
-                    </div>
-                  </label>
+                  <PaymentOption value="cod" title="Cash on delivery (COD)" info="Collected on delivery. The store's standard COD fee applies." />
                 ) : null}
               </RadioGroup>
             </CardContent>
@@ -906,6 +794,20 @@ function CreateOrderPage() {
               <CardTitle>Summary</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3">
+              {lines.length > 0 ? (
+                <ul className="grid gap-2 border-b border-border pb-3">
+                  {lines.map((l) => (
+                    <li key={l.variantId} className="flex items-center gap-3">
+                      <ProductThumb src={l.imageUrl} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium text-foreground">{l.productTitle}</p>
+                        <p className="text-muted-foreground">{l.variantTitle} · {money(l.effectivePrice)} × {l.quantity}</p>
+                      </div>
+                      <span className="text-foreground tabular-nums">{money(l.effectivePrice * l.quantity)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Items ({lines.reduce((n, l) => n + l.quantity, 0)})</span>
                 <span className="text-foreground">{money(displaySubtotal)}</span>
@@ -993,6 +895,14 @@ function CreateOrderPage() {
         </div>
       </form>
 
+      <ProductPickerDialog
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        addedVariantIds={new Set(lines.map((l) => l.variantId))}
+        addedProductIds={new Set(lines.flatMap((l) => (l.productId ? [l.productId] : [])))}
+        onAdd={addProducts}
+      />
+
       {/* Inline Create Customer Dialog */}
       <NewCustomerDialog
         open={showNewCustomerDialog}
@@ -1015,6 +925,22 @@ function CreateOrderPage() {
   );
 }
 
+/** One payment choice. The info button sits outside the label so opening it never changes the choice. */
+function PaymentOption({ value, title, info, children }: { value: string; title: string; info: string; children?: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-border p-3">
+      <div className="flex items-center gap-1.5">
+        <label className="flex cursor-pointer items-center gap-3 font-medium text-foreground">
+          <RadioGroupItem value={value} />
+          {title}
+        </label>
+        <InfoTip>{info}</InfoTip>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 /** Individual Line item row with quantity adjuster and price override */
 function LineItemRow({
   line,
@@ -1027,66 +953,43 @@ function LineItemRow({
 }) {
   const storeCurrency = useStoreCurrency();
   const sym = currencySymbol(storeCurrency);
-  const [editingPrice, setEditingPrice] = useState(line.priceOverride != null);
-  const [overrideInput, setOverrideInput] = useState(
-    line.priceOverride != null ? (line.priceOverride / 100).toFixed(2) : "",
-  );
-  const [reasonInput, setReasonInput] = useState(line.priceOverrideReason ?? "");
-
-  function handleSaveOverride() {
-    onSetPriceOverride(overrideInput, reasonInput);
-  }
-
-  function handleResetPrice() {
-    setOverrideInput("");
-    setReasonInput("");
-    setEditingPrice(false);
-    onSetPriceOverride("", "");
-  }
-
+  const [open, setOpen] = useState(false);
+  const [overrideInput, setOverrideInput] = useState("");
+  const [reasonInput, setReasonInput] = useState("");
   const isOverridden = line.priceOverride != null;
+
+  function openDialog() {
+    setOverrideInput(line.priceOverride != null ? (line.priceOverride / 100).toFixed(2) : "");
+    setReasonInput(line.priceOverrideReason ?? "");
+    setOpen(true);
+  }
+
+  function apply(price: string, reason: string) {
+    onSetPriceOverride(price, reason);
+    setOpen(false);
+  }
 
   return (
     <div className="grid gap-2 p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="font-medium text-foreground">{line.productTitle}</p>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>{line.variantTitle}</span>
-            <span>·</span>
-            <span className={isOverridden ? "line-through" : ""}>{money(line.originalPrice, storeCurrency)}</span>
-            {isOverridden ? (
-              <Badge variant="outline" className="text-amber-600 dark:text-amber-400 font-mono text-[10px]">
-                {money(line.effectivePrice, storeCurrency)}
-              </Badge>
-            ) : null}
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <ProductThumb src={line.imageUrl} />
+          <div className="min-w-0">
+            <p className="font-medium text-foreground">{line.productTitle}</p>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span>{line.variantTitle}</span>
+              <span>·</span>
+              <span className={isOverridden ? "line-through" : ""}>{money(line.originalPrice, storeCurrency)}</span>
+              {isOverridden ? (
+                <Badge variant="outline" className="text-amber-600 dark:text-amber-400 font-mono text-[10px]">
+                  {money(line.effectivePrice, storeCurrency)}
+                </Badge>
+              ) : null}
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="size-7"
-            aria-label={`Decrease ${line.productTitle} quantity`}
-            onClick={() => onSetQty(line.quantity - 1)}
-          >
-            <Minus className="size-3" />
-          </Button>
-          <span className="w-6 text-center tabular-nums text-sm font-medium" aria-live="polite">
-            {line.quantity}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="size-7"
-            aria-label={`Increase ${line.productTitle} quantity`}
-            onClick={() => onSetQty(line.quantity + 1)}
-          >
-            <Plus className="size-3" />
-          </Button>
+        <div className="ml-auto flex items-center gap-2">
           <Button
             type="button"
             variant="ghost"
@@ -1097,25 +1000,34 @@ function LineItemRow({
           >
             <Trash2 className="size-3.5" />
           </Button>
+          <Button type="button" variant="outline" size="icon" className="size-7" aria-label={`Decrease ${line.productTitle} quantity`} onClick={() => onSetQty(line.quantity - 1)}>
+            <Minus className="size-3" />
+          </Button>
+          <span className="w-6 text-center text-sm font-medium tabular-nums" aria-live="polite">
+            {line.quantity}
+          </span>
+          <Button type="button" variant="outline" size="icon" className="size-7" aria-label={`Increase ${line.productTitle} quantity`} onClick={() => onSetQty(line.quantity + 1)}>
+            <Plus className="size-3" />
+          </Button>
         </div>
       </div>
 
-      <div className="flex items-center justify-between text-xs">
-        <button
-          type="button"
-          className="text-primary hover:underline"
-          onClick={() => setEditingPrice((v) => !v)}
-        >
-          {editingPrice ? "Hide price override" : isOverridden ? "Edit price override" : "Override price"}
+      <div className="flex items-center justify-end gap-3">
+        <button type="button" className="cursor-pointer text-xs text-primary hover:underline" onClick={openDialog}>
+          {isOverridden ? "Edit price override" : "Override price"}
         </button>
-        <span className="font-semibold text-foreground">
-          {money(line.effectivePrice * line.quantity, storeCurrency)}
-        </span>
+        <span className="font-semibold text-foreground tabular-nums">{money(line.effectivePrice * line.quantity, storeCurrency)}</span>
       </div>
 
-      {editingPrice ? (
-        <div className="mt-1 rounded border border-border bg-muted/30 p-2.5 grid gap-2">
-          <div className="grid gap-2 sm:grid-cols-2">
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Override price</DialogTitle>
+            <DialogDescription>
+              {line.productTitle} ({line.variantTitle}), catalog price {money(line.originalPrice, storeCurrency)}. The change applies to this order only.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
             <Field>
               <FieldLabel htmlFor={`line-price-${line.variantId}`}>Custom unit price in {sym}</FieldLabel>
               <Input
@@ -1125,7 +1037,6 @@ function LineItemRow({
                 value={overrideInput}
                 onChange={(e) => setOverrideInput(e.target.value)}
                 placeholder={(line.originalPrice / 100).toFixed(2)}
-                className="h-8 text-xs"
               />
             </Field>
             <Field>
@@ -1135,29 +1046,24 @@ function LineItemRow({
                 value={reasonInput}
                 onChange={(e) => setReasonInput(e.target.value)}
                 placeholder="e.g. VIP pricing, damaged packaging"
-                className="h-8 text-xs"
               />
             </Field>
           </div>
-          <div className="flex items-center justify-end gap-2">
+          <DialogFooter>
             {isOverridden ? (
-              <Button type="button" variant="ghost" size="sm" onClick={handleResetPrice} className="h-7 text-xs">
+              <Button type="button" variant="ghost" size="sm" onClick={() => apply("", "")}>
                 Reset to catalog price
               </Button>
             ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!overrideInput.trim() || !reasonInput.trim()}
-              onClick={handleSaveOverride}
-              className="h-7 text-xs"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" size="sm" disabled={!overrideInput.trim() || !reasonInput.trim()} onClick={() => apply(overrideInput, reasonInput)}>
               Apply price
             </Button>
-          </div>
-        </div>
-      ) : null}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

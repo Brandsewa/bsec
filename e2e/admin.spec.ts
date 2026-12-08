@@ -25,8 +25,7 @@ async function gotoNav(page: Page, group: string, link: string) {
 }
 
 async function signOutViaMenu(page: Page) {
-  await page.getByRole("button", { name: "User account menu" }).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
 }
 
 async function openDemoStore(page: Page) {
@@ -64,7 +63,6 @@ test("sign in: a wrong password is refused, the right one opens the store", asyn
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("button", { name: "Orders", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "User account menu" }).click();
   await expect(page.getByText(EMAIL)).toBeVisible();
 });
 

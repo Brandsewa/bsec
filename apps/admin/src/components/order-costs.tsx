@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input, SimpleSelect, toast } from "@bs/ui";
 import { money } from "./order-parts.tsx";
 import { errorMessage } from "../lib/errors.ts";
@@ -28,8 +28,8 @@ function useRefreshCosts(orderId: string) {
   };
 }
 
-/** "Additional cost" button of the Summary card, with its pop-up. */
-export function OrderCostButton({ orderId, orderDate }: { orderId: string; orderDate: string }) {
+/** "Add cost" button of the Additional costs card, with its pop-up. */
+function OrderCostButton({ orderId, orderDate }: { orderId: string; orderDate: string }) {
   const refresh = useRefreshCosts(orderId);
   const currency = useOrderProfit(orderId).data?.currency;
   const [open, setOpen] = useState(false);
@@ -67,7 +67,7 @@ export function OrderCostButton({ orderId, orderDate }: { orderId: string; order
   return (
     <>
       <Button variant="outline" size="sm" disabled={!currency} onClick={() => setOpen(true)}>
-        <Plus className="size-3.5" aria-hidden /> Additional cost
+        <Plus className="size-3.5" aria-hidden /> Add cost
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
@@ -101,8 +101,8 @@ export function OrderCostButton({ orderId, orderDate }: { orderId: string; order
   );
 }
 
-/** The "Additional costs" card under the Summary card, laid out like it. Renders nothing until a cost exists. */
-export function OrderAdditionalCosts({ orderId, canEdit }: { orderId: string; canEdit: boolean }) {
+/** The "Additional costs" card, laid out like the Summary card. */
+export function OrderAdditionalCosts({ orderId, orderDate, canEdit }: { orderId: string; orderDate: string; canEdit: boolean }) {
   const refresh = useRefreshCosts(orderId);
   const data = useOrderProfit(orderId).data;
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
@@ -116,13 +116,16 @@ export function OrderAdditionalCosts({ orderId, canEdit }: { orderId: string; ca
       onError: (e: unknown) => toast.error(errorMessage(e)),
     }),
   );
-  if (!data || data.costs.length === 0) return null;
+  if (!data) return null;
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Additional costs</CardTitle>
-        <CardDescription>Your expense, not charged to the customer.</CardDescription>
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <div className="grid gap-1">
+          <CardTitle>Additional costs</CardTitle>
+          <CardDescription>Your expense, not charged to the customer.</CardDescription>
+        </div>
+        {canEdit ? <OrderCostButton orderId={orderId} orderDate={orderDate} /> : null}
       </CardHeader>
       <CardContent className="grid gap-2">
         {data.costs.map((c) => (
@@ -132,17 +135,21 @@ export function OrderAdditionalCosts({ orderId, canEdit }: { orderId: string; ca
               {canEdit ? (
                 // Negative margin: the button must not make its row taller than the Summary rows.
                 <Button variant="ghost" size="icon-sm" className="-my-1.5" aria-label={`Remove ${costName(c.category, c.label)}`} onClick={() => setRemoving({ id: c.id, name: costName(c.category, c.label) })}>
-                  <Trash2 className="size-3.5" />
+                  <X className="size-3.5" />
                 </Button>
               ) : null}
               {money(c.amount, data.currency)}
             </span>
           </div>
         ))}
-        <div className="flex items-center justify-between gap-4 border-t border-border pt-2">
-          <span className="text-muted-foreground">Total</span>
-          <span className="text-sm font-semibold text-foreground tabular-nums">{money(data.extraCosts, data.currency)}</span>
-        </div>
+        {data.costs.length === 0 ? (
+          <p className="text-muted-foreground">No additional costs yet.</p>
+        ) : (
+          <div className="flex items-center justify-between gap-4 border-t border-border pt-2">
+            <span className="text-muted-foreground">Total</span>
+            <span className="text-sm font-semibold text-foreground tabular-nums">{money(data.extraCosts, data.currency)}</span>
+          </div>
+        )}
       </CardContent>
       <ConfirmDialog
         open={removing !== null}

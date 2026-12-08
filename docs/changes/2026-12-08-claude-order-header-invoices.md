@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-08
 - **Agent:** claude
-- **Branch:** `fix/order-header-invoices` (not merged yet)
+- **Branch:** `fix/order-header-invoices` (merged in #395, 83964d5b)
 - **Area:** admin, ui
 - **Type:** fix
 - **Supersedes:** none
