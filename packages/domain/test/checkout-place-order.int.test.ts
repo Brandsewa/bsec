@@ -120,7 +120,7 @@ describe("End-to-End Checkout Place Order", () => {
     const result1 = await placeOrder(rt, ctx, checkoutInput);
 
     expect(result1.success).toBe(true);
-    expect(result1.orderNumber).toMatch(/^ORD-[23456789A-Z]{6}$/);
+    expect(result1.orderNumber).toMatch(/^[23456789A-Z]{6}$/);
     expect(result1.paymentMethod).toBe("cod");
     expect(result1.codToken).toBeDefined();
     expect(result1.orderToken).toBeDefined();
@@ -225,7 +225,7 @@ describe("End-to-End Checkout Place Order", () => {
     const firstOrderId = results[0]?.orderId;
     const firstOrderNumber = results[0]?.orderNumber;
     expect(firstOrderId).toBeDefined();
-    expect(firstOrderNumber).toMatch(/^ORD-[23456789A-Z]{6}$/);
+    expect(firstOrderNumber).toMatch(/^[23456789A-Z]{6}$/);
 
     for (const res of results) {
       expect(res.success).toBe(true);
