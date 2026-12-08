@@ -174,6 +174,9 @@ export const ExpenseItem = z.object({
     endsAt: z.string().nullish(),
   }).nullable(),
   revision: z.number().int(),
+  /** Set when the expense is a cost of one order. */
+  orderId: z.string().uuid().nullable(),
+  orderNumber: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -201,6 +204,7 @@ export const CreateExpenseInput = z.object({
   paidFrom: z.enum(["cash_bank", "cash_gateway", "cash_on_hand", "unpaid"]),
   payee: z.string().max(200).optional(),
   note: z.string().max(1000).optional(),
+  orderId: z.string().uuid().optional(),
   receiptMediaId: z.string().uuid().optional(),
   recurring: z.object({
     enabled: z.boolean(),

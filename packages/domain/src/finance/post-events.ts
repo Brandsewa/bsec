@@ -76,7 +76,7 @@ export async function postOrderEvent(
     taxTotal: order.taxTotal,
     grandTotal: order.grandTotal,
     paymentMethod: isCod ? "cod" : "online",
-    paidAt: order.updatedAt,
+    paidAt: order.paidOn ?? order.updatedAt,
     placedAt: order.placedAt,
     items: items.map((it) => ({
       variantId: it.variantId,

@@ -77,12 +77,12 @@ test("the demo store shows real products, orders, customers and discounts", asyn
   await expect(page.getByText("Out of stock").first()).toBeVisible();
 
   await gotoNav(page, "Orders", "All orders");
-  await expect(page.getByText("ORD-00019").first()).toBeVisible();
+  await expect(page.getByText("DEMO19").first()).toBeVisible();
   // the redesigned lists render some values twice (table + card/summary), so match the first
   // the first four demo orders are COD orders the customer has not confirmed yet
   await page.getByRole("tab", { name: "COD to confirm" }).click();
-  await expect(page.getByText("ORD-00001").first()).toBeVisible();
-  await expect(page.getByText("ORD-00019").first()).toBeHidden();
+  await expect(page.getByText("DEMO01").first()).toBeVisible();
+  await expect(page.getByText("DEMO19").first()).toBeHidden();
 
   await gotoNav(page, "Sell", "Customers");
   await expect(page.getByText("aarav.sharma@demo.example").first()).toBeVisible();
@@ -100,10 +100,10 @@ test("search finds an order by number, and a shortcut starts a new customer", as
   const palette = page.getByTestId("command-palette");
 
   await page.keyboard.press("Control+k");
-  await palette.getByRole("combobox").fill("ORD-00019");
-  await palette.getByRole("option", { name: /ORD-00019/ }).first().click();
+  await palette.getByRole("combobox").fill("DEMO19");
+  await palette.getByRole("option", { name: /DEMO19/ }).first().click();
   await expect(page).toHaveURL(/\/orders\//);
-  await expect(page.getByText("ORD-00019").first()).toBeVisible();
+  await expect(page.getByText("DEMO19").first()).toBeVisible();
 
   // "C then C": nothing on the order page has focus after navigating, so the keys are shortcuts, not typing
   await page.keyboard.press("c");

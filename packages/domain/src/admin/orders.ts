@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gte, inArray, lt, notInArray, sql } from "drizzle-orm";
-import { schema, withTenant, QUEUE_NAMES } from "@bs/db";
+import { and, asc, desc, eq, gte, inArray, like, lt, notInArray, or, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { schema, withTenant, QUEUE_NAMES, type Db } from "@bs/db";
+import { postLedgerEntries, type LedgerPosting } from "../finance/ledger.ts";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { allocateOrderNumber } from "./order-settings.ts";
@@ -14,7 +16,7 @@ import { loadCheckoutMarket, type CheckoutMarket } from "../markets/lookup.ts";
 import { computeTax, taxRegime } from "../markets/rules.ts";
 import { canDeliverTo, deliveryRefusal, isGstExempt } from "../orders/gst-status.ts";
 import { resolveTaxClass, variantTaxClassIds } from "./tax-settings.ts";
-import { reserveInventory, commitReservation, InsufficientInventoryError } from "../catalog/inventory-reservations.ts";
+import { reserveInventory, commitReservation, releaseReservation, InsufficientInventoryError } from "../catalog/inventory-reservations.ts";
 import { transitionOrder } from "../orders/state-machine.ts";
 import { transitionFulfillment } from "../orders/fulfillment-state-machine.ts";
 import { generateInvoice } from "../orders/invoices.ts";
@@ -55,6 +57,8 @@ export interface OrderListItem {
   itemsCount: number;
   firstItemTitle?: string | null | undefined;
   archivedAt?: string | null | undefined;
+  /** The order's tax invoice number (a separate series from the order ID), once one is issued. */
+  invoiceNumber?: string | null | undefined;
 }
 
 export interface OrderStatsRecord {
@@ -207,6 +211,17 @@ export async function listAdminOrders(
           ).rows;
     const firstItemTitles = new Map<string, string>(firstItemRows.map((f) => [f.order_id, f.product_title]));
 
+    // Newest first so the original (oldest) invoice wins in the map.
+    const invoiceRows =
+      rows.length === 0
+        ? []
+        : await tx
+            .select({ orderId: schema.invoices.orderId, number: schema.invoices.number })
+            .from(schema.invoices)
+            .where(and(inArray(schema.invoices.orderId, rows.map((r) => r.id)), eq(schema.invoices.type, "invoice")))
+            .orderBy(desc(schema.invoices.createdAt), desc(schema.invoices.number));
+    const invoiceNumbers = new Map(invoiceRows.map((i) => [i.orderId, i.number]));
+
     const items: OrderListItem[] = [];
     for (const r of rows) {
       items.push({
@@ -227,6 +242,7 @@ export async function listAdminOrders(
         itemsCount: itemCounts.get(r.id) ?? 0,
         firstItemTitle: firstItemTitles.get(r.id) ?? null,
         archivedAt: r.archivedAt ? r.archivedAt.toISOString() : null,
+        invoiceNumber: invoiceNumbers.get(r.id) ?? null,
       });
     }
 
@@ -732,6 +748,28 @@ export interface CreateAdminDraftOrderInput {
   notes?: string | undefined;
   tags?: string[] | undefined;
   quoteId?: string | undefined;
+  /** YYYY-MM-DD in the past: records a sale that already happened. */
+  orderDate?: string | undefined;
+  /** Back-dated only: take the items out of today's stock (off by default, the count usually reflects the sale already). */
+  deductStock?: boolean | undefined;
+  /** Back-dated only: the goods have already reached the buyer. */
+  alreadyDelivered?: boolean | undefined;
+}
+
+/** Noon UTC of a past date, or null for today (an ordinary order). */
+function resolveOrderDate(value: string | undefined): Date | null {
+  if (!value) return null;
+  const at = new Date(`${value}T12:00:00.000Z`);
+  if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== value || value < "2000-01-01") {
+    throw new Error("Bad Request: Enter a valid order date");
+  }
+  const now = new Date();
+  if (value < now.toISOString().slice(0, 10)) return at;
+  // "Today" east of UTC can already be tomorrow here.
+  if (value > new Date(now.getTime() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10)) {
+    throw new Error("Bad Request: The order date cannot be in the future");
+  }
+  return null;
 }
 
 export async function createAdminDraftOrder(
@@ -764,6 +802,9 @@ export async function createAdminDraftOrder(
   }
 
   const db = rt._db.db;
+  const orderDate = resolveOrderDate(input.orderDate);
+  const delivered = Boolean(orderDate && input.alreadyDelivered);
+  const takesStock = !orderDate || Boolean(input.deductStock);
 
   return await withTenant(db, ctx.tenantId, async (tx) => {
     const storeCfg = await readStoreConfig(tx);
@@ -1054,7 +1095,7 @@ export async function createAdminDraftOrder(
     const reserveItems = [];
     for (const it of itemCalculations) {
       const v = it.variant;
-      if (!v.preorderEnabled && !v.allowBackorder && v.trackInventory) {
+      if (takesStock && !v.preorderEnabled && !v.allowBackorder && v.trackInventory) {
         reserveItems.push({
           variantId: v.id,
           locationId,
@@ -1082,7 +1123,7 @@ export async function createAdminDraftOrder(
     // Preorder latest ships_on date
     let orderShipsOn: string | null = null;
     for (const it of itemCalculations) {
-      if (it.variant.preorderEnabled && it.variant.preorderShipsOn) {
+      if (!orderDate && it.variant.preorderEnabled && it.variant.preorderShipsOn) {
         const d =
           typeof it.variant.preorderShipsOn === "string"
             ? it.variant.preorderShipsOn
@@ -1100,6 +1141,11 @@ export async function createAdminDraftOrder(
       status = "pending";
       paymentStatus = "cod_pending";
     }
+    if (delivered) {
+      status = "delivered";
+      if (paymentOutcome === "cod") paymentStatus = "cod_collected";
+    }
+    const moneyIn = paymentStatus === "paid" || paymentStatus === "cod_collected";
 
     const [order] = await tx
       .insert(schema.orders)
@@ -1116,8 +1162,10 @@ export async function createAdminDraftOrder(
         gstStatus: mkt.gstStatus,
         status,
         paymentStatus,
-        fulfillmentStatus: "unfulfilled",
+        fulfillmentStatus: delivered ? "delivered" : "unfulfilled",
         source: "admin",
+        ...(orderDate ? { placedAt: orderDate } : {}),
+        paidOn: orderDate && (moneyIn || delivered) ? orderDate : null,
         subtotal,
         discountTotal,
         shippingTotal,
@@ -1136,11 +1184,12 @@ export async function createAdminDraftOrder(
       throw new Error("Failed to create draft order");
     }
 
+    const insertedItems: Array<{ id: string; quantity: number }> = [];
     for (let idx = 0; idx < itemCalculations.length; idx++) {
       const it = itemCalculations[idx];
       const calc = lineTaxCalcs[idx];
       if (!it || !calc) continue;
-      await tx.insert(schema.orderItems).values({
+      const [insertedItem] = await tx.insert(schema.orderItems).values({
         tenantId: ctx.tenantId,
         orderId: order.id,
         variantId: it.variant.id,
@@ -1166,53 +1215,41 @@ export async function createAdminDraftOrder(
               : (it.variant.preorderShipsOn as Date).toISOString().slice(0, 10)
             : null,
         costPrice: it.variant.costPrice != null ? Number(it.variant.costPrice) : null,
-      });
+        fulfilledQty: delivered ? it.quantity : 0,
+      }).returning({ id: schema.orderItems.id, quantity: schema.orderItems.quantity });
+      if (insertedItem) insertedItems.push(insertedItem);
     }
 
-    if (paymentOutcome === "paid") {
-      await tx.insert(schema.paymentIntents).values({
-        tenantId: ctx.tenantId,
-        orderId: order.id,
-        provider: "manual",
-        amount: grandTotal,
-        currency: mkt.currency,
-        status: "captured",
-        providerOrderId: input.paymentReference ?? null,
-      });
+    // Written directly, not through the lifecycle: nothing is being shipped now and the buyer must not be messaged.
+    if (delivered && loc) {
+      const [fulfillment] = await tx
+        .insert(schema.fulfillments)
+        .values({ tenantId: ctx.tenantId, orderId: order.id, locationId: loc.id, status: "delivered", carrier: "Self-delivery", shippedAt: orderDate, deliveredAt: orderDate })
+        .returning({ id: schema.fulfillments.id });
+      if (fulfillment && insertedItems.length > 0) {
+        await tx.insert(schema.fulfillmentItems).values(
+          insertedItems.map((i) => ({ tenantId: ctx.tenantId, fulfillmentId: fulfillment.id, orderItemId: i.id, quantity: i.quantity })),
+        );
+      }
+    }
+
+    await tx.insert(schema.paymentIntents).values({
+      tenantId: ctx.tenantId,
+      orderId: order.id,
+      provider: paymentOutcome === "cod" ? "cod" : "manual",
+      amount: grandTotal,
+      currency: mkt.currency,
+      status: paymentOutcome === "paid" ? "captured" : paymentOutcome === "cod" ? paymentStatus : "created",
+      providerOrderId: paymentOutcome === "paid" ? (input.paymentReference ?? null) : null,
+    });
+    if (moneyIn || delivered) {
       await commitReservation(tx, ctx.tenantId, { orderId: order.id });
       if (rt._jobs) {
-        await rt._jobs.send(QUEUE_NAMES.FINANCE_POST, {
-          tenantId: ctx.tenantId,
-          kind: "order",
-          id: order.id,
-        });
-        // Digital lines get their access once this commits; the 5-minute sweep catches it if the job runs too early.
-        await rt._jobs.send(QUEUE_NAMES.DIGITAL_GRANT, { tenantId: ctx.tenantId, orderId: order.id });
+        await rt._jobs.send(QUEUE_NAMES.FINANCE_POST, { tenantId: ctx.tenantId, kind: "order", id: order.id });
+        if (input.customerId) {
+          await rt._jobs.send(QUEUE_NAMES.CUSTOMERS_REFRESH_METRICS, { tenantId: ctx.tenantId, customerId: input.customerId });
+        }
       }
-      if (input.customerId && rt._jobs) {
-        await rt._jobs.send(QUEUE_NAMES.CUSTOMERS_REFRESH_METRICS, {
-          tenantId: ctx.tenantId,
-          customerId: input.customerId,
-        });
-      }
-    } else if (paymentOutcome === "cod") {
-      await tx.insert(schema.paymentIntents).values({
-        tenantId: ctx.tenantId,
-        orderId: order.id,
-        provider: "cod",
-        amount: grandTotal,
-        currency: mkt.currency,
-        status: "cod_pending",
-      });
-    } else {
-      await tx.insert(schema.paymentIntents).values({
-        tenantId: ctx.tenantId,
-        orderId: order.id,
-        provider: "manual",
-        amount: grandTotal,
-        currency: mkt.currency,
-        status: "created",
-      });
     }
 
     if (input.notes) {
@@ -1232,7 +1269,9 @@ export async function createAdminDraftOrder(
       tenantId: ctx.tenantId,
       orderId: order.id,
       type: "order.draft_created",
-      message: `Draft order ${orderNumber} created by admin staff`,
+      message: orderDate
+        ? `Back-dated order ${orderNumber} recorded for ${input.orderDate}${delivered ? " as delivered" : ""}`
+        : `Draft order ${orderNumber} created by admin staff`,
       actorType: "staff",
       actorId: staffId,
     });
@@ -1260,6 +1299,7 @@ export async function createAdminDraftOrder(
         grandTotal,
         paymentOutcome,
         itemsCount: itemCalculations.length,
+        ...(orderDate ? { orderDate: input.orderDate, deductStock: takesStock, alreadyDelivered: delivered } : {}),
       },
     });
 
@@ -1721,6 +1761,43 @@ export async function unarchiveOrders(
   });
 }
 
+/**
+ * Reverses every ledger entry an order put in the books (its sale, refunds, restocks and shipment), so a deleted order
+ * leaves no money behind. The ledger is append-only (ADR-022), so nothing is removed from it.
+ */
+async function reverseOrderLedger(tx: Db, tenantId: string, orderId: string, orderNumber: string, relatedIds: string[]): Promise<void> {
+  const entries = await tx
+    .select()
+    .from(schema.ledgerEntries)
+    .where(
+      and(
+        eq(schema.ledgerEntries.tenantId, tenantId),
+        or(inArray(schema.ledgerEntries.sourceId, [orderId, ...relatedIds]), like(schema.ledgerEntries.key, `order:${orderId.toLowerCase()}:%`)),
+      ),
+    );
+  await postLedgerEntries(
+    tx,
+    tenantId,
+    entries.map((e) => ({
+      date: e.date,
+      book: e.book as LedgerPosting["book"],
+      debit: e.credit as LedgerPosting["debit"],
+      credit: e.debit as LedgerPosting["credit"],
+      amount: Number(e.amount),
+      currency: e.currency,
+      source: { kind: e.sourceKind as LedgerPosting["source"]["kind"], id: e.sourceId, ref: e.sourceRef },
+      key: `void:${e.key}`,
+      note: `Order ${orderNumber} deleted`,
+    })),
+    { strict: true },
+  );
+}
+
+/**
+ * Permanently deletes archived orders, whatever their status (owner decision 2026-12-08, replaces the 2026-10-08 rule that
+ * allowed only unpaid cancelled orders). Invoices, refunds, returns and shipments go with the order; their numbers stay in
+ * the audit log and are never issued again. Costs recorded against the order stay in Expenses.
+ */
 export async function deleteOrders(
   rt: Runtime,
   ctx: TenantContext,
@@ -1729,6 +1806,7 @@ export async function deleteOrders(
   assertPermission(ctx, "orders.delete");
   const db = rt._db.db;
   const ids = Array.from(new Set(input.ids)).slice(0, 100);
+  const actorUserId = ctx.actor.type === "staff" ? ctx.actor.userId : null;
 
   return await withTenant(db, ctx.tenantId, async (tx) => {
     const results: Array<{ id: string; ok: boolean; reason?: string }> = [];
@@ -1738,198 +1816,52 @@ export async function deleteOrders(
         .select()
         .from(schema.orders)
         .where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, id)))
-        .limit(1);
+        .for("update");
 
       if (!order) {
         results.push({ id, ok: false, reason: "Order not found" });
         continue;
       }
-
-      // Check 1: must be archived first (owner decision 2026-10-08)
       if (!order.archivedAt) {
         results.push({ id, ok: false, reason: "Order must be archived before it can be deleted" });
         continue;
       }
 
-      // Check 2: status must be cancelled or draft
-      if (order.status !== "cancelled" && order.status !== "draft") {
-        results.push({
-          id,
-          ok: false,
-          reason: `Only cancelled or draft orders can be deleted (status is '${order.status}')`,
-        });
-        continue;
-      }
+      const ofOrder = <T extends { tenantId: AnyPgColumn; orderId: AnyPgColumn }>(table: T) =>
+        and(eq(table.tenantId, ctx.tenantId), eq(table.orderId, id));
 
-      // Check 3: no money moved
-      const monetaryStatuses = ["captured", "paid", "partially_refunded", "refunded"];
-      if (monetaryStatuses.includes(order.paymentStatus)) {
-        results.push({
-          id,
-          ok: false,
-          reason: `Order has monetary transactions (payment status is '${order.paymentStatus}')`,
-        });
-        continue;
-      }
+      const invoices = await tx.select({ number: schema.invoices.number, type: schema.invoices.type }).from(schema.invoices).where(ofOrder(schema.invoices));
+      const refunds = await tx.select({ id: schema.refunds.id, amount: schema.refunds.amount }).from(schema.refunds).where(ofOrder(schema.refunds));
+      const shipments = await tx.select({ id: schema.fulfillments.id }).from(schema.fulfillments).where(ofOrder(schema.fulfillments));
+      const returns = await tx.select({ id: schema.returns.id }).from(schema.returns).where(ofOrder(schema.returns));
+      const items = await tx.select({ id: schema.orderItems.id }).from(schema.orderItems).where(ofOrder(schema.orderItems));
 
-      // Check 4: no invoices issued
-      const [invoice] = await tx
-        .select({ id: schema.invoices.id })
-        .from(schema.invoices)
-        .where(and(eq(schema.invoices.tenantId, ctx.tenantId), eq(schema.invoices.orderId, id)))
-        .limit(1);
-      if (invoice) {
-        results.push({ id, ok: false, reason: "Order has an issued invoice or credit note" });
-        continue;
-      }
+      await reverseOrderLedger(tx, ctx.tenantId, id, order.number, [...refunds, ...shipments, ...returns].map((r) => r.id));
+      // Stock still held for the order goes back on sale; stock already sold stays sold.
+      await releaseReservation(tx, ctx.tenantId, { orderId: id, reason: "cancelled" });
+      await tx.delete(schema.inventoryReservations).where(ofOrder(schema.inventoryReservations));
 
-      // Check 5: no shipments or fulfillments
-      if (order.fulfillmentStatus !== "unfulfilled") {
-        results.push({
-          id,
-          ok: false,
-          reason: `Order has fulfillment records (fulfillment status is '${order.fulfillmentStatus}')`,
-        });
-        continue;
-      }
-      const [fulfillment] = await tx
-        .select({ id: schema.fulfillments.id })
-        .from(schema.fulfillments)
-        .where(and(eq(schema.fulfillments.tenantId, ctx.tenantId), eq(schema.fulfillments.orderId, id)))
-        .limit(1);
-      if (fulfillment) {
-        results.push({ id, ok: false, reason: "Order has fulfillment or shipment records" });
-        continue;
-      }
-
-      // Check 6: no returns
-      const [orderReturn] = await tx
-        .select({ id: schema.returns.id })
-        .from(schema.returns)
-        .where(and(eq(schema.returns.tenantId, ctx.tenantId), eq(schema.returns.orderId, id)))
-        .limit(1);
-      if (orderReturn) {
-        results.push({ id, ok: false, reason: "Order has associated returns" });
-        continue;
-      }
-
-      // Check 7: not referenced by an exchange return
-      const [exchangeReturn] = await tx
-        .select({ id: schema.returns.id })
-        .from(schema.returns)
-        .where(and(eq(schema.returns.tenantId, ctx.tenantId), eq(schema.returns.exchangeOrderId, id)))
-        .limit(1);
-      if (exchangeReturn) {
-        results.push({ id, ok: false, reason: "Order is referenced by an exchange return" });
-        continue;
-      }
-
-      // Check 8: no refunds
-      const [refund] = await tx
-        .select({ id: schema.refunds.id })
-        .from(schema.refunds)
-        .where(and(eq(schema.refunds.tenantId, ctx.tenantId), eq(schema.refunds.orderId, id)))
-        .limit(1);
-      if (refund) {
-        results.push({ id, ok: false, reason: "Order has refund records" });
-        continue;
-      }
-
-      // Check 9: no posted finance ledger entries
-      const [ledgerEntry] = await tx
-        .select({ id: schema.ledgerEntries.id })
-        .from(schema.ledgerEntries)
-        .where(
-          and(
-            eq(schema.ledgerEntries.tenantId, ctx.tenantId),
-            eq(schema.ledgerEntries.sourceKind, "order"),
-            eq(schema.ledgerEntries.sourceId, id),
-          ),
-        )
-        .limit(1);
-      if (ledgerEntry) {
-        results.push({ id, ok: false, reason: "Order has posted finance ledger entries" });
-        continue;
-      }
-
-      // Check 10: no product reviews on order items
-      const items = await tx
-        .select({ id: schema.orderItems.id })
-        .from(schema.orderItems)
-        .where(and(eq(schema.orderItems.tenantId, ctx.tenantId), eq(schema.orderItems.orderId, id)));
-      const itemIds = items.map((it) => it.id);
-
-      if (itemIds.length > 0) {
-        const [review] = await tx
-          .select({ id: schema.reviews.id })
-          .from(schema.reviews)
-          .where(
-            and(
-              eq(schema.reviews.tenantId, ctx.tenantId),
-              inArray(schema.reviews.orderItemId, itemIds),
-            ),
-          )
-          .limit(1);
-        if (review) {
-          results.push({ id, ok: false, reason: "Order has associated product reviews" });
-          continue;
-        }
-      }
-
-      // All checks passed! Execute clean deletion of dependent rows inside the transaction:
-      const intents = await tx
-        .select({ id: schema.paymentIntents.id })
-        .from(schema.paymentIntents)
-        .where(and(eq(schema.paymentIntents.tenantId, ctx.tenantId), eq(schema.paymentIntents.orderId, id)));
-      const intentIds = intents.map((it) => it.id);
-
-      if (intentIds.length > 0) {
+      // These point at the order with a two-column key, where ON DELETE SET NULL would also clear tenant_id.
+      await tx
+        .update(schema.returns)
+        .set({ exchangeOrderId: null })
+        .where(and(eq(schema.returns.tenantId, ctx.tenantId), eq(schema.returns.exchangeOrderId, id)));
+      await tx.update(schema.quoteRequests).set({ orderId: null }).where(ofOrder(schema.quoteRequests));
+      if (items.length > 0) {
         await tx
-          .delete(schema.paymentAttempts)
-          .where(
-            and(
-              eq(schema.paymentAttempts.tenantId, ctx.tenantId),
-              inArray(schema.paymentAttempts.intentId, intentIds),
-            ),
-          );
-        await tx
-          .delete(schema.paymentIntents)
-          .where(and(eq(schema.paymentIntents.tenantId, ctx.tenantId), eq(schema.paymentIntents.orderId, id)));
+          .update(schema.reviews)
+          .set({ orderItemId: null })
+          .where(and(eq(schema.reviews.tenantId, ctx.tenantId), inArray(schema.reviews.orderItemId, items.map((i) => i.id))));
       }
 
-      await tx
-        .delete(schema.discountRedemptions)
-        .where(and(eq(schema.discountRedemptions.tenantId, ctx.tenantId), eq(schema.discountRedemptions.orderId, id)));
+      // Invoices before returns (a credit note points at its return); everything else cascades from the order.
+      await tx.delete(schema.invoices).where(ofOrder(schema.invoices));
+      await tx.delete(schema.refunds).where(ofOrder(schema.refunds));
+      await tx.delete(schema.returns).where(ofOrder(schema.returns));
+      await tx.delete(schema.fulfillments).where(ofOrder(schema.fulfillments));
+      await tx.delete(schema.orders).where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, id)));
 
-      await tx
-        .delete(schema.inventoryReservations)
-        .where(and(eq(schema.inventoryReservations.tenantId, ctx.tenantId), eq(schema.inventoryReservations.orderId, id)));
-
-      await tx
-        .delete(schema.orderNotes)
-        .where(and(eq(schema.orderNotes.tenantId, ctx.tenantId), eq(schema.orderNotes.orderId, id)));
-
-      await tx
-        .delete(schema.orderEvents)
-        .where(and(eq(schema.orderEvents.tenantId, ctx.tenantId), eq(schema.orderEvents.orderId, id)));
-
-      if (itemIds.length > 0) {
-        await tx
-          .delete(schema.orderItems)
-          .where(and(eq(schema.orderItems.tenantId, ctx.tenantId), eq(schema.orderItems.orderId, id)));
-      }
-
-      await tx
-        .update(schema.quoteRequests)
-        .set({ orderId: null })
-        .where(and(eq(schema.quoteRequests.tenantId, ctx.tenantId), eq(schema.quoteRequests.orderId, id)));
-
-      await tx
-        .delete(schema.orders)
-        .where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, id)));
-
-      // Audit log: stores order number, total, status, and actor only (no customer PII)
-      const actorUserId = ctx.actor.type === "staff" ? ctx.actor.userId : null;
+      // Audit log: what was removed, with no customer PII.
       await tx.insert(schema.auditLogs).values({
         tenantId: ctx.tenantId,
         actorType: ctx.actor.type,
@@ -1939,11 +1871,20 @@ export async function deleteOrders(
         targetId: id,
         diff: {
           orderNumber: order.number,
+          placedAt: order.placedAt.toISOString(),
           total: Number(order.grandTotal),
+          currency: order.currency,
           status: order.status,
+          paymentStatus: order.paymentStatus,
+          invoices: invoices.map((i) => `${i.type}:${i.number}`),
+          refunded: refunds.reduce((sum, r) => sum + Number(r.amount), 0),
           actor: actorUserId ?? ctx.actor.type,
         },
       });
+
+      if (order.customerId && rt._jobs) {
+        await rt._jobs.send(QUEUE_NAMES.CUSTOMERS_REFRESH_METRICS, { tenantId: ctx.tenantId, customerId: order.customerId });
+      }
 
       results.push({ id, ok: true });
     }

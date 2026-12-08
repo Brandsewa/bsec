@@ -18,6 +18,7 @@ import { StatusBadge, money } from "../../components/order-parts.tsx";
 import { DigitalDeliveryCard } from "../../components/order/digital-delivery-card.tsx";
 import { REFUND_STATUS_LABELS, RefundActions } from "../../components/refund-actions.tsx";
 import { REFUND_REASON_LABELS, refundCode } from "../../lib/refund-labels.ts";
+import { OrderProfitCard } from "../../components/order-profit-card.tsx";
 
 export const Route = createFileRoute("/_store/orders_/$orderId")({
   pendingComponent: () => <PageSkeleton />,
@@ -103,6 +104,7 @@ function OrderDetailPage() {
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.list.key() });
     void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.get.key({ input: { id: orderId } }) });
+    void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.profit.key({ input: { id: orderId } }) });
   };
   const onError = (e: unknown) => toast.error(errorMessage(e));
 
@@ -257,7 +259,6 @@ function OrderDetailPage() {
 
   const { order, items, fulfillments, invoices, events, notes, discounts } = detail.data;
   const cancelled = order.status === "cancelled";
-  const isEligibleForDelete = Boolean(order.archivedAt) && (order.status === "cancelled" || order.status === "draft") && !["captured", "paid", "partially_refunded", "refunded"].includes(order.paymentStatus) && order.fulfillmentStatus === "unfulfilled";
   const today = new Date().toISOString().slice(0, 10);
   const isPreorderHold = Boolean(order.shipsOn && order.shipsOn > today && !order.preorderReleasedAt);
   const remaining = items.filter((it) => it.quantity - it.fulfilledQty > 0);
@@ -306,7 +307,7 @@ function OrderDetailPage() {
             {order.archivedAt ? <Badge variant="secondary">Archived</Badge> : null}
           </span>
         }
-        description={`Placed on ${new Date(order.placedAt).toLocaleString()}`}
+        description={`Order ID ${order.number} · ${taxInvoice ? `Invoice ${taxInvoice.number}` : "No invoice yet"} · Placed on ${new Date(order.placedAt).toLocaleString()}`}
         aside={
           <div className="flex flex-wrap items-center gap-2">
             <DropdownMenu>
@@ -391,7 +392,7 @@ function OrderDetailPage() {
                 {Boolean(order.archivedAt) && canDeleteOrders ? (
                   <DropdownMenuItem
                     variant="destructive"
-                    disabled={!isEligibleForDelete || deleteOrder.isPending}
+                    disabled={deleteOrder.isPending}
                     onClick={() => {
                       setDeleteTypedText("");
                       setDeleteOpen(true);
@@ -577,6 +578,8 @@ function OrderDetailPage() {
         </div>
 
         <div className="grid gap-4">
+          {can("finance.read") ? <OrderProfitCard orderId={orderId} orderDate={order.placedAt} canEdit={can("finance.write")} /> : null}
+
           <Card>
             <CardHeader>
               <CardTitle>Customer</CardTitle>
@@ -820,7 +823,7 @@ function OrderDetailPage() {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={`Delete order ${order.number}?`}
-        description={`This permanently deletes ${order.number} and all associated records. This action cannot be undone. Type "${order.number}" to confirm.`}
+        description={`This permanently deletes ${order.number}${invoices.length ? `, including ${invoices.map((i) => i.number).join(", ")}` : ""}, with its payments, refunds, returns and shipments, and takes its sale out of your books. Costs you added stay in Expenses. It cannot be undone. Type "${order.number}" to confirm.`}
         confirmLabel="Delete order"
         confirmDisabled={deleteTypedText.trim() !== order.number}
         pending={deleteOrder.isPending}

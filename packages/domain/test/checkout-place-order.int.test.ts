@@ -120,7 +120,7 @@ describe("End-to-End Checkout Place Order", () => {
     const result1 = await placeOrder(rt, ctx, checkoutInput);
 
     expect(result1.success).toBe(true);
-    expect(result1.orderNumber).toBe("ORD-00001");
+    expect(result1.orderNumber).toMatch(/^ORD-[23456789A-Z]{6}$/);
     expect(result1.paymentMethod).toBe("cod");
     expect(result1.codToken).toBeDefined();
     expect(result1.orderToken).toBeDefined();
@@ -130,7 +130,7 @@ describe("End-to-End Checkout Place Order", () => {
     await withTenant(rwDb.db, tenantId, async (tx) => {
       const [order] = await tx.select().from(orders).where(eq(orders.id, result1.orderId));
       expect(order).toBeDefined();
-      expect(order?.number).toBe("ORD-00001");
+      expect(order?.number).toBe(result1.orderNumber);
       expect(order?.status).toBe("pending");
       expect(order?.paymentStatus).toBe("cod_pending");
       expect(order?.email).toBe("buyer@example.com");
@@ -156,7 +156,7 @@ describe("End-to-End Checkout Place Order", () => {
     // 3. Idempotent duplicate submit: returns exact same order, does NOT increment number, does NOT reserve more stock
     const result2 = await placeOrder(rt, ctx, checkoutInput);
     expect(result2.orderId).toBe(result1.orderId);
-    expect(result2.orderNumber).toBe("ORD-00001");
+    expect(result2.orderNumber).toBe(result1.orderNumber);
 
     await withTenant(rwDb.db, tenantId, async (tx) => {
       const [inv] = await tx.select().from(inventoryLevels).where(eq(inventoryLevels.variantId, variantId));
@@ -225,7 +225,7 @@ describe("End-to-End Checkout Place Order", () => {
     const firstOrderId = results[0]?.orderId;
     const firstOrderNumber = results[0]?.orderNumber;
     expect(firstOrderId).toBeDefined();
-    expect(firstOrderNumber).toBe("ORD-00002");
+    expect(firstOrderNumber).toMatch(/^ORD-[23456789A-Z]{6}$/);
 
     for (const res of results) {
       expect(res.success).toBe(true);

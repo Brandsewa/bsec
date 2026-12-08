@@ -287,7 +287,6 @@ export async function provisionTenant(
             ...(biz.pincode?.trim() ? { pincode: biz.pincode.trim() } : {}),
           }
         : null;
-    const orderPrefix = `#${slug.slice(0, 3).toUpperCase()}-`;
     const isIndia = country === "IN";
     await tx.insert(schema.storeSettings).values({
       tenantId,
@@ -300,7 +299,7 @@ export async function provisionTenant(
       weightUnit,
       supportEmail: ownerEmail,
       supportPhone: input.owner.phone ?? null,
-      orderPrefix,
+      orderPrefix: "",
       checkout: {
         cod: { enabled: isIndia, feePaise: 0 },
         tax: {

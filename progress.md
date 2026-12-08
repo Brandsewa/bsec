@@ -4,6 +4,7 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 
 ## In flight
 
+- Claude · `feat/order-backdate-costs-delete` · back-dated orders, short order IDs, order costs and profit card, delete any archived order (ADR-061) · 2026-12-08
 - Claude · `feat/digital-products` · digital products: files, links, messages, licence keys (docs/DIGITAL-PRODUCTS-PLAN.md, ADR-060) · 2026-12-06
 - Claude · `fix/digital-checkout-and-files` · digital products follow-up: checkout error, multi-link and rich messages, delivery email, file-type limits · 2026-12-07
 - Claude · `feat/wishlist` · wishlist, insights, alerts and sharing (docs/WISHLIST-PLAN.md) · 2026-12-05

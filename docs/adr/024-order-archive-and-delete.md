@@ -1,6 +1,6 @@
 # ADR-024: Order archive vs permanent delete and Returns as a full page
 
-- **Status:** Accepted
+- **Status:** Accepted (the delete refusal checks in section 2 are superseded by ADR-061)
 - **Date:** 2026-10-08
 - **Plan reference:** `docs/ADMIN-IMPROVEMENTS-PLAN.md` §4 (SE-1 / SE-2)
 

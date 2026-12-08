@@ -110,6 +110,7 @@ export * from "./orders/pricing.ts";
 export * from "./orders/manual-lifecycle.ts";
 export * from "./orders/return-photos.ts";
 export * from "./admin/orders.ts";
+export * from "./admin/order-profit.ts";
 export * from "./admin/order-settings.ts";
 export * from "./admin/order-settings-config.ts";
 export * from "./admin/checkout-config.ts";

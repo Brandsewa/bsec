@@ -11,7 +11,7 @@
  * 7. materializeRecurringExpenses: catch-up due recurring template copies (<= 12 per tick).
  */
 
-import { and, desc, eq, gte, ilike, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { schema, withTenant, type DbHandle } from "@bs/db";
 import { addRecurringInterval, firstRecurringDue, type RecurringInterval, type ExpenseItem } from "@bs/contracts";
 import { assertPermission, type TenantContext } from "../context.ts";
@@ -42,6 +42,8 @@ export interface CreateExpenseOptions {
   payee?: string | undefined;
   note?: string | undefined;
   receiptMediaId?: string | undefined;
+  /** Records the expense as a cost of one order. */
+  orderId?: string | undefined;
   recurring?: {
     enabled: boolean;
     interval: "monthly" | "quarterly" | "yearly";
@@ -69,13 +71,37 @@ export interface SettleExpenseOptions {
   note?: string | undefined;
 }
 
+function toExpenseItem(r: typeof schema.expenses.$inferSelect, orderNumber: string | null = null): ExpenseItem {
+  return {
+    id: r.id,
+    templateId: r.templateId,
+    number: `EXP-${r.id.slice(0, 8).toUpperCase()}`,
+    date: r.date,
+    amount: Number(r.amount),
+    currency: r.currency,
+    category: r.category,
+    paidFrom: r.paidFrom,
+    payee: r.payee,
+    note: r.note,
+    receiptMediaId: r.receiptMediaId,
+    settlement: r.settlement as ExpenseItem["settlement"],
+    recurring: r.recurring as ExpenseItem["recurring"],
+    revision: r.revision,
+    orderId: r.orderId,
+    orderNumber,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+  };
+}
+
 export async function listExpenses(
   dbRw: DbHandle,
   ctx: TenantContext,
   opts: ListExpensesFilter = {},
 ) {
   assertPermission(ctx, "finance.read");
-  const limit = Math.min(100, Math.max(1, opts.limit ?? 50));
+  // The API contract caps a page at 100; the higher ceiling is for the CSV export.
+  const limit = Math.min(20_001, Math.max(1, opts.limit ?? 50));
   const offset = Math.max(0, opts.offset ?? 0);
 
   const resolution = resolvePeriod({
@@ -140,24 +166,15 @@ export async function listExpenses(
       .limit(limit)
       .offset(offset);
 
-    const items: ExpenseItem[] = rows.map((r) => ({
-      id: r.id,
-      templateId: r.templateId,
-      number: `EXP-${r.id.slice(0, 8).toUpperCase()}`,
-      date: r.date,
-      amount: Number(r.amount),
-      currency: r.currency,
-      category: r.category,
-      paidFrom: r.paidFrom,
-      payee: r.payee,
-      note: r.note,
-      receiptMediaId: r.receiptMediaId,
-      settlement: r.settlement as ExpenseItem["settlement"],
-      recurring: r.recurring as ExpenseItem["recurring"],
-      revision: r.revision,
-      createdAt: r.createdAt.toISOString(),
-      updatedAt: r.updatedAt.toISOString(),
-    }));
+    const orderIds = rows.flatMap((r) => (r.orderId ? [r.orderId] : []));
+    const orderRows = orderIds.length
+      ? await tx
+          .select({ id: schema.orders.id, number: schema.orders.number })
+          .from(schema.orders)
+          .where(and(eq(schema.orders.tenantId, ctx.tenantId), inArray(schema.orders.id, orderIds)))
+      : [];
+    const numbers = new Map(orderRows.map((o) => [o.id, o.number]));
+    const items = rows.map((r) => toExpenseItem(r, r.orderId ? (numbers.get(r.orderId) ?? null) : null));
 
     return {
       items,
@@ -199,6 +216,15 @@ export async function createExpense(
     : null;
 
   return withTenant(dbRw.db, ctx.tenantId, async (tx) => {
+    if (opts.orderId) {
+      const [order] = await tx
+        .select({ id: schema.orders.id })
+        .from(schema.orders)
+        .where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, opts.orderId)))
+        .limit(1);
+      if (!order) throw new Error("Not Found: Order not found");
+    }
+
     // 1. Post ledger entry strictly (throws on conflict or closed period)
     const postings = expensePostings({
       expense: {
@@ -233,6 +259,7 @@ export async function createExpense(
         receiptMediaId: opts.receiptMediaId ?? null,
         recurring: recurringData,
         note: opts.note ?? null,
+        orderId: opts.orderId ?? null,
         revision: 0,
         createdBy: userId,
       })
@@ -256,27 +283,11 @@ export async function createExpense(
         category: opts.category,
         paidFrom: opts.paidFrom,
         payee: opts.payee ?? null,
+        ...(opts.orderId ? { orderId: opts.orderId } : {}),
       },
     });
 
-    return {
-      id: row.id,
-      templateId: row.templateId,
-      number: `EXP-${row.id.slice(0, 8).toUpperCase()}`,
-      date: row.date,
-      amount: Number(row.amount),
-      currency: row.currency,
-      category: row.category,
-      paidFrom: row.paidFrom,
-      payee: row.payee,
-      note: row.note,
-      receiptMediaId: row.receiptMediaId,
-      settlement: row.settlement as ExpenseItem["settlement"],
-      recurring: row.recurring as ExpenseItem["recurring"],
-      revision: row.revision,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    };
+    return toExpenseItem(row);
   });
 }
 
@@ -412,24 +423,7 @@ export async function updateExpense(
       },
     });
 
-    return {
-      id: updated.id,
-      templateId: updated.templateId,
-      number: `EXP-${updated.id.slice(0, 8).toUpperCase()}`,
-      date: updated.date,
-      amount: Number(updated.amount),
-      currency: updated.currency,
-      category: updated.category,
-      paidFrom: updated.paidFrom,
-      payee: updated.payee,
-      note: updated.note,
-      receiptMediaId: updated.receiptMediaId,
-      settlement: updated.settlement as ExpenseItem["settlement"],
-      recurring: updated.recurring as ExpenseItem["recurring"],
-      revision: updated.revision,
-      createdAt: updated.createdAt.toISOString(),
-      updatedAt: updated.updatedAt.toISOString(),
-    };
+    return toExpenseItem(updated);
   });
 }
 
@@ -588,24 +582,7 @@ export async function settleExpense(
       },
     });
 
-    return {
-      id: updated.id,
-      templateId: updated.templateId,
-      number: `EXP-${updated.id.slice(0, 8).toUpperCase()}`,
-      date: updated.date,
-      amount: Number(updated.amount),
-      currency: updated.currency,
-      category: updated.category,
-      paidFrom: updated.paidFrom,
-      payee: updated.payee,
-      note: updated.note,
-      receiptMediaId: updated.receiptMediaId,
-      settlement: updated.settlement as ExpenseItem["settlement"],
-      recurring: updated.recurring as ExpenseItem["recurring"],
-      revision: updated.revision,
-      createdAt: updated.createdAt.toISOString(),
-      updatedAt: updated.updatedAt.toISOString(),
-    };
+    return toExpenseItem(updated);
   });
 }
 
@@ -685,24 +662,7 @@ export async function unsettleExpense(
       },
     });
 
-    return {
-      id: updated.id,
-      templateId: updated.templateId,
-      number: `EXP-${updated.id.slice(0, 8).toUpperCase()}`,
-      date: updated.date,
-      amount: Number(updated.amount),
-      currency: updated.currency,
-      category: updated.category,
-      paidFrom: updated.paidFrom,
-      payee: updated.payee,
-      note: updated.note,
-      receiptMediaId: updated.receiptMediaId,
-      settlement: null,
-      recurring: updated.recurring as ExpenseItem["recurring"],
-      revision: updated.revision,
-      createdAt: updated.createdAt.toISOString(),
-      updatedAt: updated.updatedAt.toISOString(),
-    };
+    return toExpenseItem(updated);
   });
 }
 

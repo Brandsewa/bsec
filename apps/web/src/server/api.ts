@@ -238,6 +238,7 @@ import {
   verifyStorefrontPassword,
   listAdminOrders,
   getAdminOrderStats,
+  getAdminOrderProfit,
   getAdminOrderDetail,
   estimateAdminDraftOrder,
   createAdminDraftOrder,
@@ -2771,6 +2772,13 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getAdminOrderStats(context.rt, context.tenantCtx);
         }),
+      profit: os.admin.orders.profit
+        .use(requireAdmin)
+        .use(requirePermission("finance.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getAdminOrderProfit(context.rt, context.tenantCtx, input);
+        }),
       get: os.admin.orders.get
         .use(requireAdmin)
         .use(requirePermission("orders.read"))
@@ -4912,7 +4920,7 @@ api.get("/admin/finance/export", async (c) => {
     const isTruncated = res.items.length > MAX_EXPORT_ROWS;
     const slice = res.items.slice(0, MAX_EXPORT_ROWS);
 
-    const headers = ["Number", "Date", "Category", "Paid From", "Payee", "Amount (INR)", "Currency", "Settled", "Note"];
+    const headers = ["Number", "Date", "Category", "Paid From", "Payee", "Amount (INR)", "Currency", "Settled", "Note", "Order ID"];
     const rows = [headers.join(",")];
 
     for (const exp of slice) {
@@ -4927,6 +4935,7 @@ api.get("/admin/finance/export", async (c) => {
           escapeCsv(exp.currency),
           escapeCsv(exp.settlement ? `Yes (${exp.settlement.settledAt})` : "No"),
           escapeCsv(exp.note),
+          escapeCsv(exp.orderNumber),
         ].join(","),
       );
     }

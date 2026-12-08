@@ -44,7 +44,7 @@ import { useAccess } from "../../lib/use-can.ts";
 // ---------------------------------------------------------------------------------------------------------------
 
 type SavedView = "all" | "unfulfilled" | "unpaid" | "cod_to_confirm" | "rto" | "open" | "closed" | "archived";
-type Sort = "placed_desc" | "placed_asc" | "total_desc" | "total_asc" | "number_desc" | "number_asc";
+type Sort = "placed_desc" | "placed_asc" | "total_desc" | "total_asc";
 
 const VIEWS: ReadonlyArray<{ id: SavedView; label: string }> = [
   { id: "all", label: "All orders" },
@@ -57,25 +57,11 @@ const VIEWS: ReadonlyArray<{ id: SavedView; label: string }> = [
   { id: "archived", label: "Archived" },
 ];
 
-export function isOrderEligibleForDelete(o: {
-  archivedAt?: string | null | undefined;
-  status: string;
-  paymentStatus: string;
-  fulfillmentStatus: string;
-}): boolean {
-  if (!o.archivedAt) return false;
-  if (o.status !== "cancelled" && o.status !== "draft") return false;
-  if (["captured", "paid", "partially_refunded", "refunded"].includes(o.paymentStatus)) return false;
-  if (o.fulfillmentStatus !== "unfulfilled") return false;
-  return true;
-}
 const SORTS: ReadonlyArray<{ id: Sort; label: string }> = [
   { id: "placed_desc", label: "Newest first" },
   { id: "placed_asc", label: "Oldest first" },
   { id: "total_desc", label: "Highest total" },
   { id: "total_asc", label: "Lowest total" },
-  { id: "number_desc", label: "Order # (high to low)" },
-  { id: "number_asc", label: "Order # (low to high)" },
 ];
 const PAYMENT_OPTIONS = [
   ["pending", "Pending"],
@@ -261,9 +247,10 @@ const ASK_COPY: Record<AskKind, { title: string; description: string; confirm: s
   cancel: { title: "Cancel", description: "This stops fulfillment and releases reserved stock. It cannot be undone.", confirm: "Cancel" },
 };
 
-const EXPORT_HEADER = ["Order", "Placed at", "Customer name", "Customer email", "Phone", "Order status", "Payment", "Fulfillment", "Items", "Total", "Currency", "Base Total", "Base Currency"];
+const EXPORT_HEADER = ["Order ID", "Invoice no.", "Placed at", "Customer name", "Customer email", "Phone", "Order status", "Payment", "Fulfillment", "Items", "Total", "Currency", "Base Total", "Base Currency"];
 const exportRow = (o: OrderRow) => [
   o.number,
+  o.invoiceNumber ?? "",
   new Date(o.placedAt).toISOString(),
   o.customerName ?? "",
   o.customerEmail,
@@ -461,10 +448,16 @@ export function OrdersPage() {
   const columns: Column<OrderRow>[] = [
     {
       id: "number",
-      header: "Order",
-      sort: { asc: "number_asc", desc: "number_desc" },
+      header: "Order ID",
       className: "font-medium text-foreground",
       cell: (o) => o.number,
+    },
+    {
+      id: "invoice",
+      header: "Invoice no.",
+      optional: true,
+      className: "whitespace-nowrap text-muted-foreground",
+      cell: (o) => o.invoiceNumber ?? <span aria-label="No invoice yet">—</span>,
     },
     {
       id: "products",
@@ -493,7 +486,12 @@ export function OrdersPage() {
       sort: { asc: "placed_asc", desc: "placed_desc" },
       optional: true,
       className: "text-muted-foreground",
-      cell: (o) => new Date(o.placedAt).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" }),
+      cell: (o) => {
+        const at = new Date(o.placedAt);
+        // Back-dated orders can be from an earlier year, so say which.
+        const year = at.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const };
+        return at.toLocaleString("en-IN", { day: "2-digit", month: "short", ...year, hour: "numeric", minute: "2-digit" });
+      },
     },
     {
       id: "customer",
@@ -580,7 +578,7 @@ export function OrdersPage() {
             toast.success(`Copied ${o.number}`);
           }}
         >
-          <Copy /> Copy order number
+          <Copy /> Copy order ID
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={!ACTIONS.confirm.eligible(o) || bulk.busy} onClick={() => void runAction("confirm", [o])}>
@@ -611,7 +609,7 @@ export function OrdersPage() {
         {Boolean(o.archivedAt) && canDeleteOrders ? (
           <DropdownMenuItem
             variant="destructive"
-            disabled={!isOrderEligibleForDelete(o) || bulk.busy}
+            disabled={bulk.busy}
             onClick={() => askDelete([o])}
           >
             <Trash2 /> Delete order
@@ -676,7 +674,7 @@ export function OrdersPage() {
         <div className="grid grid-cols-1 gap-3">
           <TableToolbar
             searchLabel="Search orders"
-            searchPlaceholder="Search order #, name, email, phone"
+            searchPlaceholder="Search order ID, invoice, name, email, phone"
             searchText={searchText}
             onSearchText={setSearchText}
             filters={filterControls}
@@ -735,7 +733,7 @@ export function OrdersPage() {
                 <Archive className="mr-1.5" /> Archive
               </Button>
             )}
-            {s.view === "archived" && canDeleteOrders && (sel.allResults || sel.picked.some(isOrderEligibleForDelete)) ? (
+            {s.view === "archived" && canDeleteOrders ? (
               <Button
                 variant="destructive"
                 size="sm"
@@ -887,8 +885,8 @@ export function OrdersPage() {
             }
             description={
               singleOrder
-                ? `This permanently deletes ${singleOrder.number} and all associated records. This action cannot be undone. Type "${singleOrder.number}" below to confirm.`
-                : `This permanently deletes eligible archived orders. Any ineligible orders will be skipped. This action cannot be undone. Type "DELETE" below to confirm.`
+                ? `This permanently deletes ${singleOrder.number}${singleOrder.invoiceNumber ? ` and invoice ${singleOrder.invoiceNumber}` : ""}, with its payments, refunds, returns and shipments, and takes its sale out of your books. Costs you added stay in Expenses. It cannot be undone. Type "${singleOrder.number}" below to confirm.`
+                : `This permanently deletes ${deleteConfirm.length} orders with their invoices, payments, refunds, returns and shipments, and takes their sales out of your books. Costs you added stay in Expenses. It cannot be undone. Type "DELETE" below to confirm.`
             }
             confirmLabel={singleOrder ? "Delete order" : `Delete ${deleteConfirm.length} orders`}
             confirmDisabled={deleteTypedText.trim() !== targetText}

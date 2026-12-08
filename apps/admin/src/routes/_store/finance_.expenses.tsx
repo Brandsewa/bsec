@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, useRouteContext } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import {
   Download,
   Paperclip,
@@ -166,6 +166,11 @@ export function ExpensesPage() {
         <div>
           <span className="font-medium">{row.category.replace(/_/g, " ")}</span>
           {row.payee && <p className="text-xs text-muted-foreground">{row.payee}</p>}
+          {row.orderId && row.orderNumber ? (
+            <p className="text-xs">
+              <Link to="/orders/$orderId" params={{ orderId: row.orderId }} className="underline underline-offset-2">Order {row.orderNumber}</Link>
+            </p>
+          ) : null}
           {row.recurring?.enabled && (
             <Badge variant="outline" className="mt-1 text-[10px]">
               Recurring ({row.recurring.interval})
