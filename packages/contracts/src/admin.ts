@@ -4083,6 +4083,7 @@ export const adminContract = {
           items: z.array(
             z.object({
               id: z.string().uuid(),
+              imageUrl: z.string().nullable().optional(),
               productTitle: z.string(),
               variantTitle: z.string().nullable().optional(),
               sku: z.string().nullable().optional(),

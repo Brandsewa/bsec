@@ -159,3 +159,23 @@ describe("order costs and profit", () => {
     await expect(getAdminOrderProfit(rt, noFinance, { id: created.orderId })).rejects.toThrow(/finance\.read/);
   });
 });
+
+describe("order line pictures", () => {
+  it("gives each line the product's first picture, and none when there is no picture", async () => {
+    const created = await createAdminDraftOrder(rt, ctx, order());
+    expect((await getAdminOrderDetail(rt, ctx, { id: created.orderId })).items[0]!.imageUrl).toBeNull();
+
+    process.env.MEDIA_PUBLIC_URL = "https://media.example.test";
+    await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+      const [variant] = await tx.select().from(schema.variants).where(eq(schema.variants.id, variantId));
+      for (const [key, position] of [["second.jpg", 1], ["first.jpg", 0]] as const) {
+        const [media] = await tx.insert(schema.media).values({ tenantId: ctx.tenantId, storageKey: key, mime: "image/jpeg", bytes: 1 }).returning();
+        await tx.insert(schema.productMedia).values({ tenantId: ctx.tenantId, productId: variant!.productId, mediaId: media!.id, position });
+      }
+    });
+
+    const detail = await getAdminOrderDetail(rt, ctx, { id: created.orderId });
+    expect(detail.items[0]!.imageUrl).toBe("https://media.example.test/first.jpg");
+    delete process.env.MEDIA_PUBLIC_URL;
+  });
+});

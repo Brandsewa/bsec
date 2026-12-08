@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, getTableColumns, gte, inArray, like, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, isNull, like, lt, notInArray, or, sql } from "drizzle-orm";
+import { publicMediaUrl } from "../media/storage.ts";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { schema, withTenant, QUEUE_NAMES, type Db } from "@bs/db";
 import { postLedgerEntries, type LedgerPosting } from "../finance/ledger.ts";
@@ -326,6 +327,25 @@ export async function getAdminOrderDetail(
       .from(schema.fulfillments)
       .where(eq(schema.fulfillments.orderId, input.id));
 
+    // One picture per line: the variant's own photo first, else the product's first one.
+    const photos = await tx
+      .select({ itemId: schema.orderItems.id, key: schema.media.storageKey })
+      .from(schema.orderItems)
+      .innerJoin(schema.variants, and(eq(schema.variants.tenantId, schema.orderItems.tenantId), eq(schema.variants.id, schema.orderItems.variantId)))
+      .innerJoin(
+        schema.productMedia,
+        and(
+          eq(schema.productMedia.tenantId, schema.variants.tenantId),
+          eq(schema.productMedia.productId, schema.variants.productId),
+          or(isNull(schema.productMedia.variantId), eq(schema.productMedia.variantId, schema.orderItems.variantId)),
+        ),
+      )
+      .innerJoin(schema.media, and(eq(schema.media.tenantId, schema.productMedia.tenantId), eq(schema.media.id, schema.productMedia.mediaId)))
+      .where(and(eq(schema.orderItems.tenantId, ctx.tenantId), eq(schema.orderItems.orderId, input.id), like(schema.media.mime, "image/%")))
+      .orderBy(sql`${schema.productMedia.variantId} is null`, asc(schema.productMedia.position));
+    const photoByItem = new Map<string, string>();
+    for (const photo of photos) if (!photoByItem.has(photo.itemId)) photoByItem.set(photo.itemId, photo.key);
+
     const invoices = await tx
       .select()
       .from(schema.invoices)
@@ -390,6 +410,7 @@ export async function getAdminOrderDetail(
       },
       items: items.map((it) => ({
         id: it.id,
+        imageUrl: publicMediaUrl(photoByItem.get(it.id)) ?? null,
         productTitle: it.productTitle,
         variantTitle: it.variantTitle,
         sku: it.sku,
