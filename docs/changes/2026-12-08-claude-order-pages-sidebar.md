@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-08
 - **Agent:** claude
-- **Branch:** `fix/order-pages-customisation` (not merged yet)
+- **Branch:** `fix/order-pages-customisation` (merged in #396, 46ecdb26)
 - **Area:** admin, ui, domain, contracts
 - **Type:** feature
 - **Supersedes:** the layout parts of `2026-12-08-claude-order-header-invoices.md`
@@ -28,6 +28,9 @@ The theme switch is hidden when the sidebar is collapsed. Support sessions show 
 - Real database: order costs and pictures, archive and delete, order phase 1 and invoice suites (29 tests pass).
 - Used in the browser on a local store: order page, create order page (picker, price override, customer search), sidebar; main pages also at 375 px. Keyboard-only and screen reader use were not checked. The e2e suite runs only on `main`.
 - Modern Web Guidance: reuses `@bs/ui` Dialog, Table, InfoTip, DatePicker, CopyableId and Sidebar parts. `legacy-scan` of `apps/admin/src` and `packages/ui/src`: 0 findings.
+
+## After merge
+The `main` run for 46ecdb26 passed every job, including the production deploy. The live store was not opened by the agent. The five branches of this day's order work (#392 to #396) and their worktree were cleaned up.
 
 ## Docs updated
 - [x] `progress.md`; others not needed (no route, table, job or env change)
