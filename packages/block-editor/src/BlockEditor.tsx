@@ -156,6 +156,13 @@ function ThemeIcon() {
 }
 
 
+/** The block that makes a template page what it is. */
+const MAIN_BLOCKS: Partial<Record<EditorPageKind, readonly string[]>> = {
+  blogArchive: ["BlogListing"],
+  marketingBlogArchive: ["BlogListing"],
+  collection: ["CollectionProducts", "CollectionListing"],
+};
+
 /** Lives inside Puck so the editor can reach Puck's own state and dispatch (used to wrap a newly dropped widget). */
 type PuckGetter = ReturnType<typeof useGetPuck>;
 function PuckBridge({ onReady }: { onReady: (get: PuckGetter) => void }) {
@@ -272,6 +279,8 @@ export function BlockEditor({ title, initialBlocks: initialFromProps, host, them
     [themeTokens, onThemeTokensChange, themeSettingsDisabled, themeSettingsNote],
   );
   const initialData = useMemo(() => documentToPuck({ version: 1, blocks: initialBlocks }), [initialBlocks]);
+  // An archive template opens with its listing selected, so its settings are on the right without hunting for them.
+  const mainBlockIndex = initialBlocks.findIndex((b) => MAIN_BLOCKS[pageKind ?? "custom"]?.includes(b.type));
 
   // Refresh store data (products, images) only when what the widgets show actually changes.
   useEffect(() => {
@@ -434,6 +443,7 @@ export function BlockEditor({ title, initialBlocks: initialFromProps, host, them
               // Open on the Desktop preview, scaled to fit the editor, rather than at whatever width the pane happens to be.
               viewports: { current: DEFAULT_VIEWPORT, controlsVisible: true, options: [...VIEWPORTS] },
               ...(plugins ? { plugin: { current: "blocks" } } : {}),
+              ...(mainBlockIndex >= 0 ? { itemSelector: { index: mainBlockIndex, zone: "root:default-zone" } } : {}),
             }}
             {...(plugins ? { plugins } : {})}
             headerTitle={title}
