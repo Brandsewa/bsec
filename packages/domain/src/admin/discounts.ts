@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { parseDiscountAppliesTo, parseDiscountEligibility, parseDiscountRules, type DiscountAppliesTo, type DiscountEligibility, type DiscountRules } from "@bs/contracts/discount-rules";
 import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
@@ -233,6 +233,23 @@ export async function listAdminDiscounts(
   });
 }
 
+/** A code names one discount in a store. Say which one holds it, instead of failing on the unique index. */
+async function assertCodeFree(tx: Tx, ctx: TenantContext, code: string, exceptId?: string): Promise<void> {
+  const wanted = code.toUpperCase();
+  const [other] = await tx
+    .select({ id: schema.discounts.id, title: schema.discounts.title })
+    .from(schema.discounts)
+    .where(and(eq(schema.discounts.tenantId, ctx.tenantId), sql`upper(${schema.discounts.code}) = ${wanted}`, ...(exceptId ? [ne(schema.discounts.id, exceptId)] : [])))
+    .limit(1);
+  if (other) throw new Error(`Conflict: The code ${wanted} is already used by the discount "${other.title}". Choose a different code.`);
+  const [generated] = await tx
+    .select({ id: schema.discountCodes.id })
+    .from(schema.discountCodes)
+    .where(and(eq(schema.discountCodes.tenantId, ctx.tenantId), eq(schema.discountCodes.code, wanted)))
+    .limit(1);
+  if (generated) throw new Error(`Conflict: The code ${wanted} is already one of your generated codes. Choose a different code.`);
+}
+
 export async function createAdminDiscount(
   rt: Runtime,
   ctx: TenantContext,
@@ -262,10 +279,7 @@ export async function createAdminDiscount(
     const rules: DiscountRules = input.rules ?? {};
     const eligibility: DiscountEligibility = input.customerEligibility ?? { type: "all" };
     await assertDiscountSetup(tx, ctx, { type: input.type, value: input.value, appliesTo, rules, eligibility, hasCode: Boolean(input.code), usesCodeList: input.usesCodeList === true });
-    if (input.code) {
-      const [clash] = await tx.select({ id: schema.discountCodes.id }).from(schema.discountCodes).where(and(eq(schema.discountCodes.tenantId, ctx.tenantId), eq(schema.discountCodes.code, input.code.toUpperCase()))).limit(1);
-      if (clash) throw new Error("Bad Request: that code is already one of your generated codes");
-    }
+    if (input.code) await assertCodeFree(tx, ctx, input.code);
     const [created] = await tx
       .insert(schema.discounts)
       .values({
@@ -412,6 +426,7 @@ export async function updateAdminDiscount(
         usesCodeList: current.usesCodeList,
       });
     }
+    if (input.code) await assertCodeFree(tx, ctx, input.code, id);
     const [updated] = await tx
       .update(schema.discounts)
       .set({

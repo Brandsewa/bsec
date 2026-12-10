@@ -282,11 +282,17 @@ body[data-wishlist] .bs-wish-buy { width: 3rem; height: 3rem; border: 1px solid 
     .bs-select { display: flex; align-items: flex-end; justify-content: space-between; min-block-size: 3rem; }
     .bs-select::picker-icon { display: none; }
     .bs-select::picker(select) { margin-block-start: 4px; padding: 4px; border: 1px solid color-mix(in srgb, var(--color-foreground, #0f172a) 14%, transparent); border-radius: 12px; background: #ffffff; color: var(--color-foreground, #0f172a); box-shadow: 0 12px 32px rgb(15 23 42 / 0.14); }
-    .bs-select option { padding: 10px 12px; border-radius: 8px; cursor: pointer; }
+    .bs-select option { padding: 7px 12px; border-radius: 8px; cursor: pointer; }
     .bs-select option:hover,
     .bs-select option:focus-visible { background: color-mix(in srgb, var(--color-primary, #0f172a) 10%, transparent); }
     .bs-select option:checked { font-weight: 600; }
   }
 }
 /* The multi-select's trigger looks like the inputs around it, so it must size like one. */
-summary.bs-field { box-sizing: border-box; }
+summary.bs-field { box-sizing: border-box; outline: none; }
+/* Multi-select: the same soft edge as the other fields. A ring only for keyboard focus, so a mouse pick leaves no dark frame. */
+summary.bs-field:focus:not(:focus-visible) { box-shadow: none; }
+summary.bs-field:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary, #0f172a) 40%, transparent); }
+.bs-multi-menu { border: 1px solid color-mix(in srgb, var(--color-foreground, #0f172a) 14%, transparent); }
+/* The page styles size boxes by their content, which would add the padding on top of each row's height. */
+.bs-multi-menu label { box-sizing: border-box; }

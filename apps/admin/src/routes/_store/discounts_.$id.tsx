@@ -308,7 +308,9 @@ function EditDiscountForm({ discount }: { discount: LoadedDiscount }) {
               <p className="font-mono font-semibold text-foreground">{code || "Automatic discount"}</p>
               <p className="text-muted-foreground">
                 {kind === "products"
-                  ? scope.target === "products"
+                  ? scope.target === "all"
+                    ? "On every product"
+                    : scope.target === "products"
                     ? `On ${scope.products.length} chosen product${scope.products.length === 1 ? "" : "s"}`
                     : `On ${scope.collectionIds.length} chosen collection${scope.collectionIds.length === 1 ? "" : "s"}`
                   : kind === "order"

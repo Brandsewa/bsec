@@ -46,13 +46,18 @@ describe("Floating reviews widget", () => {
     expect(html.match(/aria-hidden="true"><span class="bsb-stars"|aria-hidden="true"/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("draws the full-width layout as still cards under a heading row, each review once", () => {
-    const data = { w: { kind: "reviews", reviews: [review(1), review(2), review(3)] } };
-    const html = render([widget({ layout: "grid", gridColumns: "4", eyebrow: "Reviews" })], data);
+  it("draws the full-width layout as drifting columns under a heading row, following the height setting", () => {
+    const data = { w: { kind: "reviews", reviews: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => review(n)) } };
+    const html = render([widget({ layout: "grid", gridColumns: "3", height: "lg", eyebrow: "Reviews" })], data);
     expect(html).toContain("bsb-rm-top");
-    expect(html).toContain("bsb-rm-cards bsb-rm-cards-4");
-    expect(html).not.toContain("bsb-rm-track");
-    expect(html.match(/class="bsb-rm-card"/g)).toHaveLength(3);
+    expect(html).toContain("bsb-rm-full bsb-rm-h-lg");
+    expect(html).toContain("bsb-rm-wall bsb-rm-cards bsb-rm-cards-3");
+    // three columns plus the one column used on narrow screens
+    expect(html.match(/bsb-rm-lane bsb-rm-col/g)).toHaveLength(3);
+    expect(html.match(/bsb-rm-lane bsb-rm-solo/g)).toHaveLength(1);
+    expect(html.match(/class="bsb-rm-track"/g)).toHaveLength(4);
+    // read out once per column set: 9 across the columns and 9 in the narrow column
+    expect(html.match(/<label class="bsb-rm-card" for="[^"]+">/g)).toHaveLength(18);
     expect(html).toContain('id="rm-w-r1"');
   });
 

@@ -159,3 +159,13 @@ describe("quantity offer wording for shoppers", () => {
     expect(offerHeadline({ ...base, rules }, "INR")).toBe("Buy more, save more: up to 10% off");
   });
 });
+
+describe("the percentage named beside the amount", () => {
+  it("is the reached level's, and is left out for a fixed amount or when a maximum cut it short", () => {
+    const tiers = d({ rules: { tierBy: "quantity", tiers: [{ threshold: 3, value: 5 }, { threshold: 4, value: 10 }] } });
+    expect(run([tiers], cart([line("l1", 3000, 3)])).applications[0]).toMatchObject({ percent: 5, amount: 150 });
+    expect(run([tiers], cart([line("l1", 4000, 4)])).applications[0]).toMatchObject({ percent: 10, amount: 400 });
+    expect(run([d({ type: "fixed", value: 100 })], cart([line("l1", 4000)])).applications[0]?.percent).toBeUndefined();
+    expect(run([d({ value: 50, rules: { maxDiscount: 100 } })], cart([line("l1", 4000)])).applications[0]?.percent).toBeUndefined();
+  });
+});

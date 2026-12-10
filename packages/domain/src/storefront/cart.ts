@@ -60,6 +60,8 @@ export interface CartDiscount {
   type: string;
   /** Goods discount in paise (0 for free shipping). */
   amount: number;
+  /** The percentage behind the amount, when it is one that can be shown ("10% off"). */
+  percent?: number | undefined;
   freeShipping: boolean;
   /** True when it applied by itself (no code typed). */
   automatic: boolean;
@@ -286,6 +288,7 @@ async function loadCartWithItems(
     title: a.title,
     type: a.type,
     amount: a.amount,
+    ...(a.percent !== undefined ? { percent: a.percent } : {}),
     freeShipping: a.freeShipping,
     automatic: a.automatic,
     discountClass: a.discountClass,

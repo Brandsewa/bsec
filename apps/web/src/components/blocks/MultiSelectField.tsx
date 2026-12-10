@@ -47,17 +47,17 @@ export function MultiSelectField({
           <path d="M6 9l6 6 6-6" />
         </svg>
       </summary>
-      <fieldset className="absolute inset-x-0 top-full z-20 m-0 mt-1 max-h-80 min-w-0 overflow-y-auto rounded-xl border border-border bg-white p-1 text-left text-sm text-slate-900 shadow-lg">
+      <fieldset className="bs-multi-menu absolute inset-x-0 top-full z-20 m-0 mt-1 max-h-80 min-w-0 overflow-y-auto rounded-xl bg-white p-1 text-left text-sm text-slate-900 shadow-lg">
         <legend className="sr-only">{label}</legend>
         {choices.map((choice) => (
-          <label key={choice} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 hover:bg-slate-100">
+          <label key={choice} className="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1 hover:bg-slate-100">
             <input
               type="checkbox"
               name={name}
               value={choice}
               checked={selected.includes(choice)}
               onChange={(e) => onChange(e.target.checked ? choices.filter((c) => c === choice || selected.includes(c)) : selected.filter((c) => c !== choice))}
-              className="size-4 accent-primary"
+              className="size-3.5 shrink-0 accent-primary"
             />
             {choice}
           </label>

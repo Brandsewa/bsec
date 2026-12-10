@@ -1,6 +1,6 @@
 import Link from "@/components/storefront/IntentLink.tsx";
 import { BlogCard, type BlogListingOptions } from "@bs/blocks";
-import { ScrollToCurrent } from "./ScrollToCurrent.tsx";
+import { MobileJumpMenu } from "./MobileJumpMenu.tsx";
 import { toBlockBlogPost, type PublicBlogCategory, type PublicBlogList } from "@bs/domain";
 
 /** Blog archive body (ADR-033): heading, category links, post cards and numbered page links. Server component. */
@@ -71,9 +71,33 @@ export function BlogListingSection({
             {intro ? <p className="bsb-muted bsb-blog-intro">{intro}</p> : null}
           </header>
 
+          {/* Phones: one picker (with a bar at the bottom once scrolled past) instead of a row of links. */}
+          {options.showCategories && topLevel.length > 0 ? (
+            <div className="bsb-blog-pick">
+              <MobileJumpMenu title={`Category: ${cat?.name ?? "All"}`} label="Blog categories">
+                <ol>
+                  <li><Link href="/blog" aria-current={!cat ? "page" : undefined}>All</Link></li>
+                  {topLevel.map((c) => (
+                    <li key={c.id}>
+                      <Link href={categoryHref(c.path)} aria-current={cat?.id === c.id ? "page" : undefined}>{c.name}</Link>
+                      {c.children?.length ? (
+                        <ol>
+                          {c.children.map((child) => (
+                            <li key={child.id} className="bsb-bp-toc-sub">
+                              <Link href={categoryHref(child.path)} aria-current={cat?.id === child.id ? "page" : undefined}>{child.name}</Link>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : null}
+                    </li>
+                  ))}
+                </ol>
+              </MobileJumpMenu>
+            </div>
+          ) : null}
+
           {options.showCategories && topLevel.length > 0 ? (
             <nav aria-label="Blog categories" className="bsb-blog-cats">
-              <ScrollToCurrent />
               <Link href="/blog" className="bsb-blog-chip" aria-current={!cat ? "page" : undefined}>All</Link>
               {topLevel.map((c) => (
                 <Link key={c.id} href={categoryHref(c.path)} className="bsb-blog-chip" aria-current={current?.id === c.id && !cat?.parent ? "page" : undefined}>

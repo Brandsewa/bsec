@@ -7,6 +7,7 @@ import {
   adjustInventory,
   applyCartDiscount,
   createAdminDiscount,
+  updateAdminDiscount,
   createCollection,
   generateDiscountCodes,
   getAdminDiscountStats,
@@ -181,6 +182,18 @@ describe("per-customer limit", () => {
     const third = await cartWith(1);
     await applyCartDiscount(rtWeb, ctx, { token: third, code: "ONEEACH" });
     await expect(placeOrder(rtWeb, ctx, buyer(third, "9123456781"))).resolves.toMatchObject({ discountTotal: 1000 });
+  });
+});
+
+describe("a code that is already taken", () => {
+  it("is refused with the name of the discount that holds it, on create and on edit", async () => {
+    await createAdminDiscount(rtWeb, ctx, { code: "TWICE", title: "The first one", type: "percent", value: 7 });
+    await expect(createAdminDiscount(rtWeb, ctx, { code: "twice", title: "Again", type: "percent", value: 8 })).rejects.toThrow(
+      'Conflict: The code TWICE is already used by the discount "The first one"',
+    );
+    const other = await createAdminDiscount(rtWeb, ctx, { code: "OTHERONE", title: "Another", type: "percent", value: 8 });
+    await expect(updateAdminDiscount(rtWeb, ctx, { id: other.id, code: "TWICE" })).rejects.toThrow("Conflict: The code TWICE is already used");
+    await expect(updateAdminDiscount(rtWeb, ctx, { id: other.id, code: "OTHERONE" })).resolves.toMatchObject({ id: other.id });
   });
 });
 

@@ -6,6 +6,7 @@ import type { StorefrontCart } from "@bs/domain";
 import { CartItemRow } from "./CartItemRow.tsx";
 import { FreeItemRow } from "./FreeItemRow.tsx";
 import { cartRows } from "./cart-rows.ts";
+import { DiscountLabel } from "./DiscountLabel.tsx";
 import { DiscountCodeBox } from "./DiscountCodeBox.tsx";
 import { priceOrder, toPricingDiscounts } from "@bs/domain/pricing";
 import type { CartContentsOptions } from "@bs/blocks";
@@ -168,8 +169,8 @@ export function CartView({ cart: initialCart, options = DEFAULT_CART_CONTENTS_OP
 
             {estimate.discountTotal > 0 && goodsDiscount && (
               <div className="flex justify-between items-center text-sm py-2" data-testid="discount-line">
-                <span className="text-muted-foreground">Discount ({goodsDiscount.automatic ? goodsDiscount.title : goodsDiscount.code})</span>
-                <span className="font-semibold text-emerald-700">−{money(estimate.discountTotal)}</span>
+                <span className="min-w-0 text-muted-foreground"><DiscountLabel discounts={cart.discounts} /></span>
+                <span className="shrink-0 whitespace-nowrap pl-2 font-semibold text-emerald-700">−{money(estimate.discountTotal)}</span>
               </div>
             )}
 
