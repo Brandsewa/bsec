@@ -3438,11 +3438,13 @@ export const adminContract = {
           items: z.array(
             z.object({
               id: z.string().uuid(),
+              reference: z.string(),
               formName: z.string(),
               name: z.string(),
               email: z.string(),
               phone: z.string().nullable(),
               choice: z.string().nullable(),
+              choiceLabel: z.string().nullable(),
               message: z.string().nullable(),
               recipientEmail: z.string().nullable(),
               status: z.enum(["new", "read", "archived"]),

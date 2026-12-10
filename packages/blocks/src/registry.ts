@@ -1445,7 +1445,7 @@ export const ProductCouponsBlock: BlockDefinition<ProductCouponsProps> = {
 
 /**
  * Simple contact form: name and email always, and optionally a phone number, a dropdown list and a message. Submissions land in
- * the store admin inbox (Form submissions); `recipientEmail` records where they are meant to be sent (empty = the store's admin email).
+ * the store admin inbox (Form submissions) and are emailed to the owner and admins; `recipientEmail` is one more address for this form.
  * It can be switched off without removing the block.
  */
 export const ContactFormSchema = z.object({
@@ -1464,6 +1464,8 @@ export const ContactFormSchema = z.object({
   phoneRequired: z.boolean().default(false),
   showDropdown: z.boolean().default(false),
   dropdownLabel: z.string().max(60).default("Topic"),
+  /** Whether a visitor may pick several choices from the dropdown. */
+  dropdownMultiple: z.boolean().default(false),
   /** The dropdown choices, separated by commas. */
   dropdownOptions: z.string().max(600).default("General question, Order support, Wholesale"),
   showMessage: z.boolean().default(true),

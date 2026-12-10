@@ -272,3 +272,19 @@ body[data-wishlist] .bs-wish-buy { width: 3rem; height: 3rem; border: 1px solid 
 .bs-wish-status { position: fixed; left: 50%; bottom: calc(var(--bottom-nav-h, 0px) + 5rem); translate: -50% 0; z-index: 70; padding: 0.5rem 1rem; border-radius: 9999px; background: #0f172a; color: #fff; font-size: 0.875rem; pointer-events: none; }
 .bs-wish-status:empty { padding: 0; }
 .bs-wish-action { background: var(--bs-btn-bg, var(--color-primary, #0f172a)); color: var(--bs-btn-fg, var(--color-primary-foreground, #fff)); cursor: pointer; }
+
+/* Form dropdowns: the browser's own list restyled where it can be (customizable select). Touch devices keep their native
+   picker, and browsers without support keep the ordinary list. */
+@supports (appearance: base-select) {
+  @media (pointer: fine) {
+    .bs-select,
+    .bs-select::picker(select) { appearance: base-select; }
+    .bs-select { display: flex; align-items: flex-end; justify-content: space-between; min-block-size: 3rem; }
+    .bs-select::picker-icon { display: none; }
+    .bs-select::picker(select) { margin-block-start: 4px; padding: 4px; border: 1px solid color-mix(in srgb, var(--color-foreground, #0f172a) 14%, transparent); border-radius: 12px; background: #ffffff; color: var(--color-foreground, #0f172a); box-shadow: 0 12px 32px rgb(15 23 42 / 0.14); }
+    .bs-select option { padding: 10px 12px; border-radius: 8px; cursor: pointer; }
+    .bs-select option:hover,
+    .bs-select option:focus-visible { background: color-mix(in srgb, var(--color-primary, #0f172a) 10%, transparent); }
+    .bs-select option:checked { font-weight: 600; }
+  }
+}

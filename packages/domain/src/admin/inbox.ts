@@ -35,7 +35,7 @@ export async function listAdminFormSubmissions(rt: Runtime, ctx: TenantContext, 
       eq(schema.formSubmissions.tenantId, ctx.tenantId),
       input.status ? eq(schema.formSubmissions.status, input.status) : sql`${schema.formSubmissions.status} <> 'archived'`,
       input.search?.trim()
-        ? sql`(${schema.formSubmissions.name} ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.email}::text ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.message} ILIKE ${`%${input.search.trim()}%`})`
+        ? sql`(${schema.formSubmissions.name} ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.email}::text ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.message} ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.reference} ILIKE ${`%${input.search.trim().replace(/^#/, "")}%`})`
         : undefined,
     );
     const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.formSubmissions).where(where);
@@ -47,11 +47,13 @@ export async function listAdminFormSubmissions(rt: Runtime, ctx: TenantContext, 
     return {
       items: rows.map((r) => ({
         id: r.id,
+        reference: r.reference,
         formName: r.formName,
         name: r.name,
         email: r.email as string,
         phone: r.phone,
         choice: r.choice,
+        choiceLabel: r.choiceLabel,
         message: r.message,
         recipientEmail: r.recipientEmail,
         status: r.status as "new" | "read" | "archived",

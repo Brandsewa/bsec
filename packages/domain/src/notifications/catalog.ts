@@ -103,6 +103,17 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventDef[] = [
     variables: ["order.number"],
   },
   {
+    key: "store_form_submission",
+    audience: "store",
+    category: "Forms",
+    label: "New form submission",
+    description: "Emails what a visitor sent through a form on your store. Add other addresses below to copy them in.",
+    locked: false,
+    channels: { in_app: true, email: true },
+    tab: "system",
+    storeRoles: OWNERS,
+  },
+  {
     key: "billing_failed",
     audience: "store",
     category: "Billing",
