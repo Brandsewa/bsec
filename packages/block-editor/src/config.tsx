@@ -924,7 +924,7 @@ export const BLOCK_SPECS: Record<BlockType, Spec> = {
           eyebrow: text("Small line above the heading (empty hides it)"),
           title: text("Heading"),
           description: area("Description under the heading"),
-          layout: select("Layout", { split: "Split: heading beside moving reviews", grid: "Full width: heading row, review cards below" }),
+          layout: select("Layout", { split: "Split: heading beside moving reviews", grid: "Full width: heading row, moving review cards below" }),
           gridColumns: select("Full width: cards per row on desktop", { "3": "3", "4": "4" }),
           textSide: select("Split: heading side", { right: "Right (reviews on the left)", left: "Left (reviews on the right)" }),
           imageMediaId: mediaField("Split: picture under the buttons (optional, fills the column height)") as Field,
@@ -958,9 +958,9 @@ export const BLOCK_SPECS: Record<BlockType, Spec> = {
         id: "motion",
         title: "Movement and size",
         fields: {
-          columns: select("Columns of reviews", { "2": "Two", "1": "One" }),
+          columns: select("Split: columns of reviews", { "2": "Two", "1": "One" }),
           speed: select("Speed", { slow: "Slow", medium: "Medium", fast: "Fast" }),
-          height: select("Height", { sm: "Short", md: "Medium", lg: "Tall" }),
+          height: select("Carousel height", { sm: "Short", md: "Medium", lg: "Tall" }),
         },
       },
       {

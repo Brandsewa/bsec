@@ -3,6 +3,7 @@ import React from "react";
 import type { StorefrontCart } from "@bs/domain";
 import { priceOrder, toPricingDiscounts, type CheckoutTaxEstimate } from "@bs/domain/pricing";
 import { cartRows, weightLabel } from "@/components/cart/cart-rows.ts";
+import { DiscountLabel } from "@/components/cart/DiscountLabel.tsx";
 import { DiscountCodeBox } from "@/components/cart/DiscountCodeBox.tsx";
 import { useMoney, useMarket } from "@/components/market/MarketProvider.tsx";
 
@@ -85,8 +86,8 @@ export function OrderSummary({ cart, shippingPaise = 0, codFeePaise = 0, tax, on
         </div>
         {pricing.discountTotal > 0 && goodsDiscount && (
           <div className="flex justify-between text-muted-foreground" data-testid="discount-line">
-            <span>Discount ({goodsDiscount.automatic ? goodsDiscount.title : goodsDiscount.code})</span>
-            <span className="font-semibold text-emerald-700">−{money(pricing.discountTotal)}</span>
+            <span className="min-w-0"><DiscountLabel discounts={cart.discounts} /></span>
+            <span className="shrink-0 whitespace-nowrap pl-2 font-semibold text-emerald-700">−{money(pricing.discountTotal)}</span>
           </div>
         )}
         {codFeePaise > 0 && (

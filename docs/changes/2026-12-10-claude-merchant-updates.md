@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-10
 - **Agent:** claude
-- **Branch:** `feat/merchant-updates-dec10` (not merged yet)
+- **Branch:** `feat/merchant-updates-dec10` (merged in #398, bea720b8)
 - **Area:** db, domain, contracts, web, admin, blocks, block-editor, ui, content-admin
 - **Type:** feature
 - **Supersedes:** none

@@ -1617,11 +1617,14 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
 .bsb-blog-chip { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.875rem; border-radius: 9999px; background: var(--s); color: inherit; font-size: 0.875rem; text-decoration: none; }
 .bsb-blog-chip:hover { opacity: 0.7; }
 .bsb-blog-chip[aria-current="page"] { background: var(--p); color: var(--pf); }
-/* Phones: one row that swipes sideways instead of a stack of pills (the page itself never scrolls sideways). */
+/* Phones: the row of category links gives way to the picker used for a post's table of contents. */
+.bsb-blog-pick { display: none; }
+.bsb-blog-pick a[aria-current="page"] { font-weight: 700; opacity: 1; }
 @media (max-width: 639px) {
-  .bsb-blog-cats { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding-block: 2px; }
-  .bsb-blog-cats::-webkit-scrollbar { display: none; }
-  .bsb-blog-cats > * { flex: none; white-space: nowrap; scroll-snap-align: start; }
+  .bsb-blog-pick { display: block; }
+  .bsb-blog-pick .bsb-bp-toc-m { margin-bottom: 0; }
+  .bsb-blog-pick .bsb-bp-toc-sub a { padding-left: 0.75rem; }
+  .bsb-blog-cats { display: none; }
 }
 .bsb-blog-chip-sep { color: var(--m); }
 .bsb-blog-feature { margin-bottom: 2.5rem; }
@@ -1701,18 +1704,26 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
 .bsb-rm-pop-card { position: relative; margin: 0; width: min(100%, 34rem); max-height: 85vh; overflow-y: auto; padding: 1.75rem; border-radius: calc(var(--r) * 2); background: var(--bg); color: var(--t); display: flex; flex-direction: column; gap: 0.75rem; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); }
 .bsb-rm-pop-x { position: absolute; top: 0.6rem; right: 0.8rem; font-size: 1.6rem; line-height: 1; cursor: pointer; opacity: 0.6; }
 .bsb-rm-pop-x:hover { opacity: 1; }
-/* Full-width layout: heading left and description right, then still cards. Columns follow the room the block has. */
+/* Full-width layout: heading left and description right, then drifting columns of short cards (the same wall as the
+   split layout, so height, speed, pause and reduced motion behave alike). Narrow: one column with every review. */
 .bsb-rm-full { container-type: inline-size; display: flex; flex-direction: column; gap: 2rem; }
 .bsb-rm-top { display: grid; gap: 1rem; }
-.bsb-rm-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-@container (min-width: 36rem) { .bsb-rm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.bsb-rm-cards .bsb-rm-col { display: none; }
+.bsb-rm-cards .bsb-rm-body { -webkit-line-clamp: 2; line-clamp: 2; }
+.bsb-rm-full:has(.bsb-rm-pop-toggle:checked) .bsb-rm-track { animation-play-state: paused; }
+@container (min-width: 36rem) {
+  .bsb-rm-cards-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bsb-rm-cards-3 .bsb-rm-col { display: block; }
+  .bsb-rm-cards-3 .bsb-rm-solo { display: none; }
+}
 @container (min-width: 48rem) {
   .bsb-rm-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3rem; align-items: end; }
   .bsb-rm-top .bsb-rm-lower { align-items: flex-end; text-align: end; }
 }
-@container (min-width: 60rem) {
-  .bsb-rm-cards-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (min-width: 48rem) {
   .bsb-rm-cards-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .bsb-rm-cards-4 .bsb-rm-col { display: block; }
+  .bsb-rm-cards-4 .bsb-rm-solo { display: none; }
 }
 .bsb-rm-body.bsb-rm-body-full { display: block; -webkit-line-clamp: unset; overflow: visible; font-size: 1rem; white-space: pre-line; }
 .bsb-rm-pop-link { align-self: flex-start; }

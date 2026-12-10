@@ -144,28 +144,38 @@ export function ReviewsMarqueeView({ props, ctx }: A<R.ReviewsMarqueeProps>): Re
       ) : null}
     </div>
   );
+  // One drifting column: the cards, then the same cards again so the loop has no jump. Short columns are filled by
+  // repeating their reviews; every repeat is hidden from screen readers and from reduced-motion visitors.
+  const lane = (items: BlockReview[], li: number, minCards = 0, className?: string) => {
+    const filled = Array.from({ length: Math.max(items.length, minCards) }, (_, i) => items[i % items.length] as BlockReview);
+    return (
+      <div key={li} className={cx("bsb-rm-lane", className)}>
+        <div className="bsb-rm-track" style={{ "--rm-dur": `${Math.round(base * (1 + li * 0.25) * Math.max(1, filled.length / 4))}s` } as CSSProperties}>
+          {filled.map((r, i) => <ReviewCard key={`${r.id}-${i}`} r={r} props={props} hidden={i >= items.length} uid={uidOf(r)} />)}
+          {filled.map((r, i) => <ReviewCard key={`${r.id}-${i}-dup`} r={r} props={props} hidden uid={uidOf(r)} />)}
+        </div>
+      </div>
+    );
+  };
+  const none = <p className="bsb-muted">No reviews to show yet.</p>;
   const wall =
     reviews.length === 0 ? (
-      <p className="bsb-muted">No reviews to show yet.</p>
+      none
     ) : (
       <div className={cx("bsb-rm-wall", lanes.length === 2 && "bsb-rm-two")} role="region" aria-label="Customer reviews" tabIndex={0}>
-        {lanes.map((lane, li) => (
-          <div key={li} className="bsb-rm-lane">
-            <div className="bsb-rm-track" style={{ "--rm-dur": `${Math.round(base * (1 + li * 0.25) * Math.max(1, lane.length / 4))}s` } as CSSProperties}>
-              {lane.map((r) => <ReviewCard key={r.id} r={r} props={props} hidden={false} uid={uidOf(r)} />)}
-              {lane.map((r) => <ReviewCard key={`${r.id}-dup`} r={r} props={props} hidden uid={uidOf(r)} />)}
-            </div>
-          </div>
-        ))}
+        {lanes.map((items, li) => lane(items, li))}
       </div>
     );
 
   const popups = reviews.map((r) => <ReviewPopup key={r.id} r={r} props={props} uid={uidOf(r)} />);
   if (props.layout === "grid") {
+    const gridCols = Math.min(Number(props.gridColumns), reviews.length);
+    // Short cards: a column needs about this many to stay filled at the tallest height.
+    const MIN_CARDS = 6;
     return (
       <section className={cx("bsb bs-block-reviews-marquee bsb-py-lg", `bsb-tone-${props.tone}`)}>
         <div className="bsb-w bsb-w-wide">
-          <div className="bsb-rm-full">
+          <div className={cx("bsb-rm-full", `bsb-rm-h-${props.height}`)}>
             <div className="bsb-rm-top">
               <div className="bsb-rm-titleblock">
                 {props.eyebrow ? <p className="bsb-rm-eyebrow">{props.eyebrow}</p> : null}
@@ -183,10 +193,12 @@ export function ReviewsMarqueeView({ props, ctx }: A<R.ReviewsMarqueeProps>): Re
               ) : null}
             </div>
             {reviews.length === 0 ? (
-              <p className="bsb-muted">No reviews to show yet.</p>
+              none
             ) : (
-              <div className={cx("bsb-rm-cards", `bsb-rm-cards-${props.gridColumns}`)} role="region" aria-label="Customer reviews">
-                {reviews.map((r) => <ReviewCard key={r.id} r={r} props={props} hidden={false} uid={uidOf(r)} />)}
+              <div className={cx("bsb-rm-wall bsb-rm-cards", `bsb-rm-cards-${props.gridColumns}`)} role="region" aria-label="Customer reviews" tabIndex={0}>
+                {Array.from({ length: gridCols }, (_, li) => lane(reviews.filter((_, i) => i % gridCols === li), li, MIN_CARDS, "bsb-rm-col"))}
+                {/* Narrow screens: one column carrying every review, instead of dropping the other columns. */}
+                {lane(reviews, gridCols, MIN_CARDS, "bsb-rm-solo")}
               </div>
             )}
             {popups}
