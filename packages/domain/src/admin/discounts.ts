@@ -135,6 +135,10 @@ export interface ListDiscountsInput {
   offset?: number | undefined;
 }
 
+function discountLevels(rules: DiscountRules): { by: "quantity" | "subtotal"; top: number } | null {
+  return rules.tiers?.length ? { by: rules.tierBy ?? "subtotal", top: Math.max(...rules.tiers.map((t) => t.value)) } : null;
+}
+
 export async function listAdminDiscounts(
   rt: Runtime,
   ctx: TenantContext,
@@ -190,6 +194,7 @@ export async function listAdminDiscounts(
         type: schema.discounts.type,
         value: schema.discounts.value,
         appliesTo: schema.discounts.appliesTo,
+        rules: schema.discounts.rules,
         usesCodeList: schema.discounts.usesCodeList,
         usageLimit: schema.discounts.usageLimit,
         usedCount: schema.discounts.usedCount,
@@ -213,6 +218,7 @@ export async function listAdminDiscounts(
         type: r.type,
         value: r.value,
         appliesTo: parseDiscountAppliesTo(r.appliesTo) ?? ({ type: "all" } as DiscountAppliesTo),
+        levels: discountLevels(parseDiscountRules(r.rules)),
         usesCodeList: r.usesCodeList,
         usageLimit: r.usageLimit,
         usedCount: r.usedCount,
