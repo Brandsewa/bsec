@@ -288,3 +288,5 @@ body[data-wishlist] .bs-wish-buy { width: 3rem; height: 3rem; border: 1px solid 
     .bs-select option:checked { font-weight: 600; }
   }
 }
+/* The multi-select's trigger looks like the inputs around it, so it must size like one. */
+summary.bs-field { box-sizing: border-box; }

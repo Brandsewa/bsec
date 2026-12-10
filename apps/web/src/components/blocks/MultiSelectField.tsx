@@ -47,7 +47,7 @@ export function MultiSelectField({
           <path d="M6 9l6 6 6-6" />
         </svg>
       </summary>
-      <fieldset className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-border bg-white p-1 text-left text-sm text-slate-900 shadow-lg">
+      <fieldset className="absolute inset-x-0 top-full z-20 m-0 mt-1 max-h-80 min-w-0 overflow-y-auto rounded-xl border border-border bg-white p-1 text-left text-sm text-slate-900 shadow-lg">
         <legend className="sr-only">{label}</legend>
         {choices.map((choice) => (
           <label key={choice} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 hover:bg-slate-100">
