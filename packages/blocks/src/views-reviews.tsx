@@ -160,13 +160,49 @@ export function ReviewsMarqueeView({ props, ctx }: A<R.ReviewsMarqueeProps>): Re
       </div>
     );
 
+  const popups = reviews.map((r) => <ReviewPopup key={r.id} r={r} props={props} uid={uidOf(r)} />);
+  if (props.layout === "grid") {
+    return (
+      <section className={cx("bsb bs-block-reviews-marquee bsb-py-lg", `bsb-tone-${props.tone}`)}>
+        <div className="bsb-w bsb-w-wide">
+          <div className="bsb-rm-full">
+            <div className="bsb-rm-top">
+              <div className="bsb-rm-titleblock">
+                {props.eyebrow ? <p className="bsb-rm-eyebrow">{props.eyebrow}</p> : null}
+                {props.title ? <h2 className="bsb-heading bsb-h-lg">{props.title}</h2> : null}
+              </div>
+              {props.description || buttons.length > 0 ? (
+                <div className="bsb-rm-lower">
+                  {props.description ? <p className="bsb-muted bsb-rm-desc">{props.description}</p> : null}
+                  {buttons.length > 0 ? (
+                    <div className="bsb-rm-btns">
+                      {buttons.map((b) => <a key={b.cls} className={b.cls} href={b.href}>{b.label}</a>)}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+            {reviews.length === 0 ? (
+              <p className="bsb-muted">No reviews to show yet.</p>
+            ) : (
+              <div className={cx("bsb-rm-cards", `bsb-rm-cards-${props.gridColumns}`)} role="region" aria-label="Customer reviews">
+                {reviews.map((r) => <ReviewCard key={r.id} r={r} props={props} hidden={false} uid={uidOf(r)} />)}
+              </div>
+            )}
+            {popups}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className={cx("bsb bs-block-reviews-marquee bsb-py-lg", `bsb-tone-${props.tone}`)}>
       <div className="bsb-w bsb-w-wide">
         <div className={cx("bsb-rm", `bsb-rm-h-${props.height}`, props.textSide === "left" && "bsb-rm-flip")}>
           {wall}
           {head}
-          {reviews.map((r) => <ReviewPopup key={r.id} r={r} props={props} uid={uidOf(r)} />)}
+          {popups}
         </div>
       </div>
     </section>

@@ -1106,6 +1106,10 @@ export const ReviewsMarqueeSchema = z.object({
   imagePlace: z.enum(["below", "above"]).default("below"),
   /** Where the heading block sits next to the reviews. "split" puts the heading on top and the description and buttons at the bottom. */
   textPosition: z.enum(["top", "middle", "bottom", "split"]).default("middle"),
+  /** "split": heading beside moving reviews. "grid": heading row on top, still cards across the full width below. */
+  layout: z.enum(["split", "grid"]).default("split"),
+  /** Grid layout: cards per row on desktop. */
+  gridColumns: z.enum(["3", "4"]).default("3"),
   /** Which side the heading sits on; the moving reviews take the other side. */
   textSide: z.enum(["right", "left"]).default("right"),
   source: z.enum(["latest", "top"]).default("top"),

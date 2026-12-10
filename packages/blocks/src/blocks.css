@@ -1701,6 +1701,19 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
 .bsb-rm-pop-card { position: relative; margin: 0; width: min(100%, 34rem); max-height: 85vh; overflow-y: auto; padding: 1.75rem; border-radius: calc(var(--r) * 2); background: var(--bg); color: var(--t); display: flex; flex-direction: column; gap: 0.75rem; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); }
 .bsb-rm-pop-x { position: absolute; top: 0.6rem; right: 0.8rem; font-size: 1.6rem; line-height: 1; cursor: pointer; opacity: 0.6; }
 .bsb-rm-pop-x:hover { opacity: 1; }
+/* Full-width layout: heading left and description right, then still cards. Columns follow the room the block has. */
+.bsb-rm-full { container-type: inline-size; display: flex; flex-direction: column; gap: 2rem; }
+.bsb-rm-top { display: grid; gap: 1rem; }
+.bsb-rm-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+@container (min-width: 36rem) { .bsb-rm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 48rem) {
+  .bsb-rm-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3rem; align-items: end; }
+  .bsb-rm-top .bsb-rm-lower { align-items: flex-end; text-align: end; }
+}
+@container (min-width: 60rem) {
+  .bsb-rm-cards-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bsb-rm-cards-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .bsb-rm-body.bsb-rm-body-full { display: block; -webkit-line-clamp: unset; overflow: visible; font-size: 1rem; white-space: pre-line; }
 .bsb-rm-pop-link { align-self: flex-start; }
 .bsb-rm-lane { overflow: hidden; }

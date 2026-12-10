@@ -46,6 +46,16 @@ describe("Floating reviews widget", () => {
     expect(html.match(/aria-hidden="true"><span class="bsb-stars"|aria-hidden="true"/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("draws the full-width layout as still cards under a heading row, each review once", () => {
+    const data = { w: { kind: "reviews", reviews: [review(1), review(2), review(3)] } };
+    const html = render([widget({ layout: "grid", gridColumns: "4", eyebrow: "Reviews" })], data);
+    expect(html).toContain("bsb-rm-top");
+    expect(html).toContain("bsb-rm-cards bsb-rm-cards-4");
+    expect(html).not.toContain("bsb-rm-track");
+    expect(html.match(/class="bsb-rm-card"/g)).toHaveLength(3);
+    expect(html).toContain('id="rm-w-r1"');
+  });
+
   it("follows the toggles and the heading side", () => {
     const data = { w: { kind: "reviews", reviews: [review(1)] } };
     const bare = render([widget({ showProduct: false, showVerified: false, showTitle: false })], data);
