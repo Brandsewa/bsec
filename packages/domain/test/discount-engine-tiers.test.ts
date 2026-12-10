@@ -1,3 +1,4 @@
+import { offerHeadline } from "../src/discounts/describe.ts";
 import { describe, expect, it } from "vitest";
 import { evaluateDiscounts, type EngineCart, type EngineDiscount, type EngineLine } from "../src/discounts/engine.ts";
 import { priceOrder, toPricingDiscounts } from "../src/orders/pricing.ts";
@@ -144,5 +145,17 @@ describe("pricing a capped free-shipping discount", () => {
   it("without a cap waives everything", () => {
     const r = priceOrder({ subtotal: 50000, shipping: 15000, codFee: 0, discounts: toPricingDiscounts([{ type: "free_shipping", amount: 0 }]) });
     expect(r).toMatchObject({ shippingDiscount: 15000, shippingTotal: 0 });
+  });
+});
+
+describe("quantity offer wording for shoppers", () => {
+  const base = { type: "percent", value: 0, minSubtotal: null, appliesTo: { type: "all" } };
+  it("names each level", () => {
+    const rules = { tierBy: "quantity", tiers: [{ threshold: 3, value: 5 }, { threshold: 4, value: 10 }] };
+    expect(offerHeadline({ ...base, rules }, "INR")).toBe("Buy 3, get 5% off · Buy 4, get 10% off");
+  });
+  it("sums up long ladders", () => {
+    const rules = { tierBy: "quantity", tiers: [2, 3, 4, 5].map((n) => ({ threshold: n, value: n * 2 })) };
+    expect(offerHeadline({ ...base, rules }, "INR")).toBe("Buy more, save more: up to 10% off");
   });
 });
