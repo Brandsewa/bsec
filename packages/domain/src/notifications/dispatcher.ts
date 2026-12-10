@@ -41,7 +41,7 @@ export interface DispatchResult {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function adminBase(): string {
+export function adminBase(): string {
   const root = process.env.PLATFORM_DOMAIN?.trim() || "bcom.si";
   const local = root.includes("localhost") || root.includes("127.0.0.1");
   const host = process.env.ADMIN_HOST?.trim() || (local ? "localhost:5173" : `admin.${root}`);

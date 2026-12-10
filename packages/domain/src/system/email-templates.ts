@@ -390,6 +390,19 @@ const TEMPLATES: Record<string, Builder> = {
     const text = `Reset your password\n\nWe received a request to reset your password. This link will expire in 1 hour.\n\nReset password: ${resetUrl}\n\nIf you didn't ask to reset your password, you can safely ignore this email.${footerText(brand)}`;
     return { html, text };
   },
+  staff_invite: (brand, data, subject) => {
+    const inviteUrl = String(data.inviteUrl ?? "");
+    const store = String(data.inviteStoreName ?? "");
+    const role = String(data.inviteRole ?? "");
+    const intro = `You have been invited to help manage ${store} as ${role}. This link is for you only and expires in 7 days.`;
+    const html = layout(
+      brand,
+      subject,
+      `${heading("You are invited")}${para(intro)}${button("Accept invitation", inviteUrl)}${para("If you were not expecting this, you can ignore this email.")}`,
+    );
+    const text = `You are invited\n\n${intro}\n\nAccept invitation: ${inviteUrl}\n\nIf you were not expecting this, you can ignore this email.${footerText(brand)}`;
+    return { html, text };
+  },
   password_changed: (brand, _data, subject) => {
     const html = layout(
       brand,

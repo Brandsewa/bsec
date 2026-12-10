@@ -11,6 +11,11 @@ import { startTestDb, type TestDb } from "@bs/db/test-env";
 import { createRuntime, type Runtime } from "../src/runtime.ts";
 import { buildTenantContext, type TenantContext } from "../src/context.ts";
 import { provisionTenant } from "../src/saas/provisioning.ts";
+import { handleStaffInviteEmailJob, type StaffInviteEmailJob } from "../src/admin/invite-email.ts";
+import { updatePlatformEmailSettings } from "../src/platform/email-settings.ts";
+import { setPlatformEmailTransportFactory } from "../src/system/platform-mailer.ts";
+import { seedPlatformStaff } from "@bs/db/test-fixtures";
+import { createLogger } from "../src/logger.ts";
 import { acceptInvitation, inviteStaff, listMemberships, listStoreRoles, setMemberRole } from "../src/admin/team.ts";
 
 let env: TestDb;
@@ -55,6 +60,33 @@ async function addMember(email: string, roleName: string) {
 }
 
 describe("team access (real DB)", () => {
+  it("queues an invitation email with the token encrypted, sends the accept link once, and skips a replaced link", async () => {
+    const platform = createRuntime({ service: "platform", databaseUrl: env.as("app_platform"), poolMax: 2 });
+    const staff = await seedPlatformStaff(platform._db.db, { email: "mail-admin@team-access.test", role: "platform_admin" });
+    await updatePlatformEmailSettings(platform, staff.userId, { provider: "zoho_zeptomail", host: "smtp.example.test", port: 587, secureMode: "starttls", username: "u", password: "p-test", fromEmail: "no-reply@example.test", fromName: "Brand Sewa", enabled: true });
+    const mails: Array<{ to?: string; text?: string }> = [];
+    setPlatformEmailTransportFactory(() => ({ sendMail: async (m: { to?: string; text?: string }) => (mails.push(m), { messageId: "1" }) }) as never);
+    const jobs: StaffInviteEmailJob[] = [];
+    const withJobs: Runtime = { ...rt, _jobs: { isRunning: () => true, stop: async () => {}, send: async (_q: string, data: object) => (jobs.push(data as StaffInviteEmailJob), "job") } };
+
+    const ownerCtx = await ctxFor(ownerId);
+    const role = (await listStoreRoles(rt, ownerCtx)).find((r) => r.name === "store_staff")!;
+    const first = await inviteStaff(withJobs, ownerCtx, { email: "mail-me@team-access.test", roleId: role.id });
+    expect(first.emailQueued).toBe(true);
+    expect(JSON.stringify(jobs[0])).not.toContain(first.token);
+
+    const second = await inviteStaff(withJobs, ownerCtx, { email: "mail-me@team-access.test", roleId: role.id });
+    await handleStaffInviteEmailJob(rt._db.db, createLogger("test"), jobs[0]!);
+    expect(mails).toHaveLength(0);
+    await handleStaffInviteEmailJob(rt._db.db, createLogger("test"), jobs[1]!);
+    await handleStaffInviteEmailJob(rt._db.db, createLogger("test"), jobs[1]!);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]?.to).toBe("mail-me@team-access.test");
+    expect(mails[0]?.text).toContain(`/accept-invite?store=${tenantId}&token=${second.token}`);
+    setPlatformEmailTransportFactory(null);
+    await platform.close();
+  });
+
   it("accepting an invitation writes an audit row naming the role, never the token", async () => {
     const { inviteId } = await addMember("staff-a@team-access.test", "store_admin");
     const rows = await withTenant(rt._db.db, tenantId, (tx) =>

@@ -36,6 +36,8 @@ export const StaffInvitation = z.object({
   /** Only present on the response to creating an invitation: the raw token is shown once and never stored. */
   token: z.string().optional(),
   acceptedAt: z.string().nullable().optional(),
+  /** Only on creation: true when the invitation email was queued for sending. */
+  emailQueued: z.boolean().optional(),
 });
 export type StaffInvitation = z.infer<typeof StaffInvitation>;
 
