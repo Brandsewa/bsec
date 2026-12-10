@@ -1,5 +1,6 @@
 import Link from "@/components/storefront/IntentLink.tsx";
 import { BlogCard, type BlogListingOptions } from "@bs/blocks";
+import { ScrollToCurrent } from "./ScrollToCurrent.tsx";
 import { toBlockBlogPost, type PublicBlogCategory, type PublicBlogList } from "@bs/domain";
 
 /** Blog archive body (ADR-033): heading, category links, post cards and numbered page links. Server component. */
@@ -72,6 +73,7 @@ export function BlogListingSection({
 
           {options.showCategories && topLevel.length > 0 ? (
             <nav aria-label="Blog categories" className="bsb-blog-cats">
+              <ScrollToCurrent />
               <Link href="/blog" className="bsb-blog-chip" aria-current={!cat ? "page" : undefined}>All</Link>
               {topLevel.map((c) => (
                 <Link key={c.id} href={categoryHref(c.path)} className="bsb-blog-chip" aria-current={current?.id === c.id && !cat?.parent ? "page" : undefined}>

@@ -62,6 +62,8 @@ export const QUEUES = [
   { name: "digital.grant", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
   { name: "digital.deliver", options: { retryLimit: 5, retryBackoff: true, retryDelay: 10 } },
   { name: "digital.sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
+  // Staff invitation email: the payload holds the link token encrypted, never in the clear
+  { name: "staff.invite_email", options: { retryLimit: 5, retryBackoff: true, retryDelay: 10 } },
   // Backup freshness check and Better Stack heartbeat (docs/BACKUP-DR-PLAN.md G4)
   { name: "backup.check", options: { retryLimit: 1, retryBackoff: true, retryDelay: 30 } },
 ] as const;
@@ -117,6 +119,7 @@ export const QUEUE_NAMES = {
   MEDIA_BACKFILL_HASHES: "media.backfill_hashes",
   DOMAINS_SWEEP: "domains.sweep",
   SEO_INDEXNOW_SWEEP: "seo.indexnow_sweep",
+  STAFF_INVITE_EMAIL: "staff.invite_email",
   NOTIFICATION_DISPATCH: "notification.dispatch",
   NOTIFICATION_RETENTION_SWEEP: "notification.retention_sweep",
 } as const;

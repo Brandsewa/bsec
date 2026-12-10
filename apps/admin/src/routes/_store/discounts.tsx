@@ -110,6 +110,10 @@ export const Route = createFileRoute("/_store/discounts")({
 
 const benefit = (d: DiscountRow, currency = "INR") => {
   const scope = d.appliesTo.type === "products" ? " on chosen products" : d.appliesTo.type === "collections" ? " on chosen collections" : "";
+  if (d.levels && (d.type === "percent" || d.type === "fixed")) {
+    const most = d.type === "percent" ? `${d.levels.top}%` : formatMoney(d.levels.top, currency);
+    return `Up to ${most} off, ${d.levels.by === "quantity" ? "by items bought" : "by amount spent"}${scope}`;
+  }
   if (d.type === "percent") return `${d.value}% off${scope}`;
   if (d.type === "fixed") return `${formatMoney(d.value, currency)} off${scope}`;
   if (d.type === "free_shipping") return "Free shipping";

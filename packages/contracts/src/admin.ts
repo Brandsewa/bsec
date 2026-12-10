@@ -36,6 +36,8 @@ export const StaffInvitation = z.object({
   /** Only present on the response to creating an invitation: the raw token is shown once and never stored. */
   token: z.string().optional(),
   acceptedAt: z.string().nullable().optional(),
+  /** Only on creation: true when the invitation email was queued for sending. */
+  emailQueued: z.boolean().optional(),
 });
 export type StaffInvitation = z.infer<typeof StaffInvitation>;
 
@@ -3436,11 +3438,13 @@ export const adminContract = {
           items: z.array(
             z.object({
               id: z.string().uuid(),
+              reference: z.string(),
               formName: z.string(),
               name: z.string(),
               email: z.string(),
               phone: z.string().nullable(),
               choice: z.string().nullable(),
+              choiceLabel: z.string().nullable(),
               message: z.string().nullable(),
               recipientEmail: z.string().nullable(),
               status: z.enum(["new", "read", "archived"]),
@@ -5232,6 +5236,8 @@ export const adminContract = {
               value: z.number(),
               /** What it applies to: the whole order, or chosen products / collections. */
               appliesTo: DiscountAppliesTo.default({ type: "all" }),
+              /** For a discount with levels: what they count and the biggest value among them. */
+              levels: z.object({ by: z.enum(["quantity", "subtotal"]), top: z.number() }).nullable().default(null),
               /** Redeemed through a generated list of single-use codes. */
               usesCodeList: z.boolean().default(false),
               usageLimit: z.number().nullable(),

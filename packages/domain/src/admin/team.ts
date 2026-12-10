@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { queueStaffInviteEmail } from "./invite-email.ts";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import {
@@ -33,6 +34,8 @@ export interface StaffInvitationRecord {
   expiresAt?: string | undefined;
   /** Raw token, returned exactly once when the invitation is created. Only its hash is stored. */
   token?: string | undefined;
+  /** Only on creation: true when the invitation email was queued for sending. */
+  emailQueued?: boolean | undefined;
   acceptedAt?: string | null | undefined;
 }
 
@@ -313,7 +316,7 @@ export async function inviteStaff(
   const email = input.email.trim().toLowerCase();
   // Pending invitations hold a seat too. Re-inviting the same address replaces its invitation, so it is not counted twice.
   await assertStaffQuota(rt._db.db, ctx.tenantId, { includePendingExcept: email });
-  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+  const created = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const [role] = await tx.select({ id: schema.roles.id, name: schema.roles.name }).from(schema.roles).where(eq(schema.roles.id, input.roleId)).limit(1);
     if (!role) throw new Error("Bad Request: role not found");
     if (!canManageRole(ctx, role.name)) {
@@ -342,6 +345,10 @@ export async function inviteStaff(
     await auditAccess(tx, ctx, "staff_invitation.create", row.id, { role: { before: null, after: role.name } });
     return { id: row.id, email: row.email, roleId: row.roleId, expiresAt: row.expiresAt.toISOString(), token, acceptedAt: null };
   });
+  // Queued after commit, so the worker never looks for a row that is not there yet. A failure here must not lose the
+  // invitation: the copyable link is still returned and the screen says the email was not sent.
+  const emailQueued = await queueStaffInviteEmail(rt, { tenantId: ctx.tenantId, invitationId: created.id, token: created.token });
+  return { ...created, emailQueued };
 }
 
 export async function listInvitations(rt: Runtime, ctx: TenantContext): Promise<StaffInvitationRecord[]> {

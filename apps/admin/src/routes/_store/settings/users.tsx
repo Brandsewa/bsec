@@ -50,6 +50,7 @@ export function UsersSettingsPage() {
   useCreateIntent("staff.manage", () => document.getElementById("inviteEmail")?.focus());
   const [roleId, setRoleId] = useState("");
   const [link, setLink] = useState<string | null>(null);
+  const [linkEmailed, setLinkEmailed] = useState<string | null>(null);
   const [toRemove, setToRemove] = useState<{ id: string; email: string } | null>(null);
 
   const roleList = roles.data ?? [];
@@ -78,7 +79,8 @@ export function UsersSettingsPage() {
           if (res.token && store) {
             setLink(`${window.location.origin}/accept-invite?store=${store.tenantId}&token=${res.token}`);
           }
-          toast.success("Invitation created");
+          setLinkEmailed(res.emailQueued ? address : null);
+          toast.success(res.emailQueued ? `Invitation emailed to ${address}` : "Invitation created");
           refresh();
         },
         onError: (err) => toast.error(errorMessage(err)),
@@ -257,7 +259,11 @@ export function UsersSettingsPage() {
         <p className="mt-2 text-xs text-muted-foreground">{inviteDescription}</p>
         {link ? (
           <div className="mt-3 grid gap-2 rounded-lg border border-border bg-muted/30 p-3">
-            <p className="text-xs text-foreground">Email delivery is deferred on this environment. Share this one-time link with the member (valid for 7 days):</p>
+            <p className="text-xs text-foreground">
+              {linkEmailed
+                ? `We are emailing the invitation to ${linkEmailed}. You can also share this one-time link yourself (valid for 7 days):`
+                : "The invitation email could not be sent. Share this one-time link with the member (valid for 7 days):"}
+            </p>
             <div className="flex gap-2">
               <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" />
               <Button

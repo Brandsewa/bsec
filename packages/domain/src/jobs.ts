@@ -19,6 +19,7 @@ import { sweepPendingCustomDomains } from "./domains/service.ts";
 import { isMarketingAllowed } from "./system/tenant-lifecycle.ts";
 import { handleFinancePost, runFinanceReconcileSweep } from "./finance/index.ts";
 import { readTrackingConfig } from "./admin/order-settings.ts";
+import { handleStaffInviteEmailJob, type StaffInviteEmailJob } from "./admin/invite-email.ts";
 
 /**
  * Job runtime (PLAN §11). Queues are created by the migrate step (as app_owner); workers run
@@ -1058,6 +1059,17 @@ export async function startJobs(opts: {
         opts.log.info({ job_id: job.id, totalAbandoned, totalEmails }, "cart.recovery_sweep processed");
       } catch (err) {
         opts.log.error({ err, job_id: job.id }, "cart.recovery_sweep failed");
+        throw err;
+      }
+    }
+  });
+
+  await boss.work<StaffInviteEmailJob>(QUEUE_NAMES.STAFF_INVITE_EMAIL, { localConcurrency: 2 }, async (batch) => {
+    for (const job of batch) {
+      try {
+        await handleStaffInviteEmailJob(db, opts.log, job.data);
+      } catch (err) {
+        opts.log.error({ err, job_id: job.id }, "staff.invite_email failed");
         throw err;
       }
     }

@@ -274,6 +274,7 @@ export interface ContactFormOptions {
   showDropdown: boolean;
   dropdownLabel: string;
   /** Comma-separated choices. */
+  dropdownMultiple?: boolean | undefined;
   dropdownOptions: string;
   showMessage: boolean;
   messageLabel: string;

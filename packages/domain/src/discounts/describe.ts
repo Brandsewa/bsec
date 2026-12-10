@@ -31,6 +31,13 @@ export function offerHeadline(d: DescribableDiscount, currency: string, giftTitl
 
   const scoped = parseDiscountAppliesTo(d.appliesTo)?.type !== "all" ? " on selected items" : "";
   const top = rules.tiers ? Math.max(...rules.tiers.map((t) => t.value)) : null;
+  if (rules.tiers && rules.tierBy === "quantity" && (d.type === "percent" || d.type === "fixed")) {
+    const off = (v: number) => (d.type === "percent" ? `${v}%` : money(v));
+    // Up to three levels read well on a coupon card; more than that is summed up.
+    return rules.tiers.length <= 3
+      ? `${rules.tiers.map((t) => `Buy ${t.threshold}, get ${off(t.value)} off`).join(" · ")}${scoped}`
+      : `Buy more, save more: up to ${off(top ?? 0)} off${scoped}`;
+  }
   if (d.type === "percent") return top !== null ? `Up to ${top}% off${scoped}: spend more, save more` : `${d.value}% off${scoped}${over}`;
   if (d.type === "fixed") return top !== null ? `Up to ${money(top)} off${scoped}: spend more, save more` : `${money(d.value)} off${scoped}${over}`;
   return "Special offer";
