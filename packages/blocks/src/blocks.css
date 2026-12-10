@@ -1617,6 +1617,12 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
 .bsb-blog-chip { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.875rem; border-radius: 9999px; background: var(--s); color: inherit; font-size: 0.875rem; text-decoration: none; }
 .bsb-blog-chip:hover { opacity: 0.7; }
 .bsb-blog-chip[aria-current="page"] { background: var(--p); color: var(--pf); }
+/* Phones: one row that swipes sideways instead of a stack of pills (the page itself never scrolls sideways). */
+@media (max-width: 639px) {
+  .bsb-blog-cats { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding-block: 2px; }
+  .bsb-blog-cats::-webkit-scrollbar { display: none; }
+  .bsb-blog-cats > * { flex: none; white-space: nowrap; scroll-snap-align: start; }
+}
 .bsb-blog-chip-sep { color: var(--m); }
 .bsb-blog-feature { margin-bottom: 2.5rem; }
 @media (min-width: 768px) { .bsb-blog-feature .bsb-blog-card-row .bsb-blog-media { flex-basis: 55%; } .bsb-blog-feature .bsb-blog-title { font-size: var(--f-h3, 1.75rem); } }
