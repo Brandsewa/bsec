@@ -6,6 +6,34 @@ const box = { border: "1px solid #ddd", borderRadius: 6, padding: 8, fontSize: 1
 
 type GalleryItem = { mediaId: string; caption?: string | undefined; link?: string | undefined };
 
+/** Empty caption and link are left out, so the saved block stays valid. */
+const clean = (item: GalleryItem): GalleryItem => ({ mediaId: item.mediaId, ...(item.caption ? { caption: item.caption } : {}), ...(item.link ? { link: item.link } : {}) });
+
+const input = { width: "100%", boxSizing: "border-box", padding: "5px 8px", fontSize: 12, border: "1px solid #ddd", borderRadius: 6 } as const;
+
+/** Caption and link of the picture being edited. The link is saved once it is complete, not on each keystroke. */
+function PictureDetails({ item, onChange }: { item: GalleryItem; onChange: (patch: Partial<GalleryItem>) => void }) {
+  const [link, setLink] = useState(item.link ?? "");
+  const [error, setError] = useState("");
+  const commit = () => {
+    const value = link.trim();
+    if (value && !/^(\/(?!\/)|https:\/\/|mailto:|tel:)\S*$/i.test(value)) return setError("Use /page, https://…, mailto: or tel:");
+    setError("");
+    onChange({ link: value || undefined });
+  };
+  return (
+    <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
+      <input aria-label="Caption" placeholder="Caption (optional)" maxLength={200} value={item.caption ?? ""} onChange={(e) => onChange({ caption: e.target.value })} style={input} />
+      <input aria-label="Link" placeholder="Link (optional): /page or https://…" value={link} onChange={(e) => setLink(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && commit()} style={input} />
+      {error ? (
+        <p role="alert" style={{ color: "#b00020", margin: 0, fontSize: 12 }}>
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * The gallery's picture list: choose many pictures from the media library in one go, then drag them (or use the arrows) to
  * reorder, add a caption or remove one. Items keep their caption and link when the selection changes.
@@ -116,6 +144,13 @@ export function GalleryImagesField({ value, onChange, label }: { value: GalleryI
               Remove
             </button>
           </div>
+        ) : null}
+        {selected !== null && items[selected] ? (
+          <PictureDetails
+            key={items[selected].mediaId}
+            item={items[selected]}
+            onChange={(patch) => onChange(items.map((it, j) => (j === selected ? clean({ ...it, ...patch }) : it)))}
+          />
         ) : null}
         {error ? <p role="alert" style={{ color: "#b00020", margin: "6px 0 0" }}>{error}</p> : null}
       </div>

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { storefrontSpeculationRulesJson } from "@/lib/speculation-rules.ts";
 import { getNonce } from "@/lib/nonce.ts";
 import { RuttlWidget } from "@/components/RuttlWidget.tsx";
+import { PreviewListener } from "@/components/PreviewListener.tsx";
 import { cookies, headers } from "next/headers";
 import { cacheTag } from "next/cache";
 import { evaluateStorefrontAccess, brandLogoPair, getPublicPlatformBrand, platformSiteHeaderLinks, tenantTag, type getBrandSettings } from "@bs/domain";
@@ -156,6 +157,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <WebThemeProvider always>
             <SiteNavProvider links={navLinks} header={chrome.header} announcement={announcement} brandLogo={brand?.explicit ? brandLogoPair(brand.tokens) : null}>{children}</SiteNavProvider>
           </WebThemeProvider>
+          <PreviewListener />
           <RuttlWidget host={marketingHost} nonce={nonce} />
         </body>
       </html>
@@ -335,6 +337,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </MiniCartConfigProvider>
           </MarketProvider>
         </WebThemeProvider>
+        <PreviewListener />
         <RuttlWidget host={requestHost} nonce={nonce} />
       </body>
     </html>

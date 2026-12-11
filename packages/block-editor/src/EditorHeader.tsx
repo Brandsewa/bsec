@@ -20,6 +20,8 @@ export interface EditorHeaderState {
   pages?: { value: string; options: DropdownOption[]; onChange: (value: string) => void } | undefined;
   title: string;
   busy: boolean;
+  /** The step in progress, so the toolbar can say so and spin on the right button. */
+  working?: "save" | "publish" | "preview" | null | undefined;
   /** Something is unsaved (the canvas, or work elsewhere in the host). */
   dirty: boolean;
   status: { kind: "ok" | "error"; text: string } | null;
@@ -52,7 +54,15 @@ const CSS = `
 .bse-pages { width: 280px; min-width: 140px; flex: 0 1 280px; }
 .bse-status { font-size: 11px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bse-focus:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
-@media (max-width: 1100px) { .bse-status { display: none; } }
+/* Narrow toolbar: the text is hidden but still announced; while something is running it stays visible. */
+@media (max-width: 1100px) { .bse-status:not(.bse-status--busy) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.bse-status--busy { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+@media (max-width: 560px) { .bse-status--busy .bse-status-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.bse-spinner { appearance: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; width: 13px; height: 13px; flex: none; background: none; animation: bse-spin .8s linear infinite; }
+.bse-spinner::-webkit-progress-bar, .bse-spinner::-webkit-progress-value { display: none; }
+.bse-spinner::-moz-progress-bar { display: none; }
+@keyframes bse-spin { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .bse-spinner { animation-duration: 6s; } }
 
 /*
  * The preview controls (Desktop / Tablet / Mobile, zoom) move up into the middle of this toolbar on wide
@@ -122,8 +132,11 @@ export function EditorHeader() {
     dispatch({ type: "setUi", ui: { [key]: !ui[key], ...(narrow ? { [other]: false } : {}) } });
   };
 
-  const statusColor = state.status?.kind === "error" ? "#b00020" : state.status ? "#0b6b42" : state.dirty ? "#b26a00" : "#71717a";
-  const statusText = state.status?.text ?? (state.dirty ? "Unsaved changes" : (state.note ?? ""));
+  const working = state.working ?? null;
+  const workingText = working === "publish" ? "Publishing…" : working === "save" ? "Saving…" : working === "preview" ? "Opening preview…" : "";
+  const spinner = <progress className="bse-spinner" aria-hidden="true" />;
+  const statusColor = working ? "#3f3f46" : state.status?.kind === "error" ? "#b00020" : state.status ? "#0b6b42" : state.dirty ? "#b26a00" : "#71717a";
+  const statusText = workingText || (state.status?.text ?? (state.dirty ? "Unsaved changes" : (state.note ?? "")));
 
   return (
     <>
@@ -162,8 +175,9 @@ export function EditorHeader() {
 
         <div className="bse-spacer" />
 
-        <span role="status" className="bse-status" style={{ color: statusColor } as CSSProperties}>
-          {statusText}
+        <span role="status" className={working ? "bse-status bse-status--busy" : "bse-status"} style={{ color: statusColor } as CSSProperties}>
+          {working ? spinner : null}
+          <span className="bse-status-text">{statusText}</span>
         </span>
         <div className="bse-group bse-history">
           <button type="button" className="bse-icon bse-focus" onClick={() => history.back()} disabled={!history.hasPast} title="Undo" aria-label="Undo">
@@ -182,25 +196,31 @@ export function EditorHeader() {
         <span className="bse-sep" aria-hidden="true" />
         <div className="bse-group">
           {state.onPreview ? (
-            <button type="button" className="bse-btn bse-focus" onClick={state.onPreview} disabled={state.busy} title="Preview on store" aria-label="Preview on store">
+            <button type="button" className="bse-btn bse-focus" onClick={state.onPreview} disabled={state.busy} title="Preview on store" aria-label="Preview on store" aria-busy={working === "preview" || undefined}>
+              {working === "preview" ? spinner : (
               <Svg>
                 <path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" />
               </Svg>
+              )}
               <span className="bse-label">Preview</span>
             </button>
           ) : null}
-          <button type="button" className="bse-btn bse-focus" onClick={state.onSaveDraft} disabled={state.busy || !state.dirty} title="Save draft" aria-label="Save draft">
-            <Svg>
+          <button type="button" className="bse-btn bse-focus" onClick={state.onSaveDraft} disabled={state.busy || !state.dirty} title="Save draft" aria-label="Save draft" aria-busy={working === "save" || undefined}>
+            {working === "save" ? spinner : (
+              <Svg>
               <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
               <path d="M17 21v-8H7v8M7 3v5h8" />
             </Svg>
+              )}
             <span className="bse-label">Save draft</span>
           </button>
-          <button type="button" className="bse-btn bse-btn--primary bse-focus" onClick={state.onPublish} disabled={state.busy} title="Publish" aria-label="Publish">
-            <Svg>
+          <button type="button" className="bse-btn bse-btn--primary bse-focus" onClick={state.onPublish} disabled={state.busy} title="Publish" aria-label="Publish" aria-busy={working === "publish" || undefined}>
+            {working === "publish" ? spinner : (
+              <Svg>
               <circle cx="12" cy="12" r="9" />
               <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
             </Svg>
+              )}
             <span className="bse-label">Publish</span>
           </button>
         </div>

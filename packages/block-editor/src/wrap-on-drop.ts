@@ -17,6 +17,7 @@ export const WRAP_ON_DROP: ReadonlySet<BlockType> = new Set<BlockType>([
   "FaqSection",
   "TabsSection",
   "Gallery",
+  "ImageCarousel",
   "TrustStrip",
 ]);
 

@@ -2042,6 +2042,29 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
 .bsb-mc-link { color: inherit; font-weight: 600; text-decoration: none; }
 .bsb-mc-link:hover { opacity: 0.7; }
 .bsb-mc-link.bsb-btn { text-decoration: none; }
+/* Multi card: text sizes chosen per screen (only the elements and screens that set one). */
+@media (min-width: 1024px) {
+  .bsb-mc-fs-title-d .bsb-mc-head .bsb-heading { font-size: var(--mc-fs-title-d); }
+  .bsb-mc-fs-subtitle-d .bsb-mc-head p { font-size: var(--mc-fs-subtitle-d); }
+  .bsb-mc-fs-heading-d .bsb-mc-title { font-size: var(--mc-fs-heading-d); }
+  .bsb-mc-fs-text-d .bsb-mc-text { font-size: var(--mc-fs-text-d); }
+  .bsb-mc-fs-link-d .bsb-mc-link { font-size: var(--mc-fs-link-d); }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .bsb-mc-fs-title-t .bsb-mc-head .bsb-heading { font-size: var(--mc-fs-title-t); }
+  .bsb-mc-fs-subtitle-t .bsb-mc-head p { font-size: var(--mc-fs-subtitle-t); }
+  .bsb-mc-fs-heading-t .bsb-mc-title { font-size: var(--mc-fs-heading-t); }
+  .bsb-mc-fs-text-t .bsb-mc-text { font-size: var(--mc-fs-text-t); }
+  .bsb-mc-fs-link-t .bsb-mc-link { font-size: var(--mc-fs-link-t); }
+}
+@media (max-width: 767px) {
+  .bsb-mc-fs-title-m .bsb-mc-head .bsb-heading { font-size: var(--mc-fs-title-m); }
+  .bsb-mc-fs-subtitle-m .bsb-mc-head p { font-size: var(--mc-fs-subtitle-m); }
+  .bsb-mc-fs-heading-m .bsb-mc-title { font-size: var(--mc-fs-heading-m); }
+  .bsb-mc-fs-text-m .bsb-mc-text { font-size: var(--mc-fs-text-m); }
+  .bsb-mc-fs-link-m .bsb-mc-link { font-size: var(--mc-fs-link-m); }
+}
+
 .bsb-psc-track .bsb-mc-card { flex: 0 0 calc((100% - (var(--n) - 1) * var(--psc-gap)) / var(--n)); scroll-snap-align: start; }
 
 /* ------------------------------------------------------------------ */
@@ -2106,10 +2129,14 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
 .bsb-ts-list:hover::-webkit-scrollbar-thumb, .bsb-ts-list:focus-within::-webkit-scrollbar-thumb { background: color-mix(in srgb, currentColor 22%, transparent); }
 .bsb-ts-item { display: flex; flex-direction: var(--ts-fd); align-items: var(--ts-ai); gap: 0.6em; min-width: 0; scroll-snap-align: start; padding: var(--ts-cp); background: var(--ts-cb); border: var(--ts-bw) solid var(--b, #e5e7eb); border-radius: var(--ts-rad); text-align: var(--ts-ta); }
 .bsb-ts-icon { display: inline-flex; flex: none; width: var(--ts-ic); height: var(--ts-ic); color: var(--ts-icc); }
-.bsb-ts-icon svg { width: 100%; height: 100%; }
+/* The icon component sets its size inline; the widget's icon size must win, or a smaller box lets the drawing spill
+   below it and the icon sits lower than its title. */
+.bsb-ts-icon svg { width: 100% !important; height: 100% !important; }
 .bsb-ts-text { min-width: 0; }
 .bsb-ts-title { margin: 0; font-size: var(--ts-hs); font-weight: 600; line-height: 1.25; color: var(--ts-hc); }
 .bsb-ts-desc { margin: 0.2em 0 0; font-size: var(--ts-ts); line-height: 1.4; color: var(--ts-tc); }
+/* Text without a title must not keep the space meant to separate it from one. */
+.bsb-ts-desc:first-child { margin-top: 0; }
 
 /* Tabs (TabsSection): a tablist plus panels; on phones the same markup becomes an accordion or a sideways-scrolling tab row */
 /* The widget has no padding or width of its own; a Section or Container around it sets both. */
@@ -2223,3 +2250,34 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
 .bsb-video-play { position: absolute; top: 50%; left: 50%; display: inline-flex; align-items: center; justify-content: center; width: 4rem; height: 4rem; border-radius: 9999px; background: rgba(0, 0, 0, 0.6); transform: translate(-50%, -50%); transition: background-color 0.15s; }
 .bsb-video-facade:hover .bsb-video-play, .bsb-video-facade:focus-visible .bsb-video-play { background: #e11d48; }
 .bsb-video-facade:focus-visible { outline: 3px solid var(--p, #2563eb); outline-offset: 2px; }
+
+/* ------------------------------------------------------------------ */
+/* Image carousel (the track, arrows and page lines are the product     */
+/* showcase's).                                                         */
+/* ------------------------------------------------------------------ */
+.bsb-ic-head { margin-bottom: 1.5rem; }
+.bsb-ic-head p { margin: 0.5rem 0 0; }
+.bsb-ic .bsb-psc-track { align-items: center; }
+.bsb-ic .bsb-psc-item { margin: 0; }
+.bsb-ic-w .bsb-psc-item { flex-basis: min(var(--ic-w), 100%); }
+.bsb-ic-frame { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; overflow: hidden; border-radius: var(--ic-rad); }
+.bsb-ic-open { cursor: zoom-in; }
+.bsb-ic-frame:focus-visible { outline: 2px solid var(--p); outline-offset: -2px; }
+.bsb-ic-frame img { display: block; width: 100%; height: auto; }
+.bsb-ic-shape-square .bsb-ic-frame { aspect-ratio: 1 / 1; }
+.bsb-ic-shape-portrait .bsb-ic-frame { aspect-ratio: 4 / 5; }
+.bsb-ic-shape-landscape .bsb-ic-frame { aspect-ratio: 4 / 3; }
+.bsb-ic-shape-wide .bsb-ic-frame { aspect-ratio: 16 / 9; }
+.bsb-ic:not(.bsb-ic-shape-auto) .bsb-ic-frame img, .bsb-ic-h .bsb-ic-frame img { height: 100%; object-fit: var(--ic-fit); }
+.bsb-ic-h .bsb-ic-frame { aspect-ratio: auto; height: var(--ic-h); }
+@media (max-width: 767px) {
+  .bsb-ic-hm .bsb-ic-frame { aspect-ratio: auto; height: var(--ic-hm); }
+  .bsb-ic-hm .bsb-ic-frame img { height: 100%; object-fit: var(--ic-fit); }
+}
+.bsb-ic-cap { margin-top: 0.5rem; font-size: 0.875rem; color: var(--m); text-align: center; }
+/* Arrows on hover or keyboard focus, where there is a pointer that can hover; always there otherwise. */
+@media (hover: hover) and (min-width: 768px) {
+  .bsb-ic-arrows-hover .bsb-psc-arrows { opacity: 0; transition: opacity 0.15s; }
+  .bsb-ic-arrows-hover .bsb-psc-viewport:hover .bsb-psc-arrows, .bsb-ic-arrows-hover .bsb-psc-viewport:focus-within .bsb-psc-arrows { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .bsb-ic-arrows-hover .bsb-psc-arrows { transition: none; } }

@@ -1,7 +1,7 @@
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import type { Config, CustomField, Field } from "@puckeditor/core";
 import { MARKETING_BLOCK_TYPES, WEBSITE_BLOCK_VARS, WEBSITE_GENERIC_BLOCK_TYPES, SLOT_BLOCK_TYPES, SLOT_PROP, getBlockDefinition, normalizeLengthValue, renderBlockTree, type BlockType, type RenderContext } from "@bs/blocks";
-import { mediaField, videoMediaField } from "./MediaField.tsx";
+import { imageLinkField, mediaField, videoMediaField } from "./MediaField.tsx";
 import { galleryImagesField } from "./GalleryImagesField.tsx";
 import { iconField } from "./IconField.tsx";
 import { menuField } from "./MenuField.tsx";
@@ -11,6 +11,7 @@ import { trustStylesField } from "./TrustStripField.tsx";
 import { logoSizeField } from "./HeaderFooterPanels.tsx";
 import { elementOrderField } from "./ElementOrderField.tsx";
 import { accordionFields } from "./sections.tsx";
+import { textSizesField } from "./TextSizesField.tsx";
 import { customFieldKeyField } from "./CustomFieldPicker.tsx";
 import { pxQuadField } from "./PxQuadField.tsx";
 import { layoutField, slideRadiusField } from "./LayoutField.tsx";
@@ -130,6 +131,7 @@ const colorField = (label: string): CustomField<string | undefined> => ({
 
 const TONE = { default: "Plain", surface: "Soft background", primary: "Brand colour", dark: "Dark background" };
 const ALIGN = { left: "Left", center: "Center", right: "Right" };
+const HEADING_TAGS = { h1: "H1", h2: "H2", h3: "H3", h4: "H4", h5: "H5", h6: "H6" };
 const _SPACING = { none: "None", sm: "Small", md: "Medium", lg: "Large", xl: "Extra large" };
 const WIDTH = { narrow: "Narrow", default: "Standard", wide: "Wide", full: "Full width" };
 
@@ -164,7 +166,7 @@ export const BLOCK_SPECS: Record<BlockType, Spec> = {
     fields: createBricksLayoutFields(
       "Heading",
       {
-        text: bricksRowInputField("Text", "Heading") as Field,
+        text: markdownTextField("Text", { inline: true, preview: false }) as Field,
         level: bricksRowSelectField("HTML tag", [
           { value: "h1", label: "H1" },
           { value: "h2", label: "H2" },
@@ -213,7 +215,7 @@ export const BLOCK_SPECS: Record<BlockType, Spec> = {
       "Image",
       {
         mediaId: mediaField("Image") as Field,
-        imageUrl: bricksRowInputField("Image URL", "https://...") as Field,
+        imageUrl: imageLinkField("Picture from a link") as Field,
         alt: bricksRowInputField("Alt text", "Image description") as Field,
         ratio: bricksRowSelectField("Shape / Ratio", [
           { value: "auto", label: "Original" },
@@ -346,6 +348,64 @@ export const BLOCK_SPECS: Record<BlockType, Spec> = {
   BlogPostContent: { label: "Blog post", category: "store", fields: { layout: select("Layout", { magazine: "Magazine: picture on top, contents and sidebar beside the text", classic: "Classic: one narrow column" }), tocPosition: select("Table of contents side (desktop)", { left: "Left", right: "Right" }), showSidebar: radio("Sidebar (related posts, subscribe box, categories)"), showAboutCard: radio("About card in the sidebar"), aboutTitle: text("About card title (empty = blog title)"), aboutText: area("About card text (empty = blog description)"), showFeatured: radio("Featured posts in the sidebar (hidden when none are starred)"), featuredCount: num("How many featured posts", 1, 8), showSubscribe: radio("Subscribe box in the sidebar"), subscribeTitle: text("Subscribe box title"), subscribeText: area("Subscribe box text"), subscribePlaceholder: text("Email field placeholder"), subscribeLabel: text("Subscribe button text"), showCategoriesCloud: radio("Category list in the sidebar"), showBreadcrumb: radio("Breadcrumb"), showCategory: radio("Category label"), showDate: radio("Date"), showAuthor: radio("Author"), showReadingTime: radio("Reading time"), featuredImage: select("Featured image", { above: "Above the text", wide: "Wide, above the title", hidden: "Hidden" }), contentWidth: select("Text width", { narrow: "Narrow (easy to read)", normal: "Normal" }), showToc: radio("Table of contents (3 or more headings)"), showShare: radio("Share links"), showRelated: radio("Related posts"), relatedCount: num("How many related posts", 0, 6), showPrevNext: radio("Previous and next post links") } },
   // On the product page this block is the real reviews: it has no settings, only a place. Drag it where the reviews should sit.
   Reviews: { label: "Product reviews", category: "store", fields: {} },
+  ImageCarousel: {
+    label: "Image carousel",
+    category: "bcom",
+    fields: accordionFields("ImageCarousel", [
+      {
+        id: "pictures",
+        title: "Pictures",
+        fields: {
+          images: galleryImagesField("Pictures (pick many, drag to reorder)") as Field,
+          showCaptions: radio("Show captions"),
+          lightbox: radio("Open full screen when clicked (pictures without a link)"),
+        },
+      },
+      {
+        id: "heading",
+        title: "Heading and section",
+        fields: {
+          title: text("Heading (empty hides it)"),
+          description: area("Description under the heading"),
+          headerAlign: select("Alignment", ALIGN),
+          box: layoutField("Section") as Field,
+          width: select("Content width", WIDTH),
+          tone: select("Background", TONE),
+        },
+      },
+      {
+        id: "size",
+        title: "Pictures per screen and size",
+        fields: {
+          perViewDesktop: rnum("Pictures in view: desktop", 1, 8),
+          perViewTablet: rnum("Pictures in view: tablet", 1, 5),
+          perViewMobile: rnum("Pictures in view: phone", 1, 3),
+          shape: rsel("Picture shape", { auto: "Automatic (own shape)", square: "Square", portrait: "Portrait (4:5)", landscape: "Landscape (4:3)", wide: "Wide (16:9)" }),
+          imageHeight: rnum("Height in px (0 = automatic)", 0, 900),
+          imageHeightMobile: rnum("Phone height in px (0 = same)", 0, 700),
+          imageWidth: rnum("Width in px (0 = automatic)", 0, 900),
+          fit: rsel("When the shape differs", { cover: "Fill and crop", contain: "Show the whole picture" }),
+          gap: rnum("Space between pictures (px)", 0, 48),
+          radius: rnum("Corner radius (px)", 0, 48),
+        },
+      },
+      {
+        id: "slider",
+        title: "Slider controls",
+        fields: {
+          arrows: radio("Arrows (tablet and desktop)"),
+          arrowsShow: rsel("Show arrows", { hover: "On hover", always: "Always" }),
+          dots: radio("Page lines"),
+          dotsDesktop: radio("Page lines on desktop too"),
+          dotsColor: select("Page line colour", { light: "Light", dark: "Dark", brand: "Theme button colour" }),
+          autoplay: radio("Auto scroll"),
+          interval: num("Seconds per page", 2, 20),
+          loop: radio("Loop back to the start"),
+          pauseOnHover: radio("Pause while the pointer is over it"),
+        },
+      },
+    ]),
+  },
   Gallery: { label: "Gallery", category: "bcom", fields: { title: text("Heading"), description: area("Description under the heading"), headerAlign: rsel("Heading and description alignment", { left: "Left", center: "Middle", right: "Right" }), titleGap: rnum("Space between heading and description (px)", 0, 80), headerGap: rnum("Space between the heading area and the pictures (px)", 0, 120), images: galleryImagesField("Pictures (pick many, drag to reorder)") as Field, layout: rsel("Style", { masonry: "Masonry (each picture keeps its shape)", grid: "Even grid" }), columnsDesktop: rsel("Pictures per row: desktop", { "2": "2", "3": "3", "4": "4", "5": "5", "6": "6" }), columnsTablet: rsel("Pictures per row: tablet", { "1": "1", "2": "2", "3": "3", "4": "4" }), columnsMobile: rsel("Pictures per row: phone", { "1": "1", "2": "2", "3": "3" }), gap: rnum("Space between pictures (px)", 0, 48), radius: rnum("Corner radius (px)", 0, 48), heightMode: rsel("Picture height", { auto: "Automatic", manual: "Fixed height" }), manualHeight: rnum("Fixed height (px)", 80, 800), lightbox: radio("Open in a viewer with arrows and thumbnails when clicked") } },
   SiteHeader: { label: "Header", category: "store", fields: { menuHandle: menuField("Navigation menu") as Field, logoText: text("Logo text (empty = logo from Branding)"), logoSize: logoSizeField("Logo size") as Field, layout: select("Layout", { left: "Logo left, menu next to it", navCenter: "Logo left, menu in the middle", logoCenter: "Menu left, logo in the middle", logoRight: "Logo right, menu left", center: "Stacked: logo in the middle, menu below" }), links: { type: "array", label: "Fallback menu links", getItemSummary: (i: { label?: string }) => i.label ?? "Link", arrayFields: { label: text("Label"), href: link("Link") }, defaultItemProps: { label: "Link", href: "/" } } as Field, showSearch: radio("Search icon"), showAccount: radio("Account icon"), showCart: radio("Cart icon"), showWishlist: radio("Wishlist icon (when the wishlist is on)"), sticky: radio("Stay at top while scrolling"), tone: select("Background", TONE) } },
   SiteFooter: { label: "Footer", category: "store", fields: { layout: select("Layout", { columns: "Columns: brand, link columns, newsletter", centered: "Centred: brand on top, link columns in a row", compact: "Compact: brand and links side by side" }), logoMediaId: mediaField("Logo image (empty = brand name)") as Field, logoSize: logoSizeField("Logo size") as Field, logoText: text("Brand name (empty = store name)"), about: area("About text"), mobileAccordion: radio("Fold link columns into an accordion on phones"), columns: { type: "array", label: "Link columns", getItemSummary: (i: { title?: string }) => i.title ?? "Column", arrayFields: { title: text("Column title"), menuHandle: menuField("Navigation menu") as Field, links: { type: "array", label: "Fallback links", getItemSummary: (i: { label?: string }) => i.label ?? "Link", arrayFields: { label: text("Label"), href: link("Link") }, defaultItemProps: { label: "Link", href: "/" } } as Field }, defaultItemProps: { title: "Column", links: [] } } as Field, socials: { type: "array", label: "Social links", getItemSummary: (i: { network?: string }) => i.network ?? "Social link", arrayFields: { network: select("Network", { instagram: "Instagram", facebook: "Facebook", x: "X (Twitter)", youtube: "YouTube", linkedin: "LinkedIn", whatsapp: "WhatsApp", email: "Email", website: "Website" }), url: link("Link") }, defaultItemProps: { network: "instagram", url: "https://" } } as Field, socialStyle: select("Social icon style", { plain: "Plain icon", filled: "Filled circle", outline: "Outlined circle" }), socialColor: select("Social icon colour", { text: "Text colour", brand: "Brand colour" }), socialSize: num("Social icon size (px)", 14, 40), showNewsletter: radio("Newsletter signup"), newsletterTitle: text("Newsletter heading"), newsletterText: text("Newsletter text"), copyright: text("Copyright line (empty = automatic)"), bgColor: colorField("Footer background colour (empty keeps the theme's soft background)") as Field, textColor: colorField("Footer text colour (empty is chosen for contrast)") as Field } },
@@ -787,6 +847,7 @@ export const BLOCK_SPECS: Record<BlockType, Spec> = {
         title: "Heading",
         fields: {
           title: text("Heading (empty hides it)"),
+          titleTag: rsel("Heading level", HEADING_TAGS),
           subtitle: text("Description under the heading"),
           headerAlign: select("Alignment", ALIGN),
         },
@@ -834,8 +895,16 @@ export const BLOCK_SPECS: Record<BlockType, Spec> = {
           showHeading: radio("Heading"),
           showText: radio("Text"),
           showLink: radio("Link"),
+          cardHeadingTag: rsel("Card heading level", HEADING_TAGS),
           iconSize: num("Icon size (px, empty = theme default)", 16, 120),
           linkStyle: select("Link look", { link: "Text link", button: "Button" }),
+        },
+      },
+      {
+        id: "type",
+        title: "Text sizes",
+        fields: {
+          fontSizes: textSizesField("Size in px (empty = theme)", { title: "Section heading", subtitle: "Description", heading: "Card heading", text: "Card text", link: "Link" }) as Field,
         },
       },
       {

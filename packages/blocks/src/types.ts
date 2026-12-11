@@ -8,6 +8,7 @@ export type BlockType =
   | "CollectionGrid"
   | "Reviews"
   | "Gallery"
+  | "ImageCarousel"
   | "TrustStrip"
   // Layout primitives: hold child blocks in their `content` slot
   | "Section"
