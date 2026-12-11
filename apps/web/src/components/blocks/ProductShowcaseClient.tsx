@@ -33,7 +33,6 @@ export function ProductShowcaseClient({ options, children }: { options: ProductS
 
     let active = 0;
     let hovering = false;
-    let focusing = false;
     let onScreen = true;
     let interacted = false;
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -61,7 +60,11 @@ export function ProductShowcaseClient({ options, children }: { options: ProductS
     };
     const currentPage = () => {
       const g = geometry();
-      return g ? Math.min(g.pages - 1, Math.max(0, Math.round(g.track.scrollLeft / g.pageWidth))) : 0;
+      if (!g) return 0;
+      // A last page with only a few items stops short of a full page width: the end of the row is the last page.
+      const maxLeft = g.track.scrollWidth - g.track.clientWidth;
+      if (maxLeft > 0 && g.track.scrollLeft >= maxLeft - 2) return g.pages - 1;
+      return Math.min(g.pages - 1, Math.max(0, Math.round(g.track.scrollLeft / g.pageWidth)));
     };
 
     const goToPage = (page: number, userAction = false) => {
@@ -108,9 +111,12 @@ export function ProductShowcaseClient({ options, children }: { options: ProductS
       }
     };
 
+    // Stop / play button for moving slides: only offered when there is somewhere to move to.
+    const pauseBtn = root.querySelector<HTMLButtonElement>("[data-psc-pause]");
     const render = () => {
       renderDots();
       renderArrows();
+      if (pauseBtn && options.autoplay && !reduced) pauseBtn.hidden = (geometry()?.pages ?? 1) <= 1;
     };
 
     const bindPanel = (i: number) => {
@@ -226,18 +232,13 @@ export function ProductShowcaseClient({ options, children }: { options: ProductS
 
     const enter = () => (hovering = true);
     const leave = () => (hovering = false);
-    const focusIn = () => (focusing = true);
-    const focusOut = () => (focusing = false);
     root.addEventListener("mouseenter", enter);
     root.addEventListener("mouseleave", leave);
-    root.addEventListener("focusin", focusIn);
-    root.addEventListener("focusout", focusOut);
 
     const io = new IntersectionObserver(([entry]) => (onScreen = Boolean(entry?.isIntersecting)), { threshold: 0.2 });
     io.observe(root);
 
-    // Stop / play button for moving slides, and any click inside the track counts as taking over.
-    const pauseBtn = root.querySelector<HTMLButtonElement>("[data-psc-pause]");
+    // Any click inside the track counts as taking over.
     let stopped = false;
     const showPause = () => {
       if (!pauseBtn) return;
@@ -252,7 +253,6 @@ export function ProductShowcaseClient({ options, children }: { options: ProductS
       showPause();
     };
     if (pauseBtn && options.autoplay && !reduced) {
-      pauseBtn.hidden = false;
       pauseBtn.addEventListener("click", togglePause);
       cleanups.push(() => pauseBtn.removeEventListener("click", togglePause));
     }
@@ -261,8 +261,10 @@ export function ProductShowcaseClient({ options, children }: { options: ProductS
       timer = setInterval(() => {
         showPause();
         const g = geometry();
-        // Focus on the play button itself must not hold the slides still once the visitor pressed play.
-        const held = focusing && document.activeElement !== pauseBtn;
+        // Keyboard focus holds the slides; focus left behind by a mouse click (or the viewer closing) does not, and
+        // neither does the play button once the visitor pressed it.
+        const focused = document.activeElement;
+        const held = focused !== pauseBtn && Boolean(focused && root.contains(focused) && focused.matches(":focus-visible"));
         if (!g || g.pages <= 1 || stopped || interacted || document.hidden || !onScreen || held || (options.pauseOnHover && hovering && document.activeElement !== pauseBtn)) return;
         if (!options.loop && currentPage() >= g.pages - 1) return;
         goToPage(currentPage() + 1);
@@ -279,8 +281,6 @@ export function ProductShowcaseClient({ options, children }: { options: ProductS
       root.removeEventListener("click", onClick);
       root.removeEventListener("mouseenter", enter);
       root.removeEventListener("mouseleave", leave);
-      root.removeEventListener("focusin", focusIn);
-      root.removeEventListener("focusout", focusOut);
     };
   }, [options.tabs, options.autoplay, options.interval, options.loop, options.pauseOnHover]);
 

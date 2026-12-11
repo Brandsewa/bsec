@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getBlockDefinition, parseInlineMarkdownToHtml, renderBlockTree, validateBlockDocument, type BlockInstance, type RenderContext } from "../src/index.ts";
@@ -78,5 +79,35 @@ describe("image carousel", () => {
   it("draws nothing on the store without pictures, and a hint in the editor", () => {
     expect(render(block("ImageCarousel"), { renderProductShowcase: ({ children }) => children })).toBe("");
     expect(render(block("ImageCarousel"))).toContain("Add pictures to this carousel.");
+  });
+});
+
+describe("image carousel: continuous scroll and desktop arrows", () => {
+  const images = [{ mediaId: "a" }, { mediaId: "b" }];
+
+  it("draws a second, hidden set of pictures that the keyboard skips, with a stop control and no arrows", () => {
+    const html = render(block("ImageCarousel", { images, autoplay: true, scrollStyle: "continuous", pictureSeconds: 3, perViewDesktop: 4 }), media);
+    // Two pictures cannot fill four places, so each half holds the set twice: 4 pictures at 3 s each.
+    expect(html.match(/<figure/g)).toHaveLength(8);
+    expect(html.match(/aria-hidden="true" data-?|<figure class="bsb-psc-item bsb-ic-copy"/g)?.length).toBe(6);
+    expect(html.match(/tabindex="-1"/g)).toHaveLength(6);
+    expect(html).toContain("--ic-dur:12s");
+    expect(html).toContain('aria-label="Pause moving pictures"');
+    expect(html).not.toContain("data-psc");
+    expect(html).not.toContain("Next pictures");
+    // A copy opens the same picture in the viewer as its original.
+    expect(html).not.toContain('data-gal-i="2"');
+  });
+
+  it("stays page by page unless asked", () => {
+    const html = render(block("ImageCarousel", { images, autoplay: true }), media);
+    expect(html).toContain("data-psc-track");
+    expect(html).not.toContain("bsb-ic-run");
+  });
+
+  it("hides desktop slider arrows only inside the multi card grid, not on every slider", () => {
+    const css = readFileSync(new URL("../src/blocks.css", import.meta.url), "utf8");
+    expect(css).toContain(".bs-block-multi-card .bsb-psc-arrows, .bsb-mc-dots { display: none !important; }");
+    expect(css).not.toMatch(/^\s*\.bsb-psc-viewport \.bsb-psc-arrows[^{]*\{ display: none/m);
   });
 });
