@@ -418,13 +418,16 @@ export function BlockEditor({ title, initialBlocks: initialFromProps, host, them
       const url = onPreview ? await onPreview() : previewHref;
       if (!url) {
         tab.cancel();
-      } else if (tab.available) {
-        tab.show(fresh(url));
-        setStatus({ kind: "ok", text: tab.reused ? "Preview updated in its tab" : "Preview opened in a new tab" });
       } else {
-        // The browser blocked the tab: try once more now, and say where the preview is either way.
-        window.open(fresh(url), "_blank", "noopener");
-        setStatus({ kind: "ok", text: `Preview ready: ${url}` });
+        const address = fresh(url);
+        const outcome = await tab.show(address);
+        if (outcome === "blocked") {
+          // The browser blocked the tab: try once more now, and say where the preview is either way.
+          window.open(address, "_blank", "noopener");
+          setStatus({ kind: "ok", text: `Preview ready: ${url}` });
+        } else {
+          setStatus({ kind: "ok", text: outcome === "updated" ? "Updated your open preview tab" : "Preview opened in a new tab" });
+        }
       }
     } catch (e) {
       tab.cancel();

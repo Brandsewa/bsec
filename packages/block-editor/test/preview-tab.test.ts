@@ -1,30 +1,61 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { claimPreviewTab } from "../src/preview-tab.ts";
 import { dataSignature } from "../src/signature.ts";
 
-const fakeWindow = () => ({ closed: false, opener: {} as unknown, focus: vi.fn(), close: vi.fn(), location: { replace: vi.fn() } });
+const listeners = new Set<(e: unknown) => void>();
+vi.stubGlobal("window", {
+  location: { href: "https://admin.example/" },
+  addEventListener: (_t: string, f: (e: unknown) => void) => listeners.add(f),
+  removeEventListener: (_t: string, f: (e: unknown) => void) => listeners.delete(f),
+});
+
+/** A stand-in preview tab; `answers` says whether the storefront in it replies. */
+function fakeTab(answers: () => boolean) {
+  const tab = {
+    closed: false,
+    opener: {} as unknown,
+    close: vi.fn(),
+    location: { replace: vi.fn() },
+    postMessage: vi.fn((_data: unknown, origin: string) => {
+      if (answers()) queueMicrotask(() => listeners.forEach((f) => f({ source: tab, origin, data: { type: "bs-preview:loading" } })));
+    }),
+  };
+  return tab;
+}
+
+afterEach(() => listeners.clear());
 
 describe("preview tab", () => {
-  it("opens once per page, then reloads that tab until it is closed", () => {
-    const win = fakeWindow();
-    const open = vi.fn(() => win as unknown as Window);
-    const first = claimPreviewTab("page:a", open);
-    expect(first.reused).toBe(false);
-    expect(win.opener).toBeNull();
-    first.show("https://store.example/a?1");
+  it("updates the open tab, and opens another only when that one stops answering or is closed", async () => {
+    let answering = true;
+    const made: Array<ReturnType<typeof fakeTab>> = [];
+    const open = () => {
+      made.push(fakeTab(() => answering));
+      return made.at(-1) as unknown as Window;
+    };
+    const preview = (url: string) => claimPreviewTab("page:a", { open, wait: 20 }).show(url);
 
-    const again = claimPreviewTab("page:a", open);
-    again.show("https://store.example/a?2");
-    expect(again.reused).toBe(true);
-    expect(open).toHaveBeenCalledTimes(1);
-    expect(win.location.replace).toHaveBeenLastCalledWith("https://store.example/a?2");
+    expect(await preview("https://store.example/a?1")).toBe("opened");
+    expect(made[0]?.opener).toBeNull();
 
-    again.cancel();
-    expect(win.close).not.toHaveBeenCalled();
+    expect(await preview("https://store.example/a?2")).toBe("updated");
+    expect(made).toHaveLength(1);
+    expect(made[0]?.postMessage).toHaveBeenCalledWith({ type: "bs-preview:load", url: "https://store.example/a?2" }, "https://store.example");
 
-    win.closed = true;
-    expect(claimPreviewTab("page:a", open).reused).toBe(false);
-    expect(open).toHaveBeenCalledTimes(2);
+    answering = false;
+    expect(await preview("https://store.example/a?3")).toBe("opened");
+    expect(made).toHaveLength(2);
+
+    made[1]!.closed = true;
+    expect(await preview("https://store.example/a?4")).toBe("opened");
+    expect(made).toHaveLength(3);
+  });
+
+  it("reports a blocked pop-up and closes only its own blank tab when giving up", async () => {
+    expect(await claimPreviewTab("page:b", { open: () => null }).show("https://store.example/b")).toBe("blocked");
+    const tab = fakeTab(() => true);
+    claimPreviewTab("page:c", { open: () => tab as unknown as Window }).cancel();
+    expect(tab.close).toHaveBeenCalled();
   });
 });
 
