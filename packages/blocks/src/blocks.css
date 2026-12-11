@@ -665,7 +665,7 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
 .bsb-psc-arrows { inset: 0; }
 .bsb-psc-arrows .bsb-hs-prev { left: -0.5rem; } .bsb-psc-arrows .bsb-hs-next { right: -0.5rem; }
 @media (min-width: 768px) { .bsb-psc-arrows .bsb-hs-prev { left: -1rem; } .bsb-psc-arrows .bsb-hs-next { right: -1rem; } }
-.bsb-psc-arrows .bsb-hs-arrow { top: calc(var(--psc-media-h, 50%)); }
+.bsb-psc-arrows .bsb-hs-arrow { top: calc(var(--psc-media-h, 50%)); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
 .bsb-psc-dots { position: static; transform: none; margin-top: 1.25rem; justify-content: center; }
 .bsb-psc-dots.bsb-hs-dots-left { justify-content: flex-start; } .bsb-psc-dots.bsb-hs-dots-right { justify-content: flex-end; }
 .bsb-psc-dots:empty { display: none; }
@@ -1997,7 +1997,7 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
 @media (min-width: 1024px) {
   .bsb-mc-track.bsb-psc-track { display: grid; grid-template-columns: repeat(var(--psc-d, 3), minmax(0, 1fr)); overflow: visible; }
   .bsb-mc-track.bsb-psc-track .bsb-mc-card { flex: none; }
-  .bsb-psc-viewport .bsb-psc-arrows, .bsb-mc-dots { display: none !important; }
+  .bs-block-multi-card .bsb-psc-arrows, .bsb-mc-dots { display: none !important; }
 }
 /* A device set to grid shows a grid and no slider controls. */
 @media (max-width: 767px) {
@@ -2275,9 +2275,33 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
   .bsb-ic-hm .bsb-ic-frame img { height: 100%; object-fit: var(--ic-fit); }
 }
 .bsb-ic-cap { margin-top: 0.5rem; font-size: 0.875rem; color: var(--m); text-align: center; }
+/* The carousel's arrows sit on the pictures, so the whole button shows on any page colour. */
+.bsb-ic .bsb-psc-arrows .bsb-hs-prev { left: 0.5rem; } .bsb-ic .bsb-psc-arrows .bsb-hs-next { right: 0.5rem; }
 /* Arrows on hover or keyboard focus, where there is a pointer that can hover; always there otherwise. */
 @media (hover: hover) and (min-width: 768px) {
   .bsb-ic-arrows-hover .bsb-psc-arrows { opacity: 0; transition: opacity 0.15s; }
   .bsb-ic-arrows-hover .bsb-psc-viewport:hover .bsb-psc-arrows, .bsb-ic-arrows-hover .bsb-psc-viewport:focus-within .bsb-psc-arrows { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .bsb-ic-arrows-hover .bsb-psc-arrows { transition: none; } }
+/* Continuous scroll: the pictures are drawn twice and the row slides left by exactly one copy, so it never jumps. */
+.bsb-ic-marquee { container-type: inline-size; overflow: clip; }
+.bsb-ic-run { --n: var(--psc-m, 1); display: flex; align-items: center; width: max-content; animation: bsb-ic-slide var(--ic-dur, 20s) linear infinite; }
+@container (min-width: 704px) { .bsb-ic-run { --n: var(--psc-t, 2); } }
+@container (min-width: 960px) { .bsb-ic-run { --n: var(--psc-d, 4); } }
+.bsb-ic .bsb-ic-run > .bsb-psc-item { flex: none; width: calc((100cqw - (var(--n) - 1) * var(--psc-gap)) / var(--n)); margin-right: var(--psc-gap); }
+.bsb-ic.bsb-ic-w .bsb-ic-run > .bsb-psc-item { width: min(var(--ic-w), 100cqw); }
+@keyframes bsb-ic-slide { to { transform: translateX(-50%); } }
+.bsb-ic-hoverstop .bsb-ic-marquee:hover .bsb-ic-run, .bsb-ic:has(.bsb-ic-stop input:checked) .bsb-ic-run { animation-play-state: paused; }
+.bsb-ic-stop input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.bsb-ic-stop:has(input:checked) .bsb-hs-pause-i { display: none; }
+.bsb-ic-stop:has(input:checked) .bsb-hs-play-i { display: inline; }
+.bsb-ic-stop:has(input:focus-visible) { outline: 2px solid var(--p); outline-offset: 2px; }
+/* Keyboard visitors and reduced motion get a still row to scroll by hand, without the second copy. */
+.bsb-ic-marquee:has(:focus-visible) { overflow-x: auto; }
+.bsb-ic-marquee:has(:focus-visible) .bsb-ic-run { animation: none; }
+.bsb-ic-marquee:has(:focus-visible) .bsb-ic-copy { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .bsb-ic-marquee { overflow-x: auto; }
+  .bsb-ic-run { animation: none; }
+  .bsb-ic .bsb-ic-run > .bsb-ic-copy, .bsb-ic-stop { display: none; }
+}

@@ -212,6 +212,10 @@ export const ImageCarouselSchema = z.object({
   interval: z.number().int().min(2).max(20).default(5),
   loop: z.boolean().default(true),
   pauseOnHover: z.boolean().default(true),
+  /** With auto scroll on: step a page at a time, or slide without stopping (no arrows or page lines then). */
+  scrollStyle: z.enum(["page", "continuous"]).default("page"),
+  /** Continuous scroll speed: seconds for one picture to pass. */
+  pictureSeconds: z.number().int().min(1).max(30).default(4),
 });
 export type ImageCarouselProps = z.infer<typeof ImageCarouselSchema>;
 

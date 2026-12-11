@@ -11,6 +11,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 ## 2026-12
 
 ### Added
+- Slider arrows show on desktop again, auto scroll no longer sticks on the last page, and the image carousel can scroll continuously at a chosen speed.
 - Page builder: Image carousel widget; headings with line breaks, bold, italic and links; heading levels and per-screen text sizes in Multi card.
 - Search palette and keyboard shortcuts in the store admin and Super Admin.
 - Refund log, refund detail page with gateway status, one flow for returns and cancellations, approval for large refunds, and refund search.
