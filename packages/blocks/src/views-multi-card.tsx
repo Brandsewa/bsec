@@ -80,10 +80,31 @@ export function ContactFormView({ props, ctx }: A<R.ContactFormProps>): ReactNod
   );
 }
 
+/** Custom text sizes as CSS variables plus a class per element and screen, so unset sizes keep the theme's own. */
+function textSizes(sizes: R.MultiCardProps["fontSizes"]): { classes: string[]; vars: Record<string, string> } {
+  const classes: string[] = [];
+  const vars: Record<string, string> = {};
+  for (const [part, s] of Object.entries(sizes)) {
+    const d = s.desktop;
+    const t = s.tablet ?? d;
+    const m = s.mobile ?? t;
+    for (const [k, px] of [["d", d], ["t", t], ["m", m]] as const) {
+      if (px === undefined) continue;
+      classes.push(`bsb-mc-fs-${part}-${k}`);
+      vars[`--mc-fs-${part}-${k}`] = `${px}px`;
+    }
+  }
+  return { classes, vars };
+}
+
 export function MultiCardView({ props, ctx }: A<R.MultiCardProps>): ReactNode {
   const slider = props.tabletLayout === "slider" || props.mobileLayout === "slider";
   const hasHead = Boolean(props.title || props.subtitle);
+  const sizes = textSizes(props.fontSizes);
+  const TitleTag = props.titleTag;
+  const CardTag = props.cardHeadingTag;
   const vars = {
+    ...sizes.vars,
     "--psc-d": Number(props.perRowDesktop),
     "--psc-t": Number(props.perRowTablet),
     "--psc-m": Number(props.perRowMobile),
@@ -123,7 +144,7 @@ export function MultiCardView({ props, ctx }: A<R.MultiCardProps>): ReactNode {
             </span>
           ) : null}
           <div className="bsb-mc-main">
-            {props.showHeading && it.heading ? <h3 className="bsb-mc-title">{it.heading}</h3> : null}
+            {props.showHeading && it.heading ? <CardTag className="bsb-mc-title">{it.heading}</CardTag> : null}
             {props.showText && it.text ? <div className="bsb-mc-text" dangerouslySetInnerHTML={{ __html: parseMarkdownToHtml(it.text) }} /> : null}
             {props.showLink && it.linkLabel && it.linkHref ? (
               <a className={cx("bsb-mc-link", props.linkStyle === "button" && "bsb-btn bsb-btn-primary bsb-btn-sm")} href={it.linkHref}>
@@ -139,7 +160,7 @@ export function MultiCardView({ props, ctx }: A<R.MultiCardProps>): ReactNode {
 
   const markup = (
     <section
-      className={cx("bsb bs-block-multi-card bsb-lay", `bsb-tone-${props.tone}`, props.sectionBg && "bsb-mc-sbg", slider && "bsb-psc", `bsb-mc-t-${props.tabletLayout}`, `bsb-mc-m-${props.mobileLayout}`)}
+      className={cx("bsb bs-block-multi-card bsb-lay", `bsb-tone-${props.tone}`, props.sectionBg && "bsb-mc-sbg", slider && "bsb-psc", `bsb-mc-t-${props.tabletLayout}`, `bsb-mc-m-${props.mobileLayout}`, ...sizes.classes)}
       style={{ ...vars, ...layoutStyle(props.box) }}
       {...(slider ? { "data-psc": "", "aria-roledescription": "carousel" } : null)}
       aria-label={props.title || "Cards"}
@@ -147,7 +168,7 @@ export function MultiCardView({ props, ctx }: A<R.MultiCardProps>): ReactNode {
       <div className={cx("bsb-w", `bsb-w-${props.width}`)}>
         {hasHead ? (
           <div className={cx("bsb-mc-head", `bsb-align-${props.headerAlign}`)}>
-            {props.title ? <h2 className="bsb-heading bsb-lvl-h2">{props.title}</h2> : null}
+            {props.title ? <TitleTag className={`bsb-heading bsb-lvl-${props.titleTag}`}>{props.title}</TitleTag> : null}
             {props.subtitle ? <p className="bsb-muted">{props.subtitle}</p> : null}
           </div>
         ) : null}

@@ -236,10 +236,34 @@ export function ProductShowcaseClient({ options, children }: { options: ProductS
     const io = new IntersectionObserver(([entry]) => (onScreen = Boolean(entry?.isIntersecting)), { threshold: 0.2 });
     io.observe(root);
 
+    // Stop / play button for moving slides, and any click inside the track counts as taking over.
+    const pauseBtn = root.querySelector<HTMLButtonElement>("[data-psc-pause]");
+    let stopped = false;
+    const showPause = () => {
+      if (!pauseBtn) return;
+      const off = stopped || interacted;
+      pauseBtn.setAttribute("aria-label", off ? "Play slideshow" : "Pause slideshow");
+      pauseBtn.toggleAttribute("data-stopped", off);
+    };
+    const togglePause = () => {
+      const off = stopped || interacted;
+      stopped = !off;
+      interacted = false;
+      showPause();
+    };
+    if (pauseBtn && options.autoplay && !reduced) {
+      pauseBtn.hidden = false;
+      pauseBtn.addEventListener("click", togglePause);
+      cleanups.push(() => pauseBtn.removeEventListener("click", togglePause));
+    }
+
     if (options.autoplay && !reduced) {
       timer = setInterval(() => {
+        showPause();
         const g = geometry();
-        if (!g || g.pages <= 1 || interacted || document.hidden || !onScreen || focusing || (options.pauseOnHover && hovering)) return;
+        // Focus on the play button itself must not hold the slides still once the visitor pressed play.
+        const held = focusing && document.activeElement !== pauseBtn;
+        if (!g || g.pages <= 1 || stopped || interacted || document.hidden || !onScreen || held || (options.pauseOnHover && hovering && document.activeElement !== pauseBtn)) return;
         if (!options.loop && currentPage() >= g.pages - 1) return;
         goToPage(currentPage() + 1);
       }, Math.max(2, options.interval) * 1000);

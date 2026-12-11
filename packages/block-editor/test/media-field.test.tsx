@@ -58,7 +58,7 @@ describe("MediaField components and custom fields", () => {
     );
 
     expect(html).toContain("https://cdn.example.com/pic.jpg");
-    expect(html).toContain("Change");
+    expect(html).toContain("Replace");
     expect(html).toContain("Remove");
   });
 
@@ -95,7 +95,7 @@ describe("MediaField components and custom fields", () => {
     );
 
     expect(html).toContain("Document selected");
-    expect(html).toContain("Change");
+    expect(html).toContain("Replace");
   });
 
   it("renders video element when video is selected in videoMediaField", () => {

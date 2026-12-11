@@ -4,6 +4,7 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 
 ## In flight
 
+- Claude · `feat/page-builder-fixes` · page builder: Image Carousel widget, heading formatting, multi card typography, image fields, trust strip alignment, save/publish loading, preview tab reuse · 2026-12-11
 - Claude · `fix/merchant-revisions-dec10` · revisions to #398: discount code errors and all-products levels, checkout percentage, review wall motion, multi-select styling, phone blog categories · 2026-12-10
 - Claude · `feat/digital-products` · digital products: files, links, messages, licence keys (docs/DIGITAL-PRODUCTS-PLAN.md, ADR-060) · 2026-12-06
 - Claude · `fix/digital-checkout-and-files` · digital products follow-up: checkout error, multi-link and rich messages, delivery email, file-type limits · 2026-12-07

@@ -8,6 +8,7 @@ import { buildPuckConfig, type EditorPageKind } from "./config.tsx";
 import { useFontLink } from "./fonts.ts";
 import { FrameContext, FrameEditContext, HostContext, RenderDataContext, ThemeColorsContext, type BlockEditorHost, type EditorRenderData } from "./context.tsx";
 import { dataSignature } from "./signature.ts";
+import { claimPreviewTab } from "./preview-tab.ts";
 import { ThemeSettingsPanel, type ThemeTokens } from "./ThemeSettings.tsx";
 import { extractGlobalColors } from "./ColorPickerSwatch.tsx";
 import { EDITOR_VIEWPORTS } from "./viewports.ts";
@@ -171,6 +172,9 @@ function PuckBridge({ onReady }: { onReady: (get: PuckGetter) => void }) {
   return null;
 }
 
+/** The long-running step the toolbar is showing. */
+type Working = "save" | "publish" | "preview";
+
 export function BlockEditor({ title, initialBlocks: initialFromProps, host, themeVars, onSaveDraft, onPublish, onExit, previewHref, onPreview, publishLabel, pageKind, fontsHref, onBlocksChange, externalDirty, height, storeName, themeTokens, onThemeTokensChange, themeSettingsDisabled, themeSettingsNote, exitLabel, pages, frame: frameFromProps, onFrameChange, history }: BlockEditorProps) {
   useFontLink(fontsHref);
   // The canvas owns the document once mounted: a refetch after saving must not reset it.
@@ -200,9 +204,27 @@ export function BlockEditor({ title, initialBlocks: initialFromProps, host, them
   const previewRef = useRef<string | null>(null);
   const snapshotRef = useRef<{ data: PuckData; dirty: boolean } | null>(null);
   const skipDirtyRef = useRef(false);
-  const [busy, setBusy] = useState(false);
+  // What is happening right now ("Saving…"), shown with a spinner; null when idle.
+  const [working, setWorking] = useState<Working | null>(null);
+  const busy = working !== null;
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [renderData, setRenderData] = useState<EditorRenderData>({ data: {}, media: {} });
+  // URLs of the files chosen in this session: the field and the canvas show them at once, and a slower refresh of the
+  // render data can never make a picture disappear again.
+  const [pickedMedia, setPickedMedia] = useState<Record<string, string>>({});
+  const editorHost = useMemo<BlockEditorHost>(() => {
+    const pick = host.pickMedia;
+    if (!pick) return host;
+    return {
+      ...host,
+      pickMedia: async (opts) => {
+        const assets = await pick(opts);
+        if (assets?.length) setPickedMedia((m) => ({ ...m, ...Object.fromEntries(assets.map((a) => [a.id, a.url])) }));
+        return assets;
+      },
+    };
+  }, [host]);
+  const mergedRenderData = useMemo(() => ({ ...renderData, media: { ...pickedMedia, ...renderData.media } }), [renderData, pickedMedia]);
   const frame = useMemo(
     () => ({
       header: pageKind === "header" || pageKind === "marketingHeader" ? [] : (frameFromProps?.header ?? []),
@@ -309,8 +331,8 @@ export function BlockEditor({ title, initialBlocks: initialFromProps, host, them
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const run = useCallback(async (fn: () => Promise<void>, okText: string) => {
-    setBusy(true);
+  const run = useCallback(async (fn: () => Promise<void>, okText: string, doing: Working) => {
+    setWorking(doing);
     setStatus(null);
     try {
       await fn();
@@ -321,7 +343,7 @@ export function BlockEditor({ title, initialBlocks: initialFromProps, host, them
       setStatus({ kind: "error", text: e instanceof Error ? e.message : "Something went wrong" });
       return false;
     } finally {
-      setBusy(false);
+      setWorking(null);
     }
   }, []);
 
@@ -337,11 +359,11 @@ export function BlockEditor({ title, initialBlocks: initialFromProps, host, them
   }, []);
   const save = useCallback(() => {
     if (refusePreview()) return;
-    void run(() => onSaveDraft(blocksRef.current), "Draft saved");
+    void run(() => onSaveDraft(blocksRef.current), "Draft saved", "save");
   }, [run, onSaveDraft, refusePreview]);
   const publish = useCallback(() => {
     if (refusePreview()) return;
-    void run(() => onPublish(blocksRef.current), "Published");
+    void run(() => onPublish(blocksRef.current), "Published", "publish");
   }, [run, onPublish, refusePreview]);
   const previewVersion = useCallback((id: string, blocks: BlockInstance[]) => {
     const api = puckRef.current?.();
@@ -377,44 +399,47 @@ export function BlockEditor({ title, initialBlocks: initialFromProps, host, them
       return url;
     }
   };
+  const previewKey = `${pageKind ?? "custom"}:${pages?.value ?? title}`;
   const preview = useCallback(async () => {
     if (refusePreview()) return;
-    if (onPreview) {
-      const win = window.open("", "_blank");
-      if (win) win.opener = null;
-      const needsSave = dirty || Boolean(externalDirty);
-      const saved = !needsSave || (await run(() => onSaveDraft(blocksRef.current), "Draft saved"));
-      if (!saved) {
-        win?.close();
-        return;
-      }
-      try {
-        const url = await onPreview();
-        if (url && win) {
-          win.location.replace(fresh(url));
-          setStatus({ kind: "ok", text: "Preview opened in a new tab" });
-        } else if (url) {
-          // The browser blocked the pre-opened tab: try once more now, and say where the preview is either way.
-          window.open(fresh(url), "_blank", "noopener");
-          setStatus({ kind: "ok", text: `Preview ready: ${url}` });
-        } else {
-          win?.close();
-        }
-      } catch (e) {
-        win?.close();
-        setStatus({ kind: "error", text: e instanceof Error ? e.message : "Could not create the preview" });
-      }
+    if (!onPreview && !previewHref) {
+      if (dirty) await run(() => onSaveDraft(blocksRef.current), "Draft saved", "save");
       return;
     }
-    const ok = !dirty || (await run(() => onSaveDraft(blocksRef.current), "Draft saved"));
-    if (ok && previewHref) window.open(fresh(previewHref), "_blank", "noopener");
-  }, [dirty, externalDirty, run, onSaveDraft, onPreview, previewHref, refusePreview]);
+    const tab = claimPreviewTab(previewKey);
+    const needsSave = dirty || Boolean(onPreview && externalDirty);
+    const saved = !needsSave || (await run(() => onSaveDraft(blocksRef.current), "Draft saved", "save"));
+    if (!saved) {
+      tab.cancel();
+      return;
+    }
+    setWorking("preview");
+    try {
+      const url = onPreview ? await onPreview() : previewHref;
+      if (!url) {
+        tab.cancel();
+      } else if (tab.available) {
+        tab.show(fresh(url));
+        setStatus({ kind: "ok", text: tab.reused ? "Preview updated in its tab" : "Preview opened in a new tab" });
+      } else {
+        // The browser blocked the tab: try once more now, and say where the preview is either way.
+        window.open(fresh(url), "_blank", "noopener");
+        setStatus({ kind: "ok", text: `Preview ready: ${url}` });
+      }
+    } catch (e) {
+      tab.cancel();
+      setStatus({ kind: "error", text: e instanceof Error ? e.message : "Could not create the preview" });
+    } finally {
+      setWorking(null);
+    }
+  }, [dirty, externalDirty, run, onSaveDraft, onPreview, previewHref, refusePreview, previewKey]);
   const headerState: EditorHeaderState = {
     backLabel: exitLabel ?? "Exit",
     onBack: exit,
     pages,
     title,
     busy,
+    working,
     dirty: dirty || Boolean(externalDirty),
     status,
     note: publishLabel,
@@ -426,13 +451,13 @@ export function BlockEditor({ title, initialBlocks: initialFromProps, host, them
   const globalColors = useMemo(() => extractGlobalColors(themeTokens, themeVars), [themeTokens, themeVars]);
 
   return (
-    <HostContext.Provider value={host}>
+    <HostContext.Provider value={editorHost}>
       <ThemeColorsContext.Provider value={globalColors}>
       <ThemePanelContext.Provider value={themePanel}>
       <EditorHeaderContext.Provider value={headerState}>
       <FrameContext.Provider value={frame}>
       <FrameEditContext.Provider value={frameEdit}>
-      <RenderDataContext.Provider value={{ ...renderData, storeName }}>
+      <RenderDataContext.Provider value={{ ...mergedRenderData, storeName }}>
       <HistoryPanelContext.Provider value={historyState}>
         <div style={{ height: height ?? "100vh" }}>
           <Puck

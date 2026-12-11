@@ -11,6 +11,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 ## 2026-12
 
 ### Added
+- Page builder: Image carousel widget; headings with line breaks, bold, italic and links; heading levels and per-screen text sizes in Multi card.
 - Search palette and keyboard shortcuts in the store admin and Super Admin.
 - Refund log, refund detail page with gateway status, one flow for returns and cancellations, approval for large refunds, and refund search.
 - Six editable store roles for staff.
@@ -18,6 +19,8 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 - Digital products: files, links, messages and licence keys, delivered from the buyer's account.
 
 ### Changed
+- Page builder: a spinner while saving and publishing, preview reuses its open tab, picture settings show the picture instead of its link.
+- Fixed in the page builder: new pictures appear without a reload, and trust strip icons line up with their titles.
 - GST invoice PDF redesigned around the required particulars; one downloadable invoice per order; order status can be stepped back.
 - Tax: stores outside India are never charged GST; stores that are not GST-registered or on composition charge no GST; rates by region and class on one Taxes screen; editable tax classes; the cash-on-delivery fee is taxed the same at checkout and on the invoice.
 - Modern Web Guidance pass: dialogs, forms, menus and the mobile drawer follow current web standards for keyboard, screen reader and Indic-keyboard use.

@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
 import type { CSSProperties, ReactNode, ElementType } from "react";
-import { parseMarkdownToHtml } from "./markdown.ts";
+import { parseInlineMarkdownToHtml, parseMarkdownToHtml } from "./markdown.ts";
 import type {
   BlockProduct,
   CartContentsOptions,
@@ -587,6 +587,9 @@ export function HeadingView({ props }: A<R.HeadingProps>): ReactNode {
 
   const hasCustomFontSize = Boolean(props.typography?.fontSize);
 
+  // Sanitised in the parser: only line breaks, bold, italic and safe links survive.
+  const inline = (raw: string) => ({ __html: parseInlineMarkdownToHtml(raw, { links: !props.link }) });
+
   const content = (
     <Tag
       className={cx(
@@ -594,11 +597,9 @@ export function HeadingView({ props }: A<R.HeadingProps>): ReactNode {
         !hasCustomFontSize && (props.size === "auto" || !props.size ? `bsb-lvl-${props.level}` : `bsb-h-${props.size}`)
       )}
     >
-      {textMobile ? <span className="brx-only-mobile">{textMobile}</span> : null}
-      {textTablet ? <span className="brx-only-tablet">{textTablet}</span> : null}
-      <span className={cx(textMobile && "brx-hide-mobile", textTablet && "brx-hide-tablet")}>
-        {textDesktop}
-      </span>
+      {textMobile ? <span className="brx-only-mobile" dangerouslySetInnerHTML={inline(textMobile)} /> : null}
+      {textTablet ? <span className="brx-only-tablet" dangerouslySetInnerHTML={inline(textTablet)} /> : null}
+      <span className={cx(textMobile && "brx-hide-mobile", textTablet && "brx-hide-tablet")} dangerouslySetInnerHTML={inline(textDesktop)} />
     </Tag>
   );
 
