@@ -68,14 +68,15 @@ function ListRule({ list, lists }: { list: B2bPriceListItems["list"]; lists: B2b
   const queryClient = useQueryClient();
   const [name, setName] = useState(list.name);
   const [base, setBase] = useState(list.basePriceListId ?? NONE);
-  const [direction, setDirection] = useState(list.adjustmentBps > 0 ? "up" : "down");
+  const [direction, setDirection] = useState(list.method === "margin_mrp" ? "margin" : list.adjustmentBps > 0 ? "up" : "down");
+  const margin = direction === "margin";
   const [percent, setPercent] = useState(String(Math.abs(list.adjustmentBps) / 100));
   const save = useMutation({
     mutationFn: () => {
       const value = Number(percent || 0);
       if (!Number.isFinite(value) || value < 0) throw new Error("Enter the percentage as a number");
-      const bps = Math.round(value * 100) * (direction === "down" ? -1 : 1);
-      return client.admin.b2b.priceLists.save({ id: list.id, name, basePriceListId: base === NONE ? null : base, adjustmentBps: bps });
+      const bps = Math.round(value * 100) * (direction === "up" ? 1 : -1);
+      return client.admin.b2b.priceLists.save({ id: list.id, name, basePriceListId: margin || base === NONE ? null : base, adjustmentBps: bps, method: margin ? "margin_mrp" : "percent" });
     },
     onSuccess: () => {
       toast.success("Price list saved");
@@ -85,7 +86,7 @@ function ListRule({ list, lists }: { list: B2bPriceListItems["list"]; lists: B2b
   });
 
   return (
-    <SectionCard title="List rule" description="Applies to every product without its own price below.">
+    <SectionCard title="List rule" description={margin ? "MRP is the product's compare-at price; a product without one is taken to sell at MRP. Applies where no price is set below." : "Applies to every product without its own price below."}>
       <form
         className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_10rem_8rem_auto]"
         onSubmit={(e) => {
@@ -96,11 +97,15 @@ function ListRule({ list, lists }: { list: B2bPriceListItems["list"]; lists: B2b
         <LabeledInput label="Name" required value={name} onChange={setName} />
         <Field>
           <FieldLabel htmlFor="list-base">Based on</FieldLabel>
-          <SimpleSelect id="list-base" value={base} onChange={setBase} options={[{ value: NONE, label: "Product prices" }, ...lists.filter((l) => l.id !== list.id).map((l) => ({ value: l.id, label: l.name }))]} />
+          {margin ? (
+            <p id="list-base" className="py-2 text-sm text-muted-foreground">MRP (compare-at price)</p>
+          ) : (
+            <SimpleSelect id="list-base" value={base} onChange={setBase} options={[{ value: NONE, label: "Product prices" }, ...lists.filter((l) => l.id !== list.id).map((l) => ({ value: l.id, label: l.name }))]} />
+          )}
         </Field>
         <Field>
           <FieldLabel htmlFor="list-direction">Price is</FieldLabel>
-          <SimpleSelect id="list-direction" value={direction} onChange={setDirection} options={[{ value: "down", label: "Lower by" }, { value: "up", label: "Higher by" }]} />
+          <SimpleSelect id="list-direction" value={direction} onChange={setDirection} options={[{ value: "down", label: "Lower by" }, { value: "up", label: "Higher by" }, { value: "margin", label: "Margin off MRP" }]} />
         </Field>
         <LabeledInput label="Percent" inputMode="decimal" value={percent} onChange={setPercent} />
         {can("products.write") ? <Button type="submit" className="self-end" disabled={save.isPending}>Save rule</Button> : null}

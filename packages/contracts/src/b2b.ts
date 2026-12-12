@@ -57,12 +57,13 @@ export interface B2bPriceList {
   name: string;
   basePriceListId: string | null;
   adjustmentBps: number;
+  method: "percent" | "margin_mrp";
   companies: number;
   overrides: number;
 }
 
 export interface B2bPriceListItems {
-  list: { id: string; name: string; basePriceListId: string | null; adjustmentBps: number };
+  list: { id: string; name: string; basePriceListId: string | null; adjustmentBps: number; method: "percent" | "margin_mrp" };
   items: Array<{
     variantId: string;
     productTitle: string;
@@ -205,7 +206,7 @@ export const b2bAdminContract = {
   priceLists: {
     list: route("GET", "/admin/b2b/price-lists").output(z.custom<B2bPriceList[]>()),
     save: route("POST", "/admin/b2b/price-lists")
-      .input(z.object({ id: id.optional(), name: z.string().min(1).max(80), basePriceListId: id.nullable(), adjustmentBps: z.number().int().min(-10_000).max(100_000) }))
+      .input(z.object({ id: id.optional(), name: z.string().min(1).max(80), basePriceListId: id.nullable(), adjustmentBps: z.number().int().min(-10_000).max(100_000), method: z.enum(["percent", "margin_mrp"]).optional() }))
       .output(z.object({ id })),
     delete: route("POST", "/admin/b2b/price-lists/{id}/delete").input(z.object({ id })).output(Ok),
     items: route("GET", "/admin/b2b/price-lists/{id}/items")

@@ -43,6 +43,8 @@ export const priceLists = tenantTable(
     basePriceListId: uuid("base_price_list_id"),
     /** Signed, in basis points, applied to the parent list price or the product price. -500 is 5% less. */
     adjustmentBps: integer("adjustment_bps").notNull().default(0),
+    /** "percent" adjusts the parent list or product price; "margin_mrp" takes the margin off MRP (stored as a negative bps). */
+    method: text("method").notNull().default("percent"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -50,6 +52,7 @@ export const priceLists = tenantTable(
     unique("price_lists_tenant_id_uniq").on(t.tenantId, t.id),
     unique("price_lists_tenant_name_uniq").on(t.tenantId, t.name),
     check("price_lists_adjustment_chk", sql`${t.adjustmentBps} between -10000 and 100000`),
+    check("price_lists_method_chk", sql`${t.method} in ('percent', 'margin_mrp')`),
     tenantForeignKey({ tableTenantId: t.tenantId, column: t.basePriceListId, target: { tenantId: t.tenantId, id: t.id }, name: "price_lists_base_fk", onDelete: "restrict" }),
   ],
 );

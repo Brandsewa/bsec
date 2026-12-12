@@ -169,6 +169,15 @@ describe("B2B price lists", () => {
     await expect(savePriceList(web, a.ctx, { id: a.listId, name: "Retailer", basePriceListId: child.id, adjustmentBps: 0 })).rejects.toThrow(/loop/);
   });
 
+  it("works a margin off MRP, using the product price when there is no MRP", async () => {
+    const s = await makeStore("b2b-mrp");
+    await withTenant(web._db.db, s.ctx.tenantId, (tx) => tx.update(schema.variants).set({ compareAtPrice: 120_000n }).where(eq(schema.variants.id, s.variants[0]!)));
+    await savePriceList(web, s.ctx, { id: s.listId, name: "Retailer", basePriceListId: null, adjustmentBps: -3000, method: "margin_mrp" });
+    const prices = await previewCompanyPrices(web, s.ctx, { id: s.companyId });
+    expect(prices.map((p) => p.unitPrice)).toEqual([84_000, 35_000]);
+    await expect(savePriceList(web, s.ctx, { id: s.listId, name: "Retailer", basePriceListId: null, adjustmentBps: 500, method: "margin_mrp" })).rejects.toThrow(/margin/);
+  });
+
   it("previews an import before writing anything", async () => {
     const rows = [{ sku: "b2b-a-0", fixedPrice: 70_000, minQty: null, step: null, hidden: false, breaks: [] }, { sku: "nope", fixedPrice: 1, minQty: null, step: null, hidden: false, breaks: [] }];
     const preview = await importPriceList(web, a.ctx, { id: a.listId, rows, apply: true });

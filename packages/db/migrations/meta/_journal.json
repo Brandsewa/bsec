@@ -953,6 +953,13 @@
       "when": 1797518400000,
       "tag": "0141_b2b_credit",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1797604800000,
+      "tag": "0142_b2b_margin",
+      "breakpoints": true
     }
   ]
 }
