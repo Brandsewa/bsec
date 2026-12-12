@@ -92,3 +92,22 @@ Later (parked, as requested): turning features on and off from intent (digital d
 - **S5 built:** the setup checklist has eight steps (name, business details and plan added; each ticks from real data, so existing stores are not asked twice).
 - **S0 blocked, S3 waits on it:** no Razorpay test keys exist in the local environment. S0 needs the owner to put Razorpay **test** keys into a local Super Admin, Platform billing, or give a local `.env` pair.
 - Still open: S3 offer and payment, S6 cut-over.
+
+## 11. S0 result (2026-12-12): what Razorpay allows
+
+Checked against Razorpay's docs and the platform's Razorpay **test** account (read-only calls: the keys work, 6 plans are synced, no offers exist). No payment was authorised, so the UPI behaviour below is from the documentation, not from a live test.
+
+| Question | Answer |
+|---|---|
+| Can an Offer give "99 rupees for the first 2 months"? | **No.** Offers are made in the Razorpay Dashboard only, and a subscription offer is either **single use** (first payment only) or **forever** (every cycle). There is no "first N cycles" ([Razorpay: create subscription offers](https://razorpay.com/docs/payments/subscriptions/offers/create/)). So option A of section 4 is out. |
+| Can one subscription start on the 99 plan and switch to the real plan after 2 charges? | **Cards yes, UPI and e-mandate no.** Plan change through the API is refused for UPI-authorised subscriptions ([Razorpay: update subscription](https://razorpay.com/docs/api/payments/subscriptions/update-subscription?preferred-country=IN)). |
+| Can a subscription start later? | Yes (`start_at`), already used for "first charge after the trial". |
+
+**Options left for India (the merchant picks UPI or card inside Razorpay's window, so we cannot know in advance):**
+- **B4. Two subscriptions, both authorised at signup.** Subscription 1: the 99 rupee plan, first charge when the trial ends, 2 charges. Subscription 2: the chosen plan, first charge 2 months after that. Nothing to do at month 3, no lapse. Cost: two Razorpay authorisation steps on the payment screen (shown as "Step 1 of 2" and "Step 2 of 2"), and the plan must be chosen before paying. A merchant who changes plan before month 3 only needs us to cancel and recreate subscription 2.
+- **B1. One subscription now, a second authorisation at month 3.** One window at signup, but a reminder and a pay screen at month 3 and a visible chance of lapse.
+- **Adaptive (cards only):** one subscription, switched to the real plan by a scheduled plan change; UPI payers fall back to B1. Most code, two behaviours to support and test.
+
+**International:** a switch from 1 dollar to the plan works on cards (plan change is allowed), but international billing today is PayPal one-time orders with no renewal, and Razorpay USD needs "international recurring" enabled on the account by Razorpay (open question Q4). Until that is confirmed the 1 dollar offer stays off and international stores get the 7-day trial.
+
+**Recommendation:** B4 for India. The merchant authorises once per subscription, and a failed second authorisation never touches the first.
