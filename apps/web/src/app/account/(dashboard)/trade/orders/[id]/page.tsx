@@ -22,7 +22,6 @@ export default async function TradeOrderPage({ params }: { params: Promise<{ id:
     if (err instanceof Error && err.message.startsWith("Not Found")) notFound();
     throw err;
   });
-  const charges = order.shippingAmount + order.packagingAmount + order.otherAmount;
   const total = (label: string, value: string, strong = false) => (
     <div className={`flex justify-between gap-6 ${strong ? "font-semibold" : ""}`}>
       <dt>{label}</dt>
@@ -65,8 +64,9 @@ export default async function TradeOrderPage({ params }: { params: Promise<{ id:
               {order.shippingAmount > 0 ? total("Shipping", inr(order.shippingAmount)) : null}
               {order.packagingAmount > 0 ? total("Packaging", inr(order.packagingAmount)) : null}
               {order.otherAmount > 0 ? total(order.otherLabel ?? "Other charge", inr(order.otherAmount)) : null}
-              {order.taxTotal > 0 ? total(charges > 0 ? "Tax (goods and charges)" : "Tax", inr(order.taxTotal)) : null}
+              {order.taxTotal > 0 && !order.taxIncluded ? total("GST", inr(order.taxTotal)) : null}
               {total("Total", inr(order.grandTotal), true)}
+              {order.taxTotal > 0 && order.taxIncluded ? total("Includes GST of", inr(order.taxTotal)) : null}
               {order.money.deducted > 0 ? total("Claim credit", `-${inr(order.money.deducted)}`) : null}
               {order.money.verified !== 0 ? total("Paid and confirmed", inr(order.money.verified)) : null}
               {order.money.submitted > 0 ? total("Waiting for seller to check", inr(order.money.submitted)) : null}
@@ -86,6 +86,21 @@ export default async function TradeOrderPage({ params }: { params: Promise<{ id:
           {order.delivery.awb ? `${order.delivery.carrier ?? "Courier"} ${order.delivery.awb}. ` : ""}
           {order.delivery.trackingUrl ? <a href={order.delivery.trackingUrl} className="underline" rel="noopener noreferrer" target="_blank">Track</a> : null}
         </p>
+      ) : null}
+
+      {order.documents.length > 0 ? (
+        <section className="rounded-lg border border-[var(--border)] p-4">
+          <h2 className="mb-2 text-base font-semibold">Invoices</h2>
+          <ul className="space-y-1 text-sm">
+            {order.documents.map((d) => (
+              <li key={d.id}>
+                <a href={`/api/storefront/b2b/documents/${d.id}`} className="underline" download>
+                  {d.type === "credit_note" ? "Credit note" : "Tax invoice"} {d.number}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
 
       {order.payments.length > 0 ? (
@@ -123,7 +138,8 @@ export default async function TradeOrderPage({ params }: { params: Promise<{ id:
         version={order.version}
         advancePercent={order.advancePercent}
         dueNow={order.money.dueNow}
-        left={Math.max(0, order.money.owed - order.money.submitted)}
+        left={Math.max(0, order.money.owed - order.money.submitted - order.money.openClaim)}
+        dueOn={order.balanceDueOn ? date(order.balanceDueOn) : null}
         canPayOnline={order.canPayOnline}
         allowBank={order.allowBankTransfer}
         bankDetails={order.bankDetails}

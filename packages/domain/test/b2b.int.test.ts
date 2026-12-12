@@ -142,6 +142,12 @@ describe("B2B price lists", () => {
     expect(catalog.items.find((i) => i.variantId === item0)!.price).toBe(90_000);
     expect(catalog.items.find((i) => i.variantId === item1)).toMatchObject({ price: 40_000, minQty: 5, step: 5 });
 
+    // A slab on its own keeps the list's 10% below the slab quantity.
+    await savePriceListItems(web, a.ctx, { id: a.listId, items: [{ variantId: item0!, fixedPrice: null, minQty: null, step: null, hidden: false, breaks: [{ minQty: 10, unitPrice: 80_000 }] }] });
+    const withSlab = (await getB2bCatalog(web, a.ctx.tenantId, a.buyer)).items.find((i) => i.variantId === item0)!;
+    expect(withSlab).toMatchObject({ price: 90_000, breaks: [{ minQty: 10, unitPrice: 80_000 }] });
+    await savePriceListItems(web, a.ctx, { id: a.listId, items: [{ variantId: item0!, fixedPrice: null, minQty: null, step: null, hidden: false, breaks: [] }] });
+
     const child = await savePriceList(web, a.ctx, { name: "Retailer VIP", basePriceListId: a.listId, adjustmentBps: -500 });
     await saveCompany(web, a.ctx, { id: a.companyId, name: "Anand Traders", status: "active", priceListId: child.id, termId: null, shippingAddress: ADDRESS, billingAddress: null });
     const vip = (await getB2bBuyer(web, a.ctx.tenantId, a.buyer.customerId))!;
@@ -195,6 +201,9 @@ describe("B2B order journeys", () => {
     await verifyB2bPayment(web, a.ctx, { paymentId: view.payments[0]!.id, approve: true });
     expect((await orderOf(a, orderId)).paymentStatus).toBe("partially_paid");
     await deliver(a, orderId);
+    // The tax invoice is issued as the goods leave, once.
+    const issued = await withTenant(web._db.db, a.ctx.tenantId, (tx) => tx.select().from(schema.invoices).where(and(eq(schema.invoices.orderId, orderId), eq(schema.invoices.type, "invoice"))));
+    expect(issued).toHaveLength(1);
 
     view = await getB2bOrder(web, a.ctx, { id: created.id });
     expect(view.stage).toBe("delivered");

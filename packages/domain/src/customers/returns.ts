@@ -38,6 +38,9 @@ export async function getCustomerReturnableOrders(db: Db, tenantId: string, cust
 
     const out: ReturnableOrder[] = [];
     for (const o of delivered) {
+      // Trade orders are settled by a claim (ADR-062), never by an ordinary return.
+      const [row] = await tx.select({ source: orders.source }).from(orders).where(and(eq(orders.tenantId, tenantId), eq(orders.id, o.id))).limit(1);
+      if (row?.source === "b2b") continue;
       const units = (await getReturnableItems(tx, tenantId, o.id)).reduce((n, i) => n + i.returnable, 0);
       if (units > 0) out.push({ orderId: o.id, number: o.number, placedAt: o.placedAt, grandTotal: o.grandTotal, returnableUnits: units });
     }

@@ -66,7 +66,14 @@ export async function payWithRazorpay(params: RazorpayParams, orderToken: string
 const UNCONFIRMED = "We could not confirm your payment yet. If money was deducted, the order will update shortly.";
 
 /** The modal itself: `verify` sends the signed result to our server and throws when it is not accepted. */
-export async function openRazorpay(params: RazorpayParams, verify: (result: RazorpaySuccess) => Promise<void>, storeName?: string): Promise<RazorpayOutcome> {
+export async function openRazorpay(
+  params: RazorpayParams,
+  verify: (result: RazorpaySuccess) => Promise<void>,
+  storeName?: string,
+  /** Keep waiting while the shopper tries another method in the same window, so a later success is not missed. */
+  options: { retryInWindow?: boolean } = {},
+): Promise<RazorpayOutcome> {
+  let lastFailure = "";
   const Razorpay = await loadScript();
   return new Promise<RazorpayOutcome>((resolve) => {
     let settled = false;
@@ -92,9 +99,13 @@ export async function openRazorpay(params: RazorpayParams, verify: (result: Razo
           finish({ status: "failed", unconfirmed: true, message: err instanceof Error && !(err instanceof TypeError) ? err.message : UNCONFIRMED });
         }
       },
-      modal: { ondismiss: () => finish({ status: "dismissed" }) },
+      modal: { ondismiss: () => finish(lastFailure ? { status: "failed", message: lastFailure } : { status: "dismissed" }) },
     });
-    rzp.on("payment.failed", (r) => finish({ status: "failed", message: r.error?.description ?? "The payment did not go through. You can try again." }));
+    rzp.on("payment.failed", (r) => {
+      const message = r.error?.description ?? "The payment did not go through. You can try again.";
+      if (options.retryInWindow) lastFailure = message;
+      else finish({ status: "failed", message });
+    });
     rzp.open();
   });
 }

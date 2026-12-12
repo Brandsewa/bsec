@@ -1305,7 +1305,7 @@ export async function createAdminDraftOrder(
       type: "order.draft_created",
       message: orderDate
         ? `Back-dated order ${orderNumber} recorded for ${input.orderDate}${delivered ? " as delivered" : ""}`
-        : `Draft order ${orderNumber} created by admin staff`,
+        : opts.source === "b2b" ? `Order ${orderNumber} placed from a B2B sales order` : `Draft order ${orderNumber} created by admin staff`,
       actorType: "staff",
       actorId: staffId,
     });

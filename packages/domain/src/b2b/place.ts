@@ -1,12 +1,23 @@
 import { must } from "./common.ts";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { schema, withTenant, QUEUE_NAMES } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { createAdminDraftOrder } from "../admin/orders.ts";
 import { commitReservation } from "../catalog/inventory-reservations.ts";
-import { bad, dbOf, systemContext } from "./common.ts";
+import { bad, dbOf, systemContext, type Tx } from "./common.ts";
 import { advanceOf, afterFullyPaid, computeMoney, loadPayments, syncOrderPayment } from "./money.ts";
 import { orderLines, orderRow } from "./views.ts";
+
+/** Refuses when a tracked product no longer has the quantity on the sales order (backorders and pre-orders may sell). */
+export async function assertInStock(tx: Tx, tenantId: string, id: string): Promise<void> {
+  const lines = (await orderLines(tx, tenantId, id)).filter((l) => l.quantity > 0 && l.variantId);
+  for (const line of lines) {
+    const [variant] = await tx.select({ track: schema.variants.trackInventory, backorder: schema.variants.allowBackorder, preorder: schema.variants.preorderEnabled }).from(schema.variants).where(and(eq(schema.variants.tenantId, tenantId), eq(schema.variants.id, must(line.variantId)))).limit(1);
+    if (!variant?.track || variant.backorder || variant.preorder) continue;
+    const [level] = await tx.select({ free: sql<number>`coalesce(sum(${schema.inventoryLevels.available}), 0)::int` }).from(schema.inventoryLevels).where(and(eq(schema.inventoryLevels.tenantId, tenantId), eq(schema.inventoryLevels.variantId, must(line.variantId))));
+    if (Number(level?.free ?? 0) < line.quantity) throw bad(`${line.productTitle} is out of stock. Ask the seller to revise the sales order.`);
+  }
+}
 
 /**
  * Turns an accepted sales order into an ordinary order at exactly the agreed prices. Runs once: the status is claimed

@@ -28,7 +28,10 @@ export interface Money {
 
 export const advanceOf = (order: { grandTotal: number; advancePercent: number }) => Math.round((order.grandTotal * order.advancePercent) / 100);
 
-export function computeMoney(order: B2bOrderRow, payments: readonly B2bPaymentRow[], claims: readonly B2bClaimRow[], orderStatus: string | null): Money {
+/** The calendar day in India, so "due today" lasts the whole day. */
+export const istDay = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+
+export function computeMoney(order: B2bOrderRow, payments: readonly B2bPaymentRow[], claims: readonly B2bClaimRow[], orderStatus: string | null, dueOn: Date | null = null): Money {
   const cancelled = orderStatus === "cancelled" || order.status === "cancelled" || order.status === "declined";
   const deducted = claims.reduce((sum, c) => sum + (c.status === "accepted" || c.status === "partly_accepted" ? c.acceptedAmount : 0), 0);
   const payable = cancelled ? 0 : Math.max(0, order.grandTotal - deducted);
@@ -37,7 +40,13 @@ export function computeMoney(order: B2bOrderRow, payments: readonly B2bPaymentRo
   const owed = Math.max(0, payable - verified);
   const openClaim = claims.reduce((sum, c) => sum + (c.status === "open" ? c.amount : 0), 0);
   const advanceAmount = advanceOf(order);
-  const dueNow = order.status === "so_sent" ? Math.max(0, advanceAmount - verified - submitted) : order.status === "placed" ? Math.max(0, owed - submitted - openClaim) : 0;
+  // Until the balance falls due only an unpaid advance is asked for. A claim holds back what it disputes.
+  const balanceIsDue = order.balanceDue === "before_dispatch" || (dueOn !== null && istDay(dueOn) <= istDay(new Date()));
+  const dueNow =
+    order.status === "so_sent" ? Math.max(0, advanceAmount - verified - submitted)
+    : order.status !== "placed" ? 0
+    : balanceIsDue ? Math.max(0, owed - submitted - openClaim)
+    : Math.max(0, Math.min(advanceAmount, payable) - verified - submitted);
   return {
     grandTotal: order.grandTotal,
     deducted,
@@ -131,11 +140,12 @@ export async function afterFullyPaid(rt: Runtime, tenantId: string, orderId: str
  * Stops a B2B order leaving before the money its terms require has been checked (plan section 2.4). Called inside the
  * fulfilment transaction; orders that are not B2B pass straight through.
  */
-export async function assertB2bDispatchAllowed(tx: Tx, tenantId: string, orderId: string): Promise<void> {
+export async function assertB2bDispatchAllowed(tx: Tx, tenantId: string, orderId: string): Promise<boolean> {
   const [order] = await tx.select().from(schema.b2bOrders).where(and(eq(schema.b2bOrders.tenantId, tenantId), eq(schema.b2bOrders.orderId, orderId))).limit(1);
-  if (!order) return;
+  if (!order) return false;
   const money = computeMoney(order, await loadPayments(tx, tenantId, order.id), [], null);
   if (money.verified < money.dispatchNeeds) {
     throw bad(`This trade order cannot be dispatched yet: ${rupees(money.verified)} of the ${rupees(money.dispatchNeeds)} due before dispatch is confirmed. Check the payments under B2B > ${order.number}.`);
   }
+  return true;
 }

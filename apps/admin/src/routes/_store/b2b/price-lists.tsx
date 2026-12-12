@@ -19,7 +19,8 @@ export const Route = createFileRoute("/_store/b2b/price-lists")({
 });
 
 const NONE = "none";
-const describe = (bps: number) => (bps === 0 ? "No change" : `${Math.abs(bps) / 100}% ${bps < 0 ? "lower" : "higher"}`);
+const describe = (bps: number, base: string) => (bps === 0 ? `Same as ${base}` : `${Math.abs(bps) / 100}% ${bps < 0 ? "lower" : "higher"} than ${base}`);
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function PriceListsPage() {
   const { can } = useAccess();
@@ -72,8 +73,7 @@ function PriceListsPage() {
                 <div>
                   <Link to="/b2b/price-lists/$id" params={{ id: l.id }} className="font-medium underline">{l.name}</Link>
                   <p className="text-muted-foreground">
-                    {describe(l.adjustmentBps)}
-                    {l.basePriceListId ? ` than ${lists.find((b) => b.id === l.basePriceListId)?.name}` : " than product prices"} · {l.overrides} item rules · {l.companies} companies
+                    {describe(l.adjustmentBps, lists.find((b) => b.id === l.basePriceListId)?.name ?? "product prices")} · {count(l.overrides, "item rule", "item rules")} · {count(l.companies, "company", "companies")}
                   </p>
                 </div>
                 {can("products.write") ? <Button size="sm" variant="ghost" onClick={() => setDeleting(l)}>Delete</Button> : null}

@@ -76,15 +76,17 @@ export async function loadPriceBook(tx: Tx, tenantId: string, priceListId: strin
     if (slab) return { unitPrice: slab.unitPrice, source: "slab", sourceList: list.name, breaks: slabs, hasFixedPrice: true };
     if (fixed !== null) return { unitPrice: fixed, source: "fixed", sourceList: list.name, breaks: slabs, hasFixedPrice: true };
     const parent = resolve(depth + 1, variantId, basePrice, quantity);
-    if (slabs.length > 0) return { ...parent, breaks: slabs };
-    if (list.adjustmentBps === 0) return parent;
-    return {
-      unitPrice: adjust(parent.unitPrice, list.adjustmentBps),
-      source: "adjusted",
-      sourceList: list.name,
-      breaks: parent.breaks.map((b) => ({ minQty: b.minQty, unitPrice: adjust(b.unitPrice, list.adjustmentBps) })),
-      hasFixedPrice: parent.hasFixedPrice,
-    };
+    // The list's percentage applies below the first slab too; its own slabs are already final prices.
+    const own = list.adjustmentBps === 0
+      ? parent
+      : {
+          unitPrice: adjust(parent.unitPrice, list.adjustmentBps),
+          source: "adjusted" as const,
+          sourceList: list.name,
+          breaks: parent.breaks.map((b) => ({ minQty: b.minQty, unitPrice: adjust(b.unitPrice, list.adjustmentBps) })),
+          hasFixedPrice: parent.hasFixedPrice,
+        };
+    return slabs.length > 0 ? { ...own, breaks: slabs } : own;
   };
 
   return {

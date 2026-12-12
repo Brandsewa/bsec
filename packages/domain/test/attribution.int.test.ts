@@ -19,7 +19,8 @@ import { createActiveProduct } from "./helpers/factories.ts";
 
 const SECRET = "attribution-test-secret";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36";
-const today = () => new Date().toISOString().slice(0, 10);
+// Reports count days in India time, so "today" must too (UTC is a day behind from 00:00 to 05:30 IST).
+const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 const RANGE = () => ({ from: today(), to: today() });
 
 let env: TestDb;

@@ -7,7 +7,8 @@ import { createRuntime, getAnalyticsReport, provisionTenant, type Runtime, type 
 import { createActiveProduct } from "./helpers/factories.ts";
 
 const MARCH = { from: "2026-03-01", to: "2026-03-31" };
-const SINCE_JAN = { from: "2026-01-01", to: new Date().toISOString().slice(0, 10) };
+// Reports count days in India time, so "today" must too (UTC is a day behind from 00:00 to 05:30 IST).
+const SINCE_JAN = { from: "2026-01-01", to: new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10) };
 
 let env: TestDb;
 let platform: Runtime;

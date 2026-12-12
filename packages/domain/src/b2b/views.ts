@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { schema } from "@bs/db";
 import { notFound, rupees, type BalanceDue, type Tx } from "./common.ts";
-import { balanceDueDate, computeMoney, loadClaims, loadDelivery, loadPayments, type B2bOrderRow } from "./money.ts";
+import { balanceDueDate, computeMoney, istDay, loadClaims, loadDelivery, loadPayments, type B2bOrderRow } from "./money.ts";
 
 export type Stage = "po_submitted" | "so_sent" | "change_requested" | "expired" | "declined" | "cancelled" | "confirmed" | "dispatched" | "delivered" | "closed";
 
@@ -32,9 +32,12 @@ export async function buildOrderView(tx: Tx, tenantId: string, order: B2bOrderRo
   const payments = await loadPayments(tx, tenantId, order.id);
   const claims = await loadClaims(tx, tenantId, order.id);
   const delivery = await loadDelivery(tx, tenantId, order.orderId);
-  const money = computeMoney(order, payments, claims, delivery?.orderStatus ?? null);
-  const hasMoney = payments.some((p) => p.status === "submitted" || p.status === "verified");
   const due = balanceDueDate(order, delivery);
+  const money = computeMoney(order, payments, claims, delivery?.orderStatus ?? null, due);
+  const hasMoney = payments.some((p) => p.status === "submitted" || p.status === "verified");
+  const documents = order.orderId
+    ? await tx.select({ id: schema.invoices.id, number: schema.invoices.number, type: schema.invoices.type }).from(schema.invoices).where(and(eq(schema.invoices.tenantId, tenantId), eq(schema.invoices.orderId, order.orderId))).orderBy(asc(schema.invoices.createdAt))
+    : [];
 
   let stage: Stage;
   if (isExpired(order, hasMoney)) stage = "expired";
@@ -89,7 +92,10 @@ export async function buildOrderView(tx: Tx, tenantId: string, order: B2bOrderRo
     createdAt: order.createdAt.toISOString(),
     money,
     balanceDueOn: due?.toISOString() ?? null,
-    overdue: Boolean(due && money.owed > 0 && due < new Date()),
+    overdue: Boolean(due && money.owed - money.openClaim > 0 && istDay(due) < istDay(new Date())),
+    documents,
+    // Prices include GST when the total is just goods plus charges.
+    taxIncluded: order.grandTotal === order.subtotal + order.shippingAmount + order.packagingAmount + order.otherAmount,
     delivery: delivery
       ? { orderNumber: delivery.orderNumber, fulfillmentStatus: delivery.fulfillmentStatus, deliveredAt: delivery.deliveredAt?.toISOString() ?? null, carrier: delivery.carrier, awb: delivery.awb, trackingUrl: delivery.trackingUrl }
       : null,
