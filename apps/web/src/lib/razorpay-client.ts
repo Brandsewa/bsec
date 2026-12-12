@@ -10,7 +10,7 @@ export interface RazorpayParams {
   phone: string;
 }
 
-interface RazorpaySuccess {
+export interface RazorpaySuccess {
   razorpay_order_id: string;
   razorpay_payment_id: string;
   razorpay_signature: string;
@@ -41,6 +41,32 @@ export type RazorpayOutcome = { status: "paid" } | { status: "dismissed" } | { s
 
 /** Opens the Razorpay modal for an order and resolves once the shopper paid (and our server verified it), closed it, or it failed. */
 export async function payWithRazorpay(params: RazorpayParams, orderToken: string, storeName?: string): Promise<RazorpayOutcome> {
+  return openRazorpay(
+    params,
+    async (r) => {
+      const res = await fetch("/api/storefront/checkout/razorpay/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderToken,
+          razorpayOrderId: r.razorpay_order_id,
+          razorpayPaymentId: r.razorpay_payment_id,
+          razorpaySignature: r.razorpay_signature,
+        }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? UNCONFIRMED);
+      }
+    },
+    storeName,
+  );
+}
+
+const UNCONFIRMED = "We could not confirm your payment yet. If money was deducted, the order will update shortly.";
+
+/** The modal itself: `verify` sends the signed result to our server and throws when it is not accepted. */
+export async function openRazorpay(params: RazorpayParams, verify: (result: RazorpaySuccess) => Promise<void>, storeName?: string): Promise<RazorpayOutcome> {
   const Razorpay = await loadScript();
   return new Promise<RazorpayOutcome>((resolve) => {
     let settled = false;
@@ -59,25 +85,11 @@ export async function payWithRazorpay(params: RazorpayParams, orderToken: string
       prefill: { email: params.email, contact: params.phone },
       handler: async (r: RazorpaySuccess) => {
         try {
-          const res = await fetch("/api/storefront/checkout/razorpay/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              orderToken,
-              razorpayOrderId: r.razorpay_order_id,
-              razorpayPaymentId: r.razorpay_payment_id,
-              razorpaySignature: r.razorpay_signature,
-            }),
-          });
-          if (!res.ok) {
-            const data = await res.json().catch(() => ({}));
-            // The money moved; the store's payment webhook may still confirm it, so the message says so.
-            finish({ status: "failed", unconfirmed: true, message: data.error ?? "We could not confirm your payment yet. If money was deducted, the order will update shortly." });
-            return;
-          }
+          await verify(r);
           finish({ status: "paid" });
-        } catch {
-          finish({ status: "failed", unconfirmed: true, message: "We could not confirm your payment yet. If money was deducted, the order will update shortly." });
+        } catch (err) {
+          // The money moved; the store's payment webhook may still confirm it, so the message says so.
+          finish({ status: "failed", unconfirmed: true, message: err instanceof Error && !(err instanceof TypeError) ? err.message : UNCONFIRMED });
         }
       },
       modal: { ondismiss: () => finish({ status: "dismissed" }) },

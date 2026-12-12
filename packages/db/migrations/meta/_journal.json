@@ -932,6 +932,13 @@
       "when": 1797259200000,
       "tag": "0138_subscription_intro_details",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1797345600000,
+      "tag": "0139_b2b",
+      "breakpoints": true
     }
   ]
 }

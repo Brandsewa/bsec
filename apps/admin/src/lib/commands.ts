@@ -7,6 +7,9 @@ import {
   BadgePercent,
   Banknote,
   BarChart3,
+  Building2,
+  IndianRupee,
+  ReceiptText,
   Clock,
   FileText,
   FolderTree,
@@ -71,6 +74,15 @@ export const NAV: readonly NavSection[] = [
       { label: "Abandoned checkouts", href: "/abandoned-checkouts", icon: ShoppingCart, perm: "orders.read", keywords: "carts recovery" },
       { label: "Returns", href: "/returns", icon: RotateCcw, perm: "orders.read", key: "r", keywords: "refunds exchanges" },
       { label: "Refunds", href: "/refunds", icon: Banknote, perm: "orders.read", keywords: "money back payout log" },
+    ],
+  },
+  {
+    label: "B2B",
+    icon: Building2,
+    items: [
+      { label: "B2B orders", href: "/b2b/orders", icon: ReceiptText, perm: "orders.read", keywords: "purchase sales order trade wholesale" },
+      { label: "Companies", href: "/b2b/companies", icon: Building2, perm: "customers.read", keywords: "trade buyers dealers distributors" },
+      { label: "Price lists", href: "/b2b/price-lists", icon: IndianRupee, perm: "products.read", keywords: "wholesale pricing distributor retailer reseller" },
     ],
   },
   {
