@@ -23,6 +23,7 @@ import {
   listCompanies,
   getCompany,
   getCompanyStatement,
+  previewCompanyPrices,
   saveCompany,
   deleteCompany,
   addContact,
@@ -2217,6 +2218,7 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       case "b2b.companies.list":
       case "b2b.companies.get":
       case "b2b.companies.statement":
+      case "b2b.companies.prices":
       case "b2b.companies.save":
       case "b2b.companies.delete":
       case "b2b.companies.addContact":
@@ -2273,6 +2275,7 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
           case "b2b.priceLists.import": return await importPriceList(rt, ctx, { id: fx.listId, apply: false, rows: [] });
           case "b2b.companies.list": return await listCompanies(rt, ctx);
           case "b2b.companies.get": return await getCompany(rt, ctx, { id: fx.companyId });
+          case "b2b.companies.prices": return await previewCompanyPrices(rt, ctx, { id: fx.companyId });
           case "b2b.companies.statement": return await getCompanyStatement(rt, ctx, { id: fx.companyId });
           case "b2b.companies.save": return await saveCompany(rt, ctx, { id: fx.companyId, name: "Renamed", status: "active", priceListId: fx.listId, termId: null, shippingAddress: null, billingAddress: null });
           case "b2b.companies.delete": {

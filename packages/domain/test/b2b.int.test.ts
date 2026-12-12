@@ -5,6 +5,8 @@ import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import {
   addContact,
+  previewCompanyPrices,
+  salesOrderPdf,
   getCompanyStatement,
   addToCart,
   getOrCreateCart,
@@ -238,6 +240,10 @@ describe("B2B credit and statements", () => {
     expect(account.outstanding).toBe(first.total + second.total);
     expect(account.entries.at(-1)!.balance).toBe(first.total + second.total);
     expect(account.overdue).toBe(0);
+    const [priced] = await previewCompanyPrices(web, s.ctx, { id: s.companyId, q: "Item 0" });
+    expect(priced).toMatchObject({ unitPrice: 90_000, source: "adjusted", sourceList: "Retailer" });
+    const { pdf } = await salesOrderPdf(web, s.ctx.tenantId, s.buyer, first.id);
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   });
 });
 

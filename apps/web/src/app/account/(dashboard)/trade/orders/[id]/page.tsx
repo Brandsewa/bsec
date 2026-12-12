@@ -34,6 +34,7 @@ export default async function TradeOrderPage({ params }: { params: Promise<{ id:
       <Link href="/account/trade/orders" className="text-sm underline">All purchase orders</Link>
       <div>
         <h1 className="text-lg font-semibold">{order.priced ? "Sales order" : "Purchase order"} {order.number}</h1>
+        {order.priced ? <a href={`/api/storefront/b2b/orders/${order.id}/pdf`} className="text-sm underline">Download sales order (PDF)</a> : null}
         <p className="text-sm font-medium">{STAGE_TEXT[order.stage]}{order.buyerPoNumber ? ` · Your PO ${order.buyerPoNumber}` : ""}</p>
         {order.stage === "so_sent" && order.validUntil ? <p className="text-sm text-[var(--muted-foreground)]">Valid until {date(order.validUntil)}</p> : null}
         {order.priced ? <p className="text-sm">Payment: {order.termsText}</p> : <p className="text-sm text-[var(--muted-foreground)]">Waiting for the seller to send your sales order.</p>}

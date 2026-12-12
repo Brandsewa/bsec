@@ -87,6 +87,20 @@ export interface B2bCompanyList {
   page: number;
 }
 
+export interface B2bPricePreview {
+  variantId: string;
+  productTitle: string;
+  variantTitle: string;
+  sku: string | null;
+  basePrice: number;
+  unitPrice: number;
+  source: "slab" | "fixed" | "adjusted" | "base";
+  sourceList: string | null;
+  minQty: number;
+  step: number;
+  hidden: boolean;
+}
+
 export interface B2bStatement {
   outstanding: number;
   overdue: number;
@@ -209,6 +223,7 @@ export const b2bAdminContract = {
       .input(z.object({ q: z.string().max(100).optional(), page: z.coerce.number().int().min(1).optional() }))
       .output(z.custom<B2bCompanyList>()),
     get: route("GET", "/admin/b2b/companies/{id}").input(z.object({ id })).output(z.custom<B2bCompanyDetail>()),
+    prices: route("GET", "/admin/b2b/companies/{id}/prices").input(z.object({ id, q: z.string().max(100).optional(), quantity: z.coerce.number().int().min(1).max(100_000).optional() })).output(z.custom<B2bPricePreview[]>()),
     statement: route("GET", "/admin/b2b/companies/{id}/statement").input(z.object({ id })).output(z.custom<B2bStatement>()),
     save: route("POST", "/admin/b2b/companies")
       .input(

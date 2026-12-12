@@ -39,6 +39,34 @@ function CompanyPage() {
   return <CompanyForm key={company.data?.id ?? "new"} company={company.data ?? null} lists={lists.data} terms={settings.data.paymentTerms} />;
 }
 
+const FROM = { slab: "quantity price", fixed: "fixed price", adjusted: "list percentage", base: "product price" } as const;
+
+/** What this company will see, and why, before they do. */
+function PricePreview({ companyId, currency }: { companyId: string; currency: string }) {
+  const [q, setQ] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const prices = useQuery(orpc.admin.b2b.companies.prices.queryOptions({ input: { id: companyId, q: q.trim() || undefined, quantity: Math.max(1, Math.floor(Number(quantity)) || 1) } }));
+  return (
+    <SectionCard title="What they see" description="Their price for a quantity, and where it comes from. Save the company first after changing its price list.">
+      <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
+        <LabeledInput label="Search product or SKU" autoComplete="off" value={q} onChange={setQ} />
+        <LabeledInput label="Quantity" inputMode="numeric" autoComplete="off" value={quantity} onChange={setQuantity} />
+      </div>
+      <ul className="mt-3 max-h-72 divide-y divide-border/60 overflow-y-auto">
+        {(prices.data ?? []).map((p) => (
+          <li key={p.variantId} className="flex flex-wrap justify-between gap-2 py-1.5 text-sm">
+            <span>{p.productTitle}{p.variantTitle !== "Default Title" ? ` (${p.variantTitle})` : ""}</span>
+            <span className="tabular-nums">
+              {p.hidden ? <span className="text-muted-foreground">Hidden from them</span> : <>{money(p.unitPrice, currency)} <span className="text-muted-foreground">{FROM[p.source]}{p.sourceList ? ` · ${p.sourceList}` : ""}{p.minQty > 1 ? ` · min ${p.minQty}` : ""}{p.step > 1 ? ` · steps of ${p.step}` : ""}</span></>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {prices.error ? <p className="mt-2 text-sm text-destructive">{errorMessage(prices.error)}</p> : null}
+    </SectionCard>
+  );
+}
+
 const KIND = { order: "Order", payment: "Payment", refund: "Refund", credit: "Claim credit" } as const;
 
 /** The company's running account, with a CSV download for their accountant or yours. */
@@ -198,6 +226,8 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
             </div>
           ) : null}
         </form>
+
+        {company ? <PricePreview companyId={company.id} currency={currency} /> : null}
 
         {company ? <Statement companyId={company.id} name={company.name} currency={currency} /> : null}
 

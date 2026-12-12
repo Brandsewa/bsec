@@ -2,6 +2,7 @@ import { must } from "./common.ts";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
+import { assertPermission, type TenantContext } from "../context.ts";
 import { allocateSequenceNumber } from "../orders/sequences.ts";
 import { isRazorpayCheckoutReady } from "../payments/razorpay-checkout.ts";
 import { loadOrderInvoicePdfData } from "../orders/invoice-pdf.ts";
@@ -47,6 +48,22 @@ export async function getB2bCatalog(rt: Runtime, tenantId: string, buyer: Buyer,
       return [{ variantId: r.variantId, productTitle: r.productTitle, variantTitle: r.variantTitle, sku: r.sku, price: price.unitPrice, minQty: price.minQty, step: price.step, breaks: price.breaks }];
     });
     return { items, total: Number(count?.n ?? 0), page, pageSize };
+  });
+}
+
+/** What a company sees: each price and where it comes from, for staff to check before the buyer does. */
+export async function previewCompanyPrices(rt: Runtime, ctx: TenantContext, input: { id: string; q?: string | undefined; quantity?: number | undefined }) {
+  assertPermission(ctx, "customers.read");
+  const quantity = Math.max(1, Math.floor(input.quantity ?? 1) || 1);
+  return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
+    const [company] = await tx.select().from(schema.b2bCompanies).where(and(eq(schema.b2bCompanies.tenantId, ctx.tenantId), eq(schema.b2bCompanies.id, input.id))).limit(1);
+    if (!company) throw notFound("Company");
+    const rows = await tx.select(VARIANT_COLUMNS).from(schema.variants).innerJoin(schema.products, productJoin()).where(sellableVariantWhere(ctx.tenantId, input.q?.slice(0, 100))).orderBy(asc(schema.products.title), asc(schema.variants.title), asc(schema.variants.id)).limit(20);
+    const book = await loadPriceBook(tx, ctx.tenantId, company.priceListId, rows.map((r) => r.variantId));
+    return rows.map((r) => {
+      const price = book.price(r.variantId, Number(r.basePrice), quantity);
+      return { variantId: r.variantId, productTitle: r.productTitle, variantTitle: r.variantTitle, sku: r.sku, basePrice: Number(r.basePrice), unitPrice: price.unitPrice, source: price.source, sourceList: price.sourceList, minQty: price.minQty, step: price.step, hidden: price.hidden || (r.priceOnRequest && !price.hasFixedPrice) };
+    });
   });
 }
 
