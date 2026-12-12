@@ -68,6 +68,8 @@ export const QUEUES = [
   { name: "staff.invite_email", options: { retryLimit: 5, retryBackoff: true, retryDelay: 10 } },
   // Backup freshness check and Better Stack heartbeat (docs/BACKUP-DR-PLAN.md G4)
   { name: "backup.check", options: { retryLimit: 1, retryBackoff: true, retryDelay: 30 } },
+  // B2B buyer emails (ADR-062)
+  { name: "b2b.email", options: { retryLimit: 5, retryBackoff: true, retryDelay: 10 } },
 ] as const;
 
 export type QueueName = (typeof QUEUES)[number]["name"];
@@ -82,6 +84,7 @@ export const QUEUE_NAMES = {
   WEBHOOK_PROCESS: "webhook.process",
   IDEMPOTENCY_CLEANUP: "idempotency.cleanup",
   BACKUP_CHECK: "backup.check",
+  B2B_EMAIL: "b2b.email",
   DIGITAL_GRANT: "digital.grant",
   DIGITAL_DELIVER: "digital.deliver",
   DIGITAL_SWEEP: "digital.sweep",

@@ -1,3 +1,28 @@
+import {
+  getB2bSettings,
+  saveB2bSettings,
+  listPriceLists,
+  savePriceList,
+  deletePriceList,
+  listPriceListItems,
+  savePriceListItems,
+  importPriceList,
+  listCompanies,
+  getCompany,
+  saveCompany,
+  deleteCompany,
+  addContact,
+  removeContact,
+  listB2bOrders,
+  getB2bOrder,
+  previewSalesOrder,
+  sendSalesOrder,
+  declineB2bOrder,
+  retryPlaceB2bOrder,
+  verifyB2bPayment,
+  recordB2bPayment,
+  decideB2bClaim,
+} from "@bs/domain";
 import "server-only";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -2510,6 +2535,119 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return activateTheme(context.rt, context.tenantCtx, input);
         }),
+    },
+
+    // B2B ordering (ADR-062)
+    b2b: {
+      settings: {
+        get: os.admin.b2b.settings.get
+          .use(requireAdmin)
+          .use(requirePermission("orders.read"))
+          .handler(({ context }) => getB2bSettings(context.rt, context.tenantCtx)),
+        save: os.admin.b2b.settings.save
+          .use(requireAdmin)
+          .use(requirePermission("checkout.manage"))
+          .handler(({ context, input }) => saveB2bSettings(context.rt, context.tenantCtx, input)),
+      },
+      priceLists: {
+        list: os.admin.b2b.priceLists.list
+          .use(requireAdmin)
+          .use(requirePermission("products.read"))
+          .handler(({ context }) => listPriceLists(context.rt, context.tenantCtx)),
+        save: os.admin.b2b.priceLists.save
+          .use(requireAdmin)
+          .use(requirePermission("products.write"))
+          .handler(({ context, input }) => savePriceList(context.rt, context.tenantCtx, input)),
+        delete: os.admin.b2b.priceLists.delete
+          .use(requireAdmin)
+          .use(requirePermission("products.write"))
+          .handler(({ context, input }) => deletePriceList(context.rt, context.tenantCtx, input)),
+        items: os.admin.b2b.priceLists.items
+          .use(requireAdmin)
+          .use(requirePermission("products.read"))
+          .handler(({ context, input }) => listPriceListItems(context.rt, context.tenantCtx, input)),
+        saveItems: os.admin.b2b.priceLists.saveItems
+          .use(requireAdmin)
+          .use(requirePermission("products.write"))
+          .handler(({ context, input }) => savePriceListItems(context.rt, context.tenantCtx, input)),
+        import: os.admin.b2b.priceLists.import
+          .use(requireAdmin)
+          .use(requirePermission("products.write"))
+          .handler(({ context, input }) => importPriceList(context.rt, context.tenantCtx, input)),
+      },
+      companies: {
+        list: os.admin.b2b.companies.list
+          .use(requireAdmin)
+          .use(requirePermission("customers.read"))
+          .handler(({ context, input }) => listCompanies(context.rt, context.tenantCtx, input)),
+        get: os.admin.b2b.companies.get
+          .use(requireAdmin)
+          .use(requirePermission("customers.read"))
+          .handler(({ context, input }) => getCompany(context.rt, context.tenantCtx, input)),
+        save: os.admin.b2b.companies.save
+          .use(requireAdmin)
+          .use(requirePermission("customers.write"))
+          .handler(({ context, input }) => saveCompany(context.rt, context.tenantCtx, input)),
+        delete: os.admin.b2b.companies.delete
+          .use(requireAdmin)
+          .use(requirePermission("customers.write"))
+          .handler(({ context, input }) => deleteCompany(context.rt, context.tenantCtx, input)),
+        addContact: os.admin.b2b.companies.addContact
+          .use(requireAdmin)
+          .use(requirePermission("customers.write"))
+          .handler(({ context, input }) => addContact(context.rt, context.tenantCtx, input)),
+        removeContact: os.admin.b2b.companies.removeContact
+          .use(requireAdmin)
+          .use(requirePermission("customers.write"))
+          .handler(({ context, input }) => removeContact(context.rt, context.tenantCtx, input)),
+      },
+      orders: {
+        list: os.admin.b2b.orders.list
+          .use(requireAdmin)
+          .use(requirePermission("orders.read"))
+          .handler(({ context, input }) => listB2bOrders(context.rt, context.tenantCtx, input)),
+        get: os.admin.b2b.orders.get
+          .use(requireAdmin)
+          .use(requirePermission("orders.read"))
+          .handler(({ context, input }) => getB2bOrder(context.rt, context.tenantCtx, input)),
+        preview: os.admin.b2b.orders.preview
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => previewSalesOrder(context.rt, context.tenantCtx, input)),
+        send: os.admin.b2b.orders.send
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => sendSalesOrder(context.rt, context.tenantCtx, input)),
+        decline: os.admin.b2b.orders.decline
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => declineB2bOrder(context.rt, context.tenantCtx, input)),
+        place: os.admin.b2b.orders.place
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => retryPlaceB2bOrder(context.rt, context.tenantCtx, input)),
+        verifyPayment: os.admin.b2b.orders.verifyPayment
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(async ({ context, input }) => {
+            await verifyB2bPayment(context.rt, context.tenantCtx, input);
+            return { ok: true };
+          }),
+        recordPayment: os.admin.b2b.orders.recordPayment
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(async ({ context, input }) => {
+            await recordB2bPayment(context.rt, context.tenantCtx, input);
+            return { ok: true };
+          }),
+        decideClaim: os.admin.b2b.orders.decideClaim
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(async ({ context, input }) => {
+            await decideB2bClaim(context.rt, context.tenantCtx, input);
+            return { ok: true };
+          }),
+      },
     },
 
     // Blog (ADR-033)

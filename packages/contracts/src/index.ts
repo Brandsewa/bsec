@@ -33,6 +33,7 @@ import { platformSearchContract } from "./search.ts";
 import { platformNotificationsContract } from "./notifications.ts";
 
 export * from "./admin.ts";
+export * from "./b2b.ts";
 export * from "./markets.ts";
 export * from "./apps.ts";
 export * from "./ai.ts";

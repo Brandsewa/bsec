@@ -61,9 +61,9 @@ Checked on a sample of product pages.
 | ID | Check | Passes when | If it fails | Who fixes |
 |---|---|---|---|---|
 | M1 | `/llms.txt` | Present and lists products | Fail | Platform |
-| M2 | AI usage preference | `Content-Signal` line in `robots.txt` | Warn | Platform (not built) |
+| M2 | AI usage preference | `Content-Signal` line in `robots.txt` | Warn | Platform |
 | M3 | Markdown pages | `Accept: text/markdown` returns Markdown | Warn | Platform (not built) |
-| M4 | `Link` header | Home page points agents at `llms.txt` | Warn | Platform (not built) |
+| M4 | `Link` header | Home page points agents at `llms.txt` | Warn | Platform |
 
 ## 5. Not available yet (never scored)
 

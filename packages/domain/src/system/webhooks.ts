@@ -93,6 +93,9 @@ export async function resolveWebhookTenant(
           const res = await tx.execute<{ id: string }>(sql`
             SELECT id FROM payment_intents
             WHERE provider_order_id = ${params.providerOrderId}
+            UNION ALL
+            SELECT id FROM b2b_payments
+            WHERE provider_order_id = ${params.providerOrderId}
             LIMIT 1;
           `);
           return Boolean(res.rows[0]?.id);

@@ -5,6 +5,7 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 ## In flight
 
 - Claude · `feat/mobile-app-push` · installable admin app, phone layer and order push alerts (docs/MOBILE-APP-PLAN.md) · 2026-12-12
+- Claude · `feat/b2b-ordering` · B2B price lists, purchase and sales orders, part payments, claims (docs/B2B-PRICE-LISTS-PLAN.md, ADR-062, migration 0139) · 2026-12-12
 - Claude · `feat/agent-readiness` · agent readiness: audit script, real 404s, Google product feed, AI signals (docs/AGENT-READINESS-PLAN.md) · 2026-12-12
 - Claude · `feat/simple-trial-billing` · simple trial then plan, 7-day grace then pause, store address at signup, three-plan page (supersedes the intro offer) · 2026-12-12
 - Claude · `feat/page-builder-fixes` · page builder: Image Carousel widget, heading formatting, multi card typography, image fields, trust strip alignment, save/publish loading, preview tab reuse · 2026-12-11

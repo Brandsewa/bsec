@@ -1,4 +1,4 @@
-import { Bot, BellRing, Download, CornerDownRight, SearchCheck, Mail, CreditCard, Globe, Heart,
+import { Building2, Bot, BellRing, Download, CornerDownRight, SearchCheck, Mail, CreditCard, Globe, Heart,
   ListPlus, Puzzle, HardDrive, History, Landmark, LayoutDashboard, LifeBuoy, Receipt, RotateCcw, ShoppingBag, ShoppingCart, Sparkles, Store, Truck, UserCheck, UserCog } from "lucide-react";
 import type { ComponentType } from "react";
 import { hasPermission, type StorePermission } from "@bs/auth/permissions";
@@ -50,6 +50,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     label: "Selling",
     items: [
       { id: "checkout", label: "Checkout", href: "/settings/checkout", description: "Fields, account options, recovery", icon: ShoppingCart, perm: "checkout.manage" },
+      { id: "b2b", label: "B2B", href: "/settings/b2b", description: "Trade ordering and payment terms", icon: Building2, perm: "checkout.manage" },
       { id: "customer-accounts", label: "Customer accounts", href: "/settings/customer-accounts", description: "Sign-in methods, returns, portal", icon: UserCheck, perm: "checkout.manage" },
       { id: "wishlist", label: "Wishlist", href: "/settings/wishlist", description: "Saved products, alerts, sharing", icon: Heart, perm: "settings.write" },
       { id: "digital", label: "Digital products", href: "/settings/digital", description: "Downloads, access, consent", icon: Download, perm: "settings.write" },

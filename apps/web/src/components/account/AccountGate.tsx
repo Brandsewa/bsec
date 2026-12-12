@@ -4,6 +4,7 @@ import { AuthShell } from "@bs/ui";
 import { LoginForm } from "@/components/account/LoginForm.tsx";
 import { AccountNav } from "@/components/account/AccountNav.tsx";
 import { LogoutButton } from "@/components/account/LogoutButton.tsx";
+import { getB2bBuyer } from "@bs/domain";
 import { currentCustomer, resolveStore } from "@/server/customer-session.ts";
 import { getCachedStoreName } from "@/server/cached-storefront.ts";
 
@@ -27,6 +28,9 @@ export async function AccountGate({ children }: { children: React.ReactNode }) {
     );
   }
 
+  // Trade buyers get the order sheet; a failed check only hides the link.
+  const trade = Boolean(await getB2bBuyer(store.rt, store.tenantId, customer.id).catch(() => null));
+
   const displayName = customer.name || customer.phone || "My account";
   // guest accounts carry a placeholder address that is not worth showing
   const showEmail = Boolean(customer.email) && !/@(customer\.store|phone\.invalid)$/i.test(customer.email);
@@ -49,7 +53,7 @@ export async function AccountGate({ children }: { children: React.ReactNode }) {
               <LogoutButton />
             </div>
           </div>
-          <AccountNav />
+          <AccountNav trade={trade} />
           <div className="mt-auto hidden border-t border-[var(--border)] pt-3 lg:block">
             <LogoutButton fullWidth />
           </div>

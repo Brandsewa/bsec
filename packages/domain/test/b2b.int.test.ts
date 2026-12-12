@@ -1,0 +1,289 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { primaryCategory } from "./helpers/primary-category.ts";
+import { schema, withTenant } from "@bs/db";
+import { startTestDb, type TestDb } from "@bs/db/test-env";
+import {
+  addContact,
+  advanceAdminOrder,
+  requestReturn,
+  createProduct,
+  createRuntime,
+  decideB2bClaim,
+  getB2bBuyer,
+  getB2bCatalog,
+  getB2bOrder,
+  getBuyerB2bOrder,
+  importPriceList,
+  listPriceLists,
+  provisionTenant,
+  raiseB2bClaim,
+  recordB2bPayment,
+  replyToSalesOrder,
+  reportBankPayment,
+  saveB2bSettings,
+  saveCompany,
+  savePriceList,
+  savePriceListItems,
+  sendSalesOrder,
+  settleB2bOnlinePayment,
+  submitPurchaseOrder,
+  confirmSalesOrder,
+  verifyB2bPayment,
+  DEFAULT_PAYMENT_TERMS,
+  type Buyer,
+  type Runtime,
+  type SalesOrderInput,
+  type TenantContext,
+} from "../src/index.ts";
+
+let env: TestDb;
+let rt: Runtime;
+let web: Runtime;
+
+interface Store {
+  ctx: TenantContext;
+  variants: string[];
+  buyer: Buyer;
+  listId: string;
+  companyId: string;
+}
+let a: Store;
+let b: Store;
+
+const ADDRESS = { fullName: "Anand Traders", phone: "9876543210", addressLine1: "12 Market Road", city: "Pune", state: "Maharashtra", pincode: "411001", country: "IN" };
+
+async function makeStore(slug: string): Promise<Store> {
+  const t = await provisionTenant(rt, { storeName: slug, slug, owner: { email: `owner@${slug}.test`, name: "A" }, planCode: "starter", source: "platform_admin" });
+  const ctx: TenantContext = {
+    tenantId: t.tenantId,
+    storeStatus: "live",
+    actor: { type: "staff", userId: t.ownerId },
+    roles: ["store_owner"],
+    permissions: ["products.read", "products.write", "customers.read", "customers.write", "orders.read", "orders.write", "orders.refund", "settings.read", "settings.write", "checkout.manage", "inventory.write"],
+    requestId: "req-b2b",
+  };
+  await withTenant(web._db.db, ctx.tenantId, (tx) =>
+    tx.update(schema.storeSettings).set({ address: { state: "Maharashtra" } }).where(eq(schema.storeSettings.tenantId, ctx.tenantId)),
+  );
+  const category = await primaryCategory(web, ctx);
+  for (const [i, price] of [100_000, 50_000].entries()) {
+    await createProduct(web, ctx, { title: `Item ${i}`, status: "active", primaryCategoryId: category, variants: [{ sku: `${slug}-${i}`, title: "Default Title", price }] });
+  }
+  const variants = await withTenant(web._db.db, ctx.tenantId, async (tx) => {
+    const rows = await tx.select({ id: schema.variants.id }).from(schema.variants).where(eq(schema.variants.tenantId, ctx.tenantId)).orderBy(schema.variants.sku);
+    await tx.update(schema.variants).set({ trackInventory: false }).where(eq(schema.variants.tenantId, ctx.tenantId));
+    return rows.map((r) => r.id);
+  });
+  await saveB2bSettings(web, ctx, { enabled: true, paymentTerms: DEFAULT_PAYMENT_TERMS, defaultTermId: "full-advance", allowOnline: true, allowBankTransfer: true, bankDetails: "HDFC 0001", claimWindowDays: 7, validityDays: 7 });
+  const lists = await listPriceLists(web, ctx);
+  const listId = lists.find((l) => l.name === "Retailer")!.id;
+  await savePriceList(web, ctx, { id: listId, name: "Retailer", basePriceListId: null, adjustmentBps: -1000 });
+  const company = await saveCompany(web, ctx, { name: "Anand Traders", status: "active", priceListId: listId, termId: null, shippingAddress: ADDRESS, billingAddress: null });
+  await addContact(web, ctx, { companyId: company.id, email: `buyer@${slug}.test`, name: "Anand" });
+  const customerId = await withTenant(web._db.db, ctx.tenantId, async (tx) => {
+    const [c] = await tx.update(schema.customers).set({ emailVerified: true }).where(and(eq(schema.customers.tenantId, ctx.tenantId), eq(schema.customers.email, `buyer@${slug}.test`))).returning({ id: schema.customers.id });
+    return c!.id;
+  });
+  const buyer = (await getB2bBuyer(web, ctx.tenantId, customerId))!;
+  return { ctx, variants, buyer, listId, companyId: company.id };
+}
+
+beforeAll(async () => {
+  env = await startTestDb();
+  rt = createRuntime({ service: "platform", databaseUrl: env.as("app_platform"), poolMax: 5 });
+  web = createRuntime({ service: "web", databaseUrl: env.as("app_rw"), poolMax: 5 });
+  a = await makeStore("b2b-a");
+  b = await makeStore("b2b-b");
+}, 180_000);
+
+afterAll(async () => {
+  await web?.close?.();
+  await rt?.close?.();
+  await env?.stop?.();
+});
+
+/** A purchase order for 2 of the first item (₹900 each on the Retailer list). */
+async function po(s: Store, quantity = 2) {
+  return submitPurchaseOrder(web, s.ctx.tenantId, s.buyer, { lines: [{ variantId: s.variants[0]!, quantity }] });
+}
+
+async function send(s: Store, id: string, over: Partial<SalesOrderInput> = {}) {
+  const current = await getB2bOrder(web, s.ctx, { id });
+  return sendSalesOrder(web, s.ctx, {
+    id,
+    lines: current.lines.map((l) => ({ id: l.id, quantity: l.quantity, unitPrice: l.unitPrice })),
+    shippingAmount: 10_000,
+    packagingAmount: 0,
+    otherAmount: 0,
+    termName: "60% now, 40% on delivery",
+    advancePercent: 60,
+    balanceDue: "on_delivery",
+    balanceDays: 0,
+    allowOnline: true,
+    allowBankTransfer: true,
+    validDays: 7,
+    ...over,
+  });
+}
+
+async function deliver(s: Store, orderId: string) {
+  await advanceAdminOrder(web, s.ctx, { id: orderId, to: "delivered" });
+}
+
+const orderOf = (s: Store, orderId: string) =>
+  withTenant(web._db.db, s.ctx.tenantId, async (tx) => (await tx.select().from(schema.orders).where(eq(schema.orders.id, orderId)))[0]!);
+
+describe("B2B price lists", () => {
+  it("prices a buyer from their list, with slabs, minimums and a list built on another", async () => {
+    const [item0, item1] = a.variants;
+    await savePriceListItems(web, a.ctx, { id: a.listId, items: [{ variantId: item1!, fixedPrice: 40_000, minQty: 5, step: 5, hidden: false, breaks: [{ minQty: 20, unitPrice: 35_000 }] }] });
+    const catalog = await getB2bCatalog(web, a.ctx.tenantId, a.buyer);
+    expect(catalog.items.find((i) => i.variantId === item0)!.price).toBe(90_000);
+    expect(catalog.items.find((i) => i.variantId === item1)).toMatchObject({ price: 40_000, minQty: 5, step: 5 });
+
+    const child = await savePriceList(web, a.ctx, { name: "Retailer VIP", basePriceListId: a.listId, adjustmentBps: -500 });
+    await saveCompany(web, a.ctx, { id: a.companyId, name: "Anand Traders", status: "active", priceListId: child.id, termId: null, shippingAddress: ADDRESS, billingAddress: null });
+    const vip = (await getB2bBuyer(web, a.ctx.tenantId, a.buyer.customerId))!;
+    const vipCatalog = await getB2bCatalog(web, a.ctx.tenantId, vip);
+    expect(vipCatalog.items.find((i) => i.variantId === item0)!.price).toBe(85_500);
+    expect(vipCatalog.items.find((i) => i.variantId === item1)!.price).toBe(38_000);
+    await saveCompany(web, a.ctx, { id: a.companyId, name: "Anand Traders", status: "active", priceListId: a.listId, termId: null, shippingAddress: ADDRESS, billingAddress: null });
+
+    await expect(submitPurchaseOrder(web, a.ctx.tenantId, a.buyer, { lines: [{ variantId: item1!, quantity: 7 }] })).rejects.toThrow(/steps of 5/);
+    await expect(submitPurchaseOrder(web, a.ctx.tenantId, a.buyer, { lines: [{ variantId: item1!, quantity: 2 }] })).rejects.toThrow(/minimum is 5/);
+    await expect(savePriceList(web, a.ctx, { id: a.listId, name: "Retailer", basePriceListId: child.id, adjustmentBps: 0 })).rejects.toThrow(/loop/);
+  });
+
+  it("previews an import before writing anything", async () => {
+    const rows = [{ sku: "b2b-a-0", fixedPrice: 70_000, minQty: null, step: null, hidden: false, breaks: [] }, { sku: "nope", fixedPrice: 1, minQty: null, step: null, hidden: false, breaks: [] }];
+    const preview = await importPriceList(web, a.ctx, { id: a.listId, rows, apply: true });
+    expect(preview).toMatchObject({ ready: 1, applied: false });
+    expect(preview.errors[0]).toMatchObject({ row: 3 });
+    const catalog = await getB2bCatalog(web, a.ctx.tenantId, a.buyer);
+    expect(catalog.items.find((i) => i.variantId === a.variants[0])!.price).toBe(90_000);
+  });
+
+  it("never gives prices to an unverified contact or another store", async () => {
+    await withTenant(web._db.db, a.ctx.tenantId, (tx) => tx.update(schema.customers).set({ emailVerified: false }).where(eq(schema.customers.id, a.buyer.customerId)));
+    expect(await getB2bBuyer(web, a.ctx.tenantId, a.buyer.customerId)).toBeNull();
+    await withTenant(web._db.db, a.ctx.tenantId, (tx) => tx.update(schema.customers).set({ emailVerified: true }).where(eq(schema.customers.id, a.buyer.customerId)));
+    expect(await getB2bBuyer(web, b.ctx.tenantId, a.buyer.customerId)).toBeNull();
+    const mine = await po(a);
+    await expect(getB2bOrder(web, b.ctx, { id: mine.id })).rejects.toThrow(/Not Found/);
+    await expect(getBuyerB2bOrder(web, b.ctx.tenantId, b.buyer, mine.id)).rejects.toThrow(/Not Found/);
+    await expect(saveCompany(web, b.ctx, { name: "X", status: "active", priceListId: a.listId, termId: null, shippingAddress: null, billingAddress: null })).rejects.toThrow(/Not Found/);
+  });
+});
+
+describe("B2B order journeys", () => {
+  it("60/40 with a damage claim: advance by bank, dispatch only after checking, credit note, closed", async () => {
+    const created = await po(a);
+    const sent = await send(a, created.id);
+    expect(sent.grandTotal).toBe(190_000);
+    expect(sent.money.advanceAmount).toBe(114_000);
+
+    await expect(reportBankPayment(web, a.ctx.tenantId, a.buyer, { id: created.id, amount: 100_000, reference: "UTR-LOW1" })).rejects.toThrow(/advance/);
+    await reportBankPayment(web, a.ctx.tenantId, a.buyer, { id: created.id, amount: 114_000, reference: "UTR-0001" });
+    let view = await getB2bOrder(web, a.ctx, { id: created.id });
+    expect(view.stage).toBe("confirmed");
+    const orderId = view.orderId!;
+    expect(await orderOf(a, orderId)).toMatchObject({ status: "confirmed", paymentStatus: "pending", grandTotal: 190_000, source: "b2b" });
+
+    // Unverified money does not release the goods.
+    await expect(deliver(a, orderId)).rejects.toThrow(/cannot be dispatched/);
+    await verifyB2bPayment(web, a.ctx, { paymentId: view.payments[0]!.id, approve: true });
+    expect((await orderOf(a, orderId)).paymentStatus).toBe("partially_paid");
+    await deliver(a, orderId);
+
+    view = await getB2bOrder(web, a.ctx, { id: created.id });
+    expect(view.stage).toBe("delivered");
+    // The buyer cannot also run an ordinary return on the same goods.
+    await expect(
+      requestReturn(web, { ...a.ctx, actor: { type: "customer", customerId: a.buyer.customerId }, roles: [], permissions: [] }, { orderId, reason: "Damaged", items: [{ orderItemId: view.claimable[0]!.orderItemId, quantity: 1 }] }),
+    ).rejects.toThrow(/trade order/);
+    expect(view.money.dueNow).toBe(76_000);
+    const item = view.claimable[0]!;
+    await raiseB2bClaim(web, a.ctx.tenantId, a.buyer, { id: created.id, type: "damaged", note: "One box crushed", lines: [{ orderItemId: item.orderItemId, quantity: 1, amount: 5_000 }] });
+    await expect(raiseB2bClaim(web, a.ctx.tenantId, a.buyer, { id: created.id, type: "damaged", note: "again", lines: [{ orderItemId: item.orderItemId, quantity: 1, amount: 5_000 }] })).rejects.toThrow(/already/);
+
+    const buyerView = await getBuyerB2bOrder(web, a.ctx.tenantId, a.buyer, created.id);
+    expect(buyerView.money.dueNow).toBe(71_000);
+    await reportBankPayment(web, a.ctx.tenantId, a.buyer, { id: created.id, amount: 71_000, reference: "UTR-0002" });
+    view = await getB2bOrder(web, a.ctx, { id: created.id });
+    await verifyB2bPayment(web, a.ctx, { paymentId: view.payments.find((p) => p.reference === "UTR-0002")!.id, approve: true });
+    await decideB2bClaim(web, a.ctx, { claimId: view.claims[0]!.id, decision: "accepted" });
+
+    view = await getB2bOrder(web, a.ctx, { id: created.id });
+    expect(view.money).toMatchObject({ payable: 185_000, verified: 185_000, owed: 0, refundDue: 0 });
+    expect(view.stage).toBe("closed");
+    expect((await orderOf(a, orderId)).paymentStatus).toBe("paid");
+    const notes = await withTenant(web._db.db, a.ctx.tenantId, (tx) => tx.select().from(schema.invoices).where(and(eq(schema.invoices.orderId, orderId), eq(schema.invoices.type, "credit_note"))));
+    expect(notes).toHaveLength(1);
+    expect((notes[0]!.totals as { grandTotal: number }).grandTotal).toBe(-5_000);
+    await expect(decideB2bClaim(web, a.ctx, { claimId: view.claims[0]!.id, decision: "accepted" })).rejects.toThrow(/already/);
+  });
+
+  it("partly accepted and rejected claims leave the right amount owed; a rejected transfer blocks dispatch", async () => {
+    const created = await po(a);
+    await send(a, created.id);
+    await reportBankPayment(web, a.ctx.tenantId, a.buyer, { id: created.id, amount: 114_000, reference: "UTR-FAKE" });
+    let view = await getB2bOrder(web, a.ctx, { id: created.id });
+    await verifyB2bPayment(web, a.ctx, { paymentId: view.payments[0]!.id, approve: false, reason: "Not in our account" });
+    await expect(deliver(a, view.orderId!)).rejects.toThrow(/cannot be dispatched/);
+    await recordB2bPayment(web, a.ctx, { id: created.id, amount: 114_000, method: "cash" });
+    await deliver(a, view.orderId!);
+
+    view = await getB2bOrder(web, a.ctx, { id: created.id });
+    const item = view.claimable[0]!;
+    await raiseB2bClaim(web, a.ctx.tenantId, a.buyer, { id: created.id, type: "short", note: "Short", lines: [{ orderItemId: item.orderItemId, quantity: 1, amount: 5_000 }] });
+    view = await getB2bOrder(web, a.ctx, { id: created.id });
+    await decideB2bClaim(web, a.ctx, { claimId: view.claims[0]!.id, decision: "partly_accepted", acceptedAmount: 2_000, note: "One unit only" });
+    view = await getB2bOrder(web, a.ctx, { id: created.id });
+    expect(view.money).toMatchObject({ owed: 74_000, dueNow: 74_000 });
+    // Paying less than is due needs a reason.
+    await expect(reportBankPayment(web, a.ctx.tenantId, a.buyer, { id: created.id, amount: 1_000, reference: "UTR-PART" })).rejects.toThrow(/reason/);
+    await reportBankPayment(web, a.ctx.tenantId, a.buyer, { id: created.id, amount: 1_000, reference: "UTR-PART", shortReason: "paying_rest_later", shortNote: "Friday" });
+    await expect(reportBankPayment(web, a.ctx.tenantId, a.buyer, { id: created.id, amount: 100_000, reference: "UTR-OVER" })).rejects.toThrow(/left to pay/);
+    await expect(reportBankPayment(web, a.ctx.tenantId, a.buyer, { id: created.id, amount: 1_000, reference: "utr-part", shortReason: "other", shortNote: "x" })).rejects.toThrow(/already been used/);
+  });
+
+  it("full online advance: one payment records once, only for the asked amount", async () => {
+    const created = await po(a);
+    await send(a, created.id, { advancePercent: 100, termName: "Full advance" });
+    const providerOrderId = `order_test_${created.id}`;
+    await withTenant(web._db.db, a.ctx.tenantId, (tx) =>
+      tx.insert(schema.b2bPayments).values({ tenantId: a.ctx.tenantId, b2bOrderId: created.id, amount: 190_000, method: "online", status: "started", providerOrderId, submittedBy: "buyer" }),
+    );
+    expect(await settleB2bOnlinePayment(web._db.db, a.ctx.tenantId, { providerOrderId, providerPaymentId: "pay_1", amount: 100, source: "webhook" })).toBe("ignored");
+    expect(await settleB2bOnlinePayment(web._db.db, a.ctx.tenantId, { providerOrderId, providerPaymentId: "pay_1", amount: 190_000, currency: "INR", source: "webhook" })).toBe("paid");
+    expect(await settleB2bOnlinePayment(web._db.db, a.ctx.tenantId, { providerOrderId, providerPaymentId: "pay_1", amount: 190_000, source: "browser" })).toBe("already_paid");
+    const view = await getB2bOrder(web, a.ctx, { id: created.id });
+    expect(view.money).toMatchObject({ verified: 190_000, owed: 0 });
+    expect((await orderOf(a, view.orderId!)).paymentStatus).toBe("paid");
+  });
+
+  it("Net 30 and change requests: nothing to pay up front, only the newest version counts", async () => {
+    const created = await po(a);
+    await send(a, created.id, { advancePercent: 0, balanceDue: "after_invoice", balanceDays: 30, termName: "Net 30" });
+    await replyToSalesOrder(web, a.ctx.tenantId, a.buyer, { id: created.id, reply: "change", note: "Less freight please" });
+    await expect(confirmSalesOrder(web, a.ctx.tenantId, a.buyer, { id: created.id, version: 1 })).rejects.toThrow(/changed/);
+    const resent = await send(a, created.id, { advancePercent: 0, balanceDue: "after_invoice", balanceDays: 30, shippingAmount: 0, termName: "Net 30" });
+    expect(resent.grandTotal).toBe(180_000);
+    await expect(confirmSalesOrder(web, a.ctx.tenantId, a.buyer, { id: created.id, version: 1 })).rejects.toThrow(/changed/);
+    await confirmSalesOrder(web, a.ctx.tenantId, a.buyer, { id: created.id, version: 2 });
+    const view = await getB2bOrder(web, a.ctx, { id: created.id });
+    expect(view.stage).toBe("confirmed");
+    await deliver(a, view.orderId!);
+    await expect(send(a, created.id)).rejects.toThrow(/no longer/);
+  });
+
+  it("refuses to change prices without a reason and to send a paid sales order again", async () => {
+    const created = await po(a);
+    const current = await getB2bOrder(web, a.ctx, { id: created.id });
+    await expect(send(a, created.id, { lines: [{ id: current.lines[0]!.id, quantity: 2, unitPrice: 80_000 }] })).rejects.toThrow(/reason/);
+    await expect(send(a, created.id, { lines: [{ id: current.lines[0]!.id, quantity: 0, unitPrice: 90_000 }] })).rejects.toThrow(/at least one item/);
+    const sent = await send(a, created.id, { lines: [{ id: current.lines[0]!.id, quantity: 2, unitPrice: 80_000, priceReason: "Festival" }] });
+    expect(sent.grandTotal).toBe(170_000);
+  });
+});

@@ -124,6 +124,7 @@ export * from "./admin/refunds.ts";
 export * from "./admin/return-settings.ts";
 export * from "./admin/preorders.ts";
 export * from "./admin/quotes.ts";
+export * from "./b2b/index.ts";
 export * from "./admin/abandoned-checkouts.ts";
 export * from "./admin/customers.ts";
 export * from "./admin/discounts.ts";

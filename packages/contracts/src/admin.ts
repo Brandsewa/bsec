@@ -1,3 +1,4 @@
+import { b2bAdminContract } from "./b2b.ts";
 import { oc } from "@orpc/contract";
 import { marketsContract } from "./markets.ts";
 import { appsContract } from "./apps.ts";
@@ -2476,6 +2477,8 @@ const ProductImportRunSchema = z.object({
 });
 
 export const adminContract = {
+  // B2B ordering (ADR-062)
+  b2b: b2bAdminContract,
   search: adminSearchContract,
 
   markets: marketsContract,

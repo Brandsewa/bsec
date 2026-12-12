@@ -33,7 +33,7 @@ interface StoreRazorpayKeys {
 }
 
 /** Decrypts only this store's Razorpay keys; unlike the generic loader it never falls back to environment keys. */
-async function loadStoreKeys(db: Db, tenantId: string): Promise<StoreRazorpayKeys | null> {
+export async function loadStoreKeys(db: Db, tenantId: string): Promise<StoreRazorpayKeys | null> {
   const rows = await withTenant(db, tenantId, (tx) =>
     tx
       .select({ keyName: schema.tenantSecrets.keyName, ciphertext: schema.tenantSecrets.ciphertext, iv: schema.tenantSecrets.iv })
@@ -185,13 +185,14 @@ export async function settleRazorpayPayment(db: Db, tenantId: string, input: Set
 export async function settleProviderPayment(db: Db, tenantId: string, input: SettleInput): Promise<SettleResult> {
   const provider = input.provider ?? "razorpay";
   const label = PROVIDER_LABEL[provider] ?? provider;
-  const outcome = await withTenant(db, tenantId, async (tx): Promise<{ result: SettleResult; orderId?: string; lateAfterCancel?: boolean }> => {
+  const outcome = await withTenant(db, tenantId, async (tx): Promise<{ result: SettleResult; orderId?: string; lateAfterCancel?: boolean; noIntent?: boolean }> => {
     const [intent] = await tx
       .select()
       .from(schema.paymentIntents)
       .where(and(eq(schema.paymentIntents.tenantId, tenantId), eq(schema.paymentIntents.providerOrderId, input.providerOrderId), eq(schema.paymentIntents.provider, provider)))
       .limit(1);
-    if (!intent) return { result: "ignored" };
+    // Not a shop order's payment: it may be a part payment on a B2B order, which keeps its own ledger (ADR-062).
+    if (!intent) return { result: "ignored", noIntent: true };
 
     const [order] = await tx.select().from(schema.orders).where(and(eq(schema.orders.tenantId, tenantId), eq(schema.orders.id, intent.orderId))).for("update");
     if (!order) return { result: "ignored" };
@@ -277,6 +278,11 @@ export async function settleProviderPayment(db: Db, tenantId: string, input: Set
     });
     return { result: "paid", orderId: order.id };
   });
+
+  if (outcome.noIntent && provider === "razorpay") {
+    const { settleB2bOnlinePayment } = await import("../b2b/payments.ts");
+    return settleB2bOnlinePayment(db, tenantId, input);
+  }
 
   if (outcome.lateAfterCancel && outcome.orderId) {
     await input.jobs?.send(QUEUE_NAMES.ORDER_CREATED, { orderId: outcome.orderId, tenantId, paymentAfterCancel: true });

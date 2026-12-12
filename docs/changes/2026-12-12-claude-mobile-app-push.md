@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-12
 - **Agent:** claude
-- **Branch:** `feat/mobile-app-push` (not merged yet)
+- **Branch:** `feat/mobile-app-push` (PR open)
 - **Area:** db, contracts, domain, web, worker, admin, infra
 - **Type:** feature
 - **Supersedes:** none
@@ -14,16 +14,18 @@ The store admin can be installed on a phone, has a phone layout for the essentia
 Add your store admin to your phone's home screen and turn on order alerts to be notified the moment an order arrives. Turn them on from Home or from My account, Notifications. Orders and products are also easier to read on a phone.
 
 ## What changed
+- Phone only (owner review): Home has a date filter, revenue with change against the previous days, orders, open orders, abandoned checkouts and the latest orders (no setup checklist or two-step reminder); smaller type; new Orders, order detail and Products layouts; no selection boxes on phone lists. Desktop is unchanged.
+- `admin.abandonedCheckouts.stats` takes an optional date range.
 - `apps/admin`: `public/` (manifest, icons, `sw.js`, `offline.html`), `components/mobile/` (bottom bar, Home summary, alerts card), `lib/push.ts`; phone fixes on Orders, Products and order detail.
 - `packages/domain/src/notifications/push.ts`; the dispatcher pushes newly notified users; sessions revocation removes devices.
 - API `admin.notifications.pushConfig|pushSubscribe|pushUnsubscribe|pushTest`; queue `notification.push_test`.
-- Migration `0139_push_subscriptions`. Env `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY`, `PUSH_VAPID_SUBJECT` (web and worker). Dependency `web-push` 3.6.4 (the standard VAPID and payload encryption library).
+- Migration `0140_push_subscriptions`. Env `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY`, `PUSH_VAPID_SUBJECT` (web and worker). Dependency `web-push` 3.6.4 (the standard VAPID and payload encryption library).
 - `admin.nginx.conf` serves the manifest with its own type.
 
 ## Decisions and trade-offs
 See ADR-063.
 
-**Merge order:** `feat/b2b-ordering` also has a migration numbered 0139 and originally used the same journal `when` (1797345600000). This one is 1797432000000. Drizzle skips a migration whose `when` is not later than the last applied one, without an error, so **whichever merges second must renumber its file and take a later `when`**. This happened on the shared local database. ADR 062 is taken by that branch; this one is 063.
+**Merge order:** B2B ordering (#408) took migration 0139 and ADR 062 first, so this migration is 0140 (journal `when` 1797432000000, later than 0139_b2b). Drizzle silently skips a migration whose `when` is not later than the last applied one.
 
 ## Verification
 - Ran: see the results in the pull request. Real-database tests: `push-alerts.int.test.ts` (7), `notifications.int.test.ts`, `isolation.int.test.ts`, `b2-grants.int.test.ts`.
