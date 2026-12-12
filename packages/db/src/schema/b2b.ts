@@ -66,6 +66,9 @@ export const priceListItems = tenantTable(
     fixedPrice: money("fixed_price"),
     minQty: integer("min_qty"),
     step: integer("step"),
+    /** Scheme: every `freeEvery` units bought earn `freeQty` more at no charge. */
+    freeEvery: integer("free_every"),
+    freeQty: integer("free_qty"),
     hidden: boolean("hidden").notNull().default(false),
     updatedAt: updatedAt(),
   },

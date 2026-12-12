@@ -16,6 +16,7 @@ export interface TradeCartLine {
   unitPrice: number;
   lineTotal: number;
   problem: string | null;
+  scheme: string | null;
 }
 
 /** A trade buyer's cart: the same items added from the store's pages, at their prices, sent as a purchase order. */
@@ -86,7 +87,7 @@ export function TradeCartView({ lines, subtotal, needsAddress }: { lines: TradeC
           <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
             <div className="min-w-0 flex-1 basis-48">
               <Link href={`/products/${l.slug}`} className="block text-sm font-medium underline-offset-2 hover:underline">{l.name}</Link>
-              <p className="text-xs text-[var(--muted-foreground)]">{inr(l.unitPrice)} each</p>
+              <p className="text-xs text-[var(--muted-foreground)]">{inr(l.unitPrice)} each{l.scheme ? ` · ${l.scheme} (added to your purchase order)` : ""}</p>
               {l.problem ? <p className="text-xs text-destructive" role="alert">{l.problem}</p> : null}
             </div>
             <input

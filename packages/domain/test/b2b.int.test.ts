@@ -194,6 +194,22 @@ describe("B2B price lists", () => {
     await expect(createOrderForCompany(web, a.ctx, { id: b.companyId, list: "b2b-a-0,1" })).rejects.toThrow();
   });
 
+  it("adds scheme goods as a free line and keeps the scheme through an import", async () => {
+    const s = await makeStore("b2b-scheme");
+    const row = { variantId: s.variants[0]!, fixedPrice: null, minQty: null, step: null, hidden: false, breaks: [] };
+    await savePriceListItems(web, s.ctx, { id: s.listId, items: [{ ...row, freeEvery: 10, freeQty: 1 }] });
+    await savePriceListItems(web, s.ctx, { id: s.listId, items: [row] });
+    const created = await po(s, 25);
+    const view = await getB2bOrder(web, s.ctx, { id: created.id });
+    expect(view.lines.map((l) => [l.quantity, l.unitPrice])).toEqual([[25, 90_000], [2, 0]]);
+    await send(s, created.id, { advancePercent: 0, balanceDue: "after_invoice", balanceDays: 30 });
+    const sent = await getB2bOrder(web, s.ctx, { id: created.id });
+    await confirmSalesOrder(web, s.ctx.tenantId, s.buyer, { id: created.id, version: sent.version });
+    const placed = await getB2bOrder(web, s.ctx, { id: created.id });
+    expect(placed.stage).toBe("confirmed");
+    expect(placed.claimable.map((c) => c.quantity).sort((x, y) => x - y)).toEqual([2, 25]);
+  });
+
   it("previews an import before writing anything", async () => {
     const rows = [{ sku: "b2b-a-0", fixedPrice: 70_000, minQty: null, step: null, hidden: false, breaks: [] }, { sku: "nope", fixedPrice: 1, minQty: null, step: null, hidden: false, breaks: [] }];
     const preview = await importPriceList(web, a.ctx, { id: a.listId, rows, apply: true });

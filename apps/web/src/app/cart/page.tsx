@@ -72,6 +72,7 @@ export default async function CartPage() {
             unitPrice: i.unitPriceSnapshot,
             lineTotal: i.lineTotal,
             problem: priced.problems[i.id] ?? null,
+            scheme: priced.schemes[i.id] ?? null,
           }))}
         />
       </div>

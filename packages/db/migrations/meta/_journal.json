@@ -967,6 +967,13 @@
       "when": 1797691200000,
       "tag": "0143_b2b_claim_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1797777600000,
+      "tag": "0144_b2b_schemes",
+      "breakpoints": true
     }
   ]
 }

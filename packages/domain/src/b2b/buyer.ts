@@ -14,7 +14,7 @@ import { assertInStock, placeB2bOrder } from "./place.ts";
 import type { StorefrontCart } from "../storefront/cart.ts";
 import { sellableVariantWhere, VARIANT_COLUMNS } from "./price-lists.ts";
 import { assertCreditAllowed } from "./credit.ts";
-import { loadPriceBook, quantityProblem } from "./pricing.ts";
+import { freeUnits, loadPriceBook, quantityProblem, schemeText } from "./pricing.ts";
 import { readB2bSettings } from "./settings.ts";
 import { buildOrderView, isExpired, orderRow } from "./views.ts";
 
@@ -45,7 +45,7 @@ export async function getB2bCatalog(rt: Runtime, tenantId: string, buyer: Buyer,
     const items = rows.flatMap((r) => {
       const price = book.price(r.variantId, Number(r.basePrice), 1);
       if (price.hidden || (r.priceOnRequest && !price.hasFixedPrice)) return [];
-      return [{ variantId: r.variantId, productTitle: r.productTitle, variantTitle: r.variantTitle, sku: r.sku, price: price.unitPrice, minQty: price.minQty, step: price.step, breaks: price.breaks }];
+      return [{ variantId: r.variantId, productTitle: r.productTitle, variantTitle: r.variantTitle, sku: r.sku, price: price.unitPrice, minQty: price.minQty, step: price.step, breaks: price.breaks, scheme: schemeText(price.scheme) }];
     });
     return { items, total: Number(count?.n ?? 0), page, pageSize };
   });
@@ -75,15 +75,20 @@ async function priceLines(tx: Tx, tenantId: string, buyer: Buyer, lines: CartInp
   if (new Set(ids).size !== ids.length) throw bad("The same item is listed twice");
   const rows = await tx.select(VARIANT_COLUMNS).from(schema.variants).innerJoin(schema.products, productJoin()).where(and(sellableVariantWhere(tenantId, undefined), inArray(schema.variants.id, ids)));
   const book = await loadPriceBook(tx, tenantId, buyer.company.priceListId, ids);
-  return lines.map((l) => {
+  const free: Array<(typeof rows)[number] & { quantity: number; unitPrice: number; priceReason: string | null }> = [];
+  const paid = lines.map((l) => {
     const row = rows.find((r) => r.variantId === l.variantId);
     if (!row) throw bad("One of the items is no longer available");
     const price = book.price(l.variantId, Number(row.basePrice), l.quantity);
     if (price.hidden || (row.priceOnRequest && !price.hasFixedPrice)) throw bad(`${row.productTitle} is not available to you`);
     const problem = quantityProblem(l.quantity, price);
     if (problem) throw bad(`${row.productTitle}: ${problem}`);
-    return { ...row, quantity: l.quantity, unitPrice: price.unitPrice };
+    // Scheme goods travel as their own line at no charge, so the paid line's price and GST stay as they are.
+    const extra = freeUnits(l.quantity, price.scheme);
+    if (extra > 0) free.push({ ...row, quantity: extra, unitPrice: 0, priceReason: `Free: ${schemeText(price.scheme)}` });
+    return { ...row, quantity: l.quantity, unitPrice: price.unitPrice, priceReason: null as string | null };
   });
+  return [...paid, ...free];
 }
 
 /**
@@ -98,6 +103,7 @@ export async function priceCartForTrade(rt: Runtime, tenantId: string, buyer: Bu
       : [];
     const book = await loadPriceBook(tx, tenantId, buyer.company.priceListId, ids);
     const problems: Record<string, string> = {};
+    const schemes: Record<string, string> = {};
     const items = cart.items.map((item) => {
       const row = rows.find((r) => r.variantId === item.variantId);
       const price = row ? book.price(item.variantId, Number(row.basePrice), item.quantity) : null;
@@ -105,12 +111,14 @@ export async function priceCartForTrade(rt: Runtime, tenantId: string, buyer: Bu
         problems[item.id] = "Not available on trade orders";
         return { ...item, unitPriceSnapshot: 0, lineTotal: 0, autoFreeQty: 0 };
       }
+      const scheme = schemeText(price.scheme);
+      if (scheme) schemes[item.id] = scheme;
       const problem = quantityProblem(item.quantity, price);
       if (problem) problems[item.id] = problem;
       return { ...item, autoFreeQty: 0, unitPriceSnapshot: price.unitPrice, lineTotal: price.unitPrice * item.quantity, variant: { ...item.variant, price: price.unitPrice } };
     });
     const priced: StorefrontCart = { ...cart, items, subtotal: items.reduce((a, i) => a + i.lineTotal, 0), discount: null, discounts: [], availableOffers: [], discountNudge: null, discountRejections: [], discountNotice: null };
-    return { cart: priced, problems };
+    return { cart: priced, problems, schemes };
   });
 }
 
@@ -152,7 +160,7 @@ export async function submitPurchaseOrder(
     await tx.insert(schema.b2bOrderLines).values(
       priced.map((l, position) => ({
         tenantId, b2bOrderId: must(order).id, variantId: l.variantId, position, productTitle: l.productTitle, variantTitle: l.variantTitle, sku: l.sku,
-        requestedQty: l.quantity, quantity: l.quantity, listUnitPrice: l.unitPrice, unitPrice: l.unitPrice,
+        requestedQty: l.quantity, quantity: l.quantity, listUnitPrice: l.unitPrice, unitPrice: l.unitPrice, priceReason: l.priceReason,
       })),
     );
     return { ...must(order), goods };

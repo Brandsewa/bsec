@@ -7,7 +7,7 @@ import { getB2bBuyer, submitPurchaseOrder } from "./buyer.ts";
 import type { Buyer } from "./companies.ts";
 import { audit, bad, dbOf, notFound, type Tx } from "./common.ts";
 import { sellableVariantWhere, VARIANT_COLUMNS } from "./price-lists.ts";
-import { loadPriceBook } from "./pricing.ts";
+import { loadPriceBook, schemeText } from "./pricing.ts";
 import { orderRow } from "./views.ts";
 
 /** Claim photos, typed or uploaded order lists, and staff ordering for a company (plan "Later"). */
@@ -90,7 +90,7 @@ async function resolveList(tx: Tx, tenantId: string, buyer: Buyer, text: string)
       return [];
     }
     const single = book.price(row.variantId, Number(row.basePrice), 1);
-    return [{ variantId: row.variantId, productTitle: row.productTitle, variantTitle: row.variantTitle, sku: row.sku, price: single.unitPrice, minQty: single.minQty, step: single.step, breaks: single.breaks, quantity: line.quantity }];
+    return [{ variantId: row.variantId, productTitle: row.productTitle, variantTitle: row.variantTitle, sku: row.sku, price: single.unitPrice, minQty: single.minQty, step: single.step, breaks: single.breaks, scheme: schemeText(single.scheme), quantity: line.quantity }];
   });
   return { items, errors };
 }

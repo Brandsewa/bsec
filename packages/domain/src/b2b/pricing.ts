@@ -22,6 +22,8 @@ export interface ResolvedPrice {
   /** Fixed price set somewhere in the chain (lets price-on-request products be sold to trade buyers). */
   hasFixedPrice: boolean;
   breaks: Array<{ minQty: number; unitPrice: number }>;
+  /** Buy `every`, get `free` more at no charge. */
+  scheme: { every: number; free: number } | null;
 }
 
 interface ListNode {
@@ -105,8 +107,10 @@ export async function loadPriceBook(tx: Tx, tenantId: string, priceListId: strin
   return {
     price(variantId, basePrice, quantity) {
       const rows = chain.map((l) => itemOf.get(`${l.id}:${variantId}`)).filter((r) => r !== undefined);
+      const offer = rows.find((r) => r.freeEvery !== null && r.freeQty !== null);
       return {
         ...resolve(0, variantId, basePrice, quantity),
+        scheme: offer ? { every: offer.freeEvery!, free: offer.freeQty! } : null,
         minQty: rows.find((r) => r.minQty !== null)?.minQty ?? 1,
         step: rows.find((r) => r.step !== null)?.step ?? 1,
         hidden: rows[0]?.hidden ?? false,
@@ -132,6 +136,9 @@ async function loadMrp(tx: Tx, tenantId: string, variantIds: string[]) {
   }
   return out;
 }
+
+export const freeUnits = (quantity: number, scheme: { every: number; free: number } | null) => (scheme ? Math.floor(quantity / scheme.every) * scheme.free : 0);
+export const schemeText = (scheme: { every: number; free: number } | null) => (scheme ? `Buy ${scheme.every}, get ${scheme.free} free` : null);
 
 /** The reason a quantity cannot be ordered, or null. Quantities step up from the minimum (minimum 10, step 5: 10, 15...). */
 export function quantityProblem(quantity: number, rule: { minQty: number; step: number }): string | null {

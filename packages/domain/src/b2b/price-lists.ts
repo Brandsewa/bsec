@@ -132,6 +132,8 @@ export const VARIANT_COLUMNS = {
 };
 
 export interface PriceListItemView {
+  freeEvery: number | null;
+  freeQty: number | null;
   variantId: string;
   productTitle: string;
   variantTitle: string;
@@ -173,6 +175,8 @@ export async function listPriceListItems(rt: Runtime, ctx: TenantContext, input:
         fixedPrice: item?.fixedPrice ?? null,
         minQty: item?.minQty ?? null,
         step: item?.step ?? null,
+        freeEvery: item?.freeEvery ?? null,
+        freeQty: item?.freeQty ?? null,
         hidden: item?.hidden ?? false,
         breaks: ownBreaks.filter((b) => b.variantId === r.variantId).map((b) => ({ minQty: b.minQty, unitPrice: b.unitPrice })),
       };
@@ -188,6 +192,9 @@ export interface PriceListItemInput {
   step: number | null;
   hidden: boolean;
   breaks: Array<{ minQty: number; unitPrice: number }>;
+  /** Left out = keep the scheme the row already has. */
+  freeEvery?: number | null | undefined;
+  freeQty?: number | null | undefined;
 }
 
 function itemProblem(i: PriceListItemInput): string | null {
@@ -198,6 +205,9 @@ function itemProblem(i: PriceListItemInput): string | null {
   if (i.breaks.length > 10) return "At most 10 quantity slabs";
   if (i.breaks.some((b) => !whole(b.minQty, 2) || !whole(b.unitPrice, 0))) return "A slab needs a quantity of 2 or more and a price";
   if (new Set(i.breaks.map((b) => b.minQty)).size !== i.breaks.length) return "Two slabs start at the same quantity";
+  const every = i.freeEvery ?? null;
+  const free = i.freeQty ?? null;
+  if ((every === null) !== (free === null) || (every !== null && (!whole(every, 1) || !whole(free!, 1)))) return "A scheme needs how many to buy and how many are free";
   return null;
 }
 
@@ -205,12 +215,15 @@ async function writeItem(tx: Tx, tenantId: string, priceListId: string, i: Price
   const where = and(eq(schema.priceListBreaks.tenantId, tenantId), eq(schema.priceListBreaks.priceListId, priceListId), eq(schema.priceListBreaks.variantId, i.variantId));
   await tx.delete(schema.priceListBreaks).where(where);
   if (i.breaks.length) await tx.insert(schema.priceListBreaks).values(i.breaks.map((b) => ({ tenantId, priceListId, variantId: i.variantId, minQty: b.minQty, unitPrice: b.unitPrice })));
+  const [before] = await tx.select({ freeEvery: schema.priceListItems.freeEvery, freeQty: schema.priceListItems.freeQty }).from(schema.priceListItems).where(and(eq(schema.priceListItems.tenantId, tenantId), eq(schema.priceListItems.priceListId, priceListId), eq(schema.priceListItems.variantId, i.variantId))).limit(1);
+  const freeEvery = i.freeEvery === undefined ? (before?.freeEvery ?? null) : i.freeEvery;
+  const freeQty = i.freeQty === undefined ? (before?.freeQty ?? null) : i.freeQty;
   // A row that changes nothing is removed, so "overrides" counts only real ones.
-  if (i.fixedPrice === null && i.minQty === null && i.step === null && !i.hidden) {
+  if (i.fixedPrice === null && i.minQty === null && i.step === null && !i.hidden && freeEvery === null) {
     await tx.delete(schema.priceListItems).where(and(eq(schema.priceListItems.tenantId, tenantId), eq(schema.priceListItems.priceListId, priceListId), eq(schema.priceListItems.variantId, i.variantId)));
     return;
   }
-  const values = { fixedPrice: i.fixedPrice, minQty: i.minQty, step: i.step, hidden: i.hidden, updatedAt: new Date() };
+  const values = { fixedPrice: i.fixedPrice, minQty: i.minQty, step: i.step, hidden: i.hidden, freeEvery, freeQty, updatedAt: new Date() };
   await tx.insert(schema.priceListItems).values({ tenantId, priceListId, variantId: i.variantId, ...values })
     .onConflictDoUpdate({ target: [schema.priceListItems.tenantId, schema.priceListItems.priceListId, schema.priceListItems.variantId], set: values });
 }

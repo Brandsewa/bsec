@@ -15,6 +15,8 @@ export interface TradeItem {
   minQty: number;
   step: number;
   breaks: Array<{ minQty: number; unitPrice: number }>;
+  /** "Buy 10, get 1 free", when the list has a scheme. */
+  scheme?: string | null | undefined;
 }
 
 type Picked = Record<string, { item: TradeItem; quantity: string }>;
@@ -135,7 +137,7 @@ export function TradeOrderForm({ items, storeKey, needsAddress }: { items: Trade
               <div className="min-w-0 flex-1 basis-48">
                 <label htmlFor={inputId} className="block text-sm font-medium">{nameOf(item)}</label>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  {[item.sku, item.minQty > 1 ? `Minimum ${item.minQty}` : null, item.step > 1 ? `Steps of ${item.step}` : null, ...item.breaks.map((b) => `${b.minQty}+ at ${inr(b.unitPrice)}`)].filter(Boolean).join(" · ")}
+                  {[item.sku, item.minQty > 1 ? `Minimum ${item.minQty}` : null, item.step > 1 ? `Steps of ${item.step}` : null, item.scheme, ...item.breaks.map((b) => `${b.minQty}+ at ${inr(b.unitPrice)}`)].filter(Boolean).join(" · ")}
                 </p>
                 {issue ? <p className="text-xs text-destructive" role="alert">{issue}</p> : null}
               </div>

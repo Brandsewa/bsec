@@ -49,6 +49,8 @@ const ItemRule = z.object({
   minQty: z.number().int().min(1).max(100_000).nullable(),
   step: z.number().int().min(1).max(100_000).nullable(),
   hidden: z.boolean(),
+  freeEvery: z.number().int().min(1).max(100_000).nullable().optional(),
+  freeQty: z.number().int().min(1).max(100_000).nullable().optional(),
   breaks: z.array(Slab).max(10),
 });
 
@@ -74,6 +76,8 @@ export interface B2bPriceListItems {
     fixedPrice: number | null;
     minQty: number | null;
     step: number | null;
+    freeEvery: number | null;
+    freeQty: number | null;
     hidden: boolean;
     breaks: Array<{ minQty: number; unitPrice: number }>;
   }>;
