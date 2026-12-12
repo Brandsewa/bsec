@@ -37,6 +37,8 @@ export interface SubscriptionBillingProvider {
     chargeFirstCycleNow?: boolean;
     /** With `chargeFirstCycleNow`: what the first payment is, in paise, when a coupon discounts it. Renewals stay at the list price. */
     firstPaymentPaise?: number;
+    /** Razorpay: how many charges before the subscription completes (the introductory plan has a few; a normal one runs for years). */
+    totalCount?: number;
   }): Promise<{
     providerSubscriptionId: string;
     shortUrl?: string;
@@ -78,6 +80,7 @@ export class RazorpaySubscriptionProvider implements SubscriptionBillingProvider
     planId?: string;
     startAt?: number;
     notes?: Record<string, string>;
+    totalCount?: number;
   }): Promise<{
     providerSubscriptionId: string;
     shortUrl?: string;
@@ -100,7 +103,7 @@ export class RazorpaySubscriptionProvider implements SubscriptionBillingProvider
       },
       body: JSON.stringify({
         plan_id: params.planId,
-        total_count: params.interval === "yearly" ? 5 : 60,
+        total_count: params.totalCount ?? (params.interval === "yearly" ? 5 : 60),
         customer_notify: 1,
         ...(params.startAt ? { start_at: params.startAt } : {}),
         notes: {
@@ -513,7 +516,7 @@ type BillingEvent =
   | { kind: "authenticated"; providerSubscriptionId?: string | undefined; tenantIdNote?: string | undefined }
   | { kind: "authorised"; providerSubscriptionId?: string | undefined }
   | { kind: "past_due"; providerSubscriptionId?: string | undefined }
-  | { kind: "cancelled"; providerSubscriptionId?: string | undefined; honourCancelAt?: boolean }
+  | { kind: "cancelled"; providerSubscriptionId?: string | undefined; honourCancelAt?: boolean; /** The gateway ran the subscription to its last charge (Razorpay `subscription.completed`). */ completed?: boolean }
   | { kind: "resumed"; providerSubscriptionId?: string | undefined }
   | { kind: "ignored"; note: string };
 
@@ -535,7 +538,12 @@ async function applyBillingEvent(db: Db, ev: BillingEvent): Promise<string> {
     if (!subId && !ev.tenantIdNote) return "ignored";
     let sub: typeof schema.subscriptions.$inferSelect | null = null;
     if (subId) {
-      const [byProviderId] = await db.select().from(schema.subscriptions).where(eq(schema.subscriptions.providerSubscriptionId, subId)).limit(1);
+      const [byProviderId] = await db
+        .select()
+        .from(schema.subscriptions)
+        .where(sql`${schema.subscriptions.providerSubscriptionId} = ${subId} OR ${schema.subscriptions.queuedProviderSubscriptionId} = ${subId}`)
+        .orderBy(desc(schema.subscriptions.createdAt))
+        .limit(1);
       if (byProviderId) sub = byProviderId;
     }
     if (!sub && ev.tenantIdNote) {
@@ -570,6 +578,8 @@ async function applyBillingEvent(db: Db, ev: BillingEvent): Promise<string> {
           status: "active",
           ...(newPlanId ? { planId: newPlanId } : {}),
           providerSubscriptionId: subId ?? undefined,
+          // The queued subscription of an introductory offer took its first payment: it is the live one now.
+          ...(subId && activeSub.queuedProviderSubscriptionId === subId ? { queuedProviderSubscriptionId: null } : {}),
           currentPeriodStart: currentStart,
           currentPeriodEnd: currentEnd,
           pastDueSince: null,
@@ -625,6 +635,13 @@ async function applyBillingEvent(db: Db, ev: BillingEvent): Promise<string> {
     // The merchant authorised the card or UPI mandate. Nothing is charged yet when the first charge is deferred past a
     // trial or free period, so the status stays as it is; we only make sure the provider id is linked to the store.
     if (!ev.providerSubscriptionId || !ev.tenantIdNote) return "ignored";
+    // The second (queued) subscription of an introductory offer is authorised at signup too; it must not replace the live one.
+    const [queued] = await db
+      .select({ id: schema.subscriptions.id })
+      .from(schema.subscriptions)
+      .where(and(eq(schema.subscriptions.tenantId, ev.tenantIdNote), eq(schema.subscriptions.queuedProviderSubscriptionId, ev.providerSubscriptionId)))
+      .limit(1);
+    if (queued) return "queued_subscription_authenticated";
     await db
       .update(schema.subscriptions)
       .set({ providerSubscriptionId: ev.providerSubscriptionId, updatedAt: new Date() })
@@ -691,6 +708,16 @@ async function applyBillingEvent(db: Db, ev: BillingEvent): Promise<string> {
   if (ev.kind === "cancelled") {
     if (!ev.providerSubscriptionId) return "ignored";
     const subId = ev.providerSubscriptionId;
+    // The introductory subscription ran its last charge: the real plan's subscription, already authorised, takes over. The store
+    // stays active; nothing is cancelled.
+    if (ev.completed) {
+      const promoted = await db
+        .update(schema.subscriptions)
+        .set({ providerSubscriptionId: sql`${schema.subscriptions.queuedProviderSubscriptionId}`, queuedProviderSubscriptionId: null, updatedAt: new Date() })
+        .where(and(eq(schema.subscriptions.providerSubscriptionId, subId), sql`${schema.subscriptions.queuedProviderSubscriptionId} IS NOT NULL`))
+        .returning({ id: schema.subscriptions.id });
+      if (promoted.length > 0) return "intro_completed_next_plan_queued";
+    }
     if (ev.honourCancelAt) {
       // The gateway cancels at once, but the merchant paid for the period: keep the plan until cancelAt. A sweep ends it then.
       const [row] = await db.select({ cancelAt: schema.subscriptions.cancelAt }).from(schema.subscriptions).where(eq(schema.subscriptions.providerSubscriptionId, subId)).limit(1);
@@ -873,7 +900,7 @@ export async function handlePlatformBillingWebhook(
     }
     if (eventType === "subscription.authenticated") return { kind: "authenticated", providerSubscriptionId: subEntity?.id, tenantIdNote: subEntity?.notes?.tenant_id };
     if (eventType === "subscription.pending" || eventType === "subscription.halted") return { kind: "past_due", providerSubscriptionId: subEntity?.id };
-    if (eventType === "subscription.cancelled" || eventType === "subscription.completed") return { kind: "cancelled", providerSubscriptionId: subEntity?.id };
+    if (eventType === "subscription.cancelled" || eventType === "subscription.completed") return { kind: "cancelled", providerSubscriptionId: subEntity?.id, ...(eventType === "subscription.completed" ? { completed: true } : {}) };
     if (eventType === "payment.failed") return { kind: "ignored", note: "payment_failed_noted" }; // recorded in the inbox for support
     if (eventType === "subscription.resumed" || eventType === "subscription.activated") return { kind: "resumed", providerSubscriptionId: subEntity?.id };
     return { kind: "ignored", note: "ignored" };
@@ -1269,6 +1296,11 @@ export async function changeTenantPlan(
     provider?: SubscriptionBillingProvider;
     /** USD bills a store outside India on Razorpay's USD plan (cards only). Ignored by the other gateways. Default INR. */
     currency?: "INR" | "USD";
+    /** Introductory offer (Razorpay): charge this gateway plan instead of the sellable plan's, for `totalCount` charges. */
+    razorpayPlanIdOverride?: string;
+    totalCount?: number;
+    /** Introductory offer: the already created second subscription (the real plan), stored so the webhook can hand over to it. */
+    queuedProviderSubscriptionId?: string | null;
   },
 ) {
   const db = saasDb(rt);
@@ -1292,7 +1324,9 @@ export async function changeTenantPlan(
   const pricePaise = params.interval === "yearly" ? plan.priceYearlyPaise : plan.priceMonthlyPaise;
   let razorpayPlanId: string | undefined;
   const razorpayUsd = gateway === "razorpay" && params.currency === "USD";
-  if (gateway === "razorpay") {
+  if (gateway === "razorpay" && params.razorpayPlanIdOverride) {
+    razorpayPlanId = params.razorpayPlanIdOverride;
+  } else if (gateway === "razorpay") {
     // The plan synced for the active mode (Super Admin, Platform billing) wins; the old per-plan columns stay as a fallback
     // (INR only: they predate USD plans). A USD subscription needs a USD plan synced at exactly today's USD price.
     const activeMode = (await loadPlatformBillingCredentials(db, "razorpay"))?.mode ?? "test";
@@ -1346,6 +1380,7 @@ export async function changeTenantPlan(
         }
       : {}),
     ...(params.startAt ? { startAt: params.startAt } : {}),
+    ...(params.totalCount ? { totalCount: params.totalCount } : {}),
   });
 
   // Update or insert subscription record
@@ -1367,6 +1402,14 @@ export async function changeTenantPlan(
       console.error("[billing] could not cancel the replaced gateway subscription", { subscriptionId: existingSub.id, gateway: existingSub.provider, message: err instanceof Error ? err.message : String(err) });
     }
   }
+  if (existingSub?.queuedProviderSubscriptionId && existingSub.queuedProviderSubscriptionId !== params.queuedProviderSubscriptionId && existingSub.status !== "cancelled") {
+    try {
+      const old = await resolveBillingProvider(db, "razorpay");
+      if (typeof old.isConfigured !== "function" || old.isConfigured()) await old.cancelSubscription(existingSub.queuedProviderSubscriptionId, { atCycleEnd: false });
+    } catch (err) {
+      console.error("[billing] could not cancel the replaced queued subscription", { subscriptionId: existingSub.id, message: err instanceof Error ? err.message : String(err) });
+    }
+  }
 
   if (existingSub) {
     await db
@@ -1375,6 +1418,7 @@ export async function changeTenantPlan(
         interval: params.interval,
         provider: gateway,
         providerSubscriptionId: result.providerSubscriptionId,
+        queuedProviderSubscriptionId: params.queuedProviderSubscriptionId ?? null,
         updatedAt: new Date(),
       })
       .where(eq(schema.subscriptions.id, existingSub.id));
@@ -1387,6 +1431,7 @@ export async function changeTenantPlan(
       status: "pending",
       provider: gateway,
       providerSubscriptionId: result.providerSubscriptionId,
+      queuedProviderSubscriptionId: params.queuedProviderSubscriptionId ?? null,
     });
   }
 
@@ -1431,17 +1476,45 @@ export async function cancelTenantSubscription(
   // once, so cancelAt is kept here and endDueCashfreeCancellations ends the plan when the period is over.
   const atCycleEnd = sub.status === "active";
   const res = await billingProvider.cancelSubscription(sub.providerSubscriptionId, { atCycleEnd });
+  // An introductory offer holds a second, not yet started subscription for the real plan: it ends with the first one.
+  if (sub.queuedProviderSubscriptionId) {
+    await billingProvider.cancelSubscription(sub.queuedProviderSubscriptionId, { atCycleEnd: false }).catch((err) => {
+      console.error("[billing] could not cancel the queued subscription", { subscriptionId: sub.id, message: err instanceof Error ? err.message : String(err) });
+    });
+  }
   if (!atCycleEnd) {
     // Nothing was ever charged (still on the trial, or the payment method was never finished): stopping automatic payment must not
     // end the trial. The subscription link is dropped, so the gateway's own "cancelled" event finds no store to change, and the
     // merchant can set up payment again.
     await db
       .update(schema.subscriptions)
-      .set({ providerSubscriptionId: null, authorizedAt: null, cancelAt: null, updatedAt: new Date() })
+      .set({ providerSubscriptionId: null, queuedProviderSubscriptionId: null, authorizedAt: null, cancelAt: null, updatedAt: new Date() })
       .where(eq(schema.subscriptions.id, sub.id));
     return { ...res, cancelAt: null };
   }
   const cancelAt = sub.currentPeriodEnd ?? null;
   await db.update(schema.subscriptions).set({ cancelAt, updatedAt: new Date() }).where(eq(schema.subscriptions.id, sub.id));
   return { ...res, cancelAt };
+}
+
+
+/** `months` calendar months after `from`, as Unix seconds (Razorpay's `start_at`). */
+export function addMonthsUnix(fromMs: number, months: number): number {
+  const d = new Date(fromMs);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return Math.floor(d.getTime() / 1000);
+}
+
+/** The Razorpay plan id of a sellable plan for an interval and mode: the synced one at today's price, else the older stored ids. */
+export async function resolveSellableRazorpayPlanId(
+  db: Db,
+  plan: typeof schema.plans.$inferSelect,
+  interval: "monthly" | "yearly",
+  mode: "test" | "live",
+): Promise<string | null> {
+  const price = interval === "yearly" ? plan.priceYearlyPaise : plan.priceMonthlyPaise;
+  const synced = await findRazorpayPlanId(db, plan.id, interval, mode, price);
+  if (synced) return synced.razorpayPlanId;
+  const planIds = (plan.features as Record<string, unknown> | null)?.razorpay_plan_ids as Record<string, string> | undefined;
+  return (interval === "yearly" ? plan.razorpayPlanIdYearly ?? planIds?.yearly : plan.razorpayPlanIdMonthly ?? planIds?.monthly) ?? null;
 }

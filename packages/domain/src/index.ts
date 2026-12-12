@@ -180,6 +180,7 @@ export * from "./saas/signup.ts";
 export * from "./saas/google-signup.ts";
 export * from "./saas/trial-expiry.ts";
 export * from "./saas/owner-invites.ts";
+export * from "./saas/owner-account.ts";
 export * from "./saas/onboarding.ts";
 export * from "./saas/billing.ts";
 export * from "./domains/provider.ts";

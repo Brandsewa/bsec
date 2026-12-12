@@ -20,6 +20,11 @@ export interface ProvisionOwnerInput {
   phone?: string | undefined;
   /** Verified Google identity (signup with Google). The user is created email-verified with no password. */
   google?: { sub: string } | undefined;
+  /**
+   * A signed-in owner creating another store (account-first signup). The user already exists and proved it with a session, so
+   * the membership is active at once instead of "invited". `email` must be this user's email.
+   */
+  existingUserId?: string | undefined;
 }
 
 export interface ProvisionBusinessInput {
@@ -66,6 +71,8 @@ export interface ProvisionTenantInput {
    * expiry) or 'comped' (free, no expiry). Self-service signups are always trials.
    */
   subscriptionState?: "trial" | "active" | "comped" | undefined;
+  /** What the owner said they sell (signup question). Stored on store_settings; defaults to both. */
+  sells?: { physical: boolean; digital: boolean } | undefined;
   /** A promo code to redeem with this store (ADR-035). A bad code stops the whole provisioning before anything is created. */
   promoCode?: string | undefined;
   /** Test hook to verify mid-transaction rollback of created org/tenant/user/domain */
@@ -168,12 +175,16 @@ export async function provisionTenant(
     // 4. User creation or reuse (PLAN §4, §7)
     let ownerId: string;
     let isExistingUser = false;
-    const existingUser = await tx.execute<{ id: string }>(sql`
-      SELECT id FROM users WHERE LOWER(email) = ${ownerEmail} LIMIT 1;
-    `);
+    const signedInOwner = Boolean(input.owner.existingUserId);
+    const existingUser = await tx.execute<{ id: string }>(
+      input.owner.existingUserId
+        ? sql`SELECT id FROM users WHERE id = ${input.owner.existingUserId} AND LOWER(email) = ${ownerEmail} LIMIT 1;`
+        : sql`SELECT id FROM users WHERE LOWER(email) = ${ownerEmail} LIMIT 1;`,
+    );
+    if (signedInOwner && !existingUser.rows[0]) throw new Error("Not Found: owner account");
 
     if (existingUser.rows[0]) {
-      if (source === "self_service") {
+      if (source === "self_service" && !signedInOwner) {
         // A stranger must not be able to create stores owned by (or burn the trial quota of) someone else's account.
         throw new Error(
           "An account with this email already exists. Sign in to the store admin to manage your stores, or sign up with a different email.",
@@ -272,7 +283,7 @@ export async function provisionTenant(
       tenantId,
       userId: ownerId,
       roleId: ownerRole.id,
-      status: isExistingUser ? "invited" : "active",
+      status: isExistingUser && !signedInOwner ? "invited" : "active",
     });
 
     // 9. Store Settings with default COD configuration
@@ -299,6 +310,8 @@ export async function provisionTenant(
       weightUnit,
       supportEmail: ownerEmail,
       supportPhone: input.owner.phone ?? null,
+      sellsPhysical: input.sells?.physical ?? true,
+      sellsDigital: input.sells?.digital ?? true,
       orderPrefix: "",
       checkout: {
         cod: { enabled: isIndia, feePaise: 0 },
@@ -444,6 +457,9 @@ export async function provisionTenant(
       tenantId,
       steps: {
         store_created: true,
+        store_named: false,
+        business_details: false,
+        plan_active: false,
         product_added: false,
         payment_configured: false,
         domain_connected: false,

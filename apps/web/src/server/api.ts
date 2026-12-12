@@ -372,6 +372,11 @@ import {
   SaasNotConfiguredError,
   saveSignupLead,
   completeSignup,
+  AccountExistsError,
+  ownerEmailExists,
+  createOwnerAccount,
+  listOwnerStores,
+  createStoreForOwner,
   previewPromoCode,
   acceptTenantOwnerInvite,
   listPublicPlans,
@@ -402,6 +407,7 @@ import {
   updateCodMethod,
   getPlanAndBilling,
   subscribeToPlan,
+  getIntroOffer,
   loadInvoicePdfData,
   loadOrderInvoicePdfData,
   renderOrderInvoicePdf,
@@ -3957,6 +3963,13 @@ export const storeRouter = os.router({
             throw billingError(e);
           });
         }),
+      introOffer: os.admin.planAndBilling.introOffer
+        .use(requireAdmin)
+        .use(requirePermission("billing.read"))
+        .handler(async ({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getIntroOffer(context.rt, context.tenantCtx);
+        }),
       cancelSubscription: os.admin.planAndBilling.cancelSubscription
         .use(requireAdmin)
         .use(requirePermission("billing.read"))
@@ -4504,6 +4517,12 @@ api.get("/public/google-signin", async (c) => {
   return c.json(cfg, 200, { "cache-control": "no-store" });
 });
 
+/** The same config under /saas so the signup page (marketing host only) never goes through the storefront host check. */
+api.get("/saas/google-signin", async (c) => {
+  const cfg = await getPublicGoogleSignin(server().rt._db.db);
+  return c.json(cfg, 200, { "cache-control": "no-store" });
+});
+
 /** Public content for the panel beside the admin sign-in form (text, colours, picture). */
 api.get("/public/login-panel", async (c) => {
   const panel = await getPublicLoginPanel(server().rt._db.db);
@@ -4761,6 +4780,71 @@ api.post("/saas/google/verify", async (c) => {
     return c.json(await verifyGoogleForSignup(server().rt._db.db, secret, { idToken: body.idToken, nonce: body.nonce }));
   } catch (err: unknown) {
     return c.json({ error: err instanceof Error ? err.message : "Google could not be verified." }, 400);
+  }
+});
+
+/**
+ * Account-first signup (docs/SIGNUP-FLOW-PLAN.md). Step 1: does this email already have an account? The page then shows
+ * sign-in or create-account. Rate limited like lead capture; the answer is the same shape Shopify and others give.
+ */
+api.post("/saas/account/check", async (c) => {
+  const db = saasDb(server().rt);
+  const limit = await checkLeadCaptureRateLimit(db, clientIp(c.req.raw.headers));
+  if (!limit.allowed) return c.json({ error: "Too many attempts. Please try again later." }, 429);
+  const body = (await c.req.json().catch(() => ({}))) as { email?: unknown };
+  const email = typeof body.email === "string" ? body.email.slice(0, 200) : "";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return c.json({ error: "Enter a valid email address." }, 400);
+  return c.json({ exists: await ownerEmailExists(server().rt, email) });
+});
+
+/** Creates the owner account only (no store). A known email gets 409 `account_exists` so the page can say "sign in". */
+api.post("/saas/account/create", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { email?: string; name?: string; password?: string; googleTicket?: string; turnstileToken?: string };
+  try {
+    const res = await createOwnerAccount(server().rt, {
+      email: typeof body.email === "string" ? body.email : "",
+      ...(typeof body.name === "string" ? { name: body.name.slice(0, 120) } : {}),
+      ...(typeof body.password === "string" ? { password: body.password } : {}),
+      ...(typeof body.googleTicket === "string" ? { googleTicket: body.googleTicket } : {}),
+      ...(typeof body.turnstileToken === "string" ? { turnstileToken: body.turnstileToken } : {}),
+      clientIp: clientIp(c.req.raw.headers),
+    });
+    return c.json({ ok: true, email: res.email }, 201);
+  } catch (err: unknown) {
+    if (err instanceof AccountExistsError) return c.json({ error: err.message, code: err.code }, 409);
+    if (err instanceof SaasNotConfiguredError) return c.json({ error: err.message }, 503);
+    return c.json({ error: err instanceof Error ? err.message : "Could not create the account." }, 400);
+  }
+});
+
+/** The signed-in owner's stores, for the "Welcome back" screen. */
+api.get("/saas/account/stores", async (c) => {
+  const session = await resolveStaffSession(c.req.raw.headers);
+  if (!session) return c.json({ error: "Not signed in" }, 401);
+  return c.json(await listOwnerStores(server().rt, session.user.id), 200, { "cache-control": "no-store" });
+});
+
+/** Creates a store for the signed-in owner with a placeholder name and address; the dashboard checklist finishes the setup. */
+api.post("/saas/store/create", async (c) => {
+  const session = await resolveStaffSession(c.req.raw.headers);
+  if (!session) return c.json({ error: "Not signed in" }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { country?: string; sellsPhysical?: unknown; sellsDigital?: unknown; planCode?: unknown; promoCode?: unknown; slug?: unknown; storeName?: unknown; leadId?: unknown };
+  try {
+    const result = await createStoreForOwner(server().rt, {
+      userId: session.user.id,
+      ...(typeof body.country === "string" ? { country: body.country.slice(0, 2) } : {}),
+      ...(typeof body.planCode === "string" ? { planCode: body.planCode.slice(0, 40) } : {}),
+      ...(typeof body.promoCode === "string" ? { promoCode: body.promoCode.slice(0, 40) } : {}),
+      ...(typeof body.slug === "string" ? { desiredSlug: body.slug.slice(0, 40) } : {}),
+      ...(typeof body.leadId === "string" && /^[0-9a-f-]{36}$/i.test(body.leadId) ? { leadId: body.leadId } : {}),
+      ...(typeof body.storeName === "string" && body.storeName.trim() ? { storeName: body.storeName.trim().slice(0, 80) } : {}),
+      ...(typeof body.sellsPhysical === "boolean" && typeof body.sellsDigital === "boolean" ? { sells: { physical: body.sellsPhysical, digital: body.sellsDigital } } : {}),
+      clientIp: clientIp(c.req.raw.headers),
+    });
+    return c.json({ tenantId: result.tenantId, slug: result.slug, storeUrl: result.storeUrl, adminUrl: result.adminUrl }, 201);
+  } catch (err: unknown) {
+    if (err instanceof SaasNotConfiguredError) return c.json({ error: err.message }, 503);
+    return c.json({ error: err instanceof Error ? err.message : "Could not create the store." }, 400);
   }
 });
 

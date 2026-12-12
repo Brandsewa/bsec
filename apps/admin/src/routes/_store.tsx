@@ -48,8 +48,10 @@ export const Route = createFileRoute("/_store")({
   beforeLoad: async ({ context }) => {
     const me = await context.queryClient.fetchQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 60_000 });
     if (!me) throw redirect({ to: "/login" });
+    // A link from signup or "Welcome back" names the store to open (?store=<address or id>); it wins over the last one used.
+    const asked = typeof window === "undefined" || me.support ? null : new URLSearchParams(window.location.search).get("store");
     const saved = getActiveStoreId();
-    const store = me.stores.find((s) => s.tenantId === saved) ?? me.stores[0] ?? null;
+    const store = (asked ? me.stores.find((s) => s.slug === asked || s.tenantId === asked) : undefined) ?? me.stores.find((s) => s.tenantId === saved) ?? me.stores[0] ?? null;
     // A support session never overwrites the store the signed-in user last chose.
     if (store && !me.support) setActiveStoreId(store.tenantId);
     return { me, store };

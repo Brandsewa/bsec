@@ -81,13 +81,14 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
     (hostname === "localhost" && (
       pathname === "/" ||
       pathname.startsWith("/signup") ||
+      pathname.startsWith("/get-started") ||
       pathname.startsWith("/preview/") ||
       pathname.startsWith("/api/saas/") ||
       request.nextUrl.searchParams.get("marketing") === "true"
     ));
 
   // S6: Only platform marketing host serves /signup and /api/saas/*; other hosts return 404
-  if (pathname.startsWith("/signup") || pathname.startsWith("/api/saas/")) {
+  if (pathname.startsWith("/signup") || pathname.startsWith("/get-started") || pathname.startsWith("/api/saas/")) {
     if (!isMarketingHost) {
       return new NextResponse("Not Found", { status: 404 });
     }

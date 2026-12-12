@@ -32,6 +32,12 @@ const config: NextConfig = {
       },
     ];
   },
+  // The old four-step signup wizard is gone: links to it (the site editor's buttons, emails, bookmarks) land on the new flow with the
+  // same ?plan=, ?promo=, ?slug= and ?storeName= (Next passes the query string through).
+  async redirects() {
+    return [{ source: "/signup", destination: "/get-started", permanent: false }];
+  },
+
   async rewrites() {
     return { beforeFiles: [{ source: "/:key([a-f0-9]{32}).txt", destination: "/api/indexnow-key/:key" }], afterFiles: [], fallback: [] };
   },
