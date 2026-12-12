@@ -9,6 +9,7 @@ import {
   importPriceList,
   listCompanies,
   getCompany,
+  getCompanyStatement,
   saveCompany,
   deleteCompany,
   addContact,
@@ -2584,6 +2585,10 @@ export const storeRouter = os.router({
           .use(requireAdmin)
           .use(requirePermission("customers.read"))
           .handler(({ context, input }) => getCompany(context.rt, context.tenantCtx, input)),
+        statement: os.admin.b2b.companies.statement
+          .use(requireAdmin)
+          .use(requirePermission("customers.read"))
+          .handler(({ context, input }) => getCompanyStatement(context.rt, context.tenantCtx, input)),
         save: os.admin.b2b.companies.save
           .use(requireAdmin)
           .use(requirePermission("customers.write"))

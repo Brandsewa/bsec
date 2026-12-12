@@ -102,6 +102,10 @@ export const b2bCompanies = tenantTable(
     priceListId: uuid("price_list_id"),
     /** Id of a term in b2b_settings.payment_terms; null = the store default. */
     termId: text("term_id"),
+    /** Most the company may owe on placed orders; null = no limit. */
+    creditLimit: money("credit_limit"),
+    /** No new credit while a payment is late. */
+    holdWhenOverdue: boolean("hold_when_overdue").notNull().default(false),
     shippingAddress: jsonb("shipping_address"),
     billingAddress: jsonb("billing_address"),
     note: text("note"),
@@ -112,6 +116,7 @@ export const b2bCompanies = tenantTable(
     unique("b2b_companies_tenant_id_uniq").on(t.tenantId, t.id),
     index("b2b_companies_tenant_name_idx").on(t.tenantId, t.name),
     check("b2b_companies_status_chk", sql`${t.status} in ('active', 'inactive')`),
+    check("b2b_companies_credit_limit_chk", sql`${t.creditLimit} is null or ${t.creditLimit} >= 0`),
     tenantForeignKey({ tableTenantId: t.tenantId, column: t.priceListId, target: priceLists, name: "b2b_companies_price_list_fk", onDelete: "restrict" }),
   ],
 );

@@ -12,6 +12,7 @@ import { loadPayments } from "./money.ts";
 import { assertInStock, placeB2bOrder } from "./place.ts";
 import type { StorefrontCart } from "../storefront/cart.ts";
 import { sellableVariantWhere, VARIANT_COLUMNS } from "./price-lists.ts";
+import { assertCreditAllowed } from "./credit.ts";
 import { loadPriceBook, quantityProblem } from "./pricing.ts";
 import { readB2bSettings } from "./settings.ts";
 import { buildOrderView, isExpired, orderRow } from "./views.ts";
@@ -207,6 +208,7 @@ export async function confirmSalesOrder(rt: Runtime, tenantId: string, buyer: Bu
     if (isExpired(order, hasMoney)) throw bad("This sales order has expired. Ask the seller to send it again.");
     if (order.advancePercent > 0) throw bad("Pay the advance to place this order");
     await assertInStock(tx, tenantId, order.id);
+    await assertCreditAllowed(tx, tenantId, order, 0);
     return order.number;
   });
   await placeB2bOrder(rt, tenantId, input.id);

@@ -5,6 +5,7 @@ import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import {
   addContact,
+  getCompanyStatement,
   addToCart,
   getOrCreateCart,
   getStorefrontProduct,
@@ -210,8 +211,33 @@ describe("B2B on the normal storefront", () => {
     expect(priced.cart.subtotal).toBe(180_000);
     expect(priced.problems).toEqual({});
     await expect(
-      placeOrder(web, reader(a), { cartToken: cart.token, customerId: a.buyer.customerId, email: a.buyer.email, phone: "9876543210", shippingAddress: ADDRESS, paymentMethod: "cod" } as Parameters<typeof placeOrder>[2]),
+      placeOrder(web, reader(a), { cartToken: cart.token, customerId: a.buyer.customerId, email: a.buyer.email, phone: "9876543210", shippingAddress: ADDRESS, paymentMethod: "cod" } as unknown as Parameters<typeof placeOrder>[2]),
     ).rejects.toThrow(/purchase order/);
+  });
+});
+
+describe("B2B credit and statements", () => {
+  const terms = { termName: "Net 30", advancePercent: 0, balanceDue: "after_invoice" as const, balanceDays: 30 };
+
+  it("refuses credit over the limit, and the statement adds up", async () => {
+    const s = await makeStore("b2b-credit");
+    await saveCompany(web, s.ctx, { id: s.companyId, name: "Anand Traders", status: "active", priceListId: s.listId, termId: null, creditLimit: 100_000, holdWhenOverdue: true, shippingAddress: ADDRESS, billingAddress: null });
+    const offer = async () => {
+      const created = await po(s);
+      await send(s, created.id, { ...terms, shippingAmount: 0, allowOnline: false });
+      return { id: created.id, version: (await getB2bOrder(web, s.ctx, { id: created.id })).version, total: (await getB2bOrder(web, s.ctx, { id: created.id })).money.grandTotal };
+    };
+    const first = await offer();
+    await saveCompany(web, s.ctx, { id: s.companyId, name: "Anand Traders", status: "active", priceListId: s.listId, termId: null, creditLimit: first.total, shippingAddress: ADDRESS, billingAddress: null });
+    await confirmSalesOrder(web, s.ctx.tenantId, s.buyer, first);
+    const second = await offer();
+    await expect(confirmSalesOrder(web, s.ctx.tenantId, s.buyer, second)).rejects.toThrow(/credit limit/);
+    // Paying in full now needs no credit, so it is still allowed.
+    await reportBankPayment(web, s.ctx.tenantId, s.buyer, { id: second.id, amount: second.total, reference: "UTR-CREDIT-1" });
+    const account = await getCompanyStatement(web, s.ctx, { id: s.companyId });
+    expect(account.outstanding).toBe(first.total + second.total);
+    expect(account.entries.at(-1)!.balance).toBe(first.total + second.total);
+    expect(account.overdue).toBe(0);
   });
 });
 

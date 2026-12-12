@@ -39,6 +39,45 @@ function CompanyPage() {
   return <CompanyForm key={company.data?.id ?? "new"} company={company.data ?? null} lists={lists.data} terms={settings.data.paymentTerms} />;
 }
 
+const KIND = { order: "Order", payment: "Payment", refund: "Refund", credit: "Claim credit" } as const;
+
+/** The company's running account, with a CSV download for their accountant or yours. */
+function Statement({ companyId, name, currency }: { companyId: string; name: string; currency: string }) {
+  const statement = useQuery(orpc.admin.b2b.companies.statement.queryOptions({ input: { id: companyId } }));
+  const data = statement.data;
+  const download = () => {
+    if (!data) return;
+    const rows = [["Date", "Type", "Order", "Debit", "Credit", "Balance"], ...data.entries.map((e) => [e.date, KIND[e.kind], e.reference, (e.debit / 100).toFixed(2), (e.credit / 100).toFixed(2), (e.balance / 100).toFixed(2)])];
+    const url = URL.createObjectURL(new Blob([rows.map((r) => r.join(",")).join("\r\n")], { type: "text/csv" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `statement-${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <SectionCard title="Statement" {...(data ? { description: `Owes ${money(data.outstanding, currency)}${data.overdue > 0 ? `, of which ${money(data.overdue, currency)} is overdue (${data.overdueOrders.join(", ")})` : ""}.` } : {})}>
+      {data && data.entries.length > 0 ? (
+        <>
+          <ul className="max-h-72 divide-y divide-border/60 overflow-y-auto">
+            {data.entries.map((e, i) => (
+              <li key={i} className="flex flex-wrap justify-between gap-2 py-1.5 text-sm">
+                <span>{e.date} · {KIND[e.kind]} · {e.reference}</span>
+                <span className="tabular-nums">{e.debit > 0 ? `+${money(e.debit, currency)}` : `-${money(e.credit, currency)}`} <span className="text-muted-foreground">balance {money(e.balance, currency)}</span></span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex justify-end">
+            <Button type="button" variant="outline" size="sm" onClick={download}>Download CSV</Button>
+          </div>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">{statement.error ? errorMessage(statement.error) : "Nothing yet."}</p>
+      )}
+    </SectionCard>
+  );
+}
+
 function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | null; lists: B2bPriceList[]; terms: B2bPaymentTerm[] }) {
   const { can } = useAccess();
   const navigate = useNavigate();
@@ -49,6 +88,8 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
   const [status, setStatus] = useState(company?.status ?? "active");
   const [priceListId, setPriceListId] = useState(company?.priceListId ?? NONE);
   const [termId, setTermId] = useState(company?.termId ?? NONE);
+  const [limit, setLimit] = useState(company?.creditLimit == null ? "" : String(company.creditLimit / 100));
+  const [hold, setHold] = useState(company?.holdWhenOverdue ? "yes" : "no");
   const [address, setAddress] = useState(() => addressDraft(company?.shippingAddress));
   const [note, setNote] = useState(company?.note ?? "");
   const [email, setEmail] = useState("");
@@ -69,6 +110,8 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
         status,
         priceListId: priceListId === NONE ? null : priceListId,
         termId: termId === NONE ? null : termId,
+        creditLimit: limit.trim() ? Math.round(Number(limit.replaceAll(",", "")) * 100) : null,
+        holdWhenOverdue: hold === "yes",
         shippingAddress: addressValue(address),
         billingAddress: company?.billingAddress ?? null,
         note: note.trim() || null,
@@ -79,6 +122,7 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
     },
     onError,
   });
+  const limitBad = limit.trim() !== "" && !/^\d+(\.\d{1,2})?$/.test(limit.replaceAll(",", "").trim());
   const remove = useMutation({
     mutationFn: () => client.admin.b2b.companies.delete({ id: must(company).id }),
     onSuccess: () => {
@@ -112,6 +156,7 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (limitBad) return toast.error("Enter the credit limit as a number");
             save.mutate();
           }}
           className="space-y-4"
@@ -127,6 +172,11 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
               <Field>
                 <FieldLabel htmlFor="b2b-terms">Usual payment terms</FieldLabel>
                 <SimpleSelect id="b2b-terms" value={termId} onChange={setTermId} options={[{ value: NONE, label: "Store default" }, ...terms.map((t) => ({ value: t.id, label: t.name }))]} />
+              </Field>
+              <LabeledInput label="Credit limit (₹)" inputMode="decimal" value={limit} onChange={setLimit} hint="Most they may owe at once. Empty means no limit." />
+              <Field>
+                <FieldLabel htmlFor="b2b-hold">When a payment is overdue</FieldLabel>
+                <SimpleSelect id="b2b-hold" value={hold} onChange={setHold} options={[{ value: "no", label: "Still allow credit" }, { value: "yes", label: "No new credit: full payment only" }]} />
               </Field>
               <Field>
                 <FieldLabel htmlFor="b2b-status">Status</FieldLabel>
@@ -148,6 +198,8 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
             </div>
           ) : null}
         </form>
+
+        {company ? <Statement companyId={company.id} name={company.name} currency={currency} /> : null}
 
         {company ? (
           <SectionCard title="Buyers" description="They sign in on your store and see this company's prices under Trade orders.">

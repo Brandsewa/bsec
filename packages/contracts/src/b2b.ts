@@ -87,6 +87,15 @@ export interface B2bCompanyList {
   page: number;
 }
 
+export interface B2bStatement {
+  outstanding: number;
+  overdue: number;
+  overdueOrders: string[];
+  creditLimit: number | null;
+  holdWhenOverdue: boolean;
+  entries: Array<{ date: string; kind: "order" | "payment" | "refund" | "credit"; reference: string; debit: number; credit: number; balance: number }>;
+}
+
 export interface B2bCompanyDetail {
   id: string;
   name: string;
@@ -98,6 +107,8 @@ export interface B2bCompanyDetail {
   billingAddress: B2bAddressData | null;
   note: string | null;
   outstanding: number;
+  creditLimit: number | null;
+  holdWhenOverdue: boolean;
   contacts: Array<{ id: string; customerId: string; name: string; email: string; phone: string | null; verified: boolean }>;
   orders: Array<{ id: string; number: string; status: string; grandTotal: number; createdAt: string }>;
 }
@@ -198,6 +209,7 @@ export const b2bAdminContract = {
       .input(z.object({ q: z.string().max(100).optional(), page: z.coerce.number().int().min(1).optional() }))
       .output(z.custom<B2bCompanyList>()),
     get: route("GET", "/admin/b2b/companies/{id}").input(z.object({ id })).output(z.custom<B2bCompanyDetail>()),
+    statement: route("GET", "/admin/b2b/companies/{id}/statement").input(z.object({ id })).output(z.custom<B2bStatement>()),
     save: route("POST", "/admin/b2b/companies")
       .input(
         z.object({
@@ -207,6 +219,8 @@ export const b2bAdminContract = {
           status: z.enum(["active", "inactive"]),
           priceListId: id.nullable(),
           termId: z.string().max(60).nullable(),
+          creditLimit: z.number().int().min(0).max(100_000_000_000).nullable().optional(),
+          holdWhenOverdue: z.boolean().optional(),
           shippingAddress: B2bAddressSchema.nullable(),
           billingAddress: B2bAddressSchema.nullable(),
           note: z.string().max(2000).nullable().optional(),

@@ -4,6 +4,7 @@ export * from "./settings.ts";
 export * from "./pricing.ts";
 export * from "./price-lists.ts";
 export * from "./companies.ts";
+export * from "./credit.ts";
 export * from "./money.ts";
 export * from "./views.ts";
 export * from "./place.ts";

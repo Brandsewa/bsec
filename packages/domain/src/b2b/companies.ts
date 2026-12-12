@@ -26,6 +26,9 @@ export interface SaveCompanyInput {
   status: "active" | "inactive";
   priceListId: string | null;
   termId: string | null;
+  /** Paise; null = no limit. */
+  creditLimit?: number | null | undefined;
+  holdWhenOverdue?: boolean | undefined;
   shippingAddress: B2bAddress | null;
   billingAddress: B2bAddress | null;
   note?: string | null | undefined;
@@ -93,6 +96,8 @@ export async function getCompany(rt: Runtime, ctx: TenantContext, input: { id: s
       status: row.status as "active" | "inactive",
       priceListId: row.priceListId,
       termId: row.termId,
+      creditLimit: row.creditLimit,
+      holdWhenOverdue: row.holdWhenOverdue,
       shippingAddress: row.shippingAddress as B2bAddress | null,
       billingAddress: row.billingAddress as B2bAddress | null,
       note: row.note,
@@ -127,6 +132,9 @@ export async function saveCompany(rt: Runtime, ctx: TenantContext, input: SaveCo
       status: input.status,
       priceListId: input.priceListId,
       termId: input.termId,
+      // Left as they are when a caller does not send them.
+      ...(input.creditLimit === undefined ? {} : { creditLimit: input.creditLimit }),
+      ...(input.holdWhenOverdue === undefined ? {} : { holdWhenOverdue: input.holdWhenOverdue }),
       shippingAddress: input.shippingAddress,
       billingAddress: input.billingAddress,
       note: input.note?.trim() || null,

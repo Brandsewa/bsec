@@ -174,6 +174,8 @@ function Summary({ order }: { order: B2bOrderDetail }) {
 
 function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
   const refresh = useRefresh();
+  const account = useQuery(orpc.admin.b2b.companies.statement.queryOptions({ input: { id: order.company.id } })).data;
+  const overLimit = account && account.creditLimit !== null && account.outstanding >= account.creditLimit;
   const sentBefore = order.version > 0;
   const startTerm = order.defaults.paymentTerms.find((t) => t.id === order.defaults.termId) ?? must(order.defaults.paymentTerms[0]);
   const [lines, setLines] = useState(() => order.lines.map((l) => ({ id: l.id, quantity: String(l.quantity), unitPrice: fromMinor(l.unitPrice), priceReason: l.priceReason ?? "" })));
@@ -242,6 +244,13 @@ function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
   return (
     <>
       <SectionCard title={sentBefore ? "Revise the sales order" : "Prepare the sales order"} description="Set quantity to 0 to remove an item. A changed price needs a reason.">
+        {account && (account.overdue > 0 || account.creditLimit !== null) ? (
+          <p className={`mb-3 rounded-lg border border-border bg-muted/40 p-3 text-sm ${account.overdue > 0 || overLimit ? "text-destructive" : ""}`}>
+            {order.company.name} owes {money(account.outstanding, order.currency)}
+            {account.creditLimit !== null ? ` of a ${money(account.creditLimit, order.currency)} credit limit` : ""}
+            {account.overdue > 0 ? `; ${money(account.overdue, order.currency)} is overdue (${account.overdueOrders.join(", ")})` : ""}.
+          </p>
+        ) : null}
         <Table>
           <TableHeader>
             <TableRow>
