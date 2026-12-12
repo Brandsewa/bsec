@@ -26,6 +26,9 @@ Signing up now asks for your store name and address (your-name.bcom.si). After y
 - NOT verified: a real trial running out on a timer, the pause and reopening in a browser (covered by real-database tests), the notification emails, a payment in Razorpay's window from the plan page, phones for the plan page.
 - Modern Web Guidance: forms and table patterns as before; address field uses `inputMode="url"`, `autocomplete="off"`, a live status region.
 
+## Fix after CI (PR 405)
+The heavy shard's dunning tests failed on the shared database, and the cause was real: the trial sweep started the failed-payment clock (`past_due_since`) even for owners who had approved automatic payment, so dunning would have sent "Payment failed" the moment their trial ended, before the first charge. The clock now starts only when no payment is set up. Billing suites run one after another on one shared database: 112 pass.
+
 ## Docs updated
 - [x] `docs/ARCHITECTURE.md`, `docs/SIGNUP-FLOW-PLAN.md`, this record, `progress.md`
 

@@ -22,9 +22,10 @@ export async function runTrialExpirySweep(db: Db): Promise<TrialExpirySweepResul
     const expiredRows = await tx.execute<{ id: string; tenant_id: string }>(sql`
       UPDATE subscriptions
       SET status = 'past_due',
-          -- The grace clock starts now (trial-lapse.ts pauses the store when it runs out) and, unless the owner already approved
-          -- automatic payment (its first charge is on its way), the admin asks for a plan.
-          past_due_since = COALESCE(past_due_since, now()),
+          -- With no payment set up the grace clock starts now (trial-lapse.ts pauses the store when it runs out) and the admin asks
+          -- for a plan. An owner who already approved automatic payment has the first charge on its way: no clock, so dunning does
+          -- not send "payment failed" for a charge that has not been tried yet (a real failure stamps it from the webhook).
+          past_due_since = CASE WHEN authorized_at IS NULL THEN COALESCE(past_due_since, now()) ELSE past_due_since END,
           payment_required = (authorized_at IS NULL),
           updated_at = now()
       WHERE status = 'trialing'

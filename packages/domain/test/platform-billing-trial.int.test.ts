@@ -155,7 +155,8 @@ describe("the end of the trial", () => {
     await rt._db.db.update(schema.subscriptions).set({ authorizedAt: new Date(), providerSubscriptionId: `sub_ok_${++seq}` }).where(eq(schema.subscriptions.tenantId, approved.tenantId));
     await endTrial(approved.tenantId);
     await runTrialExpirySweep(rt._db.db);
-    expect(await subRow(approved.tenantId)).toMatchObject({ status: "past_due", paymentRequired: false });
+    // No grace clock either: the first charge is on its way, so dunning must not treat it as a failed payment.
+    expect(await subRow(approved.tenantId)).toMatchObject({ status: "past_due", paymentRequired: false, pastDueSince: null });
     await runTrialLapseSweep(rt, new Date(Date.now() + 30 * day));
     expect((await tenant(approved.tenantId)).status).toBe("active");
 
