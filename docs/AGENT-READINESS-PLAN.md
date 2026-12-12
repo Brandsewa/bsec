@@ -1,7 +1,7 @@
 # Agent readiness plan for merchant stores
 
 - **Date:** 2026-12-12
-- **Status:** Audit checklist and script written; B0 (except `http` to `https`, a Cloudflare setting), B1, B2 (the feed address and Merchant Center steps) and B3 built on `feat/agent-readiness`, not yet merged.
+- **Status:** Audit checklist and script written; B0 (except `http` to `https`, a Cloudflare setting), B1, B2 (the feed address and Merchant Center steps) and B3 merged in #406 (a5d6180a) and live 2026-12-12. The rest is parked in `docs/AGENT-COMPLETENESS-GUIDE.md`.
 - **Scope (owner decision 2026-12-12):** merchant stores only. `bcom.si` is out of scope. Build only what benefits stores now and is usable in India.
 - **Files:** `docs/AGENT-READINESS-CHECKLIST.md`, `scripts/agent-audit.mjs` (tests in `scripts/agent-audit.test.mjs`).
 - **Related:** `docs/SEO-GEO-AEO-PLAN.md`, `docs/MCP-PLAN.md`, ADR-050.
@@ -21,7 +21,7 @@ Read on 2026-12-12. Re-check before building anything that depends on it.
 |---|---|---|
 | AI assistants reading and citing store pages | Works now; nothing to join | our own robots, sitemap, `llms.txt` |
 | Google free product listings | India is a supported country and needs shipping set up. Google's policy lists payment on delivery as a conventional payment method (not stated India-specifically) | [free listings](https://support.google.com/merchants/answer/13889434), [guidelines](https://support.google.com/merchants/answer/6363310), [checkout warnings](https://support.google.com/merchants/answer/10249082) |
-| Google checkout inside AI Mode (UCP) | Not to build now. Google's pages disagree: shopper help mentions Indian retailers, merchant and developer pages name the US (then Australia and Canada) and need a payment provider | [merchant help](https://support.google.com/merchants/answer/16837055), [developer guide](https://developers.google.com/merchant/ucp/guides), [shopper help](https://support.google.com/websearch/answer/16833721) |
+| Google checkout inside AI Mode (UCP) | Not to build now. Google's pages disagree on India: shopper help mentions Indian retailers, merchant and developer pages name the US, Canada and Australia for select merchants and need a payment provider | [merchant help](https://support.google.com/merchants/answer/16837055), [developer guide](https://developers.google.com/merchant/ucp/guides), [shopper help](https://support.google.com/websearch/answer/16833721) |
 | ChatGPT shopping feed | Not open: OpenAI says shopping is live for US users | [chatgpt.com/merchants](https://chatgpt.com/merchants) |
 | UPI payments by AI agents | Pilot with selected merchants, per secondary reports | not verified on an official page |
 
