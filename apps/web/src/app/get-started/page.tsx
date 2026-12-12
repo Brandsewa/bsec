@@ -125,7 +125,7 @@ function GetStartedFlow() {
       return;
     }
     const adminUrl = typeof res.data.adminUrl === "string" ? res.data.adminUrl : (o?.adminUrl ?? "");
-    const target = new URL("/", adminUrl);
+    const target = new URL("/start", adminUrl);
     target.searchParams.set("store", String(res.data.slug));
     window.location.assign(target);
   }

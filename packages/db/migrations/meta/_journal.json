@@ -911,6 +911,13 @@
       "when": 1797000000000,
       "tag": "0135_store_sells_intent",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1797086400000,
+      "tag": "0136_intro_offer",
+      "breakpoints": true
     }
   ]
 }

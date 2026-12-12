@@ -423,6 +423,72 @@ export function TrialCard({ view, canEdit, onSaved }: { view: PlatformBillingSet
   );
 }
 
+export function IntroOfferCard({ view, trial, canEdit, onSaved }: { view: PlatformBillingSettingsView["intro"]; trial: PlatformBillingSettingsView["trial"]; canEdit: boolean; onSaved: () => Promise<void> }) {
+  const [enabled, setEnabled] = useState(view.enabled);
+  const [months, setMonths] = useState(String(view.months));
+  const [rupees, setRupees] = useState(String(view.pricePaise / 100));
+  const [saving, setSaving] = useState(false);
+  const monthCount = Number(months);
+  const price = Math.round(Number(rupees) * 100);
+  const valid = Number.isInteger(monthCount) && monthCount >= 1 && monthCount <= 12 && Number.isFinite(price) && price >= 100;
+  const dirty = enabled !== view.enabled || monthCount !== view.months || price !== view.pricePaise;
+
+  const save = async () => {
+    if (!valid) {
+      toast.error("Use 1 to 12 months and a price of at least 1 rupee");
+      return;
+    }
+    setSaving(true);
+    try {
+      await client.integrations.updateBillingSettings({ intro: { enabled, months: monthCount, pricePaise: price } });
+      toast.success("Introductory offer saved");
+      await onSaved();
+    } catch (err) {
+      toast.error(messageOf(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Introductory offer</CardTitle>
+        <CardDescription>
+          After the free trial, a new Indian store pays this flat monthly price for the first months on any plan, then its chosen plan's own price. It needs Razorpay and uses two automatic payments approved at signup: the intro price, then the plan. Stores outside India are not offered it yet. Off by default.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex items-center justify-between gap-4 rounded-md border border-border p-3">
+          <div>
+            <div className="text-sm font-medium text-foreground">Offer it to new stores</div>
+            <div className="text-[11px] text-muted-foreground">
+              Currently {view.enabled ? `on: ${trial.enabled ? `${trial.days} days free, then ` : ""}${view.pricePaise / 100} rupees a month for ${view.months} months` : "off"}.
+            </div>
+          </div>
+          <Switch aria-label="Offer the introductory price" checked={enabled} disabled={!canEdit} onCheckedChange={setEnabled} />
+        </div>
+        <div className="flex flex-wrap items-end gap-3 rounded-md border border-border p-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="intro-price">Monthly price (rupees)</Label>
+            <Input id="intro-price" type="number" min={1} className="w-32" value={rupees} onChange={(e) => setRupees(e.target.value)} disabled={!canEdit} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="intro-months">Months</Label>
+            <Input id="intro-months" type="number" min={1} max={12} className="w-24" value={months} onChange={(e) => setMonths(e.target.value)} disabled={!canEdit} />
+          </div>
+          <p className="text-[11px] text-muted-foreground">The price includes GST like the plan prices. Changing it affects new signups only.</p>
+        </div>
+      </CardContent>
+      <CardFooter>
+        <Button size="sm" disabled={!canEdit || !dirty || !valid || saving} onClick={() => void save()}>
+          {saving ? "Saving..." : "Save offer"}
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+}
+
 export function WebhookDeliveriesCard({ gateway }: { gateway: "razorpay" | "cashfree" | "paypal" }) {
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ["platform", "integrations", "billing-webhooks"],

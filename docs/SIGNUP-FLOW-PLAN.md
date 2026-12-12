@@ -111,3 +111,14 @@ Checked against Razorpay's docs and the platform's Razorpay **test** account (re
 **International:** a switch from 1 dollar to the plan works on cards (plan change is allowed), but international billing today is PayPal one-time orders with no renewal, and Razorpay USD needs "international recurring" enabled on the account by Razorpay (open question Q4). Until that is confirmed the 1 dollar offer stays off and international stores get the 7-day trial.
 
 **Recommendation:** B4 for India. The merchant authorises once per subscription, and a failed second authorisation never touches the first.
+
+## 12. S3 built (2026-12-12): the offer with two subscriptions
+
+Built as chosen (B4). Flow: after the store is created, `/get-started` sends the owner to the admin app's `/start?store=<address>`. The screen shows the timeline (trial, intro price, plan from the third month, cancel anytime), a plan picker (the intro price is flat; the plan only decides the price after the intro months) and **Subscribe for 99 rupees** with **Skip for now** at the top. Subscribe creates both Razorpay subscriptions, then opens Razorpay's window twice ("Step 1 of 2", "Step 2 of 2"). If step 2 is closed, a "Finish step 2 of 2" button reopens it without creating anything new.
+
+- **Settings:** Super Admin > Platform billing > "Introductory offer": on or off (off by default), monthly price, months. The free trial length stays in its own card (set it to 7).
+- **Rules:** India only, monthly billing, a store that has never paid, no promotion already on the store, Razorpay only (a backup gateway cannot hold it). Otherwise `/start` goes straight to the dashboard.
+- **Skip:** the trial runs. The dashboard shows a banner ("N days left in your free trial", with the offer when it is available) until payment is set up.
+- **Webhook:** the live subscription is the intro one. The queued one's `authenticated` event does not replace it. The intro subscription's `subscription.completed` promotes the queued one (the store stays active) instead of cancelling the store. Cancel and plan replacement cancel both.
+- **Found in Razorpay test mode:** each approval charges a refundable 5 rupee check (shown in Razorpay's window), so two approvals take 10 rupees up front, refunded by Razorpay. The screen says so. Not tested: finishing a payment in Razorpay's window and the webhook round trip from Razorpay (no public address for localhost); the webhook paths are covered by real-database tests with signed fake events.
+- Still open: international 1 dollar offer (Q4), S6 cut-over (replace `/signup`, nav links, e2e, promo code entry).

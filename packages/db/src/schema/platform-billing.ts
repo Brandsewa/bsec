@@ -57,6 +57,11 @@ export const platformBillingSettings = pgTable("platform_billing_settings", {
   // The free trial new stores get: on or off, and how many days (1 to 90). Off means a store starts restricted until it pays.
   trialEnabled: boolean("trial_enabled").notNull().default(true),
   trialDays: integer("trial_days").notNull().default(14),
+  // The introductory offer after the free trial (docs/SIGNUP-FLOW-PLAN.md): a flat price for the first `introMonths` months on any
+  // plan, then the plan's own price. Off by default; international stores stay on the plain trial until it is proven for them.
+  introEnabled: boolean("intro_enabled").notNull().default(false),
+  introMonths: integer("intro_months").notNull().default(2),
+  introPricePaise: integer("intro_price_paise").notNull().default(9900),
   lastTestAt: timestamp("last_test_at", { withTimezone: true }),
   lastTestStatus: text("last_test_status"),
   lastTestError: text("last_test_error"),
@@ -82,6 +87,23 @@ export const platformRazorpayPlans = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => [unique("platform_razorpay_plans_uniq").on(t.planId, t.interval, t.mode, t.currency, t.amountPaise)],
+);
+
+/**
+ * The Razorpay plan behind the introductory price: one per mode, currency and amount, created on first use by the web app. It is
+ * not a sellable plan, so it lives apart from `platform_razorpay_plans` (which is keyed by a plan).
+ */
+export const platformIntroPlans = pgTable(
+  "platform_intro_plans",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    mode: text("mode").notNull(), // test | live
+    currency: text("currency").notNull().default("INR"),
+    amountMinor: integer("amount_minor").notNull(),
+    razorpayPlanId: text("razorpay_plan_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [unique("platform_intro_plans_uniq").on(t.mode, t.currency, t.amountMinor)],
 );
 
 /** Gapless platform invoice numbering per financial-year series (billing B4). Locked by the issuing transaction. */

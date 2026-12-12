@@ -393,6 +393,7 @@ import {
   getPlanCompare,
   requestPlanChange,
   subscribeToPlan,
+  getIntroOffer,
   cancelPlanSubscription,
   cancelPlanChangeRequest,
   getFinanceOverview,
@@ -1890,6 +1891,9 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       }
       // (A permission failure must still reject; only "billing is not available" is turned into a value.)
       // Online billing is not enabled in this suite, so both answer with their "not available" message (no tenant data involved).
+      case "planAndBilling.introOffer":
+        // Reads the billing settings, which only the self-service pool may do: this suite has none, so it reports "not available".
+        return await getIntroOffer(rt, ctx).catch(notAvailable);
       case "planAndBilling.subscribe":
         return await subscribeToPlan(rt, asOwner(ctx), { planCode: "starter", interval: "monthly" }).catch(notAvailable);
       case "planAndBilling.cancelSubscription":

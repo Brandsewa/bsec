@@ -48,3 +48,12 @@ Internal only. Not linked from the site yet; the old signup stays live until the
 - **S5:** `getOnboardingProgress` has three new steps (`store_named`, `business_details`, `plan_active`), total 8, detected from `store_settings` and `subscriptions`; the admin Home checklist shows them.
 - Tests: `owner-account.int.test.ts` 7 pass (intent flags, checklist from real data); `settings-overview.test.ts` pass.
 - NOT verified: the new admin checklist rows in a browser (the admin dev app was not run), Google, phones.
+
+## Update: S3 introductory offer (two Razorpay subscriptions)
+- **Migration `0136_intro_offer`:** `platform_billing_settings.intro_enabled/intro_months/intro_price_paise`, `subscriptions.queued_provider_subscription_id`, table `platform_intro_plans`.
+- **Domain:** `subscribeToPlan({ intro: true })` creates the real plan's subscription (starts after the intro months) and the intro one (`ensureIntroRazorpayPlan`, 2 charges); `getIntroOffer`; webhook promotes the queued subscription on `subscription.completed`, ignores its `authenticated`, finds it by id on `charged`; `cancelTenantSubscription` and plan replacement cancel both. Super Admin card to switch the offer on and set price and months (audited).
+- **Admin:** new route `/start` (offer screen, Skip), dashboard trial banner, `?store=` now picks the store in `_store.tsx` (fixes "Welcome back" opening the wrong store).
+- **Tests:** `platform-billing-intro.int.test.ts` 9 pass (settings, start, rollback, refusals, the event sequence, cancel); the 7 existing billing suites still pass (73). `isolation.int.test.ts` mapping added for `admin.planAndBilling.introOffer`.
+- **Exercised by hand (local, Razorpay TEST keys given by the owner, passed only through the local server's environment, never saved):** account, about-your-store, store, `/start` page, Subscribe created the 99 rupee plan and both subscriptions in Razorpay's test account, the database recorded the live and the queued id, and Razorpay's window opened with "refundable 5 rupees now, then 99 rupees every month".
+- NOT verified: finishing an approval in Razorpay's window, real webhooks from Razorpay, the offer screen on a phone, Super Admin card in a browser, international stores.
+- The Razorpay test keys were pasted in chat: rotate them when testing is done.

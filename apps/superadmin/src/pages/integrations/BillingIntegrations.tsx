@@ -26,7 +26,7 @@ import type { PlatformBillingSettingsView } from "@bs/contracts";
 import { client } from "../../lib/orpc.ts";
 import { messageOf } from "../../lib/errors.ts";
 import { useHasRole } from "../../lib/user-context.tsx";
-import { GATEWAY_NAME, InvoiceDetailsCard, TrialCard } from "./billing/cards.tsx";
+import { GATEWAY_NAME, IntroOfferCard, InvoiceDetailsCard, TrialCard } from "./billing/cards.tsx";
 
 type Gateway = keyof typeof GATEWAY_NAME;
 type Confirm = null | "enable" | "disable" | "live" | "test" | { gateway: Gateway; on: boolean };
@@ -263,6 +263,7 @@ export function BillingIntegrations() {
 
               <InvoiceDetailsCard key={`inv-${data.updatedAt ?? "new"}`} view={data.invoice} canEdit={canEdit} onSaved={refresh} />
               <TrialCard key={`${data.trial.enabled}-${data.trial.days}-${data.updatedAt ?? ""}`} view={data.trial} canEdit={canEdit} onSaved={refresh} />
+              <IntroOfferCard key={`intro-${data.intro.enabled}-${data.intro.months}-${data.intro.pricePaise}-${data.updatedAt ?? ""}`} view={data.intro} trial={data.trial} canEdit={canEdit} onSaved={refresh} />
             </div>
 
             <div className="space-y-6">
