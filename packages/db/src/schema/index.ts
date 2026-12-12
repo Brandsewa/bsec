@@ -52,3 +52,4 @@ export * from "./markets-config.ts";
 export * from "./apps.ts";
 export * from "./product-import.ts";
 export * from "./digital.ts";
+export * from "./b2b.ts";

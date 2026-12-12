@@ -1,3 +1,4 @@
+import { assertB2bDispatchAllowed } from "../b2b/money.ts";
 import { eq, and, sql } from "drizzle-orm";
 import {
   fulfillments,
@@ -99,6 +100,9 @@ export async function transitionFulfillment(
     if (!fulfillment) {
       throw new Error(`Fulfillment not found: ${fulfillmentId}`);
     }
+
+    // A B2B order may not leave before the money its terms require is confirmed (ADR-062). Returns are always allowed.
+    if (event.type !== "fulfillment.rto") await assertB2bDispatchAllowed(db, ctx.tenantId, fulfillment.orderId);
 
     const previousStatus = fulfillment.status as FulfillmentStatus;
     let targetStatus: FulfillmentStatus;

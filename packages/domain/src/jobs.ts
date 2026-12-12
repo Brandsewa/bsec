@@ -1,3 +1,4 @@
+import { loadEmailBrand } from "./system/email-context.ts";
 import { PgBoss } from "pg-boss";
 import type { ImportImageJob } from "./catalog/bulk-io/import-images.ts";
 import { formatMoney } from "@bs/contracts/money";
@@ -61,6 +62,27 @@ export async function dispatchTransactionalEmailOrThrow(
     );
     throw new Error(`Transactional email [${input.template}] delivery failed: ${result.error}`);
   }
+}
+
+/** A B2B email to a buyer (ADR-062): invite, sales order, payment or claim answer. Sent once per event. */
+export async function handleB2bEmailJob(
+  db: Db,
+  log: Logger,
+  data: { tenantId: string; toEmail: string; subject: string; lines: string[]; path: string; ctaLabel?: string | undefined; eventRef: string },
+): Promise<void> {
+  const [done] = await withTenant(db, data.tenantId, (tx) =>
+    tx.select({ id: schema.emailLog.id }).from(schema.emailLog).where(and(eq(schema.emailLog.tenantId, data.tenantId), eq(schema.emailLog.eventRef, data.eventRef), eq(schema.emailLog.status, "sent"))).limit(1),
+  );
+  if (done) return;
+  const brand = await loadEmailBrand(db, data.tenantId);
+  await dispatchTransactionalEmailOrThrow(db, log, {
+    tenantId: data.tenantId,
+    template: "notice",
+    toEmail: data.toEmail,
+    subject: data.subject,
+    eventRef: data.eventRef,
+    data: { heading: data.subject, lines: data.lines, ctaUrl: `${brand.baseUrl}${data.path}`, ctaLabel: data.ctaLabel ?? "View order" },
+  });
 }
 
 /** Sends the order confirmation once per order (a retried job finds the email already logged and stops). */
@@ -775,6 +797,10 @@ export async function startJobs(opts: {
       await releaseTenantJobSlot(db, tenantId);
     }
   };
+
+  await boss.work<Parameters<typeof handleB2bEmailJob>[2]>(QUEUE_NAMES.B2B_EMAIL, { localConcurrency: 2 }, async (batch) => {
+    for (const job of batch) await handleB2bEmailJob(db, opts.log, job.data);
+  });
 
   // Handle webhook background processing (PLAN §11.4)
   await boss.work<{ inboxId: string; tenantId?: string }>(QUEUE_NAMES.WEBHOOK_PROCESS, { localConcurrency: 2 }, async (batch) => {

@@ -508,6 +508,7 @@ export async function estimateAdminDraftOrder(
   rt: Runtime,
   ctx: TenantContext,
   input: EstimateDraftOrderInput,
+  opts: OrderServiceOptions = {},
 ) {
   assertPermission(ctx, "orders.read");
   const db = rt._db.db;
@@ -582,7 +583,7 @@ export async function estimateAdminDraftOrder(
       }));
 
     const shippingTotal = input.shippingOverride
-      ? Math.min(1_000_000, Math.max(0, Math.round(input.shippingOverride.amount)))
+      ? Math.min(opts.maxShippingPaise ?? 1_000_000, Math.max(0, Math.round(input.shippingOverride.amount)))
       : input.shippingMethod
         ? (availableShippingRates.find((r) => r.method === input.shippingMethod)?.amount ??
             (availableShippingRates[0]?.amount ?? 0))
@@ -795,10 +796,20 @@ function resolveOrderDate(value: string | undefined): Date | null {
   return null;
 }
 
+/** For other domain services only; never filled from a request. */
+export interface OrderServiceOptions {
+  /** B2B freight and packing can far exceed the retail shipping cap (ADR-062). */
+  maxShippingPaise?: number | undefined;
+  source?: string | undefined;
+  /** Runs inside the order's own transaction, so a caller's records commit or roll back with it. */
+  onCreated?: ((tx: Parameters<Parameters<typeof withTenant>[2]>[0], order: { id: string; number: string; grandTotal: number }) => Promise<void>) | undefined;
+}
+
 export async function createAdminDraftOrder(
   rt: Runtime,
   ctx: TenantContext,
   input: CreateAdminDraftOrderInput,
+  opts: OrderServiceOptions = {},
 ) {
   assertPermission(ctx, "orders.write");
 
@@ -806,7 +817,7 @@ export async function createAdminDraftOrder(
     throw new Error("Order must contain at least one item");
   }
   if (input.shippingOverride) {
-    if (input.shippingOverride.amount > 1_000_000) {
+    if (input.shippingOverride.amount > (opts.maxShippingPaise ?? 1_000_000)) {
       throw new Error("Shipping override cannot exceed ₹10,000");
     }
     if (!input.shippingOverride.reason?.trim()) {
@@ -924,7 +935,7 @@ export async function createAdminDraftOrder(
       }));
 
     const shippingTotal = input.shippingOverride
-      ? Math.min(1_000_000, Math.max(0, Math.round(input.shippingOverride.amount)))
+      ? Math.min(opts.maxShippingPaise ?? 1_000_000, Math.max(0, Math.round(input.shippingOverride.amount)))
       : input.shippingMethod
         ? (availableShippingRates.find((r) => r.method === input.shippingMethod)?.amount ??
             (availableShippingRates[0]?.amount ?? 0))
@@ -1186,7 +1197,7 @@ export async function createAdminDraftOrder(
         status,
         paymentStatus,
         fulfillmentStatus: delivered ? "delivered" : "unfulfilled",
-        source: "admin",
+        source: opts.source ?? "admin",
         ...(orderDate ? { placedAt: orderDate } : {}),
         paidOn: orderDate && (moneyIn || delivered) ? orderDate : null,
         subtotal,
@@ -1325,6 +1336,8 @@ export async function createAdminDraftOrder(
         ...(orderDate ? { orderDate: input.orderDate, deductStock: takesStock, alreadyDelivered: delivered } : {}),
       },
     });
+
+    await opts.onCreated?.(tx, { id: order.id, number: order.number, grandTotal: Number(order.grandTotal) });
 
     if (input.manualDiscount) {
       await tx.insert(schema.auditLogs).values({

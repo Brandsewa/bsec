@@ -11,6 +11,32 @@
  * 6. True PostgreSQL Row Level Security (RLS) enforcement: direct queries across tenants
  *    return 0 rows, and queries without tenant context return 0 rows under app_rw.
  */
+import {
+  getB2bSettings,
+  saveB2bSettings,
+  listPriceLists,
+  savePriceList,
+  deletePriceList,
+  listPriceListItems,
+  savePriceListItems,
+  importPriceList,
+  listCompanies,
+  getCompany,
+  saveCompany,
+  deleteCompany,
+  addContact,
+  removeContact,
+  listB2bOrders,
+  getB2bOrder,
+  previewSalesOrder,
+  sendSalesOrder,
+  declineB2bOrder,
+  retryPlaceB2bOrder,
+  verifyB2bPayment,
+  recordB2bPayment,
+  decideB2bClaim,
+  DEFAULT_PAYMENT_TERMS,
+} from "../src/index.ts";
 import { SYSTEM_STORE_ROLES } from "@bs/auth";
 import { DEFAULT_CONSENT_SETTINGS } from "@bs/contracts";
 import fs from "node:fs";
@@ -2172,6 +2198,101 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
             .where(eq(schema.orders.id, draft.orderId));
         });
         return await releasePreorderNow(rt, ctx, { id: draft.orderId });
+      }
+
+      // --- B2B (ADR-062): every procedure runs on records made in the caller's own store ---
+      case "b2b.settings.get":
+      case "b2b.settings.save":
+      case "b2b.priceLists.list":
+      case "b2b.priceLists.save":
+      case "b2b.priceLists.delete":
+      case "b2b.priceLists.items":
+      case "b2b.priceLists.saveItems":
+      case "b2b.priceLists.import":
+      case "b2b.companies.list":
+      case "b2b.companies.get":
+      case "b2b.companies.save":
+      case "b2b.companies.delete":
+      case "b2b.companies.addContact":
+      case "b2b.companies.removeContact":
+      case "b2b.orders.list":
+      case "b2b.orders.get":
+      case "b2b.orders.preview":
+      case "b2b.orders.send":
+      case "b2b.orders.decline":
+      case "b2b.orders.place":
+      case "b2b.orders.verifyPayment":
+      case "b2b.orders.recordPayment":
+      case "b2b.orders.decideClaim": {
+        const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const address = { fullName: "Iso Traders", phone: "+919876543210", addressLine1: "1 Road", city: "Pune", state: "Maharashtra", pincode: "411001", country: "IN" };
+        const fx = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+          const tenantId = ctx.tenantId;
+          const [list] = await tx.insert(schema.priceLists).values({ tenantId, name: `ISO ${stamp}` }).returning({ id: schema.priceLists.id });
+          const [company] = await tx.insert(schema.b2bCompanies).values({ tenantId, name: `ISO ${stamp}`, priceListId: list!.id }).returning({ id: schema.b2bCompanies.id });
+          const [customer] = await tx.insert(schema.customers).values({ tenantId, email: `b2b-${stamp}@test.com`, name: "Iso", emailVerified: true }).returning({ id: schema.customers.id });
+          const [contact] = await tx.insert(schema.b2bContacts).values({ tenantId, companyId: company!.id, customerId: customer!.id }).returning({ id: schema.b2bContacts.id });
+          const placed = procPath === "b2b.orders.decideClaim";
+          if (placed) await tx.delete(schema.b2bOrders).where(eq(schema.b2bOrders.orderId, testOrderA));
+          const sent = procPath === "b2b.orders.place" || procPath === "b2b.orders.verifyPayment" || procPath === "b2b.orders.recordPayment";
+          const [order] = await tx.insert(schema.b2bOrders).values({
+            tenantId, number: `ISO-${stamp}`, companyId: company!.id, customerId: customer!.id,
+            status: placed ? "placed" : sent ? "so_sent" : "po_submitted", orderId: placed ? testOrderA : null,
+            advancePercent: procPath === "b2b.orders.place" ? 0 : 100, grandTotal: 100000, shippingAddress: address,
+          }).returning({ id: schema.b2bOrders.id });
+          const [line] = await tx.insert(schema.b2bOrderLines).values({ tenantId, b2bOrderId: order!.id, variantId: testVariantA, productTitle: "Sample T-Shirt", requestedQty: 1, quantity: 1, listUnitPrice: 100000, unitPrice: 100000 }).returning({ id: schema.b2bOrderLines.id });
+          const [payment] = procPath === "b2b.orders.verifyPayment"
+            ? await tx.insert(schema.b2bPayments).values({ tenantId, b2bOrderId: order!.id, amount: 1000, method: "bank_transfer", status: "submitted", reference: stamp, submittedBy: "buyer" }).returning({ id: schema.b2bPayments.id })
+            : [];
+          const [claim] = placed
+            ? await tx.insert(schema.b2bClaims).values({ tenantId, b2bOrderId: order!.id, type: "damaged", lines: [], amount: 500, note: "iso" }).returning({ id: schema.b2bClaims.id })
+            : [];
+          return { listId: list!.id, companyId: company!.id, contactId: contact!.id, orderId: order!.id, lineId: line!.id, paymentId: payment?.id ?? "", claimId: claim?.id ?? "" };
+        });
+        const salesOrder = {
+          id: fx.orderId, lines: [{ id: fx.lineId, quantity: 1, unitPrice: 100000 }], shippingAmount: 0, packagingAmount: 0, otherAmount: 0, termName: "Full advance",
+          advancePercent: 100, balanceDue: "before_dispatch" as const, balanceDays: 0, allowOnline: false, allowBankTransfer: true, validDays: 7,
+        };
+        switch (procPath) {
+          case "b2b.settings.get": return await getB2bSettings(rt, ctx);
+          case "b2b.settings.save": return await saveB2bSettings(rt, ctx, { enabled: false, paymentTerms: DEFAULT_PAYMENT_TERMS, defaultTermId: "full-advance", allowOnline: false, allowBankTransfer: true, bankDetails: "", claimWindowDays: 7, validityDays: 7 });
+          case "b2b.priceLists.list": return await listPriceLists(rt, ctx);
+          case "b2b.priceLists.save": return await savePriceList(rt, ctx, { id: fx.listId, name: `ISO renamed ${stamp}`, basePriceListId: null, adjustmentBps: -100 });
+          case "b2b.priceLists.delete": {
+            const free = await savePriceList(rt, ctx, { name: `ISO free ${stamp}`, basePriceListId: null, adjustmentBps: 0 });
+            return await deletePriceList(rt, ctx, { id: free.id });
+          }
+          case "b2b.priceLists.items": return await listPriceListItems(rt, ctx, { id: fx.listId });
+          case "b2b.priceLists.saveItems": return await savePriceListItems(rt, ctx, { id: fx.listId, items: [{ variantId: testVariantA, fixedPrice: 90000, minQty: null, step: null, hidden: false, breaks: [] }] });
+          case "b2b.priceLists.import": return await importPriceList(rt, ctx, { id: fx.listId, apply: false, rows: [] });
+          case "b2b.companies.list": return await listCompanies(rt, ctx);
+          case "b2b.companies.get": return await getCompany(rt, ctx, { id: fx.companyId });
+          case "b2b.companies.save": return await saveCompany(rt, ctx, { id: fx.companyId, name: "Renamed", status: "active", priceListId: fx.listId, termId: null, shippingAddress: null, billingAddress: null });
+          case "b2b.companies.delete": {
+            const empty = await saveCompany(rt, ctx, { name: `ISO empty ${stamp}`, status: "active", priceListId: null, termId: null, shippingAddress: null, billingAddress: null });
+            return await deleteCompany(rt, ctx, { id: empty.id });
+          }
+          case "b2b.companies.addContact": return await addContact(rt, ctx, { companyId: fx.companyId, email: `new-${stamp}@test.com`, name: "New" });
+          case "b2b.companies.removeContact": return await removeContact(rt, ctx, { id: fx.contactId });
+          case "b2b.orders.list": return await listB2bOrders(rt, ctx);
+          case "b2b.orders.get": return await getB2bOrder(rt, ctx, { id: fx.orderId });
+          case "b2b.orders.preview": return await previewSalesOrder(rt, ctx, salesOrder);
+          case "b2b.orders.send": return await sendSalesOrder(rt, ctx, salesOrder);
+          case "b2b.orders.decline": return await declineB2bOrder(rt, ctx, { id: fx.orderId, reason: "Out of stock" });
+          case "b2b.orders.place": {
+            try {
+              return await retryPlaceB2bOrder(rt, ctx, { id: fx.orderId });
+            } catch (err) {
+              // The hand-made totals do not match today's tax settings; reaching that check proves the call was allowed.
+              if (/settings changed|enough stock/.test(String(err))) return null;
+              throw err;
+            }
+          }
+          case "b2b.orders.verifyPayment": return await verifyB2bPayment(rt, ctx, { paymentId: fx.paymentId, approve: false, reason: "Not found" });
+          case "b2b.orders.recordPayment": return await recordB2bPayment(rt, ctx, { id: fx.orderId, amount: 1000, method: "cash" });
+          case "b2b.orders.decideClaim": return await decideB2bClaim(rt, ctx, { claimId: fx.claimId, decision: "rejected", note: "Checked" });
+        }
+        throw new Error(`Unhandled b2b proc: ${procPath}`);
       }
 
       // --- Quotes ---

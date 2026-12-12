@@ -68,5 +68,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [059](059-wishlist.md) | Wishlist, saved-product insights and alerts | Proposed |
 | [060](060-digital-products.md) | Digital products: files, links, messages and licence keys, delivered from the buyer's account | Accepted |
 | [061](061-order-ids-backdating-costs-delete.md) | Short order IDs, back-dated orders, order costs, deleting any archived order | Accepted |
+| [062](062-b2b-ordering.md) | B2B ordering: price lists, sales orders, part payments, claims | Accepted |
 
 **Next number: 062.**
