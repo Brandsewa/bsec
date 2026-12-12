@@ -60,8 +60,6 @@ export interface PlatformBillingSettingsView {
   test: BillingKeySetView;
   live: BillingKeySetView;
   trial: TrialPolicy;
-  /** The introductory price after the trial (docs/SIGNUP-FLOW-PLAN.md). Off by default. */
-  intro: { enabled: boolean; months: number; pricePaise: number };
   /** Cashfree App ID and secret per mode (its webhooks are signed with the secret, so no webhook secret). */
   cashfree: { test: BillingKeySetView; live: BillingKeySetView };
   /** PayPal client ID, secret, and webhook ID per mode (ADR-040, WP-5). */
@@ -111,7 +109,6 @@ export interface PayPalKeysInput {
 
 export interface UpdateBillingSettingsInput {
   trial?: { enabled?: boolean | undefined; days?: number | undefined } | undefined;
-  intro?: { enabled?: boolean | undefined; months?: number | undefined; pricePaise?: number | undefined } | undefined;
   provider?: "razorpay" | "cashfree" | undefined;
   paypalEnabled?: boolean | undefined;
   internationalProvider?: "paypal" | "razorpay" | undefined;
@@ -288,18 +285,9 @@ export async function loadTrialPolicy(db: Db): Promise<TrialPolicy & { effective
   return { ...policy, effectiveDays: policy.enabled ? policy.days : 0 };
 }
 
-export interface IntroOffer {
-  enabled: boolean;
-  /** How many months the intro price runs after the trial. */
-  months: number;
-  /** The intro price per month in paise (India). */
-  pricePaise: number;
-}
-
-/** The introductory offer after the free trial (Super Admin, Platform billing). Off unless the owner turned it on. */
-export async function loadIntroOffer(db: Db): Promise<IntroOffer> {
-  const row = await loadRow(db);
-  return { enabled: row?.introEnabled ?? false, months: row?.introMonths ?? 2, pricePaise: row?.introPricePaise ?? 9900 };
+/** How long a store stays online after a failed payment or a trial that ended (Super Admin, Platform billing). */
+export async function loadGraceDays(db: Db): Promise<number> {
+  return (await loadRow(db))?.graceDays ?? 7;
 }
 
 function invoiceProfileOf(row: BillingRow | undefined): InvoiceProfile {
@@ -336,7 +324,6 @@ export async function getPlatformBillingSettings(rt: Runtime, staffUserId: strin
     cashfree: { test: cashfreeKeySet(row, "test"), live: cashfreeKeySet(row, "live") },
     paypal: { test: paypalKeySet(row, "test"), live: paypalKeySet(row, "live") },
     trial: trialPolicyOf(row),
-    intro: { enabled: row?.introEnabled ?? false, months: row?.introMonths ?? 2, pricePaise: row?.introPricePaise ?? 9900 },
     invoice: invoiceProfileOf(row),
     webhookUrl: webhookUrl(),
     cashfreeWebhookUrl: webhookUrl("/cashfree"),
@@ -477,23 +464,6 @@ export async function updatePlatformBillingSettings(
         changed.push("trial.enabled");
       }
     }
-    if (input.intro) {
-      const i = input.intro;
-      if (i.months !== undefined) {
-        if (!Number.isInteger(i.months) || i.months < 1 || i.months > 12) throw new Error("Bad Request: the introductory price runs for 1 to 12 months");
-        values.introMonths = i.months;
-        changed.push("intro.months");
-      }
-      if (i.pricePaise !== undefined) {
-        if (!Number.isInteger(i.pricePaise) || i.pricePaise < 100 || i.pricePaise > 10_000_000) throw new Error("Bad Request: the introductory price must be between 1 and 100000 rupees");
-        values.introPricePaise = i.pricePaise;
-        changed.push("intro.pricePaise");
-      }
-      if (i.enabled !== undefined) {
-        values.introEnabled = i.enabled;
-        changed.push("intro.enabled");
-      }
-    }
     if (input.graceDays !== undefined) {
       values.graceDays = input.graceDays;
       changed.push("graceDays");
@@ -571,7 +541,7 @@ export async function updatePlatformBillingSettings(
         set: { ...values, provider, paypalEnabled, internationalProvider, nationalBackupEnabled, internationalBackupEnabled, mode, enabled, updatedBy: staffUserId, updatedAt: new Date() },
       });
 
-    await writePlatformAudit(tx, staffUserId, "platform_billing.updated", "platform_billing", "default", null, { changedFields: changed, provider, paypalEnabled, internationalProvider, nationalBackupEnabled, internationalBackupEnabled, mode, enabled, ...(input.trial ? { trial: { enabled: values.trialEnabled ?? existing?.trialEnabled ?? true, days: values.trialDays ?? existing?.trialDays ?? DEFAULT_TRIAL_DAYS } } : {}), ...(input.intro ? { intro: { enabled: values.introEnabled ?? existing?.introEnabled ?? false, months: values.introMonths ?? existing?.introMonths ?? 2, pricePaise: values.introPricePaise ?? existing?.introPricePaise ?? 9900 } } : {}) }, meta);
+    await writePlatformAudit(tx, staffUserId, "platform_billing.updated", "platform_billing", "default", null, { changedFields: changed, provider, paypalEnabled, internationalProvider, nationalBackupEnabled, internationalBackupEnabled, mode, enabled, ...(input.trial ? { trial: { enabled: values.trialEnabled ?? existing?.trialEnabled ?? true, days: values.trialDays ?? existing?.trialDays ?? DEFAULT_TRIAL_DAYS } } : {})}, meta);
     return { ok: true as const };
   });
 }

@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/node";
 import { serve } from "@hono/node-server";
-import { warnIfEncryptionKeyMissing, createLogger, createRuntime, endDuePromotions, runBillingDunningSweep, endDueCashfreeCancellations, markOverdueSubscriptionsPastDue, issueTrialStatements, runDueTenantDeletions } from "@bs/domain";
+import { warnIfEncryptionKeyMissing, createLogger, createRuntime, endDuePromotions, runBillingDunningSweep, endDueCashfreeCancellations, markOverdueSubscriptionsPastDue, issueTrialStatements, runTrialLapseSweep, runDueTenantDeletions } from "@bs/domain";
 import { createApp } from "./app.ts";
 
 warnIfEncryptionKeyMissing();
@@ -66,6 +66,9 @@ const dunningSweep = async () => {
     // A paid period that ended with no renewal (lost webhook, PayPal one-time orders) becomes past due, so dunning limits it.
     const overdue = await markOverdueSubscriptionsPastDue(rt);
     if (overdue.marked > 0) log.info(overdue, "overdue subscriptions marked past due");
+    // Trials that ended with no plan: notices, then the storefront pauses after the grace period until a plan is paid.
+    const lapse = await runTrialLapseSweep(rt);
+    if (lapse.noticed > 0 || lapse.reminded > 0 || lapse.paused > 0) log.info(lapse, "trial lapse sweep");
     // No-charge monthly statements for trials longer than 7 days.
     const statements = await issueTrialStatements(rt);
     if (statements.issued > 0) log.info(statements, "trial statements issued");

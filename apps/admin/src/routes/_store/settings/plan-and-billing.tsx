@@ -32,7 +32,6 @@ export function PlanAndBillingPage() {
   const queryClient = useQueryClient();
   const query = useQuery(orpc.admin.planAndBilling.get.queryOptions());
   const availablePlansQuery = useQuery(orpc.admin.planAndBilling.availablePlans.queryOptions());
-  const introOfferQuery = useQuery({ ...orpc.admin.planAndBilling.introOffer.queryOptions(), retry: false });
   const { store } = useRouteContext({ from: "/_store" });
   const isOwner = (store?.permissions ?? []).includes("settings.write") && store?.role === "store_owner";
 
@@ -185,9 +184,6 @@ export function PlanAndBillingPage() {
             plan={plan}
             billing={billing}
             planPricePaise={availablePlans.find((p) => p.code === plan?.code)?.priceMonthlyPaise ?? null}
-            offerAvailable={Boolean(introOfferQuery.data?.available)}
-            offerPricePaise={introOfferQuery.data?.pricePaise ?? null}
-            offerMonths={introOfferQuery.data?.months ?? null}
             isOwner={isOwner}
           />
           <SettingsCard
@@ -619,17 +615,11 @@ export function BillingStatus({
   plan,
   billing,
   planPricePaise,
-  offerAvailable,
-  offerPricePaise,
-  offerMonths,
   isOwner,
 }: {
   plan: BillingData["plan"];
   billing: BillingData["billing"];
   planPricePaise: number | null;
-  offerAvailable: boolean;
-  offerPricePaise: number | null;
-  offerMonths: number | null;
   isOwner: boolean;
 }) {
   if (!plan) return null;
@@ -661,14 +651,9 @@ export function BillingStatus({
       title = `Free trial (${left}) · payment not set up yet`;
       lines = [
         `Your store keeps running during the trial${trialEnd ? `, which ends on ${fullDate(trialEnd)}` : ""}.`,
-        offerAvailable && offerPricePaise && offerMonths
-          ? `Set up automatic payment now and pay only ${money(offerPricePaise)} a month for ${offerMonths} months on any plan, then your chosen plan. Nothing is charged until the trial ends.`
-          : "Set up automatic payment below before the trial ends, or your store moves to the restricted plan.",
+        "Choose a plan before then. If you do not, your storefront stays online for a short grace period and is then paused until you pick one.",
       ];
-      if (isOwner)
-        action = offerAvailable ? (
-          <Button size="sm" nativeButton={false} render={<Link to="/start" />}>See the offer</Button>
-        ) : null;
+      if (isOwner) action = <Button size="sm" nativeButton={false} render={<Link to="/choose-plan" />}>Choose a plan</Button>;
     }
   } else if (plan.status === "active") {
     tone = "good";
@@ -686,6 +671,10 @@ export function BillingStatus({
       title = `Subscribed to ${plan.name}`;
       lines = [plan.currentPeriodEnd ? `Renews automatically on ${fullDate(plan.currentPeriodEnd)}${planPricePaise ? ` at ${money(planPricePaise)} a month` : ""}.` : "Renews automatically."];
     }
+  } else if (plan.status === "past_due" && billing.lapse) {
+    tone = "warn";
+    title = billing.lapse.paused ? "Your store is paused" : "Your free trial has ended";
+    lines = [billing.lapse.paused ? "Choose a plan and your store opens again. Your data is safe." : `Choose a plan to keep your store active. Your storefront stays online until ${fullDate(billing.lapse.pauseAt)}.`];
   } else if (plan.status === "past_due") {
     tone = "warn";
     title = "Your last payment did not go through";

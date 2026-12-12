@@ -145,8 +145,9 @@ describe("createStoreForOwner and listOwnerStores", () => {
     const [leadRow] = await rt._db.db.select().from(schema.signupLeads).where(eq(schema.signupLeads.id, lead.leadId));
     expect(leadRow?.step).toBe("store_created");
 
-    // The address is taken now: a placeholder is used instead of failing. An unknown plan code falls back to the default plan.
-    const b = await createStoreForOwner(rt, { userId, planCode: "no-such-plan", desiredSlug: "oa-kolkata-looms", clientIp: ip() });
+    // A taken address is refused (never swapped for another one silently); an unknown plan code falls back to the default plan.
+    await expect(createStoreForOwner(rt, { userId, desiredSlug: "oa-kolkata-looms", clientIp: ip() })).rejects.toThrow(/not available/);
+    const b = await createStoreForOwner(rt, { userId, planCode: "no-such-plan", clientIp: ip() });
     expect(b.slug).toMatch(/^store-[0-9a-f]{6}$/);
 
     // A bad promo code stops the store from being created at all.

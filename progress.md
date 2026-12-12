@@ -4,7 +4,7 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 
 ## In flight
 
-- Claude · `fix/signup-revisions` · revisions to the account-first signup (#403): Google bot check, forgot password, spacing, trial card, billing messages · 2026-12-12
+- Claude · `feat/simple-trial-billing` · simple trial then plan, 7-day grace then pause, store address at signup, three-plan page (supersedes the intro offer) · 2026-12-12
 - Claude · `feat/page-builder-fixes` · page builder: Image Carousel widget, heading formatting, multi card typography, image fields, trust strip alignment, save/publish loading, preview tab reuse · 2026-12-11
 - Claude · `fix/merchant-revisions-dec10` · revisions to #398: discount code errors and all-products levels, checkout percentage, review wall motion, multi-select styling, phone blog categories · 2026-12-10
 - Claude · `feat/digital-products` · digital products: files, links, messages, licence keys (docs/DIGITAL-PRODUCTS-PLAN.md, ADR-060) · 2026-12-06

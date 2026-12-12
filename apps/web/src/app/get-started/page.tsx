@@ -30,6 +30,17 @@ interface OwnerStores {
 
 const STATE_LABEL: Record<StoreState, string> = { active: "Active", trial: "On trial", inactive: "Inactive" };
 
+/** "Kolkata Looms" becomes "kolkata-looms": the address people type into the browser. While typing, a trailing hyphen is kept. */
+function slugify(value: string, trim = true): string {
+  const cleaned = value
+    .toLowerCase()
+    .replace(/[\s_]+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .slice(0, 30);
+  return trim ? cleaned.replace(/^-|-$/g, "") : cleaned.replace(/^-/, "");
+}
+
 async function postJson(path: string, body: unknown): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
   const res = await fetch(path, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   return { ok: res.ok, status: res.status, data: (await res.json().catch(() => ({}))) as Record<string, unknown> };
@@ -51,6 +62,12 @@ function GetStartedFlow() {
   const wantedPlan = params.get("plan") ?? "";
   const wantedSlug = params.get("slug") ?? "";
   const wantedName = params.get("storeName") ?? "";
+  // The store's name and its free address (<address>.bcom.si). A link from the home page's address checker pre-fills both.
+  const [storeName, setStoreName] = useState(wantedName);
+  const [slug, setSlug] = useState(wantedSlug);
+  const [slugTouched, setSlugTouched] = useState(Boolean(wantedSlug));
+  const [slugStatus, setSlugStatus] = useState<{ available?: boolean; reason?: string } | null>(null);
+  const [checkingSlug, setCheckingSlug] = useState(false);
   const [leadId, setLeadId] = useState<string | undefined>(undefined);
   const [promoCode, setPromoCode] = useState(params.get("promo") ?? "");
   const [promoStatus, setPromoStatus] = useState<{ checking?: boolean; valid?: boolean; message?: string } | null>(null);
@@ -120,6 +137,32 @@ function GetStartedFlow() {
     setScreen(o.stores.length === 0 ? "about" : "stores");
   }
 
+  function onNameChange(value: string) {
+    setStoreName(value);
+    if (!slugTouched) setSlug(slugify(value));
+  }
+
+  // Checks the address as it is typed (the same check the home page uses).
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      if (slug.length < 3) {
+        setSlugStatus(null);
+        setCheckingSlug(false);
+        return;
+      }
+      setCheckingSlug(true);
+      try {
+        const res = await fetch(`/api/saas/subdomain/check?slug=${encodeURIComponent(slug)}`);
+        setSlugStatus((await res.json()) as { available?: boolean; reason?: string });
+      } catch {
+        setSlugStatus({ available: false, reason: "Could not check this address. Try again." });
+      } finally {
+        setCheckingSlug(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [slug]);
+
   async function checkPromo(code: string) {
     const trimmed = code.trim();
     if (!trimmed) {
@@ -147,17 +190,17 @@ function GetStartedFlow() {
       sellsDigital,
       ...(wantedPlan ? { planCode: wantedPlan } : {}),
       ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
-      ...(wantedSlug ? { slug: wantedSlug } : {}),
-      ...(wantedName ? { storeName: wantedName } : {}),
+      slug,
+      storeName: storeName.trim(),
       ...(leadId ? { leadId } : {}),
     });
     if (!res.ok) {
       setError(typeof res.data.error === "string" ? res.data.error : "We could not create your store. Please try again.");
-      setScreen(o && o.stores.length > 0 ? "stores" : "email");
+      setScreen("about");
       return;
     }
     const adminUrl = typeof res.data.adminUrl === "string" ? res.data.adminUrl : (o?.adminUrl ?? "");
-    const target = new URL("/start", adminUrl);
+    const target = new URL("/", adminUrl);
     target.searchParams.set("store", String(res.data.slug));
     window.location.assign(target);
   }
@@ -476,6 +519,10 @@ function GetStartedFlow() {
             aria-labelledby="gs-h"
             onSubmit={(e) => {
               e.preventDefault();
+              if (!storeName.trim() || slug.length < 3 || !slugStatus?.available) {
+                setError("Give your store a name and choose a free address.");
+                return;
+              }
               if (!sellsPhysical && !sellsDigital) {
                 setError("Choose at least one: physical products or digital products.");
                 return;
@@ -488,8 +535,30 @@ function GetStartedFlow() {
             }}
           >
             <div>
-              <h2 id="gs-h" className="gs-h">Tell us about your store</h2>
-              <p className="bm-dim text-sm">Two quick questions so we can set up the right currency, shipping and tools. You can change them later.</p>
+              <h2 id="gs-h" className="gs-h">Set up your store</h2>
+              <p className="bm-dim text-sm">Name it, pick its address and tell us what you sell, so we can set up the right currency, shipping and tools. You can change all of it later.</p>
+            </div>
+            <div>
+              <label className="bm-label" htmlFor="gs-store-name">Store name</label>
+              <input id="gs-store-name" name="store-name" type="text" autoComplete="organization" enterKeyHint="next" required maxLength={80} placeholder="e.g. Kolkata Looms" className="bm-input" value={storeName} onChange={(e) => onNameChange(e.target.value)} autoFocus />
+            </div>
+            <div>
+              <label className="bm-label" htmlFor="gs-slug">Store address</label>
+              <div className="bm-input gs-slug">
+                <input id="gs-slug" name="store-address" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" required minLength={3} maxLength={30} placeholder="kolkata-looms" className="gs-slug-input" value={slug} onChange={(e) => { setSlugTouched(true); setSlug(slugify(e.target.value, false)); }} aria-describedby="gs-slug-status" />
+                <span className="bm-dim gs-slug-suffix">.bcom.si</span>
+              </div>
+              <p id="gs-slug-status" className="mt-2 text-xs font-medium" role="status">
+                {checkingSlug ? (
+                  <span className="bm-dim">Checking availability...</span>
+                ) : slugStatus?.available ? (
+                  <span style={{ color: "var(--ok)" }}>{slug}.bcom.si is available</span>
+                ) : slugStatus ? (
+                  <span style={{ color: "var(--bad)" }}>{slugStatus.reason || "This address is not available"}</span>
+                ) : (
+                  <span className="bm-dim">At least 3 characters: lowercase letters, numbers and hyphens. You can add your own domain later.</span>
+                )}
+              </p>
             </div>
             <fieldset className="gs-choices">
               <legend className="bm-label">What will you sell?</legend>
@@ -511,7 +580,6 @@ function GetStartedFlow() {
               />
               <p className="bm-dim mt-1 text-xs">Sets your currency, timezone and first shipping zone.</p>
             </div>
-            {wantedSlug ? <p className="bm-dim text-xs">Your store address: <strong>{wantedSlug}.bcom.si</strong> (if it is still free).</p> : null}
             <details className="gs-promo" open={Boolean(promoCode)}>
               <summary>Have a promo code?</summary>
               <input
@@ -612,6 +680,10 @@ const CSS = `
 .gs-badge{font-size:.72rem;padding:.2rem .55rem;border-radius:999px;background:color-mix(in srgb,currentColor 10%,transparent)}
 .gs-active{background:color-mix(in srgb,var(--ok,#2a9d6b) 20%,transparent)}
 .gs-inactive{background:color-mix(in srgb,var(--bad,#c0392b) 18%,transparent)}
+.gs-slug{display:flex;align-items:center;gap:.25rem;padding:0}
+.gs-slug-input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:inherit;font:inherit;padding:.75rem 0 .75rem .9rem}
+.gs-slug-suffix{padding-right:.9rem;white-space:nowrap}
+.gs-slug:focus-within{outline:2px solid color-mix(in srgb,currentColor 40%,transparent);outline-offset:1px}
 .gs-promo summary{cursor:pointer;font-size:.9rem;opacity:.8}
 .gs-choices{border:0;padding:0;margin:0;display:grid;gap:.75rem}
 .gs-choice{display:flex;align-items:center;gap:.9rem;padding:1rem;border-radius:.9rem;border:1px solid color-mix(in srgb,currentColor 14%,transparent);cursor:pointer}

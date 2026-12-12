@@ -13,7 +13,6 @@ const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { d
  */
 export function TrialCard() {
   const billing = useQuery({ ...orpc.admin.planAndBilling.get.queryOptions(), staleTime: 30_000, retry: false });
-  const offer = useQuery({ ...orpc.admin.planAndBilling.introOffer.queryOptions(), staleTime: 60_000, retry: false });
   const data = billing.data;
   if (!data?.plan || data.plan.status !== "trialing") return null;
 
@@ -24,18 +23,15 @@ export function TrialCard() {
   const trialEnd = data.billing.firstChargeAt;
 
   let text: string;
-  let action: { label: string; to: "/start" | "/settings/plan-and-billing" };
+  let action: { label: string; to: "/choose-plan" | "/settings/plan-and-billing" };
   if (setUp) {
     text = intro
       ? `Payment is set up. ${formatMoney(intro.pricePaise, "INR")}/month from ${trialEnd ? shortDate(trialEnd) : "the end of the trial"}, then ${intro.nextPlanName} from ${shortDate(intro.endsAt)}.`
       : `Payment is set up. Your plan starts${trialEnd ? ` on ${shortDate(trialEnd)}` : " when the trial ends"}.`;
     action = { label: "View billing", to: "/settings/plan-and-billing" };
-  } else if (offer.data?.available) {
-    text = `Pay ${formatMoney(offer.data.pricePaise, "INR")}/month for ${offer.data.months} months on any plan.`;
-    action = { label: "See the offer", to: "/start" };
   } else {
     text = "Choose a plan before it ends so your store keeps running.";
-    action = { label: "Choose a plan", to: "/settings/plan-and-billing" };
+    action = { label: "Choose a plan", to: "/choose-plan" };
   }
 
   return (

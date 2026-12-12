@@ -147,6 +147,40 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventDef[] = [
     storeRoles: ["store_owner"],
   },
 
+  {
+    key: "billing_trial_ended",
+    audience: "store",
+    category: "Billing",
+    label: "Free trial ended",
+    description: "The free trial is over: choose a plan within the grace period to keep the store online.",
+    locked: true,
+    channels: { in_app: true, email: true },
+    tab: "system",
+    storeRoles: ["store_owner"],
+  },
+  {
+    key: "billing_trial_reminder",
+    audience: "store",
+    category: "Billing",
+    label: "Store will be paused soon",
+    description: "The grace period after the free trial is almost over and no plan has been chosen.",
+    locked: true,
+    channels: { in_app: true, email: true },
+    tab: "system",
+    storeRoles: ["store_owner"],
+  },
+  {
+    key: "billing_trial_paused",
+    audience: "store",
+    category: "Billing",
+    label: "Store paused",
+    description: "The grace period ended without a plan: the storefront is paused until one is chosen.",
+    locked: true,
+    channels: { in_app: true, email: true },
+    tab: "system",
+    storeRoles: ["store_owner"],
+  },
+
   // ---- platform (Super Admin) -------------------------------------------------------------------------------------
   {
     key: "platform_store_signup",
