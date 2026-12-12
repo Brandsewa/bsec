@@ -68,7 +68,7 @@ export function SubdomainAvailabilityChecker({
     if (checkResult && !checkResult.available) return;
 
     startTransition(() => {
-      router.push(`/signup?slug=${encodeURIComponent(slug)}&storeName=${encodeURIComponent(storeName || slug)}`);
+      router.push(`/get-started?slug=${encodeURIComponent(slug)}&storeName=${encodeURIComponent(storeName || slug)}`);
     });
   };
 

@@ -122,3 +122,11 @@ Built as chosen (B4). Flow: after the store is created, `/get-started` sends the
 - **Webhook:** the live subscription is the intro one. The queued one's `authenticated` event does not replace it. The intro subscription's `subscription.completed` promotes the queued one (the store stays active) instead of cancelling the store. Cancel and plan replacement cancel both.
 - **Found in Razorpay test mode:** each approval charges a refundable 5 rupee check (shown in Razorpay's window), so two approvals take 10 rupees up front, refunded by Razorpay. The screen says so. Not tested: finishing a payment in Razorpay's window and the webhook round trip from Razorpay (no public address for localhost); the webhook paths are covered by real-database tests with signed fake events.
 - Still open: international 1 dollar offer (Q4), S6 cut-over (replace `/signup`, nav links, e2e, promo code entry).
+
+## 13. S6 cut-over done (2026-12-12)
+
+`/signup` now redirects to `/get-started` and the old four-step wizard is deleted. What carried over from the wizard:
+- **Links:** `?plan=` (pricing page), `?promo=`, `?slug=` and `?storeName=` (home page address checker) are read by `/get-started` and sent with the store creation: an unknown plan falls back to the default, a wanted address is used only if still free, and the pricing, footer, header and address-checker links point to `/get-started`.
+- **Promo code:** a collapsible "Have a promo code?" on the "About your store" step, checked before the store is created (a bad code never creates a half store). A store with a promotion does not get the intro offer (rule in section 12).
+- **Signup leads:** the email step saves a lead (Super Admin > Signups) and store creation marks it `store_created`.
+- **Left as they were:** `/api/saas/signup`, `/api/saas/lead`, `/api/saas/subdomain/*` (the e2e suite and the address checker use them); the page-builder's stored "/signup" button links keep working through the redirect; block default hrefs still say "/signup" (harmless, redirected).

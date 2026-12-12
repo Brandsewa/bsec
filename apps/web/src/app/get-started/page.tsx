@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { TurnstileWidget } from "@/components/marketing/TurnstileWidget";
 import { SimpleSelect } from "@bs/ui";
 import { loadGoogleScript } from "@/lib/google-identity.ts";
@@ -51,6 +52,14 @@ function Steps({ screen }: { screen: Screen }) {
 }
 
 function GetStartedFlow() {
+  // Links from the pricing page, the home page address checker and campaigns: ?plan=, ?promo=, ?slug= and ?storeName=.
+  const params = useSearchParams();
+  const wantedPlan = params.get("plan") ?? "";
+  const wantedSlug = params.get("slug") ?? "";
+  const wantedName = params.get("storeName") ?? "";
+  const [leadId, setLeadId] = useState<string | undefined>(undefined);
+  const [promoCode, setPromoCode] = useState(params.get("promo") ?? "");
+  const [promoStatus, setPromoStatus] = useState<{ checking?: boolean; valid?: boolean; message?: string } | null>(null);
   const [screen, setScreen] = useState<Screen>("email");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -115,10 +124,37 @@ function GetStartedFlow() {
     setScreen(o.stores.length === 0 ? "about" : "stores");
   }
 
+  async function checkPromo(code: string) {
+    const trimmed = code.trim();
+    if (!trimmed) {
+      setPromoStatus(null);
+      return true;
+    }
+    setPromoStatus({ checking: true });
+    try {
+      const res = await postJson("/api/saas/promo/check", { code: trimmed, planCode: wantedPlan || null });
+      const valid = Boolean(res.data.valid);
+      setPromoStatus({ valid, message: typeof res.data.message === "string" ? res.data.message : "Could not check this code." });
+      return valid;
+    } catch {
+      setPromoStatus({ valid: false, message: "Could not check this code. Try again." });
+      return false;
+    }
+  }
+
   async function createStore(o: OwnerStores | null = owner) {
     setError(null);
     setScreen("creating");
-    const res = await postJson("/api/saas/store/create", { country, sellsPhysical, sellsDigital });
+    const res = await postJson("/api/saas/store/create", {
+      country,
+      sellsPhysical,
+      sellsDigital,
+      ...(wantedPlan ? { planCode: wantedPlan } : {}),
+      ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
+      ...(wantedSlug ? { slug: wantedSlug } : {}),
+      ...(wantedName ? { storeName: wantedName } : {}),
+      ...(leadId ? { leadId } : {}),
+    });
     if (!res.ok) {
       setError(typeof res.data.error === "string" ? res.data.error : "We could not create your store. Please try again.");
       setScreen(o && o.stores.length > 0 ? "stores" : "email");
@@ -142,6 +178,10 @@ function GetStartedFlow() {
       return;
     }
     setPassword("");
+    // Remember the email as a signup lead (Super Admin > Signups) so an abandoned signup can be followed up. Never blocks the flow.
+    void postJson("/api/saas/lead", { email: email.trim(), step: "started", source: "get-started", ...(wantedSlug ? { desiredSlug: wantedSlug } : {}) }).then((r) => {
+      if (r.ok && typeof r.data.leadId === "string") setLeadId(r.data.leadId);
+    });
     if (res.data.exists) {
       setNotice("You already have an account with this email. Sign in to continue.");
       setScreen("signin");
@@ -401,7 +441,11 @@ function GetStartedFlow() {
                 setError("Choose at least one: physical products or digital products.");
                 return;
               }
-              void createStore();
+              void (async () => {
+                // A code that does not work stops the store from being created, so it is checked here, before anything is made.
+                if (promoCode.trim() && !(await checkPromo(promoCode))) return;
+                await createStore();
+              })();
             }}
           >
             <div>
@@ -428,6 +472,30 @@ function GetStartedFlow() {
               />
               <p className="bm-dim mt-1 text-xs">Sets your currency, timezone and first shipping zone.</p>
             </div>
+            {wantedSlug ? <p className="bm-dim text-xs">Your store address: <strong>{wantedSlug}.bcom.si</strong> (if it is still free).</p> : null}
+            <details className="gs-promo" open={Boolean(promoCode)}>
+              <summary>Have a promo code?</summary>
+              <input
+                id="gs-promo"
+                name="promo"
+                type="text"
+                aria-label="Promo code"
+                autoComplete="off"
+                maxLength={32}
+                className="bm-input mt-2"
+                value={promoCode}
+                onChange={(e) => {
+                  setPromoCode(e.target.value);
+                  setPromoStatus(null);
+                }}
+                onBlur={() => void checkPromo(promoCode)}
+              />
+              {promoStatus ? (
+                <p className="mt-1 text-xs" role="status" style={{ color: promoStatus.checking ? undefined : promoStatus.valid ? "var(--ok)" : "var(--bad)" }}>
+                  {promoStatus.checking ? "Checking code..." : promoStatus.message}
+                </p>
+              ) : null}
+            </details>
             <button type="submit" className="bm-pill w-full">Create my store</button>
             <p className="bm-dim text-center text-sm">
               <button type="button" className="gs-link" onClick={() => setScreen(owner && owner.stores.length > 0 ? "stores" : "email")}>Back</button>
@@ -500,6 +568,7 @@ const CSS = `
 .gs-badge{font-size:.72rem;padding:.2rem .55rem;border-radius:999px;background:color-mix(in srgb,currentColor 10%,transparent)}
 .gs-active{background:color-mix(in srgb,var(--ok,#2a9d6b) 20%,transparent)}
 .gs-inactive{background:color-mix(in srgb,var(--bad,#c0392b) 18%,transparent)}
+.gs-promo summary{cursor:pointer;font-size:.9rem;opacity:.8}
 .gs-choices{border:0;padding:0;margin:0;display:grid;gap:.5rem}
 .gs-choice{display:flex;align-items:center;gap:.8rem;padding:.8rem;border-radius:.9rem;border:1px solid color-mix(in srgb,currentColor 14%,transparent);cursor:pointer}
 .gs-choice.on{border-color:currentColor;background:color-mix(in srgb,currentColor 6%,transparent)}

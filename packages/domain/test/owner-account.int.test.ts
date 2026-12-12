@@ -4,7 +4,8 @@ import { bootstrapRoles } from "@bs/db/bootstrap";
 import { runMigrations } from "@bs/db/migrate";
 import { schema } from "@bs/db";
 import { eq, sql } from "drizzle-orm";
-import { AccountExistsError, createOwnerAccount, createRuntime, createStoreForOwner, getOnboardingProgress, listOwnerStores, ownerEmailExists, type Runtime, type TenantContext } from "../src/index.ts";
+import { seedPlatformStaff } from "@bs/db/test-fixtures";
+import { AccountExistsError, createOwnerAccount, createPromotion, saveSignupLead, createRuntime, createStoreForOwner, getOnboardingProgress, listOwnerStores, ownerEmailExists, type Runtime, type TenantContext } from "../src/index.ts";
 import { STORE_PERMISSIONS } from "@bs/auth";
 
 // Account-first signup (docs/SIGNUP-FLOW-PLAN.md): account alone, then stores for the signed-in owner. Real Postgres.
@@ -124,5 +125,32 @@ describe("createStoreForOwner and listOwnerStores", () => {
     const after = await getOnboardingProgress(rt, ctx);
     expect(after.steps).toMatchObject({ store_named: true, business_details: true, plan_active: true });
     expect(after.completedCount).toBe(5); // plus payments: Cash on Delivery is on by default in India
+  });
+
+  it("honours a plan from the pricing page, a still-free address, a promo code, and marks the lead converted", async () => {
+    const staff = (await seedPlatformStaff(rt._db.db, { email: "oa-staff@platform.test", role: "platform_owner" })).userId;
+    await createPromotion(rt, staff, { code: "OA2FREE", name: "Two free months", kind: "free_months", durationMonths: 2 });
+    const { userId } = await createOwnerAccount(rt, { email: "link@owner-account.test", password: PASSWORD, turnstileToken: "test-bypass", clientIp: ip() });
+    const lead = await saveSignupLead(rt._db.db, { email: "link@owner-account.test", step: "started" });
+
+    const a = await createStoreForOwner(rt, { userId, planCode: "GROWTH", desiredSlug: "oa-kolkata-looms", storeName: "Kolkata Looms", promoCode: "oa2free", leadId: lead.leadId, clientIp: ip() });
+    expect(a.slug).toBe("oa-kolkata-looms");
+    const [tenant] = await rt._db.db.select().from(schema.tenants).where(eq(schema.tenants.id, a.tenantId));
+    expect(tenant?.name).toBe("Kolkata Looms");
+    const subs = await rt._db.db.execute<{ code: string }>(sql`SELECT p.code FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.tenant_id = ${a.tenantId}`);
+    expect(subs.rows[0]?.code).toBe("growth");
+    const promos = await rt._db.db.select().from(schema.tenantPromotions).where(eq(schema.tenantPromotions.tenantId, a.tenantId));
+    expect(promos).toHaveLength(1);
+    const [leadRow] = await rt._db.db.select().from(schema.signupLeads).where(eq(schema.signupLeads.id, lead.leadId));
+    expect(leadRow?.step).toBe("store_created");
+
+    // The address is taken now: a placeholder is used instead of failing. An unknown plan code falls back to the default plan.
+    const b = await createStoreForOwner(rt, { userId, planCode: "no-such-plan", desiredSlug: "oa-kolkata-looms", clientIp: ip() });
+    expect(b.slug).toMatch(/^store-[0-9a-f]{6}$/);
+
+    // A bad promo code stops the store from being created at all.
+    await expect(createStoreForOwner(rt, { userId, promoCode: "NOPE-NOT-REAL", clientIp: ip() })).rejects.toThrow();
+    const count = await rt._db.db.execute<{ n: string }>(sql`SELECT count(*)::text AS n FROM tenants WHERE owner_user_id = ${userId}`);
+    expect(count.rows[0]?.n).toBe("2");
   });
 });

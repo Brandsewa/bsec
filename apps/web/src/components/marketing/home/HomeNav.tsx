@@ -56,7 +56,7 @@ export function HomeNav() {
         <div className="top-acts">
           {h?.showThemeToggle === false ? null : <ThemeToggle />}
           <a className="btn login" href={loginHref}>{h?.loginLabel ?? "Log in"}</a>
-          <Link className="btn pri" href={h?.ctaHref ?? "/signup"}>{h?.ctaLabel ?? "Start free"}</Link>
+          <Link className="btn pri" href={h?.ctaHref ?? "/get-started"}>{h?.ctaLabel ?? "Start free"}</Link>
         </div>
       </div>
     </header>

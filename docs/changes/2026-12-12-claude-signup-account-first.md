@@ -60,3 +60,10 @@ CI's B2 grants test caught that the new `platform_intro_plans` table was writabl
 - **Exercised by hand (local, Razorpay TEST keys given by the owner, passed only through the local server's environment, never saved):** account, about-your-store, store, `/start` page, Subscribe created the 99 rupee plan and both subscriptions in Razorpay's test account, the database recorded the live and the queued id, and Razorpay's window opened with "refundable 5 rupees now, then 99 rupees every month".
 - NOT verified: finishing an approval in Razorpay's window, real webhooks from Razorpay, the offer screen on a phone, Super Admin card in a browser, international stores.
 - The Razorpay test keys were pasted in chat: rotate them when testing is done.
+
+## Update: S6 cut-over, `/signup` replaced
+- `next.config.ts` redirects `/signup` to `/get-started` (query kept); `apps/web/src/app/signup/` (page and loading) deleted; links in `HomePricing`, `BuiltInFooter`, `HomeNav`, `SubdomainAvailabilityChecker` now point to `/get-started`; `/get-started` is themed like the old page (`themed-paths.ts`).
+- `createStoreForOwner` takes `planCode`, `promoCode`, `desiredSlug`, `storeName`, `leadId`; the store route passes them; the page reads `?plan=`, `?promo=`, `?slug=`, `?storeName=`, shows a promo field and saves a signup lead at the email step.
+- Tests: `owner-account.int.test.ts` 8 pass (plan, address, promo, lead, bad promo creates nothing); `themed-paths`, `middleware-status`, `csp` pass. Browser: `/signup?plan=...&promo=...&slug=...` lands on `/get-started` with the query, the address note and promo field show, an invalid code is caught before creating.
+- NOT verified: a valid promo end to end in a browser (no promo in the local database; covered by the real-database test), the e2e suite (CI runs it on `main`; it only calls the unchanged `/api/saas/signup`), block editor default links.
+- After merge: the site editor's stored "/signup" button links keep working through the redirect; update them to "/get-started" when convenient.

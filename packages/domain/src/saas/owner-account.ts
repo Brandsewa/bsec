@@ -138,6 +138,14 @@ export interface CreateStoreForOwnerInput {
   storeName?: string | undefined;
   /** What they sell. At least one must be true. Omitted means both. */
   sells?: { physical: boolean; digital: boolean } | undefined;
+  /** A plan chosen on the pricing page (?plan=). Unknown codes are ignored: the store starts on the default plan. */
+  planCode?: string | undefined;
+  /** A promo code to redeem with the store (ADR-035). A bad code stops the store from being created. */
+  promoCode?: string | undefined;
+  /** The signup lead saved at the email step: marked converted once the store exists (Super Admin > Signups). */
+  leadId?: string | undefined;
+  /** An address the visitor already tried on the home page. Used when it is still free, else a placeholder address. */
+  desiredSlug?: string | undefined;
   clientIp?: string | undefined;
 }
 
@@ -159,13 +167,33 @@ export async function createStoreForOwner(rt: Runtime, input: CreateStoreForOwne
   if (!limit.allowed) throw new Error(`Too many attempts. Please try again in ${Math.ceil((limit.retryAfter ?? 300) / 60)} minutes.`);
   await assertTrialStoreLimit(db, user.email);
 
-  const slug = await generatePlaceholderSlug(rt);
-  return await provisionTenant(rt, {
+  let slug: string | null = null;
+  if (input.desiredSlug) {
+    const check = await checkSubdomainAvailability(db, input.desiredSlug);
+    if (check.available) slug = check.normalizedSlug;
+  }
+  slug ??= await generatePlaceholderSlug(rt);
+  let planCode: string | undefined;
+  if (input.planCode) {
+    const found = await db.execute<{ code: string }>(sql`SELECT code FROM plans WHERE code = ${input.planCode.trim().toLowerCase()} LIMIT 1;`);
+    planCode = found.rows[0]?.code;
+  }
+  const result = await provisionTenant(rt, {
     storeName: input.storeName?.trim() || "My Store",
     slug,
     owner: { email: user.email, name: user.name, phone: user.phone ?? undefined, existingUserId: user.id },
     country: input.country,
     ...(input.sells ? { sells: input.sells } : {}),
+    ...(planCode ? { planCode } : {}),
+    ...(input.promoCode?.trim() ? { promoCode: input.promoCode.trim() } : {}),
     source: "self_service",
   });
+  if (input.leadId) {
+    try {
+      await db.update(schema.signupLeads).set({ step: "store_created", updatedAt: new Date() }).where(eq(schema.signupLeads.id, input.leadId));
+    } catch {
+      // Non-fatal: the store exists; only the lead's status is stale.
+    }
+  }
+  return result;
 }
