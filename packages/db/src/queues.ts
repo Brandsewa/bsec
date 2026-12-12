@@ -85,6 +85,7 @@ export const QUEUE_NAMES = {
   IDEMPOTENCY_CLEANUP: "idempotency.cleanup",
   BACKUP_CHECK: "backup.check",
   B2B_EMAIL: "b2b.email",
+  B2B_REMINDER_SWEEP: "b2b.reminder_sweep",
   DIGITAL_GRANT: "digital.grant",
   DIGITAL_DELIVER: "digital.deliver",
   DIGITAL_SWEEP: "digital.sweep",

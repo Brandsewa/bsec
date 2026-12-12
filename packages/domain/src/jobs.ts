@@ -1,4 +1,5 @@
 import { loadEmailBrand } from "./system/email-context.ts";
+import { runB2bReminderSweep } from "./b2b/reminders.ts";
 import { PgBoss } from "pg-boss";
 import type { ImportImageJob } from "./catalog/bulk-io/import-images.ts";
 import { formatMoney } from "@bs/contracts/money";
@@ -802,6 +803,14 @@ export async function startJobs(opts: {
     for (const job of batch) await handleB2bEmailJob(db, opts.log, job.data);
   });
 
+  // Trade buyers' balance reminders (ADR-062), once a day.
+  await boss.work<{ tenantId?: string }>(QUEUE_NAMES.B2B_REMINDER_SWEEP, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      const res = await runB2bReminderSweep(db, (email) => boss.send(QUEUE_NAMES.B2B_EMAIL, email), job.data?.tenantId);
+      opts.log.info({ job_id: job.id, sent: res.sent }, "b2b.reminder_sweep processed");
+    }
+  });
+
   // Handle webhook background processing (PLAN §11.4)
   await boss.work<{ inboxId: string; tenantId?: string }>(QUEUE_NAMES.WEBHOOK_PROCESS, { localConcurrency: 2 }, async (batch) => {
     for (const job of batch) {
@@ -1591,6 +1600,7 @@ export async function startJobs(opts: {
     await boss.schedule(QUEUE_NAMES.DOMAINS_SWEEP, "*/5 * * * *", {});
     await boss.schedule(QUEUE_NAMES.NOTIFICATION_RETENTION_SWEEP, "30 3 * * *", {});
     await boss.schedule(QUEUE_NAMES.ORDER_PREORDER_REMINDER_SWEEP, "0 6 * * *", {});
+    await boss.schedule(QUEUE_NAMES.B2B_REMINDER_SWEEP, "30 4 * * *", {});
     await boss.schedule(QUEUE_NAMES.ORDER_RETURN_PHOTO_CLEANUP, "0 3 * * *", {});
     await boss.schedule(QUEUE_NAMES.SEGMENTS_REFRESH_COUNTS, "0 */6 * * *", {});
     await boss.schedule(QUEUE_NAMES.MAINTENANCE_WATCHDOG_SWEEP, "* * * * *", {});

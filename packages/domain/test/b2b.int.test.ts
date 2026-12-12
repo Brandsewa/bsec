@@ -5,6 +5,9 @@ import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import {
   addContact,
+  exportTallyVouchers,
+  reminderDue,
+  runB2bReminderSweep,
   previewCompanyPrices,
   salesOrderPdf,
   getCompanyStatement,
@@ -253,6 +256,18 @@ describe("B2B credit and statements", () => {
     expect(priced).toMatchObject({ unitPrice: 90_000, source: "adjusted", sourceList: "Retailer" });
     const { pdf } = await salesOrderPdf(web, s.ctx.tenantId, s.buyer, first.id);
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+
+    const accountant: TenantContext = { ...s.ctx, permissions: [...s.ctx.permissions, "exports.run", "finance.read"] };
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const tally = await exportTallyVouchers(web, accountant, { from: today, to: today });
+    expect(tally.xml).toContain("<REPORTNAME>Vouchers</REPORTNAME>");
+    await expect(exportTallyVouchers(web, s.ctx, { from: today, to: today })).rejects.toThrow();
+
+    // Nothing has been delivered, so no balance has a due date and nobody is reminded.
+    const sent: string[] = [];
+    await runB2bReminderSweep(web._db.db, async (m) => sent.push(m.eventRef), s.ctx.tenantId);
+    expect(sent).toEqual([]);
+    expect([4, 3, 1, 0, -1, -2, -8].map(reminderDue)).toEqual([false, true, false, true, true, false, true]);
   });
 });
 

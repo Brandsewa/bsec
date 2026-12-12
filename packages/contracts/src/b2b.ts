@@ -224,6 +224,7 @@ export const b2bAdminContract = {
       .input(z.object({ q: z.string().max(100).optional(), page: z.coerce.number().int().min(1).optional() }))
       .output(z.custom<B2bCompanyList>()),
     get: route("GET", "/admin/b2b/companies/{id}").input(z.object({ id })).output(z.custom<B2bCompanyDetail>()),
+    tally: route("GET", "/admin/b2b/tally").input(z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })).output(z.custom<{ xml: string; vouchers: number }>()),
     prices: route("GET", "/admin/b2b/companies/{id}/prices").input(z.object({ id, q: z.string().max(100).optional(), quantity: z.coerce.number().int().min(1).max(100_000).optional() })).output(z.custom<B2bPricePreview[]>()),
     statement: route("GET", "/admin/b2b/companies/{id}/statement").input(z.object({ id })).output(z.custom<B2bStatement>()),
     save: route("POST", "/admin/b2b/companies")

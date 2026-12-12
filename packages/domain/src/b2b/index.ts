@@ -13,3 +13,5 @@ export * from "./payments.ts";
 export * from "./claims.ts";
 export * from "./buyer.ts";
 export * from "./sales-order-pdf.ts";
+export * from "./reminders.ts";
+export * from "./tally.ts";

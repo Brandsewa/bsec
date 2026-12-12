@@ -11,6 +11,7 @@ import {
   getCompany,
   getCompanyStatement,
   previewCompanyPrices,
+  exportTallyVouchers,
   saveCompany,
   deleteCompany,
   addContact,
@@ -2586,6 +2587,10 @@ export const storeRouter = os.router({
           .use(requireAdmin)
           .use(requirePermission("customers.read"))
           .handler(({ context, input }) => getCompany(context.rt, context.tenantCtx, input)),
+        tally: os.admin.b2b.companies.tally
+          .use(requireAdmin)
+          .use(requirePermission("finance.read"))
+          .handler(({ context, input }) => exportTallyVouchers(context.rt, context.tenantCtx, input)),
         prices: os.admin.b2b.companies.prices
           .use(requireAdmin)
           .use(requirePermission("customers.read"))

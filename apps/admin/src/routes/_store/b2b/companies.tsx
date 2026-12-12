@@ -1,14 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
-import { Badge, Button, EmptyState, Input, PageContainer, PageHeader, PageSection, PageSkeleton, TableSkeleton } from "@bs/ui";
+import { Badge, Button, EmptyState, Input, PageContainer, PageHeader, PageSection, PageSkeleton, SectionCard, TableSkeleton, toast } from "@bs/ui";
 import { DataTable, type Column } from "../../../components/data-table/data-table.tsx";
 import { useDebouncedValue } from "../../../components/data-table/use-table-state.ts";
-import { Pager } from "../../../components/b2b/b2b-parts.tsx";
+import { LabeledInput, Pager } from "../../../components/b2b/b2b-parts.tsx";
 import { useAccess } from "../../../lib/use-can.ts";
 import { errorMessage } from "../../../lib/errors.ts";
-import { orpc, type client } from "../../../lib/orpc.ts";
+import { client, orpc } from "../../../lib/orpc.ts";
 
 export const Route = createFileRoute("/_store/b2b/companies")({
   validateSearch: (raw: Record<string, unknown>): { q?: string } => (typeof raw["q"] === "string" && raw["q"] ? { q: raw["q"] } : {}),
@@ -63,6 +63,46 @@ function CompaniesPage() {
         />
         <Pager page={page} pageSize={50} total={list.data?.total ?? 0} onPage={setPage} />
       </PageSection>
+      <TallyExport />
     </PageContainer>
+  );
+}
+
+/** Trade invoices, credit notes and receipts for the accountant's TallyPrime. */
+function TallyExport() {
+  const { can } = useAccess();
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
+  const [to, setTo] = useState(today);
+  const download = useMutation({
+    mutationFn: () => client.admin.b2b.companies.tally({ from, to }),
+    onSuccess: ({ xml, vouchers }) => {
+      if (vouchers === 0) return void toast.info("Nothing to export in these dates");
+      const url = URL.createObjectURL(new Blob([xml], { type: "application/xml" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `trade-vouchers-${from}-to-${to}.xml`;
+      link.click();
+      URL.revokeObjectURL(url);
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+  if (!can("finance.read")) return null;
+  return (
+    <PageSection>
+      <SectionCard title="Export for Tally" description='Vouchers in TallyPrime XML. Tally needs ledgers called Sales, CGST, SGST, IGST, Round Off and Bank, and one per company with the same name.'>
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            download.mutate();
+          }}
+        >
+          <LabeledInput label="From" type="date" required value={from} onChange={setFrom} />
+          <LabeledInput label="To" type="date" required value={to} onChange={setTo} />
+          <Button type="submit" variant="outline" disabled={download.isPending}>Download XML</Button>
+        </form>
+      </SectionCard>
+    </PageSection>
   );
 }
