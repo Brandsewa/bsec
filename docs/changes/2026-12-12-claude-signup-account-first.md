@@ -1,0 +1,43 @@
+# Account-first signup, slice 1: /get-started (email, sign in or create, your stores, new store)
+
+- **Date:** 2026-12-12
+- **Agent:** claude
+- **Branch:** `feat/signup-flow` (not merged yet)
+- **Area:** domain, web
+- **Type:** feature
+- **Supersedes:** none (the old `/signup` wizard still exists until slice S6)
+
+## Summary
+First slice of `docs/SIGNUP-FLOW-PLAN.md`. A new `/get-started` page asks for the email first, then sends the visitor to sign in (existing account) or create an account, then shows their stores ("Welcome back") or creates a first store with a placeholder name and address and opens the store admin. A visitor who types an email that already has an account is told so and moved to sign in; the sign-up never ends in an error for that case.
+
+## Release note
+Internal only. Not linked from the site yet; the old signup stays live until the offer, payment and checklist slices are built.
+
+## What changed
+- `packages/domain/src/saas/owner-account.ts` (new): `ownerEmailExists`, `createOwnerAccount` (user and sign-in method only, with the same rate limit, disposable-email check and Turnstile as the old wizard), `listOwnerStores`, `createStoreForOwner` (placeholder "My Store" at `store-xxxxxx`, 3-store limit kept), `platformAdminUrl`, `AccountExistsError`.
+- `provisioning.ts`: `owner.existingUserId` lets a signed-in owner create another store; the membership is **active** (an unsigned existing email is still refused for self-service, and platform-created stores still use "invited").
+- `apps/web/src/server/api.ts`: `POST /saas/account/check`, `POST /saas/account/create`, `GET /saas/account/stores`, `POST /saas/store/create`. `middleware.ts`: `/get-started` is marketing-host only like `/signup`.
+- `apps/web/src/app/get-started/` (page and loading): own layout and look (two columns, step bar, Google button when enabled, show/hide password, `autocomplete` tokens per the sign-in and sign-up guides).
+- Plan doc `docs/SIGNUP-FLOW-PLAN.md` with the owner's decisions of 2026-12-12 (flat intro price on every plan, 1 dollar for international, sign-in beside sign-up).
+
+## Decisions and trade-offs
+- Asking for the email first tells a visitor whether it has an account (as other sellers do). Mitigation: lead-capture rate limit on `/saas/account/check`, Turnstile on account creation.
+- The store-creation step uses the per-IP signup limit only; the per-email limit is spent on the account step so account plus stores do not lock the owner out.
+- Session cookie question (plan Q1) is settled: the marketing site and the admin API share the root domain, so signing in on `/get-started` sets the same staff cookie the admin app uses. Proven locally on `localhost`; production hosts (`bcom.si` and `admin.bcom.si` with the cookie domain) are not tried.
+
+## Verification
+- Ran: `pnpm --filter @bs/domain typecheck`, `pnpm --filter @bs/web typecheck`, eslint on the touched web files and new domain files, `pnpm docs:check`: pass. `owner-account.int.test.ts` (new, real Postgres): 5 pass. `provisioning.int.test.ts`: 6 pass (regression for the provisioning change).
+- Exercised by hand (local dev, `localhost:3000`): new email, create account, auto sign-in, store created, redirect to the admin URL; back on the page signed in, "Welcome back" list with the store and "On trial" badge; signed out, the same email shows "You already have an account" and the sign-in form.
+- NOT verified: Google button (no Google client in local dev), the 2-step-verification hand-off message, phone widths (375 px), production cookie domain, Turnstile (no site key locally), the full gate (`gate:quick`, `test:heavy`), e2e.
+- Next.js dev console shows a `generateMetadata` uncached-data error from `app/layout.tsx` (`siteStatus`) on this route; it comes from the root layout, not from this page.
+- Modern Web Guidance: followed `autofill-sign-in-form`, `autofill-sign-up-form`; `legacy-scan` on `apps/web/src/app/get-started`: 0 findings. No deviations.
+
+## Docs updated
+- [ ] `docs/ARCHITECTURE.md`: not yet (update with the cut-over slice, S6, when `/signup` is replaced)
+- [x] Plan: `docs/SIGNUP-FLOW-PLAN.md`
+- [ ] `DEPLOYMENT.md`: not needed (no new env vars)
+- [x] `progress.md` in-flight line
+
+## Follow-ups and open questions
+- S0 (Razorpay test: intro offer on UPI and card, and USD for international), S3 offer and payment screen, S4 country and intent step, S5 dashboard checklist, S6 cut-over and e2e.
+- Add a Sign in / Get started pair to the marketing nav at cut-over.

@@ -1,0 +1,444 @@
+"use client";
+
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { TurnstileWidget } from "@/components/marketing/TurnstileWidget";
+import { loadGoogleScript } from "@/lib/google-identity.ts";
+import { useUserInvalidAria } from "@/lib/user-invalid-aria.ts";
+import { HomeRoot } from "@/components/marketing/home/HomeRoot.tsx";
+
+/**
+ * Account first, store second (docs/SIGNUP-FLOW-PLAN.md). Email, then sign in or create the account, then the owner's stores
+ * or a brand new store with a placeholder name. Offer, payment and the one-question step slot in before the final redirect.
+ */
+
+type Screen = "email" | "signin" | "create" | "stores" | "creating";
+type StoreState = "active" | "trial" | "inactive";
+interface OwnerStores {
+  name: string;
+  email: string;
+  adminUrl: string;
+  stores: Array<{ tenantId: string; name: string; slug: string; state: StoreState }>;
+}
+
+const STATE_LABEL: Record<StoreState, string> = { active: "Active", trial: "On trial", inactive: "Inactive" };
+
+/** The store admin app next to this site (admin.<root>), or the dev server locally. */
+function adminBase(): string {
+  const { protocol, hostname } = window.location;
+  return hostname === "localhost" || hostname === "127.0.0.1" ? `${protocol}//${hostname}:5173` : `${protocol}//admin.${hostname.replace(/^www\./, "")}`;
+}
+
+async function postJson(path: string, body: unknown): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  const res = await fetch(path, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  return { ok: res.ok, status: res.status, data: (await res.json().catch(() => ({}))) as Record<string, unknown> };
+}
+
+function Steps({ screen }: { screen: Screen }) {
+  const at = screen === "email" || screen === "signin" || screen === "create" ? 1 : 2;
+  return (
+    <ol className="gs-steps" aria-label="Progress">
+      <li aria-current={at === 1 ? "step" : undefined} className={at >= 1 ? "on" : ""}>Account</li>
+      <li aria-current={at === 2 ? "step" : undefined} className={at >= 2 ? "on" : ""}>Your store</li>
+    </ol>
+  );
+}
+
+function GetStartedFlow() {
+  const [screen, setScreen] = useState<Screen>("email");
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [owner, setOwner] = useState<OwnerStores | null>(null);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileNonce, setTurnstileNonce] = useState(0);
+  const [googleOn, setGoogleOn] = useState(false);
+  const googleButtonRef = useRef<HTMLDivElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  useUserInvalidAria(formRef);
+
+  useEffect(() => {
+    fetch("/api/saas/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cfg: { turnstileSiteKey?: string | null } | null) => setTurnstileSiteKey(cfg?.turnstileSiteKey ?? null))
+      .catch(() => setTurnstileSiteKey(null));
+  }, []);
+
+  // Someone who is already signed in skips straight to their stores.
+  useEffect(() => {
+    void loadOwner().then((o) => {
+      if (o) void afterSignIn(o);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function loadOwner(): Promise<OwnerStores | null> {
+    try {
+      const res = await fetch("/api/saas/account/stores", { credentials: "include" });
+      return res.ok ? ((await res.json()) as OwnerStores) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Signed in: show the stores they have, or make the first one at once. */
+  async function afterSignIn(known?: OwnerStores) {
+    const o = known ?? (await loadOwner());
+    if (!o) {
+      setError("You are signed in, but we could not load your account. Please refresh the page.");
+      return;
+    }
+    setOwner(o);
+    if (o.stores.length === 0) await createStore(o);
+    else setScreen("stores");
+  }
+
+  async function createStore(o: OwnerStores | null = owner) {
+    setError(null);
+    setScreen("creating");
+    const res = await postJson("/api/saas/store/create", {});
+    if (!res.ok) {
+      setError(typeof res.data.error === "string" ? res.data.error : "We could not create your store. Please try again.");
+      setScreen(o && o.stores.length > 0 ? "stores" : "email");
+      return;
+    }
+    const adminUrl = typeof res.data.adminUrl === "string" ? res.data.adminUrl : (o?.adminUrl ?? "");
+    const target = new URL("/", adminUrl);
+    target.searchParams.set("store", String(res.data.slug));
+    window.location.assign(target);
+  }
+
+  async function onEmail(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    const res = await postJson("/api/saas/account/check", { email: email.trim() });
+    setBusy(false);
+    if (!res.ok) {
+      setError(typeof res.data.error === "string" ? res.data.error : "Something went wrong. Please try again.");
+      return;
+    }
+    setPassword("");
+    if (res.data.exists) {
+      setNotice("You already have an account with this email. Sign in to continue.");
+      setScreen("signin");
+    } else {
+      setScreen("create");
+    }
+  }
+
+  async function signInWithPassword(addr: string, pw: string): Promise<boolean> {
+    const res = await postJson("/api/auth/sign-in/email", { email: addr, password: pw });
+    if (res.data.twoFactorRedirect) {
+      setError("This account uses two-step verification. Sign in on the store admin to continue.");
+      return false;
+    }
+    if (!res.ok) {
+      setError(res.status === 429 ? "Too many attempts. Please wait a few minutes and try again." : "Incorrect email or password.");
+      return false;
+    }
+    return true;
+  }
+
+  async function onSignIn(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const ok = await signInWithPassword(email.trim(), password);
+    if (ok) await afterSignIn();
+    setBusy(false);
+  }
+
+  async function onCreate(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const res = await postJson("/api/saas/account/create", { email: email.trim(), name: name.trim() || undefined, password, turnstileToken: turnstileToken ?? undefined });
+    if (res.status === 409) {
+      // The email got an account in the meantime (or the check was skipped): send them to sign in, never a dead end.
+      setNotice("You already have an account with this email. Sign in to continue.");
+      setScreen("signin");
+      setBusy(false);
+      return;
+    }
+    if (!res.ok) {
+      setError(typeof res.data.error === "string" ? res.data.error : "We could not create your account. Please try again.");
+      setTurnstileToken(null);
+      setTurnstileNonce((n) => n + 1);
+      setBusy(false);
+      return;
+    }
+    const ok = await signInWithPassword(email.trim(), password);
+    if (ok) await afterSignIn();
+    setBusy(false);
+  }
+
+  // Google: one button for both. The ticket proves the email; an existing account just signs in, a new one is created first.
+  useEffect(() => {
+    if (screen !== "email" && screen !== "signin" && screen !== "create") return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const cfg = (await fetch("/api/saas/google-signin").then((r) => (r.ok ? r.json() : null))) as { enabled?: boolean; clientId?: string | null; signupAllowed?: boolean } | null;
+        if (cancelled || !cfg?.enabled || !cfg.signupAllowed || !cfg.clientId) return;
+        const clientId = cfg.clientId;
+        const { nonce } = (await fetch("/api/saas/google/nonce").then((r) => r.json())) as { nonce: string };
+        await loadGoogleScript();
+        if (cancelled || !googleButtonRef.current) return;
+        setGoogleOn(true);
+        window.google?.accounts.id.initialize({
+          client_id: clientId,
+          nonce,
+          use_fedcm_for_prompt: true,
+          callback: async (resp: { credential?: string }) => {
+            if (!resp.credential) return;
+            setBusy(true);
+            setError(null);
+            const verified = await postJson("/api/saas/google/verify", { idToken: resp.credential, nonce });
+            if (!verified.ok || typeof verified.data.ticket !== "string") {
+              setError(typeof verified.data.error === "string" ? verified.data.error : "Google could not be verified. Please try again.");
+              setBusy(false);
+              return;
+            }
+            const googleEmail = String(verified.data.email ?? "");
+            const exists = await postJson("/api/saas/account/check", { email: googleEmail });
+            if (exists.ok && !exists.data.exists) {
+              const made = await postJson("/api/saas/account/create", { googleTicket: verified.data.ticket, email: googleEmail });
+              if (!made.ok && made.status !== 409) {
+                setError(typeof made.data.error === "string" ? made.data.error : "We could not create your account.");
+                setBusy(false);
+                return;
+              }
+            }
+            const signed = await postJson("/api/auth/one-tap/callback", { idToken: resp.credential });
+            if (!signed.ok) {
+              setError("Google sign-in did not work. Use your email and password instead.");
+              setBusy(false);
+              return;
+            }
+            await afterSignIn();
+            setBusy(false);
+          },
+        });
+        window.google?.accounts.id.renderButton(googleButtonRef.current, { theme: "outline", size: "large", text: "continue_with", width: 320 });
+      } catch {
+        /* the email form always works */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [screen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const securityCheck =
+    screen === "create" && turnstileSiteKey ? (
+      <div className="flex justify-center">
+        <TurnstileWidget key={turnstileNonce} siteKey={turnstileSiteKey} onToken={setTurnstileToken} onFailure={() => setError("The security check could not load. Refresh the page and try again.")} />
+      </div>
+    ) : null;
+
+  return (
+    <div className="gs-wrap">
+      <aside className="gs-aside" aria-label="What you get">
+        <p className="gs-eyebrow">Brand Sewa</p>
+        <h1 className="gs-title">Your online store, live today.</h1>
+        <ul className="gs-points">
+          <li>Start with a free trial. No card needed to look around.</li>
+          <li>Cash on delivery, UPI and cards for your customers.</li>
+          <li>GST-ready invoices and shipping built for India.</li>
+        </ul>
+      </aside>
+
+      <section className="gs-card" aria-live="polite">
+        {screen !== "creating" ? <Steps screen={screen} /> : null}
+
+        {error ? (
+          <div className="bm-alert mb-4 p-3 text-sm" role="alert">
+            {error}
+          </div>
+        ) : null}
+        {notice && !error ? (
+          <p className="gs-notice" role="status">
+            {notice}
+          </p>
+        ) : null}
+
+        {screen === "email" ? (
+          <form ref={formRef} onSubmit={onEmail} className="space-y-4" aria-labelledby="gs-h">
+            <div>
+              <h2 id="gs-h" className="gs-h">Create your account</h2>
+              <p className="bm-dim text-sm">Enter your email. If you already have an account we will take you to sign in.</p>
+            </div>
+            <div>
+              <label className="bm-label" htmlFor="gs-email">Email address</label>
+              <input id="gs-email" name="email" type="email" autoComplete="username" spellCheck={false} enterKeyHint="next" required className="bm-input" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+            </div>
+            <button type="submit" className="bm-pill w-full" disabled={busy}>{busy ? "Checking..." : "Continue with email"}</button>
+            {googleOn ? <p className="bm-dim text-center text-xs">or continue with</p> : null}
+            <div ref={googleButtonRef} className="flex justify-center" />
+            <p className="bm-dim text-center text-sm">
+              Already have an account?{" "}
+              <button type="button" className="gs-link" onClick={() => { setError(null); setNotice(null); setScreen("signin"); }}>Sign in</button>
+            </p>
+          </form>
+        ) : null}
+
+        {screen === "signin" ? (
+          <form ref={formRef} onSubmit={onSignIn} className="space-y-4" aria-labelledby="gs-h">
+            <div>
+              <h2 id="gs-h" className="gs-h">Sign in</h2>
+              <p className="bm-dim text-sm">Welcome back. Use the email and password of your Brand Sewa account.</p>
+            </div>
+            <div>
+              <label className="bm-label" htmlFor="gs-email-si">Email address</label>
+              <input id="gs-email-si" name="email" type="email" autoComplete="username" spellCheck={false} enterKeyHint="next" required className="bm-input" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+            <div>
+              <label className="bm-label" htmlFor="gs-password-si">Password</label>
+              <div className="gs-pw">
+                <input id="gs-password-si" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" enterKeyHint="done" required className="bm-input" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus={Boolean(email)} />
+                <button type="button" className="gs-show" onClick={() => setShowPassword((v) => !v)} aria-pressed={showPassword}>{showPassword ? "Hide" : "Show"}</button>
+              </div>
+              <p className="mt-1 text-xs"><a className="gs-link" href={`${adminBase()}/forgot-password`}>Forgot password?</a></p>
+            </div>
+            <button type="submit" className="bm-pill w-full" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
+            {googleOn ? <p className="bm-dim text-center text-xs">or continue with</p> : null}
+            <div ref={googleButtonRef} className="flex justify-center" />
+            <p className="bm-dim text-center text-sm">
+              New here?{" "}
+              <button type="button" className="gs-link" onClick={() => { setError(null); setNotice(null); setScreen("email"); }}>Create account</button>
+            </p>
+          </form>
+        ) : null}
+
+        {screen === "create" ? (
+          <form ref={formRef} onSubmit={onCreate} className="space-y-4" aria-labelledby="gs-h">
+            <div>
+              <h2 id="gs-h" className="gs-h">Set up your account</h2>
+              <p className="bm-dim text-sm">No account found for <strong>{email}</strong>. Add your name and a password to create one.</p>
+            </div>
+            <div>
+              <label className="bm-label" htmlFor="gs-name">Your name</label>
+              <input id="gs-name" name="name" type="text" autoComplete="name" enterKeyHint="next" required className="bm-input" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+            </div>
+            <div>
+              <label className="bm-label" htmlFor="gs-password">Password</label>
+              <div className="gs-pw">
+                <input id="gs-password" name="new-password" type={showPassword ? "text" : "password"} autoComplete="new-password" enterKeyHint="done" minLength={10} required className="bm-input" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <button type="button" className="gs-show" onClick={() => setShowPassword((v) => !v)} aria-pressed={showPassword}>{showPassword ? "Hide" : "Show"}</button>
+              </div>
+              <p className="bm-dim mt-1 text-xs">At least 10 characters.</p>
+            </div>
+            {securityCheck}
+            <button type="submit" className="bm-pill w-full" disabled={busy || (turnstileSiteKey !== null && !turnstileToken)}>{busy ? "Creating..." : "Create account"}</button>
+            {googleOn ? <p className="bm-dim text-center text-xs">or sign up with</p> : null}
+            <div ref={googleButtonRef} className="flex justify-center" />
+            <p className="bm-dim text-center text-xs">
+              By creating an account you agree to our <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy policy</Link>.
+            </p>
+            <p className="bm-dim text-center text-sm">
+              <button type="button" className="gs-link" onClick={() => { setError(null); setScreen("email"); }}>Use a different email</button>
+            </p>
+          </form>
+        ) : null}
+
+        {screen === "stores" && owner ? (
+          <div className="space-y-4">
+            <div>
+              <h2 className="gs-h">Welcome back{owner.name ? `, ${owner.name.split(" ")[0]}` : ""}</h2>
+              <p className="bm-dim text-sm">Choose a store or create a new one.</p>
+            </div>
+            <ul className="gs-stores">
+              <li>
+                <button type="button" className="gs-store gs-store-new" onClick={() => void createStore()}>
+                  <span className="gs-plus" aria-hidden="true">+</span>
+                  <span><strong>Create a new store</strong><small>Start another store on the same account</small></span>
+                </button>
+              </li>
+              {owner.stores.map((s) => (
+                <li key={s.tenantId}>
+                  <a className="gs-store" href={`${owner.adminUrl}/?store=${encodeURIComponent(s.slug)}`}>
+                    <span className="gs-initial" aria-hidden="true">{s.name.slice(0, 2).toUpperCase()}</span>
+                    <span><strong>{s.name}</strong><small>{s.slug}.bcom.si</small></span>
+                    <span className={`gs-badge gs-${s.state}`}>{STATE_LABEL[s.state]}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {screen === "creating" ? (
+          <div className="py-10 text-center" role="status">
+            <div className="gs-spin" aria-hidden="true" />
+            <h2 className="gs-h mt-4">Setting up your store</h2>
+            <p className="bm-dim text-sm">This takes a few seconds.</p>
+          </div>
+        ) : null}
+      </section>
+    </div>
+  );
+}
+
+export default function GetStartedPage() {
+  return (
+    <HomeRoot>
+      <header className="gs-top">
+        <Link href="/" className="gs-brand">Brand Sewa</Link>
+        <Link href="/pricing" className="gs-toplink">Pricing</Link>
+      </header>
+      <main id="main" className="gs-main">
+        <Suspense fallback={<div className="bm-dim p-12 text-center">Loading...</div>}>
+          <GetStartedFlow />
+        </Suspense>
+      </main>
+      <style>{CSS}</style>
+    </HomeRoot>
+  );
+}
+
+const CSS = `
+.gs-top{display:flex;justify-content:space-between;align-items:center;padding:1rem clamp(1rem,4vw,2.5rem)}
+.gs-brand{font-weight:700;letter-spacing:.01em;color:inherit;text-decoration:none}
+.gs-toplink{color:inherit;opacity:.7;font-size:.9rem}
+.gs-main{min-height:calc(100svh - 4rem);display:grid;align-items:center;padding:1rem clamp(1rem,4vw,2.5rem) 3rem}
+.gs-wrap{display:grid;gap:2.5rem;max-width:76rem;margin:0 auto;width:100%;grid-template-columns:1fr}
+@media (min-width:56rem){.gs-wrap{grid-template-columns:2fr 3fr;align-items:center;gap:4rem}}
+.gs-aside{order:2}
+@media (min-width:56rem){.gs-aside{order:1}}
+.gs-eyebrow{font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;opacity:.6;margin:0 0 .75rem}
+.gs-title{font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.08;margin:0 0 1.25rem;font-weight:700}
+.gs-points{list-style:none;padding:0;margin:0;display:grid;gap:.75rem;opacity:.85}
+.gs-points li{padding-left:1.6rem;position:relative}
+.gs-points li::before{content:"";position:absolute;left:0;top:.45em;width:.8rem;height:.8rem;border-radius:50%;background:var(--ok,#2a9d6b)}
+.gs-card{order:1;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:1.25rem;padding:1.5rem;background:color-mix(in srgb,currentColor 3%,transparent)}
+@media (min-width:56rem){.gs-card{order:2;padding:2.5rem clamp(1.5rem,5vw,4rem)}}
+.gs-card>*{max-width:30rem;margin-inline:auto}
+.gs-steps{display:flex;gap:.5rem;list-style:none;padding:0;margin:0 0 1.25rem;font-size:.75rem}
+.gs-steps li{flex:1;padding-top:.5rem;border-top:3px solid color-mix(in srgb,currentColor 15%,transparent);opacity:.6}
+.gs-steps li.on{border-color:currentColor;opacity:1;font-weight:600}
+.gs-h{font-size:1.4rem;font-weight:650;margin:0 0 .25rem}
+.gs-link{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
+.gs-notice{margin:0 0 1rem;padding:.7rem .9rem;border-radius:.7rem;font-size:.9rem;background:color-mix(in srgb,var(--ok,#2a9d6b) 14%,transparent)}
+.gs-pw{position:relative}
+.gs-pw .bm-input{padding-right:4rem}
+.gs-show{position:absolute;inset-block:0;right:0;width:4rem;background:none;border:0;color:inherit;opacity:.7;cursor:pointer;font-size:.8rem}
+.gs-stores{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
+.gs-store{display:flex;align-items:center;gap:.8rem;width:100%;padding:.8rem;border-radius:.9rem;border:1px solid color-mix(in srgb,currentColor 14%,transparent);background:none;color:inherit;text-decoration:none;text-align:left;cursor:pointer;font:inherit}
+.gs-store:hover,.gs-store:focus-visible{border-color:currentColor}
+.gs-store span:nth-child(2){flex:1;display:grid}
+.gs-store small{opacity:.65}
+.gs-initial,.gs-plus{display:grid;place-items:center;width:2.4rem;height:2.4rem;border-radius:.7rem;background:color-mix(in srgb,currentColor 10%,transparent);font-weight:700;font-size:.85rem}
+.gs-plus{border:1.5px dashed currentColor;background:none;font-size:1.3rem;font-weight:500}
+.gs-badge{font-size:.72rem;padding:.2rem .55rem;border-radius:999px;background:color-mix(in srgb,currentColor 10%,transparent)}
+.gs-active{background:color-mix(in srgb,var(--ok,#2a9d6b) 20%,transparent)}
+.gs-inactive{background:color-mix(in srgb,var(--bad,#c0392b) 18%,transparent)}
+.gs-spin{width:2rem;height:2rem;margin:0 auto;border-radius:50%;border:3px solid color-mix(in srgb,currentColor 20%,transparent);border-top-color:currentColor;animation:gs-r .8s linear infinite}
+@keyframes gs-r{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.gs-spin{animation:none}}
+`;
