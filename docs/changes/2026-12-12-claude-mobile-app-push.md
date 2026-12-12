@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-12
 - **Agent:** claude
-- **Branch:** `feat/mobile-app-push` (PR open)
+- **Branch:** `feat/mobile-app-push` (merged in #409, aa1eedd8; live 2026-12-12)
 - **Area:** db, contracts, domain, web, worker, admin, infra
 - **Type:** feature
 - **Supersedes:** none
