@@ -160,7 +160,7 @@ function HomePage() {
       description: "Keep your store running after the free trial. Cancel anytime.",
       icon: Rocket,
       completed: Boolean(steps.plan_active),
-      href: "/settings/plan-and-billing",
+      href: "/choose-plan",
       actionText: "Choose plan",
     },
     {

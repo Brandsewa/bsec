@@ -2009,6 +2009,7 @@ export const PlanAndBillingView = z.object({
     hasSubscription: z.boolean(),
     authorized: z.boolean(),
     intro: z.object({ pricePaise: z.number().int(), endsAt: z.string(), nextPlanName: z.string(), nextPlanPricePaise: z.number().int() }).nullable(),
+    lapse: z.object({ pauseAt: z.string(), paused: z.boolean() }).nullable(),
     activationRequired: z.boolean(),
     phoneOnFile: z.boolean(),
     firstChargeAt: z.string().nullable(),
@@ -5627,8 +5628,6 @@ export const adminContract = {
           phone: z.string().max(20).optional(),
           /** Where Cashfree returns the owner after authorising (platform domains and localhost only; others are ignored). */
           returnUrl: z.string().max(300).optional(),
-          /** Take the introductory offer (flat price for the first months, then the plan): two Razorpay subscriptions. */
-          intro: z.boolean().optional(),
         }),
       )
       .output(
@@ -5637,23 +5636,10 @@ export const adminContract = {
           checkoutUrl: z.string().nullable(),
           /** Razorpay: what the admin app needs to open Razorpay's checkout window on the page (the key id is public). */
           razorpayCheckout: z.object({ keyId: z.string(), subscriptionId: z.string() }).nullable(),
-          /** Introductory offer: the second Razorpay subscription (the real plan) to authorise right after the first. */
-          followUpCheckout: z.object({ keyId: z.string(), subscriptionId: z.string() }).nullable(),
           /** Cashfree: a session the admin app opens with Cashfree's checkout script. */
           checkoutSession: z.object({ gateway: z.literal("cashfree"), sessionId: z.string(), mode: z.enum(["test", "live"]) }).nullable(),
           firstChargeAt: z.string().nullable(),
           testMode: z.boolean(),
-        }),
-      ),
-    introOffer: oc
-      .route({ method: "GET", path: "/admin/plan-and-billing/intro-offer" })
-      .output(
-        z.object({
-          available: z.boolean(),
-          reason: z.string().nullable(),
-          months: z.number().int(),
-          pricePaise: z.number().int(),
-          firstChargeAt: z.string().nullable(),
         }),
       ),
     cancelSubscription: oc

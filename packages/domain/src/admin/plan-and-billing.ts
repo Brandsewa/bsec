@@ -2,9 +2,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { schema, withTenant, QUEUE_NAMES } from "@bs/db";
 import { SaasNotConfiguredError, saasDb, type Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
-import { addMonthsUnix, cancelTenantSubscription, changeTenantPlan, reconcileCashfreeSubscription, reconcileRazorpaySubscription, resolveBillingProvider, resolveSellableRazorpayPlanId } from "../saas/billing.ts";
-import { findIntroRazorpayPlanId } from "../platform/billing-plans.ts";
-import { loadIntroOffer, loadPlatformBillingCredentials, resolveBillingGateways, type BillingProviderId } from "../platform/billing-settings.ts";
+import { cancelTenantSubscription, changeTenantPlan, reconcileCashfreeSubscription, reconcileRazorpaySubscription, resolveBillingProvider } from "../saas/billing.ts";
+import { loadGraceDays, loadPlatformBillingCredentials, resolveBillingGateways, type BillingProviderId } from "../platform/billing-settings.ts";
 import { listPublicPlans, listPublicPlanCompare } from "../saas/signup.ts";
 import { resolveEffectiveQuota, DEFAULT_TIER_TABLE, type PlanQuotaKey } from "../system/quotas.ts";
 
@@ -58,6 +57,8 @@ export interface PlanAndBillingView {
     authorized: boolean;
     /** An introductory offer in progress: the flat price until `endsAt`, then the plan chosen (null when none). */
     intro: { pricePaise: number; endsAt: string; nextPlanName: string; nextPlanPricePaise: number } | null;
+    /** A free trial that ended with no plan: when the storefront pauses (`paused` once it has). Null otherwise. */
+    lapse: { pauseAt: string; paused: boolean } | null;
     /** The store has no paid plan and no trial left (created by Super Admin, or its trial ended unpaid): it should choose a plan and pay. */
     activationRequired: boolean;
     /** The owner's account already has a phone number, so the payment form need not ask for one. */
@@ -320,6 +321,19 @@ export async function getPlanAndBilling(
     const [next] = await db.select({ name: schema.plans.name, price: schema.plans.priceMonthlyPaise }).from(schema.plans).where(eq(schema.plans.code, sub.introNextPlanCode)).limit(1);
     if (next && sub.introEndsAt.getTime() > Date.now()) introView = { pricePaise: sub.introPricePaise, endsAt: sub.introEndsAt.toISOString(), nextPlanName: next.name, nextPlanPricePaise: next.price };
   }
+  // After the trial the storefront stays online for the grace period, then pauses until a plan is paid.
+  let lapse: { pauseAt: string; paused: boolean } | null = null;
+  if (sub?.status === "past_due" && sub.paymentRequired) {
+    const since = sub.pastDueSince ?? sub.currentPeriodEnd ?? new Date();
+    let graceDays = 7;
+    try {
+      graceDays = (await loadGraceDays(saasDb(rt))) ?? 7;
+    } catch {
+      // Where the self-service role is not configured (local dev, tests) the default applies.
+    }
+    const [tenant] = await db.select({ status: schema.tenants.status }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId)).limit(1);
+    lapse = { pauseAt: new Date(since.getTime() + graceDays * 24 * 60 * 60 * 1000).toISOString(), paused: tenant?.status === "suspended" };
+  }
   return {
     plan: planView,
     usage,
@@ -338,6 +352,7 @@ export async function getPlanAndBilling(
       firstPaymentCoupon: await firstPaymentCoupon(rt, ctx.tenantId),
       cancelAt: sub?.cancelAt?.toISOString() ?? null,
       intro: introView,
+      lapse,
     },
     openPlanChangeRequest,
   };
@@ -647,12 +662,10 @@ const MIN_START_AHEAD_MS = 15 * 60 * 1000;
 export async function subscribeToPlan(
   rt: Runtime,
   ctx: TenantContext,
-  input: { planCode: string; interval: "monthly" | "yearly"; phone?: string | undefined; returnUrl?: string | undefined; intro?: boolean | undefined },
+  input: { planCode: string; interval: "monthly" | "yearly"; phone?: string | undefined; returnUrl?: string | undefined},
 ): Promise<{
   checkoutUrl: string | null;
   razorpayCheckout: { keyId: string; subscriptionId: string } | null;
-  /** Introductory offer only: the second Razorpay subscription (the real plan) the owner authorises right after the first. */
-  followUpCheckout: { keyId: string; subscriptionId: string } | null;
   checkoutSession: { gateway: "cashfree"; sessionId: string; mode: "test" | "live" } | null;
   firstChargeAt: string | null;
   testMode: boolean;
@@ -712,14 +725,6 @@ export async function subscribeToPlan(
     }
   }
 
-  // Introductory offer: a flat price for the first months, then the plan. Two Razorpay subscriptions, both authorised now.
-  const introOffer = input.intro ? await loadIntroOffer(saasDb(rt)) : null;
-  if (input.intro) {
-    const availability = await introAvailability(rt, ctx.tenantId, isGlobalMerchant, input.interval);
-    if (!introOffer?.enabled || availability) throw new Error(`Bad Request: ${availability ?? "the introductory offer is not available"}`);
-  }
-  let followUp: { keyId: string; subscriptionId: string } | null = null;
-
   // Try the primary gateway; if it cannot create the payment (off, no keys, its API refuses, no plan synced for it), try the
   // backup. Only one gateway ever ends up holding the subscription: a failed attempt creates nothing on our side.
   let res: Awaited<ReturnType<typeof changeTenantPlan>> | undefined;
@@ -732,36 +737,7 @@ export async function subscribeToPlan(
       lastError = new Error("Bad Request: a phone number is required to set up automatic payment (10 digits).");
       continue;
     }
-    let queuedId: string | null = null;
     try {
-      let introPlanId: string | undefined;
-      if (introOffer) {
-        // Both subscriptions are Razorpay's; a backup gateway cannot hold the offer.
-        if (candidate.provider !== "razorpay") {
-          lastError = new Error("Bad Request: the introductory offer needs Razorpay.");
-          continue;
-        }
-        const [planRow] = await db.select().from(schema.plans).where(eq(schema.plans.code, input.planCode)).limit(1);
-        if (!planRow) throw new Error(`Not Found: plan '${input.planCode}'`);
-        const realPlanId = await resolveSellableRazorpayPlanId(saasDb(rt), planRow, "monthly", candidate.mode === "live" ? "live" : "test");
-        if (!realPlanId) throw new Error(`Bad Request: plan '${planRow.code}' has no Razorpay plan yet. Sync the plans in Super Admin first.`);
-        const foundIntroPlan = await findIntroRazorpayPlanId(saasDb(rt), candidate.mode === "live" ? "live" : "test", introOffer.pricePaise);
-        if (!foundIntroPlan) throw new Error("Bad Request: the introductory plan is not set up at Razorpay yet. Sync the plans in Super Admin first.");
-        introPlanId = foundIntroPlan;
-        // The real plan's subscription starts when the intro months end. It is created first: if it fails nothing else exists yet.
-        const second = await (await resolveBillingProvider(saasDb(rt), "razorpay")).createSubscription({
-          planCode: input.planCode,
-          interval: "monthly",
-          customerEmail: owner.email,
-          ...(owner.name ? { customerName: owner.name } : {}),
-          tenantId: ctx.tenantId,
-          planId: realPlanId,
-          startAt: addMonthsUnix(startAtMs || Date.now(), introOffer.months),
-          notes: { intro_followup: "1" },
-        });
-        queuedId = second.providerSubscriptionId;
-        followUp = { keyId: candidate.keyId, subscriptionId: queuedId };
-      }
       res = await changeTenantPlan(rt, {
         tenantId: ctx.tenantId,
         planCode: input.planCode,
@@ -776,29 +752,15 @@ export async function subscribeToPlan(
         ...(firstPaymentPaise > 0 ? { firstPaymentPaise } : {}),
         provider: await resolveBillingProvider(saasDb(rt), candidate.provider as BillingProviderId),
         currency: isGlobalMerchant ? "USD" : "INR",
-        ...(introOffer && introPlanId ? { razorpayPlanIdOverride: introPlanId, totalCount: introOffer.months, queuedProviderSubscriptionId: queuedId } : {}),
       });
       creds = candidate;
       break;
     } catch (e) {
-      followUp = null;
-      if (queuedId) {
-        // The first subscription failed after the second existed: take the second back so nothing is left charging.
-        await (await resolveBillingProvider(saasDb(rt), "razorpay")).cancelSubscription(queuedId, { atCycleEnd: false }).catch(() => undefined);
-      }
       lastError = e;
       console.error(`[billing] ${candidate.provider} could not start the subscription${gateways.length > 1 ? "; trying the backup gateway" : ""}`, e instanceof Error ? e.message : e);
     }
   }
   if (!res || !creds) throw lastError instanceof Error ? lastError : new Error("Bad Request: online plan payment is not available yet. Request a plan change instead.");
-
-  if (introOffer && followUp) {
-    // The billing page and the sidebar card explain the offer from these.
-    await saasDb(rt)
-      .update(schema.subscriptions)
-      .set({ introPricePaise: introOffer.pricePaise, introEndsAt: new Date(addMonthsUnix(startAtMs || Date.now(), introOffer.months) * 1000), introNextPlanCode: input.planCode, updatedAt: new Date() })
-      .where(eq(schema.subscriptions.tenantId, ctx.tenantId));
-  }
 
   await withTenant(db, ctx.tenantId, async (tx) => {
     await tx.insert(schema.auditLogs).values({
@@ -816,60 +778,9 @@ export async function subscribeToPlan(
     checkoutUrl: res.shortUrl ?? null,
     // Razorpay's checkout window opens on the page with the subscription id; the key id is public. The secret never leaves the server.
     razorpayCheckout: creds.provider === "razorpay" && res.providerSubscriptionId ? { keyId: creds.keyId, subscriptionId: res.providerSubscriptionId } : null,
-    followUpCheckout: followUp,
     checkoutSession: res.checkoutSession ? { gateway: "cashfree", ...res.checkoutSession } : null,
     firstChargeAt: startAtMs ? new Date(startAtMs).toISOString() : null, testMode: creds.mode !== "live",
   };
-}
-
-/**
- * Why the introductory offer cannot be taken by this store right now, or null when it can: India only (for now), monthly billing, a store
- * that has never paid, and no free-months promotion or percent coupon already on it.
- */
-async function introAvailability(rt: Runtime, tenantId: string, isGlobalMerchant: boolean, interval: "monthly" | "yearly"): Promise<string | null> {
-  const [existing] = await rt._db.db
-    .select({ authorizedAt: schema.subscriptions.authorizedAt, queued: schema.subscriptions.queuedProviderSubscriptionId })
-    .from(schema.subscriptions)
-    .where(eq(schema.subscriptions.tenantId, tenantId))
-    .orderBy(desc(schema.subscriptions.createdAt))
-    .limit(1);
-  if (existing?.authorizedAt || existing?.queued) return "automatic payment is already set up for this store";
-  if (isGlobalMerchant) return "the introductory offer is only for stores in India for now";
-  if (interval !== "monthly") return "the introductory offer is for monthly billing";
-  const sdb = saasDb(rt);
-  const [paid] = await sdb.select({ id: schema.platformInvoices.id }).from(schema.platformInvoices).where(and(eq(schema.platformInvoices.tenantId, tenantId), sql`${schema.platformInvoices.amountPaise} > 0`)).limit(1);
-  if (paid) return "the introductory offer is only for a store's first payment";
-  const [promo] = await sdb
-    .select({ id: schema.tenantPromotions.id })
-    .from(schema.tenantPromotions)
-    .where(and(eq(schema.tenantPromotions.tenantId, tenantId), eq(schema.tenantPromotions.status, "active"), sql`${schema.tenantPromotions.endsAt} > now()`))
-    .limit(1);
-  if (promo) return "this store already has a promotion";
-  return null;
-}
-
-export interface IntroOfferView {
-  /** True when this store can take the offer now. */
-  available: boolean;
-  reason: string | null;
-  months: number;
-  pricePaise: number;
-  /** When the free trial ends (the first intro charge date); null when there is no trial running. */
-  firstChargeAt: string | null;
-}
-
-/** What the offer screen shows: the intro price and months from Super Admin, and whether this store can take it. */
-export async function getIntroOffer(rt: Runtime, ctx: TenantContext): Promise<IntroOfferView> {
-  assertPermission(ctx, "billing.read");
-  const db = rt._db.db;
-  // The billing settings row holds gateway secrets, so only the self-service pool (app_saas) may read it.
-  const offer = await loadIntroOffer(saasDb(rt));
-  const [tenantRow] = await db.select({ country: schema.tenants.country }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId)).limit(1);
-  const isGlobal = Boolean(tenantRow?.country && tenantRow.country !== "IN");
-  const [sub] = await db.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, ctx.tenantId)).orderBy(desc(schema.subscriptions.createdAt)).limit(1);
-  const reason = !offer.enabled ? "the offer is not on" : await introAvailability(rt, ctx.tenantId, isGlobal, "monthly");
-  const trialEnd = sub?.status === "trialing" && sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() > Date.now() ? sub.currentPeriodEnd.toISOString() : null;
-  return { available: offer.enabled && !reason, reason, months: offer.months, pricePaise: offer.pricePaise, firstChargeAt: trialEnd };
 }
 
 /** Cancels the store's paid subscription at the end of the paid period (billing B3). Owner only. */

@@ -130,3 +130,7 @@ Built as chosen (B4). Flow: after the store is created, `/get-started` sends the
 - **Promo code:** a collapsible "Have a promo code?" on the "About your store" step, checked before the store is created (a bad code never creates a half store). A store with a promotion does not get the intro offer (rule in section 12).
 - **Signup leads:** the email step saves a lead (Super Admin > Signups) and store creation marks it `store_created`.
 - **Left as they were:** `/api/saas/signup`, `/api/saas/lead`, `/api/saas/subdomain/*` (the e2e suite and the address checker use them); the page-builder's stored "/signup" button links keep working through the redirect; block default hrefs still say "/signup" (harmless, redirected).
+
+## 14. Introductory offer withdrawn, billing simplified (owner decision 2026-12-12)
+
+Sections 4, 11 and 12 describe the offer that was built and then removed. Billing is now: free trial (7 days now, set in Super Admin), then a plan. Discounts such as "99 rupees for 2 months" can be done later with promotion codes. At the end of a trial with no plan: the admin shows the three-plan page, the storefront stays online for the grace period (7 days), then pauses until a plan is paid. The signup step asks for store name and address (from the home page's checker or chosen there), and there is no offer screen after it.

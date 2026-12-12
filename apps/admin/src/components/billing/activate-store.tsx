@@ -10,10 +10,15 @@ import { openCashfreeCheckout } from "../../lib/cashfree-checkout.ts";
 import { openRazorpaySubscriptionCheckout } from "../../lib/razorpay-subscription-checkout.ts";
 
 /**
- * Shown instead of the dashboard to a store that signed up while the free trial was off and has not paid yet. The owner picks the
- * plan, pays, and the store opens as soon as the payment is confirmed (the gateway's signed webhook, never this page).
+ * The "choose a plan" page: three plans side by side with their details and a full comparison. Two uses:
+ *  - "blocked" (default): shown instead of the dashboard when the store needs a plan (its free trial ended, or it was created with
+ *    the trial off). The store opens as soon as the payment is confirmed (the gateway's signed webhook, never this page).
+ *  - "trial": opened by the owner during the free trial to set up payment early; the first charge waits for the trial to end.
  */
-export function ActivateStore({ storeName, onSignOut }: { storeName: string; onSignOut: () => void }) {
+export function ActivateStore({ storeName, onSignOut, mode = "blocked", onBack }: { storeName: string; onSignOut?: () => void; mode?: "blocked" | "trial"; onBack?: () => void }) {
+  const inTrial = mode === "trial";
+  const [attempted, setAttempted] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
   // The page watches the payment: the gateway confirms it by webhook, a few seconds after the payer comes back.
   const billingQuery = useQuery({ ...orpc.admin.planAndBilling.get.queryOptions(), refetchInterval: 4000 });
   const plansQuery = useQuery(orpc.admin.planAndBilling.availablePlans.queryOptions());
@@ -28,6 +33,7 @@ export function ActivateStore({ storeName, onSignOut }: { storeName: string; onS
     return q.get("PayerID") ? "approved" : "cancelled";
   });
   const [retrying, setRetrying] = useState(false);
+  const compareQuery = useQuery({ ...orpc.admin.planAndBilling.compare.queryOptions(), enabled: compareOpen });
   useEffect(() => {
     if (!paypalReturn) return;
     window.history.replaceState(null, "", window.location.pathname);
@@ -38,7 +44,7 @@ export function ActivateStore({ storeName, onSignOut }: { storeName: string; onS
   const meQuery = useQuery({ queryKey: ["me", "activation"], queryFn: fetchMe, refetchInterval: 4000 });
   const stillRequired = meQuery.data?.stores.some((s) => s.paymentRequired) ?? true;
   // Once the payment is confirmed, say so for a moment before opening the store.
-  const opening = Boolean(meQuery.data) && !stillRequired;
+  const opening = inTrial ? attempted && Boolean(billingQuery.data?.billing.authorized) : Boolean(meQuery.data) && !stillRequired;
   useEffect(() => {
     if (!opening) return;
     const t = window.setTimeout(() => window.location.assign("/"), 2500);
@@ -64,7 +70,11 @@ export function ActivateStore({ storeName, onSignOut }: { storeName: string; onS
   const needsPhone = isCashfree && !billing?.phoneOnFile;
   // The payment failed when PayPal declined it after the payer came back: the subscription turns past due.
   const failed = paypalReturn === "approved" && !retrying && billingQuery.data?.plan?.status === "past_due";
-  const confirming = !failed && (Boolean(billing?.authorized) || (paypalReturn === "approved" && !retrying));
+  const alreadySetUp = inTrial && Boolean(billing?.authorized) && !attempted;
+  const confirming = !failed && !opening && (inTrial ? attempted : Boolean(billing?.authorized) || (paypalReturn === "approved" && !retrying));
+  const lapse = billing?.lapse ?? null;
+  const pauseDate = lapse ? new Date(lapse.pauseAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }) : null;
+  const trialEnds = inTrial && billing?.firstChargeAt ? new Date(billing.firstChargeAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : null;
   const freeEnds = billing?.freePeriodEndsAt ? new Date(billing.freePeriodEndsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : null;
   const coupon = billing?.firstPaymentCoupon;
   // Same fallback as the server (changeTenantPlan): a plan with no USD price is charged at its rupee price / 80.
@@ -82,7 +92,7 @@ export function ActivateStore({ storeName, onSignOut }: { storeName: string; onS
     return save > 0 ? save : 0;
   })();
   const phoneMissing = needsPhone && phone.replace(/\D/g, "").length < 10;
-  const buttonLabel = freeEnds && !isPayPal ? "Verify payment method and open my store" : "Pay and open my store";
+  const buttonLabel = inTrial ? "Choose this plan" : freeEnds && !isPayPal ? "Verify payment method and open my store" : "Pay and open my store";
 
   const pay = (code: string) => {
     setPlanCode(code);
@@ -101,7 +111,8 @@ export function ActivateStore({ storeName, onSignOut }: { storeName: string; onS
             void openRazorpaySubscriptionCheckout(res.razorpayCheckout)
               .then((outcome) => {
                 if (outcome.status === "authorized") {
-                  toast.success("Payment received. Confirming it now…");
+                  setAttempted(true);
+                  toast.success(inTrial ? "Payment method approved. Confirming it now…" : "Payment received. Confirming it now…");
                   void billingQuery.refetch();
                 } else if (outcome.status === "failed") toast.error(outcome.message);
               })
@@ -127,16 +138,38 @@ export function ActivateStore({ storeName, onSignOut }: { storeName: string; onS
     <PageContainer>
       <div className="mx-auto max-w-5xl space-y-6 py-10">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold text-foreground">Activate {storeName}</h1>
-          <p className="text-sm text-muted-foreground">Your account is ready. Choose your plan and pay to open your store.</p>
+          {onBack ? (
+            <Button variant="outline" size="sm" className="mb-2" onClick={onBack}>
+              Back to dashboard
+            </Button>
+          ) : null}
+          <h1 className="text-2xl font-semibold text-foreground">
+            {inTrial ? "Choose your plan" : lapse?.paused ? `${storeName} is paused` : lapse ? "Your free trial has ended" : `Activate ${storeName}`}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {inTrial
+              ? trialEnds
+                ? `You are on your free trial. Pick a plan now and nothing is charged until ${trialEnds}.`
+                : "Pick a plan now. Your first charge happens when your free period ends."
+              : lapse?.paused
+                ? "Your storefront is paused because no plan was chosen. Choose a plan and it opens again. Your data is safe."
+                : lapse
+                  ? `Choose a plan to keep your store active. Your storefront stays online until ${pauseDate}.`
+                  : "Your account is ready. Choose your plan and pay to open your store."}
+          </p>
         </div>
 
-        {opening ? (
+        {alreadySetUp ? (
+          <div role="status" className="max-w-lg space-y-2 rounded-lg border border-border bg-card p-5 text-sm">
+            <p className="font-medium text-foreground">Automatic payment is already set up.</p>
+            <p className="text-muted-foreground">Your plan starts when the free trial ends. You can change or stop it in Settings, Plan and billing.</p>
+          </div>
+        ) : opening ? (
           <div role="status" className="max-w-lg space-y-2 rounded-lg border border-border bg-card p-5 text-sm">
             <p className="flex items-center gap-2 font-medium text-foreground">
               <CheckCircle2 className="h-5 w-5 text-emerald-500" /> Payment successful
             </p>
-            <p className="text-muted-foreground">Thank you. Opening your store now…</p>
+            <p className="text-muted-foreground">{inTrial ? "Thank you. Your plan starts when the free trial ends. Opening your dashboard…" : "Thank you. Opening your store now…"}</p>
           </div>
         ) : failed ? (
           <div role="alert" className="max-w-lg space-y-3 rounded-lg border border-border bg-card p-5 text-sm">
@@ -185,6 +218,9 @@ export function ActivateStore({ storeName, onSignOut }: { storeName: string; onS
                 ))}
               </div>
               {yearlySavePercent > 0 ? <Badge variant="secondary">Save {yearlySavePercent}% yearly</Badge> : null}
+              <Button variant="link" size="sm" className="ml-auto" aria-expanded={compareOpen} onClick={() => setCompareOpen((v) => !v)}>
+                {compareOpen ? "Hide comparison" : "Compare all features"}
+              </Button>
             </div>
 
             {needsPhone ? (
@@ -214,7 +250,7 @@ export function ActivateStore({ storeName, onSignOut }: { storeName: string; onS
                     </p>
                     <p className="min-h-4 text-xs text-muted-foreground">{off ? `then ${money(list)} / ${perUnit}. ${coupon?.percentOff}% off your first payment.` : ""}</p>
                     <ul className="mt-4 flex-1 space-y-2 text-sm text-muted-foreground">
-                      {(p.bullets ?? []).slice(0, 5).map((line) => (
+                      {(p.bullets ?? []).map((line) => (
                         <li key={line} className="flex items-start gap-2">
                           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
                           <span>{line}</span>
@@ -229,7 +265,13 @@ export function ActivateStore({ storeName, onSignOut }: { storeName: string; onS
               })}
             </div>
 
-            {freeEnds && !isPayPal ? (
+            {compareOpen ? <PlanCompareTable view={compareQuery.data} failed={compareQuery.isError} /> : null}
+
+            {inTrial ? (
+              <p className="text-xs text-muted-foreground">
+                You approve automatic payment through {payMethod}; a small refundable amount may be taken to verify it. {trialEnds ? `Your first charge is on ${trialEnds}.` : ""} You can stop it any time before then.
+              </p>
+            ) : freeEnds && !isPayPal ? (
               <p className="rounded-md border border-border bg-muted/40 p-3 text-xs text-foreground">
                 To open your store we set up automatic payment through {payMethod}; about {isUsd ? "a small amount" : money(100)} is taken to verify it and is refunded. Your coupon covers the time until {freeEnds}, so nothing else is charged now. After that you are charged the plan price every {perUnit} automatically, and you can stop it any time before then.
               </p>
@@ -243,10 +285,56 @@ export function ActivateStore({ storeName, onSignOut }: { storeName: string; onS
           </div>
         )}
 
-        <button type="button" onClick={onSignOut} className="text-xs text-muted-foreground underline underline-offset-2">
-          Sign out
-        </button>
+        {onSignOut ? (
+          <button type="button" onClick={onSignOut} className="text-xs text-muted-foreground underline underline-offset-2">
+            Sign out
+          </button>
+        ) : null}
       </div>
     </PageContainer>
+  );
+}
+
+type CompareView = { plans: Array<{ code: string; name: string }>; groups: Array<{ groupName: string; rows: Array<{ label: string; tooltip: string | null; cells: Record<string, { k: "tick" | "none" | "text" | "soon"; t?: string | undefined }> }> }> };
+
+function cellText(c: { k: "tick" | "none" | "text" | "soon"; t?: string | undefined } | undefined): string {
+  if (!c || c.k === "none") return "–";
+  if (c.k === "tick") return "✓";
+  if (c.k === "soon") return "Soon";
+  return c.t ?? "";
+}
+
+/** Every feature, plan by plan (the same comparison Super Admin edits for the pricing page). */
+function PlanCompareTable({ view, failed }: { view: CompareView | undefined; failed: boolean }) {
+  if (failed) return <p className="text-xs text-muted-foreground">The comparison could not be loaded.</p>;
+  if (!view) return <p className="text-xs text-muted-foreground">Loading comparison…</p>;
+  return (
+    <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-border">
+            <th scope="col" className="px-4 py-2 font-medium text-muted-foreground">Feature</th>
+            {view.plans.map((p) => (
+              <th scope="col" key={p.code} className="px-4 py-2 font-semibold text-foreground">{p.name}</th>
+            ))}
+          </tr>
+        </thead>
+        {view.groups.map((g) => (
+          <tbody key={g.groupName}>
+            <tr>
+              <th scope="colgroup" colSpan={view.plans.length + 1} className="bg-muted/40 px-4 py-1.5 text-xs font-semibold text-foreground">{g.groupName}</th>
+            </tr>
+            {g.rows.map((r) => (
+              <tr key={r.label} className="border-b border-border-soft last:border-0">
+                <th scope="row" className="px-4 py-2 text-left font-normal text-muted-foreground" title={r.tooltip ?? undefined}>{r.label}</th>
+                {view.plans.map((p) => (
+                  <td key={p.code} className="px-4 py-2 text-foreground">{cellText(r.cells[p.code])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
   );
 }

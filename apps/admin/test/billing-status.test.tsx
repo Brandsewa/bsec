@@ -19,12 +19,13 @@ const baseBilling = {
   freePeriodEndsAt: null,
   firstPaymentCoupon: null,
   cancelAt: null,
+  lapse: null,
 };
 const plan = (status: "trialing" | "active" | "past_due" | "cancelled", extra: Record<string, unknown> = {}) =>
   ({ code: "growth", name: "Growth", interval: "monthly", status, features: {}, limits: {}, ...extra }) as NonNullable<Props["plan"]>;
 const html = (p: Partial<Props>) =>
   renderToString(
-    React.createElement(BillingStatus, { plan: plan("trialing"), billing: baseBilling, planPricePaise: 249900, offerAvailable: false, offerPricePaise: null, offerMonths: null, isOwner: false, ...p } as Props),
+    React.createElement(BillingStatus, { plan: plan("trialing"), billing: baseBilling, planPricePaise: 249900, isOwner: false, ...p } as Props),
   ).replace(/<!-- -->/g, "");
 
 describe("billing status message", () => {
@@ -45,9 +46,11 @@ describe("billing status message", () => {
     expect(out).toContain("Growth at ₹2,499");
   });
 
-  it("trial with the offer available says what it costs", () => {
-    const out = html({ offerAvailable: true, offerPricePaise: 9900, offerMonths: 2 });
-    expect(out).toContain("₹99 a month for 2 months");
+  it("an ended trial says until when the storefront stays online, then that it is paused", () => {
+    const lapsed = html({ plan: plan("past_due"), billing: { ...baseBilling, lapse: { pauseAt: "2026-12-26T00:00:00.000Z", paused: false } } });
+    expect(lapsed).toContain("Your free trial has ended");
+    expect(lapsed).toContain("26 Dec 2026");
+    expect(html({ plan: plan("past_due"), billing: { ...baseBilling, lapse: { pauseAt: "2026-12-26T00:00:00.000Z", paused: true } } })).toContain("Your store is paused");
   });
 
   it("paid plan, a cancelled-at-end plan, a failed payment and an ended subscription each have their own message", () => {

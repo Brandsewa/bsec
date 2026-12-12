@@ -147,7 +147,7 @@ export interface CreateStoreForOwnerInput {
   promoCode?: string | undefined;
   /** The signup lead saved at the email step: marked converted once the store exists (Super Admin > Signups). */
   leadId?: string | undefined;
-  /** An address the visitor already tried on the home page. Used when it is still free, else a placeholder address. */
+  /** The store address the owner chose (or tried on the home page): `<slug>.bcom.si`. It must be free; without one a placeholder is used. */
   desiredSlug?: string | undefined;
   clientIp?: string | undefined;
 }
@@ -170,12 +170,15 @@ export async function createStoreForOwner(rt: Runtime, input: CreateStoreForOwne
   if (!limit.allowed) throw new Error(`Too many attempts. Please try again in ${Math.ceil((limit.retryAfter ?? 300) / 60)} minutes.`);
   await assertTrialStoreLimit(db, user.email);
 
-  let slug: string | null = null;
-  if (input.desiredSlug) {
+  let slug: string;
+  if (input.desiredSlug?.trim()) {
     const check = await checkSubdomainAvailability(db, input.desiredSlug);
-    if (check.available) slug = check.normalizedSlug;
+    // A chosen address is never swapped for another silently: the owner picks again.
+    if (!check.available) throw new Error(`The address ${input.desiredSlug.trim().toLowerCase()}.${process.env.PLATFORM_DOMAIN?.trim() || "bcom.si"} is not available. ${check.reason ?? "Please choose another."}`);
+    slug = check.normalizedSlug;
+  } else {
+    slug = await generatePlaceholderSlug(rt);
   }
-  slug ??= await generatePlaceholderSlug(rt);
   let planCode: string | undefined;
   if (input.planCode) {
     const found = await db.execute<{ code: string }>(sql`SELECT code FROM plans WHERE code = ${input.planCode.trim().toLowerCase()} LIMIT 1;`);

@@ -407,7 +407,6 @@ import {
   updateCodMethod,
   getPlanAndBilling,
   subscribeToPlan,
-  getIntroOffer,
   loadInvoicePdfData,
   loadOrderInvoicePdfData,
   renderOrderInvoicePdf,
@@ -3962,13 +3961,6 @@ export const storeRouter = os.router({
           return subscribeToPlan(context.rt, context.tenantCtx, input).catch((e) => {
             throw billingError(e);
           });
-        }),
-      introOffer: os.admin.planAndBilling.introOffer
-        .use(requireAdmin)
-        .use(requirePermission("billing.read"))
-        .handler(async ({ context }) => {
-          if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return getIntroOffer(context.rt, context.tenantCtx);
         }),
       cancelSubscription: os.admin.planAndBilling.cancelSubscription
         .use(requireAdmin)

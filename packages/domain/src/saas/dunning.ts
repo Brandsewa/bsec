@@ -103,7 +103,7 @@ export async function runBillingDunningSweep(rt: Runtime, now: Date = new Date()
   const subs = await db
     .select()
     .from(schema.subscriptions)
-    .where(and(eq(schema.subscriptions.status, "past_due"), isNotNull(schema.subscriptions.pastDueSince), isNotNull(schema.subscriptions.providerSubscriptionId), lt(schema.subscriptions.dunningStage, 3)))
+    .where(and(eq(schema.subscriptions.status, "past_due"), eq(schema.subscriptions.paymentRequired, false), isNotNull(schema.subscriptions.pastDueSince), isNotNull(schema.subscriptions.providerSubscriptionId), lt(schema.subscriptions.dunningStage, 3)))
     .limit(limit);
 
   const result: DunningSweepResult = { notified: 0, reminded: 0, limited: 0 };
