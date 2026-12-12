@@ -364,6 +364,7 @@ Drizzle schema files in `packages/db/src/schema/` (one Postgres database, `publi
 | 0136 | `intro_offer` | `platform_billing_settings.intro_enabled`, `intro_months`, `intro_price_paise` (the introductory price after the trial, off by default, Super Admin > Platform billing), `subscriptions.queued_provider_subscription_id` (the second Razorpay subscription that starts when the intro months end), `platform_intro_plans` (the Razorpay plan behind the intro price per mode, currency and amount, created by the Super Admin plan sync). Expand-only |
 | 0137 | `intro_plans_grants` | `platform_intro_plans` is revoked from `app_rw` and granted to `app_platform` (like `platform_razorpay_plans`); `app_saas` gets SELECT in `saas-grants.ts`. The web app only reads it |
 | 0138 | `subscription_intro_details` | `subscriptions.intro_price_paise`, `intro_ends_at`, `intro_next_plan_code` (what the billing page and the sidebar trial card say about an introductory offer). Expand-only, nullable |
+| 0139 | `b2b` | Eleven tenant tables for B2B ordering (ADR-062): `b2b_settings`, `price_lists`, `price_list_items`, `price_list_breaks`, `b2b_companies`, `b2b_contacts`, `b2b_orders`, `b2b_order_lines`, `b2b_order_versions`, `b2b_payments`, `b2b_claims`, all with forced RLS |
 | 0130 | `editable_store_roles` | Data only (ADR-058): explicit permissions on existing roles and the three new system roles, per tenant under forced RLS |
 | 0118 | `staff_two_factors` | Store-staff authenticator (ADR-049): table `staff_two_factors` and `users.store_two_factor_enabled`, separate from the platform-only `two_factors`. Expand-only. |
 | 0117 | `customer_account_security` | Shopper account security (ADR-049): tenant table `customer_security_events` (forced RLS, composite FK) and `customers.consent_sms`, `consent_whatsapp`, `channel_consent_updated_at`. Expand-only. |
@@ -795,3 +796,11 @@ A product has `kind` physical or digital. A digital product is delivered from th
 ### Trial and plan (simple billing, 2026-12-12)
 
 A store gets a free trial (Super Admin, Platform billing, length 1 to 90 days). The owner may approve automatic payment for a plan at any time during the trial (`/choose-plan`); the first charge waits for the trial to end. When a trial ends with no approval, `runTrialExpirySweep` marks the subscription past due, starts the grace clock, sets `payment_required` (the admin shows the three-plan page) and drops the store to the restricted tier. `runTrialLapseSweep` (platform service, hourly with dunning) notifies the owner and, after the grace period (Platform billing, "Grace period", default 7 days), suspends the store with a reason ending "Choose a plan to continue." (storefront paused, admin read-only except billing). The first successful charge reopens it; a store suspended by staff is never reopened by payment. Stores that took the earlier introductory offer keep their queued-subscription handling in the webhook; its columns and the `platform_intro_plans` table are unused and can be dropped in a later release.
+
+## 29. B2B ordering (ADR-062)
+
+Services in `packages/domain/src/b2b/`: `pricing.ts` (list resolution), `price-lists.ts`, `companies.ts` (who is a trade buyer), `buyer.ts` and `merchant.ts` (purchase order to sales order), `place.ts` (sales order to ordinary order), `payments.ts` (part, bank and Razorpay payments), `claims.ts` (credit notes), `money.ts` (what is owed, dispatch gate).
+
+- Admin: `/b2b/orders`, `/b2b/companies`, `/b2b/price-lists`, `/settings/b2b`; API `admin.b2b.*` (`packages/contracts/src/b2b.ts`).
+- Store: `/account/trade`, `/account/trade/orders`, `/account/trade/orders/[id]`; `POST /api/storefront/b2b`. Trade prices are read per request and never cached.
+- Jobs: `b2b.email` (buyer emails); team alerts use `notification.dispatch`.
