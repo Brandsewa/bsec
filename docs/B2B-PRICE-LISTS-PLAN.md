@@ -234,3 +234,28 @@ From Shopify help pages and, for India, mostly vendor blogs.
 - [PTR from MRP](https://www.logicerp.com/industries/distribution/price-to-retailer-ptr): trade prices derived from MRP.
 - [Distributor apps](https://blog.massistcrm.com/massist-vs-fieldassist-vs-bizom-comparison): retailers see their rate, outstanding and limit.
 - Owner's conversations with B2B customers: the PO and sales order cycle, mixed payment terms, and balance deductions for damage after delivery.
+
+## 9. Next step (proposed, not built): trade buyers shop the normal storefront
+
+Asked by the owner after testing: the order sheet lists names only, so picking variants is hard. A signed-in trade buyer should browse products as any shopper does, at their own prices.
+
+**What the buyer sees**
+- The same category, collection, search and product pages, with images and variant choices.
+- Their price (and the public price struck through), minimum quantity, step and slabs on the product page.
+- No coupons, offers or "Buy it now". The cart's checkout button reads **Submit purchase order**.
+- `/account/trade` stays as a quick-order sheet for repeat buyers.
+
+**How**
+1. Prices: add the buyer's price list to the storefront price read, the way State Pricing adds `priceRegion`. The cached loaders' scope key gains the price list id, so lists never share a cache entry. The list id comes only from the server-side session.
+2. Pages: product cards, product page, listings and search use that scope when the visitor is a trade buyer. Sitemap, JSON-LD, feeds and agent endpoints always use public prices.
+3. Cart: the cart is priced from the list, discounts are off, and quantity rules are enforced. A short form (PO number, note, address) turns the cart into a purchase order through the existing service.
+4. Retail checkout refuses a trade buyer on the server.
+
+**Limits of a first version:** price filter and price sorting stay on public prices; non-base markets are excluded.
+
+**Acceptance**
+- A guest never receives a trade price on any page or API, checked with two buyers on different lists and a guest in the same cache lifetime.
+- A buyer cannot complete retail checkout.
+- Product page script stays within its budget.
+
+**Open decision:** may a trade buyer also buy at retail from the same sign-in? Recommended: no. A trade buyer is always in trade mode; personal shopping uses another account.

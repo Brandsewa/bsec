@@ -128,6 +128,18 @@ function Totals({ rows }: { rows: Array<[string, string, boolean?]> }) {
   );
 }
 
+/** GST is shown as part of the total when prices already include it, and as an addition when they do not. */
+function totalRows(m: (v: number) => string, goods: number, charges: number, tax: number, total: number): Array<[string, string, boolean?]> {
+  const included = total === goods + charges;
+  return [
+    ["Goods", m(goods)],
+    ["Freight and charges", m(charges)],
+    ...(included ? [] : ([["GST", m(tax)]] as Array<[string, string]>)),
+    ["Total", m(total), true],
+    ...(included && tax > 0 ? ([["Includes GST of", m(tax)]] as Array<[string, string]>) : []),
+  ];
+}
+
 function Summary({ order }: { order: B2bOrderDetail }) {
   const m = (v: number) => money(v, order.currency);
   const charges = order.shippingAmount + order.packagingAmount + order.otherAmount;
@@ -154,7 +166,7 @@ function Summary({ order }: { order: B2bOrderDetail }) {
         </TableBody>
       </Table>
       <div className="mt-3">
-        <Totals rows={[["Goods", m(order.subtotal)], ["Freight and charges", m(charges)], ["GST", m(order.taxTotal)], ["Total", m(order.grandTotal), true]]} />
+        <Totals rows={totalRows(m, order.subtotal, charges, order.taxTotal, order.grandTotal)} />
       </div>
     </SectionCard>
   );
@@ -169,7 +181,8 @@ function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
   const [packaging, setPackaging] = useState(fromMinor(order.packagingAmount));
   const [other, setOther] = useState(fromMinor(order.otherAmount));
   const [otherLabel, setOtherLabel] = useState(order.otherLabel ?? "");
-  const [termId, setTermId] = useState(sentBefore ? "custom" : startTerm.id);
+  const sentTerm = order.defaults.paymentTerms.find((t) => t.name === order.termName && t.advancePercent === order.advancePercent && t.balanceDays === order.balanceDays);
+  const [termId, setTermId] = useState(sentBefore ? (sentTerm?.id ?? "custom") : startTerm.id);
   const [advance, setAdvance] = useState(String(sentBefore ? order.advancePercent : startTerm.advancePercent));
   const [balanceDue, setBalanceDue] = useState<B2bBalanceDue>(sentBefore ? order.balanceDue : startTerm.balanceDue);
   const [days, setDays] = useState(String(sentBefore ? order.balanceDays : startTerm.balanceDays));
@@ -289,7 +302,7 @@ function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
         </Field>
         {preview ? (
           <div className="mt-4" aria-live="polite">
-            <Totals rows={[["Goods", m(preview.subtotal)], ["GST", m(preview.taxTotal)], ["Total", m(preview.grandTotal), true]]} />
+            <Totals rows={totalRows(m, preview.subtotal, [shipping, packaging, other].reduce((sum, v) => sum + (toMinor(v) ?? 0), 0), preview.taxTotal, preview.grandTotal)} />
           </div>
         ) : null}
         <div className="mt-4 flex flex-wrap justify-end gap-2">
@@ -395,6 +408,9 @@ function Payments({ order }: { order: B2bOrderDetail }) {
           <LabeledInput label="Reference" value={reference} onChange={setReference} />
           <Button className="self-end" variant="outline" disabled={record.isPending || toMinor(amount) === null} onClick={() => record.mutate()}>Record</Button>
         </div>
+      ) : null}
+      {canPlace && order.lines.some((l) => l.stock !== null && l.quantity > l.stock) ? (
+        <p className="mt-3 rounded-lg border border-border bg-muted/40 p-3 text-sm">The advance is in, but an item is out of stock. Add stock and create the order, or refund the buyer.</p>
       ) : null}
       {canPlace && can("orders.write") ? (
         <Button className="mt-3" disabled={place.isPending} onClick={() => place.mutate()}>Create the order now</Button>

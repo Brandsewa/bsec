@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-12
 - **Agent:** claude
-- **Branch:** `feat/b2b-ordering` (not merged yet; the owner tests on a development store first)
+- **Branch:** `feat/b2b-ordering` (merged in #408, 332c1678)
 - **Area:** db, domain, contracts, web, admin, worker (queue)
 - **Type:** feature
 - **Supersedes:** none

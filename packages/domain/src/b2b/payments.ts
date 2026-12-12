@@ -7,8 +7,8 @@ import type { Runtime } from "../runtime.ts";
 import { isRazorpayCheckoutReady, loadStoreKeys, verifyRazorpaySignature, type SettleInput, type SettleResult } from "../payments/razorpay-checkout.ts";
 import { audit, bad, dbOf, emailBuyer, notFound, notifyStore, rupees, staffId, type Tx } from "./common.ts";
 import type { Buyer } from "./companies.ts";
-import { afterFullyPaid, computeMoney, loadClaims, loadDelivery, loadPayments, syncOrderPayment, type B2bOrderRow } from "./money.ts";
-import { placeB2bOrder } from "./place.ts";
+import { afterFullyPaid, balanceDueDate, computeMoney, loadClaims, loadDelivery, loadPayments, syncOrderPayment, type B2bOrderRow } from "./money.ts";
+import { assertInStock, placeB2bOrder } from "./place.ts";
 import { isExpired, orderRow } from "./views.ts";
 
 export const SHORT_REASONS = ["paying_rest_later", "damaged", "short_delivery", "wrong_item", "other"] as const;
@@ -27,10 +27,12 @@ async function checkPayment(tx: Tx, tenantId: string, buyer: Buyer, input: Buyer
   if (order.companyId !== buyer.company.id) throw notFound("Order");
   const payments = await loadPayments(tx, tenantId, order.id);
   const delivery = await loadDelivery(tx, tenantId, order.orderId);
-  const money = computeMoney(order, payments, await loadClaims(tx, tenantId, order.id), delivery?.orderStatus ?? null);
+  const money = computeMoney(order, payments, await loadClaims(tx, tenantId, order.id), delivery?.orderStatus ?? null, balanceDueDate(order, delivery));
   const hasMoney = payments.some((p) => p.status === "submitted" || p.status === "verified");
   if (order.status === "so_sent") {
     if (isExpired(order, hasMoney)) throw bad("This sales order has expired. Ask the seller to send it again.");
+    // Never take money for goods that cannot be supplied.
+    await assertInStock(tx, tenantId, order.id);
   } else if (order.status !== "placed" || delivery?.orderStatus === "cancelled") {
     throw bad("Nothing can be paid on this order right now");
   }

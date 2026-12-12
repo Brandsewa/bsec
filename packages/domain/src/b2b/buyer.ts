@@ -4,11 +4,12 @@ import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { allocateSequenceNumber } from "../orders/sequences.ts";
 import { isRazorpayCheckoutReady } from "../payments/razorpay-checkout.ts";
-import { bad, dbOf, notFound, notifyStore, rupees, type Tx } from "./common.ts";
+import { loadOrderInvoicePdfData } from "../orders/invoice-pdf.ts";
+import { bad, dbOf, notFound, notifyStore, rupees, systemContext, type Tx } from "./common.ts";
 import { claimDeadline } from "./claims.ts";
 import { findBuyer, type B2bAddress, type Buyer } from "./companies.ts";
 import { loadPayments } from "./money.ts";
-import { placeB2bOrder } from "./place.ts";
+import { assertInStock, placeB2bOrder } from "./place.ts";
 import { sellableVariantWhere, VARIANT_COLUMNS } from "./price-lists.ts";
 import { loadPriceBook, quantityProblem } from "./pricing.ts";
 import { readB2bSettings } from "./settings.ts";
@@ -150,6 +151,23 @@ export async function getBuyerB2bOrder(rt: Runtime, tenantId: string, buyer: Buy
 
 export type BuyerB2bOrder = Awaited<ReturnType<typeof getBuyerB2bOrder>>;
 
+/** A trade buyer's invoice or credit note, only for their own company's orders. */
+export async function getBuyerB2bDocument(rt: Runtime, tenantId: string, buyer: Buyer, documentId: string) {
+  const found = await withTenant(dbOf(rt), tenantId, async (tx) => {
+    const [row] = await tx
+      .select({ companyId: schema.b2bOrders.companyId })
+      .from(schema.invoices)
+      .innerJoin(schema.b2bOrders, and(eq(schema.b2bOrders.tenantId, schema.invoices.tenantId), eq(schema.b2bOrders.orderId, schema.invoices.orderId)))
+      .where(and(eq(schema.invoices.tenantId, tenantId), eq(schema.invoices.id, documentId)))
+      .limit(1);
+    return row;
+  });
+  if (found?.companyId !== buyer.company.id) throw notFound("Document");
+  const data = await loadOrderInvoicePdfData(rt, systemContext(tenantId), documentId);
+  if (!data) throw notFound("Document");
+  return data;
+}
+
 /** Accepting when nothing is due up front (credit terms or cash on delivery). */
 export async function confirmSalesOrder(rt: Runtime, tenantId: string, buyer: Buyer, input: { id: string; version: number }) {
   const number = await withTenant(dbOf(rt), tenantId, async (tx) => {
@@ -159,6 +177,7 @@ export async function confirmSalesOrder(rt: Runtime, tenantId: string, buyer: Bu
     const hasMoney = (await loadPayments(tx, tenantId, order.id)).some((p) => p.status === "submitted" || p.status === "verified");
     if (isExpired(order, hasMoney)) throw bad("This sales order has expired. Ask the seller to send it again.");
     if (order.advancePercent > 0) throw bad("Pay the advance to place this order");
+    await assertInStock(tx, tenantId, order.id);
     return order.number;
   });
   await placeB2bOrder(rt, tenantId, input.id);

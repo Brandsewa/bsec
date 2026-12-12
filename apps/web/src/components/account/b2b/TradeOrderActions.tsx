@@ -13,6 +13,8 @@ interface Props {
   /** Payment asked for now, and everything still unpaid (less what is waiting for the seller's check). */
   dueNow: number;
   left: number;
+  /** When the balance falls due, once that date is known. */
+  dueOn: string | null;
   canPayOnline: boolean;
   bankDetails: string;
   allowBank: boolean;
@@ -55,7 +57,7 @@ export function TradeOrderActions(props: Props) {
   return (
     <div className="space-y-4">
       {soReady && props.advancePercent === 0 ? <Accept {...props} /> : null}
-      {(soReady && props.dueNow > 0) || (placed && props.left > 0) ? <Pay key={`${props.stage}-${props.left}`} {...props} /> : null}
+      {(soReady && props.dueNow > 0) || (placed && props.left > 0) ? <Pay key={`${props.stage}-${props.dueNow}-${props.left}`} {...props} /> : null}
       {soReady || props.stage === "po_submitted" ? <Reply {...props} /> : null}
       {props.canClaim ? <Claim {...props} /> : null}
     </div>
@@ -84,7 +86,7 @@ const SHORT = [
   { value: "other", label: "Other" },
 ];
 
-function Pay({ id, stage, dueNow, left, canPayOnline, allowBank, bankDetails }: Props) {
+function Pay({ id, stage, dueNow, left, dueOn, canPayOnline, allowBank, bankDetails }: Props) {
   const base = useId();
   const { busy, run, status } = useAction();
   const suggested = dueNow > 0 ? dueNow : left;
@@ -105,7 +107,7 @@ function Pay({ id, stage, dueNow, left, canPayOnline, allowBank, bankDetails }: 
       const params = await b2bPost<RazorpayParams>({ action: "online", ...body() });
       const outcome = await openRazorpay(params, async (r) => {
         await b2bPost({ action: "verify", id, razorpayOrderId: r.razorpay_order_id, razorpayPaymentId: r.razorpay_payment_id, razorpaySignature: r.razorpay_signature });
-      });
+      }, undefined, { retryInWindow: true });
       if (outcome.status === "failed") throw new Error(outcome.message);
       return outcome.status === "paid" ? "Payment received." : "";
     });
@@ -123,7 +125,9 @@ function Pay({ id, stage, dueNow, left, canPayOnline, allowBank, bankDetails }: 
   return (
     <section className={`${cardClass} space-y-3`} aria-labelledby={`${base}-h`}>
       <h2 id={`${base}-h`} className="text-base font-semibold">{stage === "so_sent" ? "Pay to place this order" : "Pay the balance"}</h2>
-      <p className="text-sm">{dueNow > 0 ? <>Due now <strong>{inr(dueNow)}</strong>.</> : <>Still to pay <strong>{inr(left)}</strong>.</>}</p>
+      <p className="text-sm">
+        {dueNow > 0 ? <>Due now <strong>{inr(dueNow)}</strong>.</> : <>Still to pay <strong>{inr(left)}</strong>{dueOn ? `, due ${dueOn}` : ", not due yet"}. You can pay early.</>}
+      </p>
       <div className="max-w-xs">
         <label htmlFor={`${base}-amount`} className="mb-1 block text-sm font-medium">Amount you are paying (₹)</label>
         <input id={`${base}-amount`} inputMode="decimal" className={inputClass} value={amount} onChange={(e) => setAmount(e.target.value)} />

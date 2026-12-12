@@ -22,7 +22,13 @@ export interface PriceListView {
 async function views(tx: Tx, tenantId: string): Promise<PriceListView[]> {
   const rows = await tx.select().from(schema.priceLists).where(eq(schema.priceLists.tenantId, tenantId)).orderBy(asc(schema.priceLists.createdAt), asc(schema.priceLists.name));
   const companies = await tx.select({ id: schema.b2bCompanies.priceListId, n: sql<number>`count(*)::int` }).from(schema.b2bCompanies).where(eq(schema.b2bCompanies.tenantId, tenantId)).groupBy(schema.b2bCompanies.priceListId);
-  const items = await tx.select({ id: schema.priceListItems.priceListId, n: sql<number>`count(*)::int` }).from(schema.priceListItems).where(eq(schema.priceListItems.tenantId, tenantId)).groupBy(schema.priceListItems.priceListId);
+  const items = (
+    await tx.execute<{ id: string; n: number }>(sql`
+      select price_list_id as id, count(distinct variant_id)::int as n from (
+        select price_list_id, variant_id from price_list_items where tenant_id = ${tenantId}
+        union all select price_list_id, variant_id from price_list_breaks where tenant_id = ${tenantId}
+      ) rules group by price_list_id`)
+  ).rows;
   return rows.map((r) => ({
     id: r.id,
     name: r.name,

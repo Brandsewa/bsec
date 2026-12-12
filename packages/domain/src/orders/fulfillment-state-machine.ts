@@ -1,4 +1,5 @@
 import { assertB2bDispatchAllowed } from "../b2b/money.ts";
+import { generateInvoice } from "./invoices.ts";
 import { eq, and, sql } from "drizzle-orm";
 import {
   fulfillments,
@@ -102,7 +103,11 @@ export async function transitionFulfillment(
     }
 
     // A B2B order may not leave before the money its terms require is confirmed (ADR-062). Returns are always allowed.
-    if (event.type !== "fulfillment.rto") await assertB2bDispatchAllowed(db, ctx.tenantId, fulfillment.orderId);
+    if (event.type !== "fulfillment.rto") {
+      const trade = await assertB2bDispatchAllowed(db, ctx.tenantId, fulfillment.orderId);
+      // A trade order is invoiced as it leaves (one invoice per order, so later steps change nothing).
+      if (trade && event.type === "fulfillment.create_label") await generateInvoice(rt, ctx, { orderId: fulfillment.orderId }, db);
+    }
 
     const previousStatus = fulfillment.status as FulfillmentStatus;
     let targetStatus: FulfillmentStatus;

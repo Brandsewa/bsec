@@ -121,15 +121,12 @@ export function TradeOrderForm({ items, storeKey, needsAddress }: { items: Trade
               <div className="min-w-0 flex-1 basis-48">
                 <label htmlFor={inputId} className="block text-sm font-medium">{nameOf(item)}</label>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  {item.sku ? `${item.sku} · ` : ""}
-                  {item.minQty > 1 ? `Minimum ${item.minQty} · ` : ""}
-                  {item.step > 1 ? `Steps of ${item.step} · ` : ""}
-                  {item.breaks.map((b) => `${b.minQty}+ at ${inr(b.unitPrice)}`).join(" · ")}
+                  {[item.sku, item.minQty > 1 ? `Minimum ${item.minQty}` : null, item.step > 1 ? `Steps of ${item.step}` : null, ...item.breaks.map((b) => `${b.minQty}+ at ${inr(b.unitPrice)}`)].filter(Boolean).join(" · ")}
                 </p>
                 {issue ? <p className="text-xs text-destructive" role="alert">{issue}</p> : null}
               </div>
               <p className="text-sm font-semibold tabular-nums">{inr(unitPrice(item, Number(quantity) || 0))}</p>
-              <input id={inputId} type="number" inputMode="numeric" min={item.minQty} step={item.step} value={quantity} onChange={(e) => set(item, e.target.value)} placeholder="Qty" className={`${inputClass} w-24`} />
+              <input id={inputId} type="number" inputMode="numeric" min={item.minQty} step={item.step} value={quantity} onChange={(e) => set(item, e.target.value)} placeholder="Qty" className="w-24 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)]" />
             </li>
           );
         })}
