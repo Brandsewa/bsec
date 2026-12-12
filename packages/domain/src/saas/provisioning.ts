@@ -71,6 +71,8 @@ export interface ProvisionTenantInput {
    * expiry) or 'comped' (free, no expiry). Self-service signups are always trials.
    */
   subscriptionState?: "trial" | "active" | "comped" | undefined;
+  /** What the owner said they sell (signup question). Stored on store_settings; defaults to both. */
+  sells?: { physical: boolean; digital: boolean } | undefined;
   /** A promo code to redeem with this store (ADR-035). A bad code stops the whole provisioning before anything is created. */
   promoCode?: string | undefined;
   /** Test hook to verify mid-transaction rollback of created org/tenant/user/domain */
@@ -308,6 +310,8 @@ export async function provisionTenant(
       weightUnit,
       supportEmail: ownerEmail,
       supportPhone: input.owner.phone ?? null,
+      sellsPhysical: input.sells?.physical ?? true,
+      sellsDigital: input.sells?.digital ?? true,
       orderPrefix: "",
       checkout: {
         cod: { enabled: isIndia, feePaise: 0 },
@@ -453,6 +457,9 @@ export async function provisionTenant(
       tenantId,
       steps: {
         store_created: true,
+        store_named: false,
+        business_details: false,
+        plan_active: false,
         product_added: false,
         payment_configured: false,
         domain_connected: false,

@@ -84,3 +84,11 @@ Later (parked, as requested): turning features on and off from intent (digital d
 
 - Every sign-up screen has **Sign in** next to it; every sign-in screen has **Create account**. Typing an email that already has an account never errors: it says "You already have an account" and moves to the password step.
 - Our own look, not a copy of Shopify: same logic, own layout and styling.
+
+## 10. Build log and changed order (2026-12-12)
+
+- **S1, S2 built** (PR 403): `/get-started`, account first, sign in beside create account, Google under the main button, 40/60 layout.
+- **S4 built, and moved before store creation.** Country sets currency, shipping zone, base market and COD at creation and cannot be swapped afterwards, so the "about your store" question (country, physical and digital) is asked **before** the store is created. Order is now: account, (stores), about your store, create store, offer and payment (or skip), dashboard. Stored in `store_settings.sells_physical` and `sells_digital` (migration 0135, both default true).
+- **S5 built:** the setup checklist has eight steps (name, business details and plan added; each ticks from real data, so existing stores are not asked twice).
+- **S0 blocked, S3 waits on it:** no Razorpay test keys exist in the local environment. S0 needs the owner to put Razorpay **test** keys into a local Super Admin, Platform billing, or give a local `.env` pair.
+- Still open: S3 offer and payment, S6 cut-over.

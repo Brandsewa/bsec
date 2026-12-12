@@ -5,6 +5,12 @@ import { assertPermission, type TenantContext } from "../context.ts";
 
 export interface OnboardingSteps {
   store_created: boolean;
+  /** The placeholder "My Store" name was changed (account-first signup, docs/SIGNUP-FLOW-PLAN.md). */
+  store_named: boolean;
+  /** A business address was saved (Settings, Store details). */
+  business_details: boolean;
+  /** The store has a paid or manually activated plan (a trial does not count). */
+  plan_active: boolean;
   product_added: boolean;
   payment_configured: boolean;
   domain_connected: boolean;
@@ -22,6 +28,9 @@ export interface OnboardingProgressResult {
 
 const DEFAULT_STEPS: OnboardingSteps = {
   store_created: true,
+  store_named: false,
+  business_details: false,
+  plan_active: false,
   product_added: false,
   payment_configured: false,
   domain_connected: false,
@@ -60,6 +69,16 @@ export async function getOnboardingProgress(
       if (parseInt(prodRes.rows[0]?.count ?? "0", 10) > 0) {
         steps.product_added = true;
       }
+    }
+
+    // 2b. Name and business details come from the store settings row (the signup creates it with "My Store" and no address).
+    if (!steps.store_named || !steps.business_details) {
+      const settingsRow = await tx.execute<{ name: string | null; line1: string | null }>(sql`
+        SELECT store_name AS name, address->>'line1' AS line1 FROM store_settings WHERE tenant_id = ${tenantId} LIMIT 1;
+      `);
+      const row = settingsRow.rows[0];
+      if (row?.name && row.name.trim() && row.name.trim() !== "My Store") steps.store_named = true;
+      if (row?.line1 && row.line1.trim()) steps.business_details = true;
     }
 
     // 3. Dynamic state detection: check if custom domain exists
@@ -110,7 +129,15 @@ export async function getOnboardingProgress(
       });
     }
 
-    const stepKeys = ["store_created", "product_added", "payment_configured", "domain_connected", "first_order_received"];
+    // 6. The plan step: done once the store is on an active plan (paid, comped or billed outside the platform).
+    if (!steps.plan_active) {
+      const subRes = await tx.execute<{ status: string }>(sql`
+        SELECT status FROM subscriptions WHERE tenant_id = ${tenantId} ORDER BY created_at DESC LIMIT 1;
+      `);
+      if (subRes.rows[0]?.status === "active") steps.plan_active = true;
+    }
+
+    const stepKeys = ["store_created", "store_named", "business_details", "product_added", "payment_configured", "plan_active", "domain_connected", "first_order_received"];
     const completedCount = stepKeys.filter((k) => steps[k]).length;
     const totalCount = stepKeys.length;
 

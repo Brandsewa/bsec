@@ -4,7 +4,8 @@ import { bootstrapRoles } from "@bs/db/bootstrap";
 import { runMigrations } from "@bs/db/migrate";
 import { schema } from "@bs/db";
 import { eq, sql } from "drizzle-orm";
-import { AccountExistsError, createOwnerAccount, createRuntime, createStoreForOwner, listOwnerStores, ownerEmailExists, type Runtime } from "../src/index.ts";
+import { AccountExistsError, createOwnerAccount, createRuntime, createStoreForOwner, getOnboardingProgress, listOwnerStores, ownerEmailExists, type Runtime, type TenantContext } from "../src/index.ts";
+import { STORE_PERMISSIONS } from "@bs/auth";
 
 // Account-first signup (docs/SIGNUP-FLOW-PLAN.md): account alone, then stores for the signed-in owner. Real Postgres.
 const PW = { owner: "o_test", rw: "rw_test", platform: "p_test" };
@@ -96,5 +97,32 @@ describe("createStoreForOwner and listOwnerStores", () => {
     await createStoreForOwner(rt, { userId: one.userId, clientIp: ip() });
     expect((await listOwnerStores(rt, two.userId)).stores).toHaveLength(0);
     expect((await listOwnerStores(rt, one.userId)).stores).toHaveLength(1);
+  });
+
+  it("stores what the owner sells, defaults to both, and refuses neither", async () => {
+    const { userId } = await createOwnerAccount(rt, { email: "sells@owner-account.test", password: PASSWORD, turnstileToken: "test-bypass", clientIp: ip() });
+    const digital = await createStoreForOwner(rt, { userId, sells: { physical: false, digital: true }, clientIp: ip() });
+    const both = await createStoreForOwner(rt, { userId, clientIp: ip() });
+    const read = async (tenantId: string) =>
+      (await rt._db.db.execute<{ p: boolean; d: boolean }>(sql`SELECT sells_physical AS p, sells_digital AS d FROM store_settings WHERE tenant_id = ${tenantId}`)).rows[0];
+    expect(await read(digital.tenantId)).toEqual({ p: false, d: true });
+    expect(await read(both.tenantId)).toEqual({ p: true, d: true });
+    await expect(createStoreForOwner(rt, { userId, sells: { physical: false, digital: false }, clientIp: ip() })).rejects.toThrow(/at least one/i);
+  });
+
+  it("the setup checklist starts with name, business details and plan open, and ticks them from real data", async () => {
+    const { userId } = await createOwnerAccount(rt, { email: "checklist@owner-account.test", password: PASSWORD, turnstileToken: "test-bypass", clientIp: ip() });
+    const store = await createStoreForOwner(rt, { userId, clientIp: ip() });
+    const ctx: TenantContext = { tenantId: store.tenantId, storeStatus: "live", actor: { type: "staff", userId }, roles: ["store_owner"], permissions: [...STORE_PERMISSIONS], requestId: "req-checklist" };
+
+    const before = await getOnboardingProgress(rt, ctx);
+    expect(before.totalCount).toBe(8);
+    expect(before.steps).toMatchObject({ store_created: true, store_named: false, business_details: false, plan_active: false });
+
+    await rt._db.db.execute(sql`UPDATE store_settings SET store_name = 'Kolkata Looms', address = '{"line1":"12 Park Street","city":"Kolkata"}'::jsonb WHERE tenant_id = ${store.tenantId}`);
+    await rt._db.db.execute(sql`UPDATE subscriptions SET status = 'active' WHERE tenant_id = ${store.tenantId}`);
+    const after = await getOnboardingProgress(rt, ctx);
+    expect(after.steps).toMatchObject({ store_named: true, business_details: true, plan_active: true });
+    expect(after.completedCount).toBe(5); // plus payments: Cash on Delivery is on by default in India
   });
 });

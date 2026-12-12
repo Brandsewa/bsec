@@ -127,5 +127,6 @@
   "0131_digital_products.sql": "7eec7e48c5b415de5e0f4c2e8a37775cc78fb303973f18468ce37aafae73e5f7",
   "0132_digital_rich_messages.sql": "b4434869e2042e7b223468fda4add73cf40211c58e335460a34bfe2fe97ea10e",
   "0133_order_costs_backdating.sql": "cb148d1d954671625050013930450918aaeefe9ba617e44550da832f090fd2de",
-  "0134_form_submission_reference.sql": "c20df5cc667410a4781f9ddedceb52a93e9b1621128776306d041b2a53cfef52"
+  "0134_form_submission_reference.sql": "c20df5cc667410a4781f9ddedceb52a93e9b1621128776306d041b2a53cfef52",
+  "0135_store_sells_intent.sql": "27eee5cb18921e55bdf1e69478d1a0fad66d9966f3c22795f8462b2624c1cc1e"
 }

@@ -41,3 +41,10 @@ Internal only. Not linked from the site yet; the old signup stays live until the
 ## Follow-ups and open questions
 - S0 (Razorpay test: intro offer on UPI and card, and USD for international), S3 offer and payment screen, S4 country and intent step, S5 dashboard checklist, S6 cut-over and e2e.
 - Add a Sign in / Get started pair to the marketing nav at cut-over.
+
+## Update: slices S4 and S5 (same branch)
+- **Layout and Google:** 40/60 columns; Google button under the main button on create, sign in and email screens; `/api/saas/google-signin` (same data as `/api/public/google-signin`, but not behind the storefront host check).
+- **S4:** migration `0135_store_sells_intent` (`store_settings.sells_physical`, `sells_digital`, both default true, expand-only); `provisionTenant` and `createStoreForOwner` take `sells`; "About your store" screen (physical, digital, country) before the store is created.
+- **S5:** `getOnboardingProgress` has three new steps (`store_named`, `business_details`, `plan_active`), total 8, detected from `store_settings` and `subscriptions`; the admin Home checklist shows them.
+- Tests: `owner-account.int.test.ts` 7 pass (intent flags, checklist from real data); `settings-overview.test.ts` pass.
+- NOT verified: the new admin checklist rows in a browser (the admin dev app was not run), Google, phones.

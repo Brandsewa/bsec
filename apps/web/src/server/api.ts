@@ -4820,11 +4820,12 @@ api.get("/saas/account/stores", async (c) => {
 api.post("/saas/store/create", async (c) => {
   const session = await resolveStaffSession(c.req.raw.headers);
   if (!session) return c.json({ error: "Not signed in" }, 401);
-  const body = (await c.req.json().catch(() => ({}))) as { country?: string };
+  const body = (await c.req.json().catch(() => ({}))) as { country?: string; sellsPhysical?: unknown; sellsDigital?: unknown };
   try {
     const result = await createStoreForOwner(server().rt, {
       userId: session.user.id,
       ...(typeof body.country === "string" ? { country: body.country.slice(0, 2) } : {}),
+      ...(typeof body.sellsPhysical === "boolean" && typeof body.sellsDigital === "boolean" ? { sells: { physical: body.sellsPhysical, digital: body.sellsDigital } } : {}),
       clientIp: clientIp(c.req.raw.headers),
     });
     return c.json({ tenantId: result.tenantId, slug: result.slug, storeUrl: result.storeUrl, adminUrl: result.adminUrl }, 201);

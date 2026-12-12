@@ -9,6 +9,8 @@ import {
   Globe,
   ShoppingBag,
   Store,
+  Briefcase,
+  Rocket,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -99,6 +101,9 @@ function HomePage() {
 
   const steps = onboarding?.steps ?? {
     store_created: true,
+    store_named: false,
+    business_details: false,
+    plan_active: false,
     product_added: false,
     payment_configured: false,
     domain_connected: false,
@@ -112,6 +117,24 @@ function HomePage() {
       description: "Your store foundation, theme, and catalog structure are ready.",
       icon: Store,
       completed: Boolean(steps.store_created),
+    },
+    {
+      id: "store_named",
+      title: "Name your store",
+      description: "Replace the placeholder name so customers see your brand.",
+      icon: Store,
+      completed: Boolean(steps.store_named),
+      href: "/settings/store-details",
+      actionText: "Store details",
+    },
+    {
+      id: "business_details",
+      title: "Add your business details",
+      description: "Your address and GST state go on invoices and set your tax.",
+      icon: Briefcase,
+      completed: Boolean(steps.business_details),
+      href: "/settings/store-details",
+      actionText: "Add details",
     },
     {
       id: "product_added",
@@ -130,6 +153,15 @@ function HomePage() {
       completed: Boolean(steps.payment_configured),
       href: "/settings/payments",
       actionText: "Payment settings",
+    },
+    {
+      id: "plan_active",
+      title: "Choose your plan",
+      description: "Keep your store running after the free trial. Cancel anytime.",
+      icon: Rocket,
+      completed: Boolean(steps.plan_active),
+      href: "/settings/plan-and-billing",
+      actionText: "Choose plan",
     },
     {
       id: "domain_connected",
@@ -152,7 +184,7 @@ function HomePage() {
   ];
 
   const completedCount = onboarding?.completedCount ?? (steps.store_created ? 1 : 0);
-  const totalCount = onboarding?.totalCount ?? 5;
+  const totalCount = onboarding?.totalCount ?? 8;
   const progressPercent = Math.round((completedCount / totalCount) * 100);
   const isDismissed = onboarding?.dismissed && !showDismissed;
 

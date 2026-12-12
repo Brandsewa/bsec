@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { TurnstileWidget } from "@/components/marketing/TurnstileWidget";
+import { SimpleSelect } from "@bs/ui";
 import { loadGoogleScript } from "@/lib/google-identity.ts";
 import { useUserInvalidAria } from "@/lib/user-invalid-aria.ts";
 import { HomeRoot } from "@/components/marketing/home/HomeRoot.tsx";
@@ -12,7 +13,12 @@ import { HomeRoot } from "@/components/marketing/home/HomeRoot.tsx";
  * or a brand new store with a placeholder name. Offer, payment and the one-question step slot in before the final redirect.
  */
 
-type Screen = "email" | "signin" | "create" | "stores" | "creating";
+type Screen = "email" | "signin" | "create" | "stores" | "about" | "creating";
+interface CountryOption {
+  iso2: string;
+  name: string;
+  defaultCurrency: string;
+}
 type StoreState = "active" | "trial" | "inactive";
 interface OwnerStores {
   name: string;
@@ -35,11 +41,11 @@ async function postJson(path: string, body: unknown): Promise<{ ok: boolean; sta
 }
 
 function Steps({ screen }: { screen: Screen }) {
-  const at = screen === "email" || screen === "signin" || screen === "create" ? 1 : 2;
+  const at = screen === "email" || screen === "signin" || screen === "create" || screen === "stores" ? 1 : 2;
   return (
     <ol className="gs-steps" aria-label="Progress">
       <li aria-current={at === 1 ? "step" : undefined} className={at >= 1 ? "on" : ""}>Account</li>
-      <li aria-current={at === 2 ? "step" : undefined} className={at >= 2 ? "on" : ""}>Your store</li>
+      <li aria-current={at === 2 ? "step" : undefined} className={at >= 2 ? "on" : ""}>About your store</li>
     </ol>
   );
 }
@@ -58,6 +64,10 @@ function GetStartedFlow() {
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileNonce, setTurnstileNonce] = useState(0);
   const [googleOn, setGoogleOn] = useState(false);
+  const [country, setCountry] = useState("IN");
+  const [countries, setCountries] = useState<CountryOption[]>([{ iso2: "IN", name: "India", defaultCurrency: "INR" }]);
+  const [sellsPhysical, setSellsPhysical] = useState(true);
+  const [sellsDigital, setSellsDigital] = useState(false);
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
   useUserInvalidAria(formRef);
@@ -67,6 +77,15 @@ function GetStartedFlow() {
       .then((r) => (r.ok ? r.json() : null))
       .then((cfg: { turnstileSiteKey?: string | null } | null) => setTurnstileSiteKey(cfg?.turnstileSiteKey ?? null))
       .catch(() => setTurnstileSiteKey(null));
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/saas/countries")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rows: CountryOption[] | null) => {
+        if (rows && rows.length > 0) setCountries(rows);
+      })
+      .catch(() => undefined);
   }, []);
 
   // Someone who is already signed in skips straight to their stores.
@@ -93,14 +112,13 @@ function GetStartedFlow() {
       return;
     }
     setOwner(o);
-    if (o.stores.length === 0) await createStore(o);
-    else setScreen("stores");
+    setScreen(o.stores.length === 0 ? "about" : "stores");
   }
 
   async function createStore(o: OwnerStores | null = owner) {
     setError(null);
     setScreen("creating");
-    const res = await postJson("/api/saas/store/create", {});
+    const res = await postJson("/api/saas/store/create", { country, sellsPhysical, sellsDigital });
     if (!res.ok) {
       setError(typeof res.data.error === "string" ? res.data.error : "We could not create your store. Please try again.");
       setScreen(o && o.stores.length > 0 ? "stores" : "email");
@@ -355,7 +373,7 @@ function GetStartedFlow() {
             </div>
             <ul className="gs-stores">
               <li>
-                <button type="button" className="gs-store gs-store-new" onClick={() => void createStore()}>
+                <button type="button" className="gs-store gs-store-new" onClick={() => { setError(null); setScreen("about"); }}>
                   <span className="gs-plus" aria-hidden="true">+</span>
                   <span><strong>Create a new store</strong><small>Start another store on the same account</small></span>
                 </button>
@@ -371,6 +389,50 @@ function GetStartedFlow() {
               ))}
             </ul>
           </div>
+        ) : null}
+
+        {screen === "about" ? (
+          <form
+            className="space-y-5"
+            aria-labelledby="gs-h"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!sellsPhysical && !sellsDigital) {
+                setError("Choose at least one: physical products or digital products.");
+                return;
+              }
+              void createStore();
+            }}
+          >
+            <div>
+              <h2 id="gs-h" className="gs-h">Tell us about your store</h2>
+              <p className="bm-dim text-sm">Two quick questions so we can set up the right currency, shipping and tools. You can change them later.</p>
+            </div>
+            <fieldset className="gs-choices">
+              <legend className="bm-label">What will you sell?</legend>
+              <label className={`gs-choice ${sellsPhysical ? "on" : ""}`}>
+                <input type="checkbox" checked={sellsPhysical} onChange={(e) => setSellsPhysical(e.target.checked)} />
+                <span><strong>Physical products</strong><small>Things you pack and ship</small></span>
+              </label>
+              <label className={`gs-choice ${sellsDigital ? "on" : ""}`}>
+                <input type="checkbox" checked={sellsDigital} onChange={(e) => setSellsDigital(e.target.checked)} />
+                <span><strong>Digital products</strong><small>Downloads, files and courses</small></span>
+              </label>
+            </fieldset>
+            <div>
+              <label className="bm-label" id="gs-country-l">I am selling from</label>
+              <SimpleSelect
+                value={country}
+                onChange={setCountry}
+                options={countries.map((c) => ({ value: c.iso2, label: `${c.name} (${c.defaultCurrency})` }))}
+              />
+              <p className="bm-dim mt-1 text-xs">Sets your currency, timezone and first shipping zone.</p>
+            </div>
+            <button type="submit" className="bm-pill w-full">Create my store</button>
+            <p className="bm-dim text-center text-sm">
+              <button type="button" className="gs-link" onClick={() => setScreen(owner && owner.stores.length > 0 ? "stores" : "email")}>Back</button>
+            </p>
+          </form>
         ) : null}
 
         {screen === "creating" ? (
@@ -438,6 +500,12 @@ const CSS = `
 .gs-badge{font-size:.72rem;padding:.2rem .55rem;border-radius:999px;background:color-mix(in srgb,currentColor 10%,transparent)}
 .gs-active{background:color-mix(in srgb,var(--ok,#2a9d6b) 20%,transparent)}
 .gs-inactive{background:color-mix(in srgb,var(--bad,#c0392b) 18%,transparent)}
+.gs-choices{border:0;padding:0;margin:0;display:grid;gap:.5rem}
+.gs-choice{display:flex;align-items:center;gap:.8rem;padding:.8rem;border-radius:.9rem;border:1px solid color-mix(in srgb,currentColor 14%,transparent);cursor:pointer}
+.gs-choice.on{border-color:currentColor;background:color-mix(in srgb,currentColor 6%,transparent)}
+.gs-choice input{width:1.1rem;height:1.1rem;accent-color:currentColor}
+.gs-choice span{display:grid}
+.gs-choice small{opacity:.65}
 .gs-spin{width:2rem;height:2rem;margin:0 auto;border-radius:50%;border:3px solid color-mix(in srgb,currentColor 20%,transparent);border-top-color:currentColor;animation:gs-r .8s linear infinite}
 @keyframes gs-r{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.gs-spin{animation:none}}

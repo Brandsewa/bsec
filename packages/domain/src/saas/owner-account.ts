@@ -136,6 +136,8 @@ export interface CreateStoreForOwnerInput {
   userId: string;
   country?: string | undefined;
   storeName?: string | undefined;
+  /** What they sell. At least one must be true. Omitted means both. */
+  sells?: { physical: boolean; digital: boolean } | undefined;
   clientIp?: string | undefined;
 }
 
@@ -152,6 +154,7 @@ export async function createStoreForOwner(rt: Runtime, input: CreateStoreForOwne
     .limit(1);
   if (!user) throw new Error("Unauthorized: user not found");
 
+  if (input.sells && !input.sells.physical && !input.sells.digital) throw new Error("Choose at least one: physical products or digital products.");
   const limit = await checkSignupRateLimit(db, input.clientIp || "127.0.0.1");  // per IP only: the email already spent its hourly attempts on the account step
   if (!limit.allowed) throw new Error(`Too many attempts. Please try again in ${Math.ceil((limit.retryAfter ?? 300) / 60)} minutes.`);
   await assertTrialStoreLimit(db, user.email);
@@ -162,6 +165,7 @@ export async function createStoreForOwner(rt: Runtime, input: CreateStoreForOwne
     slug,
     owner: { email: user.email, name: user.name, phone: user.phone ?? undefined, existingUserId: user.id },
     country: input.country,
+    ...(input.sells ? { sells: input.sells } : {}),
     source: "self_service",
   });
 }
