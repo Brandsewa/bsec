@@ -16,7 +16,7 @@
 - [x] Real 404 for missing pages; links to unpublished policies hidden
 - [x] Google product feed `/feeds/google.xml` and its setup steps in Settings > SEO health
 - [x] Audit script: `node scripts/agent-audit.mjs <store url>`
-- [ ] `http` to `https` as a permanent redirect (Cloudflare "Always Use HTTPS" on the `bcom.si` zone; owner's switch)
+- [x] `http` to `https` as a permanent redirect (Cloudflare "Always Use HTTPS" on the `bcom.si` zone)
 
 ## 2. What the outside world offers today
 

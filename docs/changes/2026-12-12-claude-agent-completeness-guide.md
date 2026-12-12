@@ -3,7 +3,7 @@
 - **Date:** 2026-12-12
 - **Agent:** claude
 - **Branch:** `docs/agent-completeness`
-- **Area:** docs
+- **Area:** docs, infra (Cloudflare)
 - **Type:** docs
 - **Supersedes:** none
 
@@ -12,6 +12,7 @@ Records the parked plan for the rest of agent readiness, including a US and Cana
 
 ## What changed
 - New `docs/AGENT-COMPLETENESS-GUIDE.md`.
+- Cloudflare "Always Use HTTPS" turned on for the `bcom.si` zone with the owner's yes; noted in `DEPLOYMENT.md`.
 - Readiness plan and checklist updated to the live state; the earlier change record's branch line and the "In flight" line closed.
 
 ## Decisions and trade-offs
@@ -23,14 +24,15 @@ None.
 ## Verification
 - Ran: `pnpm docs:check`.
 - ricwell.com audit after deploy: 18 of 21 pass, 0 fail, 3 warnings (one was a cached `robots.txt`).
+- After the switch: `http` answers 301 on the platform hosts and on ricwell.com (bare and www), no redirect loops; audit 19 of 21.
 - External availability read from the official pages linked in the guide; not tried with any account.
 
 ## Docs updated
 - [ ] `docs/ARCHITECTURE.md`: no structural change
 - [x] `progress.md` (in flight line removed)
+- [x] `DEPLOYMENT.md`
 
 ## Follow-ups and open questions
-- `http` still answers 302: turn on "Always Use HTTPS" for the `bcom.si` zone in Cloudflare (the dashboard sign-in is the owner's).
 - ricwell needs a Google Merchant Center account.
 
 ## Definition of done
