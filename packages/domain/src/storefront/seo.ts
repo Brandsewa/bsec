@@ -16,6 +16,7 @@ import { buildHreflangAlternates, marketHreflangs, type HreflangAlternate } from
 import { buildMerchantReturnPolicyJsonLd, buildReviewsJsonLd, buildShippingDetailsJsonLd, type StorefrontOfferExtras } from "./seo-offers.ts";
 import { loadStorefrontMarkets } from "../markets/lookup.ts";
 import { withMarketScope } from "../markets/scope.ts";
+import { getStorefrontBuyingTerms } from "./buying-terms.ts";
 import {
   parseCollectionRules,
   buildSingleRuleCondition,
@@ -612,6 +613,18 @@ export function generateLocalBusinessJsonLd(opts: {
   return result;
 }
 
+const ANSWER_BOTS = ["OAI-SearchBot", "ChatGPT-User", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Perplexity-User"];
+const TRAINING_BOTS = ["GPTBot", "ClaudeBot", "Google-Extended", "Applebot-Extended"];
+
+/**
+ * The content preference line (contentsignals.org): what a store allows its pages to be used for. It only restates the
+ * merchant's crawler switches, so it can never grant more than they do.
+ */
+export function contentSignalLine(crawlers: Record<string, "allow" | "block">): string {
+  const allowed = (bots: readonly string[]) => (bots.every((b) => crawlers[b] !== "block") ? "yes" : "no");
+  return `Content-Signal: search=yes, ai-input=${allowed(ANSWER_BOTS)}, ai-train=${allowed(TRAINING_BOTS)}`;
+}
+
 /**
  * Generates robots.txt content according to indexing status, AI crawler switches, and sitemap.
  */
@@ -630,8 +643,15 @@ export function generateRobotsTxt(
 
   const lines: string[] = [];
 
+  // AI crawlers: the merchant's switches over the platform defaults.
+  const crawlerConfig: Record<string, "allow" | "block"> = {
+    ...DEFAULT_AI_CRAWLERS,
+    ...(seoSettings?.aiCrawlers ?? {}),
+  };
+
   // Default bot directives
   lines.push("User-agent: *");
+  lines.push(contentSignalLine(crawlerConfig));
   lines.push("Allow: /");
   for (const path of PRIVATE_PATHS) lines.push(`Disallow: ${path}`);
 
@@ -642,13 +662,8 @@ export function generateRobotsTxt(
     }
   }
 
-  // AI crawlers. Only blocked ones get a group: a bot with its own group ignores the "*" group, so an explicit
+  // Only blocked AI crawlers get a group: a bot with its own group ignores the "*" group, so an explicit
   // "Allow: /" group would also let it into the cart and checkout. Allowed bots simply follow the rules above.
-  const crawlerConfig: Record<string, "allow" | "block"> = {
-    ...DEFAULT_AI_CRAWLERS,
-    ...(seoSettings?.aiCrawlers ?? {}),
-  };
-
   for (const [bot, action] of Object.entries(crawlerConfig)) {
     if (action !== "block") continue;
     lines.push("");
@@ -1577,6 +1592,8 @@ export interface LlmsTxtInput {
   storeName: string;
   baseUrl: string;
   summary: string;
+  /** Payment, delivery and return terms, one plain sentence each (storefront/buying-terms.ts). */
+  buying?: string[] | undefined;
   categories: Array<{ name: string; slug: string; description?: string | null | undefined }>;
   collections: Array<{ title: string; slug: string }>;
   products: Array<{ title: string; slug: string; shortDescription?: string | null | undefined }>;
@@ -1605,6 +1622,7 @@ export function generateLlmsTxt(input: LlmsTxtInput): string {
   };
   const link = (label: string, path: string, note?: string | null) => `- [${oneLine(label, 100)}](${base}${path})${note ? `: ${oneLine(note)}` : ""}`;
 
+  section("Buying from this store", (input.buying ?? []).map((line) => `- ${oneLine(line, 240)}`));
   section("Shop by category", input.categories.map((c) => link(c.name, `/categories/${c.slug}`, c.description)));
   section("Collections", input.collections.map((c) => link(c.title, `/collections/${c.slug}`)));
   const limit = input.productLimit ?? 100;
@@ -1633,6 +1651,8 @@ export async function getStorefrontLlmsTxt(
 ): Promise<string> {
   const cleanHost = host.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const db = rt._db.db;
+  // Read before the transaction below: each of these opens its own.
+  const buying = await getStorefrontBuyingTerms(rt, ctx.tenantId).catch(() => []);
 
   return withTenant(db, ctx.tenantId, async (tx) => {
     const { productRows, eligibleCollections, categoryRows } = await getScopedCatalogForSitemap(tx, ctx.tenantId);
@@ -1666,6 +1686,7 @@ export async function getStorefrontLlmsTxt(
       storeName: opts.storeName,
       baseUrl: `https://${cleanHost}`,
       summary: opts.summary?.trim() || `Online store of ${opts.storeName}. Product catalogue, categories, policies and guides.`,
+      buying,
       categories: categoryRows.map((c) => ({ name: c.name, slug: c.slug, description: c.description })),
       collections: eligibleCollections.map((c) => ({ title: c.title, slug: c.slug })),
       products: productRows.map((p) => ({ title: p.title, slug: p.slug, shortDescription: p.shortDescription })),

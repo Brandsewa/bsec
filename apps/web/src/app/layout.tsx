@@ -6,13 +6,13 @@ import { RuttlWidget } from "@/components/RuttlWidget.tsx";
 import { PreviewListener } from "@/components/PreviewListener.tsx";
 import { cookies, headers } from "next/headers";
 import { cacheTag } from "next/cache";
-import { evaluateStorefrontAccess, brandLogoPair, getPublicPlatformBrand, platformSiteHeaderLinks, tenantTag, type getBrandSettings } from "@bs/domain";
+import { withoutLinksTo, evaluateStorefrontAccess, brandLogoPair, getPublicPlatformBrand, platformSiteHeaderLinks, tenantTag, type getBrandSettings } from "@bs/domain";
 import { server } from "@/server/runtime.ts";
 import { SiteNavProvider } from "@/components/marketing/home/site-nav.tsx";
 import { isPlatformMarketingHost } from "@/server/hosts.ts";
 import { siteChrome, siteStatus } from "@/server/site-settings.ts";
 import { getCachedBrandAssets, getCachedBrandSettings, getCachedConsentConfig, getCachedDefaultPages, getCachedWishlistSettings,
-  getCachedStoreName, getCachedThemePage, getCachedThemeTokens } from "@/server/cached-storefront.ts";
+  getCachedStoreName, getCachedThemePage, getCachedThemeTokens, getCachedUnpublishedPolicyPaths } from "@/server/cached-storefront.ts";
 import { MiniCartConfigProvider, type MiniCartCopy } from "@/components/storefront/MiniCartConfig.tsx";
 import { StoreHeader } from "@/components/storefront/StoreHeader.tsx";
 import { StoreFooter } from "@/components/storefront/StoreFooter.tsx";
@@ -173,6 +173,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   let miniCartCopy: MiniCartCopy | undefined;
   let themeHeader: Awaited<ReturnType<typeof getCachedThemePage>> = null;
   let themeFooter: Awaited<ReturnType<typeof getCachedThemePage>> = null;
+  let deadPolicyLinks: string[] = [];
   let marketCtx: MarketContext | null = null;
   let requestPath = "/";
   let requestHost = "localhost";
@@ -218,6 +219,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           getCachedThemePage(access.tenantId, "header"),
           getCachedThemePage(access.tenantId, "footer"),
         ]);
+        // A footer or header never offers a policy the store has not published: that address answers "not found".
+        deadPolicyLinks = await getCachedUnpublishedPolicyPaths(access.tenantId).catch(() => []);
+        if (themeHeader) themeHeader = withoutLinksTo(themeHeader, deadPolicyLinks);
+        if (themeFooter) themeFooter = withoutLinksTo(themeFooter, deadPolicyLinks);
       } catch {
         // Built-in header, footer and Branding colours apply
       }
@@ -328,7 +333,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           {themeFooter ? (
             <ThemeChrome blocks={themeFooter.blocks} renderData={themeFooter.renderData} storeName={storeName} currency={marketCtx?.currency ?? "INR"} locale={marketCtx?.locale ?? "en-IN"} />
           ) : (
-            <StoreFooter storeName={storeName} />
+            <StoreFooter storeName={storeName} hidden={deadPolicyLinks} />
           )}
           <SearchModal />
           <CartBadge dock />
