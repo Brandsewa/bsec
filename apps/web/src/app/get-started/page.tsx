@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { TurnstileWidget } from "@/components/marketing/TurnstileWidget";
-import { SimpleSelect } from "@bs/ui";
+import { SimpleSelect, useTheme } from "@bs/ui";
 import { loadGoogleScript } from "@/lib/google-identity.ts";
 import { useUserInvalidAria } from "@/lib/user-invalid-aria.ts";
 import { HomeRoot } from "@/components/marketing/home/HomeRoot.tsx";
@@ -14,7 +14,7 @@ import { HomeRoot } from "@/components/marketing/home/HomeRoot.tsx";
  * or a brand new store with a placeholder name. Offer, payment and the one-question step slot in before the final redirect.
  */
 
-type Screen = "email" | "signin" | "create" | "stores" | "about" | "creating";
+type Screen = "email" | "signin" | "create" | "forgot" | "stores" | "about" | "creating";
 interface CountryOption {
   iso2: string;
   name: string;
@@ -30,19 +30,13 @@ interface OwnerStores {
 
 const STATE_LABEL: Record<StoreState, string> = { active: "Active", trial: "On trial", inactive: "Inactive" };
 
-/** The store admin app next to this site (admin.<root>), or the dev server locally. */
-function adminBase(): string {
-  const { protocol, hostname } = window.location;
-  return hostname === "localhost" || hostname === "127.0.0.1" ? `${protocol}//${hostname}:5173` : `${protocol}//admin.${hostname.replace(/^www\./, "")}`;
-}
-
 async function postJson(path: string, body: unknown): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
   const res = await fetch(path, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   return { ok: res.ok, status: res.status, data: (await res.json().catch(() => ({}))) as Record<string, unknown> };
 }
 
 function Steps({ screen }: { screen: Screen }) {
-  const at = screen === "email" || screen === "signin" || screen === "create" || screen === "stores" ? 1 : 2;
+  const at = screen === "email" || screen === "signin" || screen === "create" || screen === "forgot" || screen === "stores" ? 1 : 2;
   return (
     <ol className="gs-steps" aria-label="Progress">
       <li aria-current={at === 1 ? "step" : undefined} className={at >= 1 ? "on" : ""}>Account</li>
@@ -78,6 +72,8 @@ function GetStartedFlow() {
   const [sellsPhysical, setSellsPhysical] = useState(true);
   const [sellsDigital, setSellsDigital] = useState(false);
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
+  const { resolved: theme } = useTheme();
+  const [resetSent, setResetSent] = useState(false);
   const formRef = useRef<HTMLFormElement | null>(null);
   useUserInvalidAria(formRef);
 
@@ -283,7 +279,7 @@ function GetStartedFlow() {
             setBusy(false);
           },
         });
-        window.google?.accounts.id.renderButton(googleButtonRef.current, { theme: "outline", size: "large", text: "continue_with", width: 320 });
+        window.google?.accounts.id.renderButton(googleButtonRef.current, { theme: theme === "dark" ? "filled_black" : "outline", size: "large", text: "continue_with", width: 320 });
       } catch {
         /* the email form always works */
       }
@@ -291,7 +287,22 @@ function GetStartedFlow() {
     return () => {
       cancelled = true;
     };
-  }, [screen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [screen, theme]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Sends the reset link from this page (no trip to the admin app, which used to land a signed-in visitor on "No store access"). */
+  async function onForgot(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const res = await postJson("/api/auth/request-password-reset", { email: email.trim() });
+    setBusy(false);
+    if (res.status === 429) {
+      setError("Too many attempts. Please wait a few minutes and try again.");
+      return;
+    }
+    // Same answer whether or not the email has an account, so nobody can use this to find out who is registered.
+    setResetSent(true);
+  }
 
   const securityCheck =
     screen === "create" && turnstileSiteKey ? (
@@ -327,7 +338,7 @@ function GetStartedFlow() {
         ) : null}
 
         {screen === "email" ? (
-          <form ref={formRef} onSubmit={onEmail} className="space-y-4" aria-labelledby="gs-h">
+          <form ref={formRef} onSubmit={onEmail} className="gs-form" aria-labelledby="gs-h">
             <div>
               <h2 id="gs-h" className="gs-h">Create your account</h2>
               <p className="bm-dim text-sm">Enter your email. If you already have an account we will take you to sign in.</p>
@@ -338,7 +349,7 @@ function GetStartedFlow() {
             </div>
             <button type="submit" className="bm-pill w-full" disabled={busy}>{busy ? "Checking..." : "Continue with email"}</button>
             {googleOn ? <p className="bm-dim text-center text-xs">or continue with</p> : null}
-            <div ref={googleButtonRef} className="flex justify-center" />
+            <div ref={googleButtonRef} className="gs-google" />
             <p className="bm-dim text-center text-sm">
               Already have an account?{" "}
               <button type="button" className="gs-link" onClick={() => { setError(null); setNotice(null); setScreen("signin"); }}>Sign in</button>
@@ -347,7 +358,7 @@ function GetStartedFlow() {
         ) : null}
 
         {screen === "signin" ? (
-          <form ref={formRef} onSubmit={onSignIn} className="space-y-4" aria-labelledby="gs-h">
+          <form ref={formRef} onSubmit={onSignIn} className="gs-form" aria-labelledby="gs-h">
             <div>
               <h2 id="gs-h" className="gs-h">Sign in</h2>
               <p className="bm-dim text-sm">Welcome back. Use the email and password of your Brand Sewa account.</p>
@@ -362,11 +373,11 @@ function GetStartedFlow() {
                 <input id="gs-password-si" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" enterKeyHint="done" required className="bm-input" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus={Boolean(email)} />
                 <button type="button" className="gs-show" onClick={() => setShowPassword((v) => !v)} aria-pressed={showPassword}>{showPassword ? "Hide" : "Show"}</button>
               </div>
-              <p className="mt-1 text-xs"><a className="gs-link" href={`${adminBase()}/forgot-password`}>Forgot password?</a></p>
+              <p className="mt-2 text-xs"><button type="button" className="gs-link" onClick={() => { setError(null); setNotice(null); setResetSent(false); setScreen("forgot"); }}>Forgot password?</button></p>
             </div>
             <button type="submit" className="bm-pill w-full" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
             {googleOn ? <p className="bm-dim text-center text-xs">or continue with</p> : null}
-            <div ref={googleButtonRef} className="flex justify-center" />
+            <div ref={googleButtonRef} className="gs-google" />
             <p className="bm-dim text-center text-sm">
               New here?{" "}
               <button type="button" className="gs-link" onClick={() => { setError(null); setNotice(null); setScreen("email"); }}>Create account</button>
@@ -375,7 +386,7 @@ function GetStartedFlow() {
         ) : null}
 
         {screen === "create" ? (
-          <form ref={formRef} onSubmit={onCreate} className="space-y-4" aria-labelledby="gs-h">
+          <form ref={formRef} onSubmit={onCreate} className="gs-form" aria-labelledby="gs-h">
             <div>
               <h2 id="gs-h" className="gs-h">Set up your account</h2>
               <p className="bm-dim text-sm">No account found for <strong>{email}</strong>. Add your name and a password to create one.</p>
@@ -395,7 +406,7 @@ function GetStartedFlow() {
             {securityCheck}
             <button type="submit" className="bm-pill w-full" disabled={busy || (turnstileSiteKey !== null && !turnstileToken)}>{busy ? "Creating..." : "Create account"}</button>
             {googleOn ? <p className="bm-dim text-center text-xs">or sign up with</p> : null}
-            <div ref={googleButtonRef} className="flex justify-center" />
+            <div ref={googleButtonRef} className="gs-google" />
             <p className="bm-dim text-center text-xs">
               By creating an account you agree to our <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy policy</Link>.
             </p>
@@ -405,8 +416,36 @@ function GetStartedFlow() {
           </form>
         ) : null}
 
+        {screen === "forgot" ? (
+          resetSent ? (
+            <div className="gs-form" role="status">
+              <div>
+                <h2 className="gs-h">Check your email</h2>
+                <p className="bm-dim text-sm">If an account exists for <strong>{email.trim()}</strong>, we have sent a link to reset the password. It expires in 1 hour.</p>
+              </div>
+              <p className="bm-dim text-sm">Signed up with Google? There is no password to reset: go back and choose Continue with Google.</p>
+              <button type="button" className="bm-pill w-full" onClick={() => { setPassword(""); setScreen("signin"); }}>Back to sign in</button>
+            </div>
+          ) : (
+            <form ref={formRef} onSubmit={onForgot} className="gs-form" aria-labelledby="gs-h">
+              <div>
+                <h2 id="gs-h" className="gs-h">Reset your password</h2>
+                <p className="bm-dim text-sm">Enter your email and we will send you a link to choose a new password.</p>
+              </div>
+              <div>
+                <label className="bm-label" htmlFor="gs-email-fp">Email address</label>
+                <input id="gs-email-fp" name="email" type="email" autoComplete="username" spellCheck={false} enterKeyHint="send" required className="bm-input" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+              </div>
+              <button type="submit" className="bm-pill w-full" disabled={busy || !email.trim()}>{busy ? "Sending..." : "Send reset link"}</button>
+              <p className="bm-dim text-center text-sm">
+                <button type="button" className="gs-link" onClick={() => { setError(null); setScreen("signin"); }}>Back to sign in</button>
+              </p>
+            </form>
+          )
+        ) : null}
+
         {screen === "stores" && owner ? (
-          <div className="space-y-4">
+          <div className="gs-form">
             <div>
               <h2 className="gs-h">Welcome back{owner.name ? `, ${owner.name.split(" ")[0]}` : ""}</h2>
               <p className="bm-dim text-sm">Choose a store or create a new one.</p>
@@ -433,7 +472,7 @@ function GetStartedFlow() {
 
         {screen === "about" ? (
           <form
-            className="space-y-5"
+            className="gs-form"
             aria-labelledby="gs-h"
             onSubmit={(e) => {
               e.preventDefault();
@@ -546,15 +585,20 @@ const CSS = `
 .gs-points{list-style:none;padding:0;margin:0;display:grid;gap:.75rem;opacity:.85}
 .gs-points li{padding-left:1.6rem;position:relative}
 .gs-points li::before{content:"";position:absolute;left:0;top:.45em;width:.8rem;height:.8rem;border-radius:50%;background:var(--ok,#2a9d6b)}
-.gs-card{order:1;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:1.25rem;padding:1.5rem;background:color-mix(in srgb,currentColor 3%,transparent)}
-@media (min-width:56rem){.gs-card{order:2;padding:2.5rem clamp(1.5rem,5vw,4rem)}}
+.gs-card{order:1;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:1.5rem;padding:clamp(1.5rem,5vw,2.5rem) clamp(1.25rem,5vw,2rem);background:color-mix(in srgb,currentColor 3%,transparent)}
+@media (min-width:56rem){.gs-card{order:2;min-height:36rem;display:flex;flex-direction:column;justify-content:center;padding:3rem clamp(1.5rem,5vw,4rem)}}
 .gs-card>*{max-width:30rem;margin-inline:auto}
-.gs-steps{display:flex;gap:.5rem;list-style:none;padding:0;margin:0 0 1.25rem;font-size:.75rem}
+.gs-steps{display:flex;gap:.5rem;list-style:none;padding:0;margin:0 0 2rem;font-size:.75rem}
 .gs-steps li{flex:1;padding-top:.5rem;border-top:3px solid color-mix(in srgb,currentColor 15%,transparent);opacity:.6}
 .gs-steps li.on{border-color:currentColor;opacity:1;font-weight:600}
-.gs-h{font-size:1.4rem;font-weight:650;margin:0 0 .25rem}
+.gs-h{font-size:1.5rem;font-weight:650;margin:0 0 .5rem;line-height:1.2}
+.gs-form{display:grid;gap:1.75rem}
+.gs-form>div>.bm-label,.gs-form>fieldset>legend{margin-bottom:.6rem;display:block}
+.gs-form .bm-dim.text-xs{margin-top:.5rem}
+.gs-google{display:flex;justify-content:center;min-height:2.75rem;color-scheme:light}
+.gs-card [role=alert]{margin-bottom:1.5rem}
 .gs-link{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
-.gs-notice{margin:0 0 1rem;padding:.7rem .9rem;border-radius:.7rem;font-size:.9rem;background:color-mix(in srgb,var(--ok,#2a9d6b) 14%,transparent)}
+.gs-notice{margin:0 0 1.5rem;padding:.7rem .9rem;border-radius:.7rem;font-size:.9rem;background:color-mix(in srgb,var(--ok,#2a9d6b) 14%,transparent)}
 .gs-pw{position:relative}
 .gs-pw .bm-input{padding-right:4rem}
 .gs-show{position:absolute;inset-block:0;right:0;width:4rem;background:none;border:0;color:inherit;opacity:.7;cursor:pointer;font-size:.8rem}
@@ -569,8 +613,8 @@ const CSS = `
 .gs-active{background:color-mix(in srgb,var(--ok,#2a9d6b) 20%,transparent)}
 .gs-inactive{background:color-mix(in srgb,var(--bad,#c0392b) 18%,transparent)}
 .gs-promo summary{cursor:pointer;font-size:.9rem;opacity:.8}
-.gs-choices{border:0;padding:0;margin:0;display:grid;gap:.5rem}
-.gs-choice{display:flex;align-items:center;gap:.8rem;padding:.8rem;border-radius:.9rem;border:1px solid color-mix(in srgb,currentColor 14%,transparent);cursor:pointer}
+.gs-choices{border:0;padding:0;margin:0;display:grid;gap:.75rem}
+.gs-choice{display:flex;align-items:center;gap:.9rem;padding:1rem;border-radius:.9rem;border:1px solid color-mix(in srgb,currentColor 14%,transparent);cursor:pointer}
 .gs-choice.on{border-color:currentColor;background:color-mix(in srgb,currentColor 6%,transparent)}
 .gs-choice input{width:1.1rem;height:1.1rem;accent-color:currentColor}
 .gs-choice span{display:grid}

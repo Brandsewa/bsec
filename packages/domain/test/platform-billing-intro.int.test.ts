@@ -9,6 +9,7 @@ import {
   cancelPlanSubscription,
   createRuntime,
   getIntroOffer,
+  getPlanAndBilling,
   getPlatformBillingSettings,
   handlePlatformBillingWebhook,
   provisionTenant,
@@ -204,6 +205,36 @@ describe("introductory offer: starting it", () => {
   });
 });
 
+describe("introductory offer: what the store and the billing page see", () => {
+  it("remembers the offer, and shows payment as set up once Razorpay says the mandate is approved (no webhook needed)", async () => {
+    await setIntro(true);
+    const s = await makeStore();
+    fakeRazorpay();
+    await subscribeToPlan(rt, s.ctx, { planCode: "growth", interval: "monthly", intro: true });
+    vi.restoreAllMocks();
+
+    // Razorpay answers the status lookup as "created": not approved yet.
+    vi.spyOn(globalThis, "fetch").mockImplementation((async (input: unknown) => (String(input).includes("/v1/subscriptions/") ? new Response(JSON.stringify({ status: "created" }), { status: 200 }) : new Response("{}", { status: 404 }))) as typeof fetch);
+    let view = await getPlanAndBilling(rt, s.ctx);
+    expect(view.billing.authorized).toBe(false);
+    expect(view.billing.intro).toMatchObject({ pricePaise: 9900, nextPlanName: "Growth", nextPlanPricePaise: 249900 });
+    expect(new Date(view.billing.intro!.endsAt).getTime()).toBeGreaterThan(Date.now());
+    vi.restoreAllMocks();
+
+    // Approved: the next look at the page marks it set up, and the offer is no longer offered again.
+    vi.spyOn(globalThis, "fetch").mockImplementation((async (input: unknown) => (String(input).includes("/v1/subscriptions/") ? new Response(JSON.stringify({ status: "authenticated" }), { status: 200 }) : new Response("{}", { status: 404 }))) as typeof fetch);
+    view = await getPlanAndBilling(rt, s.ctx);
+    expect(view.billing.authorized).toBe(true);
+    expect(await getIntroOffer(rt, s.ctx)).toMatchObject({ available: false, reason: expect.stringMatching(/already set up/) });
+    expect(await errorOf(subscribeToPlan(rt, s.ctx, { planCode: "growth", interval: "monthly", intro: true }))).toMatch(/already set up/);
+  });
+
+  it("a store without an offer has none to show", async () => {
+    const s = await makeStore();
+    expect((await getPlanAndBilling(rt, s.ctx)).billing.intro).toBeNull();
+  });
+});
+
 describe("introductory offer: the gateway's events", () => {
   async function queuedStore() {
     const s = await makeStore();
@@ -226,11 +257,14 @@ describe("introductory offer: the gateway's events", () => {
     const s = await queuedStore();
     await send(simple("subscription.authenticated", s.realId, s.tenantId), `ev_auth_b_${s.realId}`);
     expect((await subRow(s.tenantId)).providerSubscriptionId).toBe(s.introId);
+    expect((await subRow(s.tenantId)).authorizedAt).toBeNull(); // the queued one's approval alone does not mark payment as set up
     await send(simple("subscription.authenticated", s.introId, s.tenantId), `ev_auth_a_${s.introId}`);
+    expect((await subRow(s.tenantId)).authorizedAt).toBeTruthy();
 
     await send(charged(s.introId, s.tenantId, `pay_${s.introId}_1`, 9900), `ev_ch_a1_${s.introId}`);
     const after = await subRow(s.tenantId);
     expect(after).toMatchObject({ status: "active", providerSubscriptionId: s.introId, queuedProviderSubscriptionId: s.realId });
+    expect(after.authorizedAt).toBeTruthy();
     const invoices = await rt._db.db.select().from(schema.platformInvoices).where(eq(schema.platformInvoices.tenantId, s.tenantId));
     expect(invoices.map((i) => i.amountPaise)).toEqual([9900]);
   });

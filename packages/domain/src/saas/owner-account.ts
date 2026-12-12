@@ -61,8 +61,11 @@ export async function createOwnerAccount(rt: Runtime, input: CreateOwnerAccountI
   const limit = await checkSignupRateLimit(db, clientIp, email);
   if (!limit.allowed) throw new Error(`Too many attempts. Please try again in ${Math.ceil((limit.retryAfter ?? 300) / 60)} minutes.`);
   if (isDisposableEmail(email)) throw new Error("Temporary or disposable email addresses are not permitted. Please use your business or personal email.");
-  const turnstile = await verifyTurnstileToken(input.turnstileToken, clientIp);
-  if (!turnstile.success) throw new Error(turnstile.reason || "Security verification failed. Please try again.");
+  // Google already vouches for a person it signed in (the ticket is a verified Google identity), so no second bot check is asked of them.
+  if (!googleSub) {
+    const turnstile = await verifyTurnstileToken(input.turnstileToken, clientIp);
+    if (!turnstile.success) throw new Error(turnstile.reason || "Security verification failed. Please try again.");
+  }
 
   const passwordHash = googleSub ? null : await hashPassword(input.password as string);
   return await db.transaction(async (tx) => {

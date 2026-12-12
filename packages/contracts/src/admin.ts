@@ -2008,6 +2008,7 @@ export const PlanAndBillingView = z.object({
     currency: z.string().optional(),
     hasSubscription: z.boolean(),
     authorized: z.boolean(),
+    intro: z.object({ pricePaise: z.number().int(), endsAt: z.string(), nextPlanName: z.string(), nextPlanPricePaise: z.number().int() }).nullable(),
     activationRequired: z.boolean(),
     phoneOnFile: z.boolean(),
     firstChargeAt: z.string().nullable(),

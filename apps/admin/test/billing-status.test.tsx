@@ -1,0 +1,63 @@
+import { describe, it, expect } from "vitest";
+import React from "react";
+import { renderToString } from "react-dom/server";
+import { BillingStatus } from "../src/routes/_store/settings/plan-and-billing.tsx";
+
+// The sentence at the top of Plan and billing that tells the owner where the store stands (free trial, payment set up, intro price, paid, failed).
+type Props = React.ComponentProps<typeof BillingStatus>;
+const baseBilling = {
+  available: true,
+  testMode: false,
+  provider: "razorpay" as const,
+  currency: "INR",
+  hasSubscription: true,
+  authorized: false,
+  intro: null,
+  activationRequired: false,
+  phoneOnFile: false,
+  firstChargeAt: null,
+  freePeriodEndsAt: null,
+  firstPaymentCoupon: null,
+  cancelAt: null,
+};
+const plan = (status: "trialing" | "active" | "past_due" | "cancelled", extra: Record<string, unknown> = {}) =>
+  ({ code: "growth", name: "Growth", interval: "monthly", status, features: {}, limits: {}, ...extra }) as NonNullable<Props["plan"]>;
+const html = (p: Partial<Props>) =>
+  renderToString(
+    React.createElement(BillingStatus, { plan: plan("trialing"), billing: baseBilling, planPricePaise: 249900, offerAvailable: false, offerPricePaise: null, offerMonths: null, isOwner: false, ...p } as Props),
+  ).replace(/<!-- -->/g, "");
+
+describe("billing status message", () => {
+  it("trial without payment: says so, with the days left", () => {
+    const out = html({ plan: plan("trialing", { daysLeftInTrial: 5 }), billing: { ...baseBilling, firstChargeAt: "2026-12-26T00:00:00.000Z" } });
+    expect(out).toContain("Free trial (5 days left) · payment not set up yet");
+    expect(out).toContain("26 Dec 2026");
+  });
+
+  it("trial with the intro offer set up: a plain timeline of free, intro price, then the plan", () => {
+    const out = html({
+      plan: plan("trialing", { daysLeftInTrial: 7 }),
+      billing: { ...baseBilling, authorized: true, firstChargeAt: "2026-12-19T00:00:00.000Z", intro: { pricePaise: 9900, endsAt: "2027-02-19T00:00:00.000Z", nextPlanName: "Growth", nextPlanPricePaise: 249900 } },
+    });
+    expect(out).toContain("payment is set up");
+    expect(out).toContain("₹99");
+    expect(out).toContain("19 Feb 2027");
+    expect(out).toContain("Growth at ₹2,499");
+  });
+
+  it("trial with the offer available says what it costs", () => {
+    const out = html({ offerAvailable: true, offerPricePaise: 9900, offerMonths: 2 });
+    expect(out).toContain("₹99 a month for 2 months");
+  });
+
+  it("paid plan, a cancelled-at-end plan, a failed payment and an ended subscription each have their own message", () => {
+    expect(html({ plan: plan("active", { currentPeriodEnd: "2027-01-19T00:00:00.000Z" }) })).toContain("Subscribed to Growth");
+    expect(html({ plan: plan("active"), billing: { ...baseBilling, cancelAt: "2027-01-19T00:00:00.000Z" } })).toContain("ends 19 Jan 2027");
+    expect(html({ plan: plan("past_due") })).toContain("did not go through");
+    expect(html({ plan: plan("cancelled") })).toContain("subscription has ended");
+  });
+
+  it("shows nothing for a store with no plan", () => {
+    expect(html({ plan: null })).toBe("");
+  });
+});

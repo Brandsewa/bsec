@@ -642,10 +642,11 @@ async function applyBillingEvent(db: Db, ev: BillingEvent): Promise<string> {
       .where(and(eq(schema.subscriptions.tenantId, ev.tenantIdNote), eq(schema.subscriptions.queuedProviderSubscriptionId, ev.providerSubscriptionId)))
       .limit(1);
     if (queued) return "queued_subscription_authenticated";
+    // The merchant approved the mandate: that is what "payment is set up" means during a trial (nothing is charged yet).
     await db
       .update(schema.subscriptions)
-      .set({ providerSubscriptionId: ev.providerSubscriptionId, updatedAt: new Date() })
-      .where(and(eq(schema.subscriptions.tenantId, ev.tenantIdNote), sql`${schema.subscriptions.providerSubscriptionId} IS DISTINCT FROM ${ev.providerSubscriptionId}`));
+      .set({ providerSubscriptionId: ev.providerSubscriptionId, authorizedAt: sql`COALESCE(${schema.subscriptions.authorizedAt}, now())`, updatedAt: new Date() })
+      .where(eq(schema.subscriptions.tenantId, ev.tenantIdNote));
     return "subscription_authenticated";
   }
 
@@ -1517,4 +1518,34 @@ export async function resolveSellableRazorpayPlanId(
   if (synced) return synced.razorpayPlanId;
   const planIds = (plan.features as Record<string, unknown> | null)?.razorpay_plan_ids as Record<string, string> | undefined;
   return (interval === "yearly" ? plan.razorpayPlanIdYearly ?? planIds?.yearly : plan.razorpayPlanIdMonthly ?? planIds?.monthly) ?? null;
+}
+
+/**
+ * Marks a Razorpay subscription as authorised by asking Razorpay for its status, so "payment is set up" does not depend on a webhook
+ * arriving (the webhook stays the source of truth for charges and plan changes). Only runs for a store that started a subscription and
+ * is not marked yet; any failure is swallowed (the page just keeps its current state). Returns true when it changed the row.
+ */
+export async function reconcileRazorpaySubscription(rt: Runtime, sub: typeof schema.subscriptions.$inferSelect, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  if (sub.provider !== "razorpay" || !sub.providerSubscriptionId || sub.authorizedAt || sub.status === "cancelled") return false;
+  try {
+    const db = saasDb(rt);
+    const creds = await loadPlatformBillingCredentials(db, "razorpay");
+    if (!creds) return false;
+    const res = await fetchImpl(`https://api.razorpay.com/v1/subscriptions/${encodeURIComponent(sub.providerSubscriptionId)}`, {
+      headers: { Authorization: `Basic ${Buffer.from(`${creds.keyId}:${creds.keySecret}`).toString("base64")}` },
+      signal: AbortSignal.timeout(6_000),
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { status?: string };
+    // authenticated: mandate approved, first charge still ahead. active and halted/paused only exist after a charge.
+    if (!data.status || !["authenticated", "active", "pending", "halted", "paused"].includes(data.status)) return false;
+    const changed = await db
+      .update(schema.subscriptions)
+      .set({ authorizedAt: sql`COALESCE(${schema.subscriptions.authorizedAt}, now())`, updatedAt: new Date() })
+      .where(and(eq(schema.subscriptions.id, sub.id), sql`${schema.subscriptions.authorizedAt} IS NULL`))
+      .returning({ id: schema.subscriptions.id });
+    return changed.length > 0;
+  } catch {
+    return false;
+  }
 }
