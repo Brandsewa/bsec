@@ -7,6 +7,9 @@ x-app-env: &app-env
   APP_ENV: local
   LOG_LEVEL: ${LOG_LEVEL:-info}
   SENTRY_DSN: ${SENTRY_DSN:-}
+  # Phone push alerts (ADR-063); empty switches them off.
+  PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
+  PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
 
 services:
   postgres:

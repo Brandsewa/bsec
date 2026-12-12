@@ -22,6 +22,7 @@ import { hasPermission, type StorePermission } from "@bs/auth/permissions";
 import { NAV, pagePermission } from "../lib/commands.ts";
 import { visibleSettingsGroups } from "../components/settings/settings-nav.ts";
 import { fetchMe, signOut } from "../lib/auth.ts";
+import { disablePush, syncPush } from "../lib/push.ts";
 import { orpc } from "../lib/orpc.ts";
 import { appHref, appIcon, isAppOn } from "../lib/app-meta.ts";
 import { getActiveStoreId, setActiveStoreId } from "../lib/session.ts";
@@ -67,6 +68,9 @@ function StoreShell() {
   const { me, store } = Route.useRouteContext();
   const storefrontUrl = useStorefrontUrl();
   useEffect(() => loadRuttlForStore(storefrontUrl), [storefrontUrl]);
+  useEffect(() => {
+    if (!me.support) void syncPush().catch(() => undefined);
+  }, [me.support]);
   const canManageApps = (store?.permissions ?? []).includes("apps.manage");
   const appsQuery = useQuery({ ...orpc.admin.apps.list.queryOptions(), enabled: canManageApps, staleTime: 30_000 });
   const pinnedApps = (appsQuery.data ?? []).filter((a) => a.pinned && isAppOn(a) && appHref(a.key));
@@ -77,6 +81,8 @@ function StoreShell() {
     if (me.support) {
       clearSupportSession();
     } else {
+      // A signed-out phone must stop receiving alerts.
+      await disablePush().catch(() => undefined);
       await signOut();
     }
     window.location.assign("/login");

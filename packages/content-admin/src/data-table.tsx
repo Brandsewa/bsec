@@ -211,8 +211,9 @@ export function DataTable<T>({
       </div>
 
       {/* Cards: phones */}
+      {/* Phone cards have no selection boxes (owner, 2026-12-12): the box and its wrapper are hidden. */}
       {renderCard ? (
-        <div className="divide-y divide-border md:hidden">
+        <div className="divide-y divide-border md:hidden [&_[role=checkbox]]:hidden [&_div:has(>[role=checkbox])]:hidden">
           {isLoading ? (
             Array.from({ length: 4 }, (_, i) => (
               <div key={i} className="p-3">

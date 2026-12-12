@@ -53,6 +53,10 @@ import {
   listStoreInbox,
   markStoreInbox,
   listStoreActivity,
+  getPushConfig,
+  savePushSubscription,
+  removePushSubscription,
+  requestTestPush,
   updateNotificationSettings,
   listPolicies,
   getPolicy,
@@ -2386,6 +2390,17 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await markStoreInbox(rt, ctx, { all: true });
       case "notifications.activity":
         return await listStoreActivity(rt, ctx);
+      case "notifications.pushConfig":
+        return await getPushConfig(rt, ctx);
+      case "notifications.pushSubscribe":
+        await savePushSubscription(rt, ctx, { endpoint: "https://fcm.googleapis.com/fcm/send/iso", p256dh: "p", auth: "a" });
+        return { ok: true };
+      case "notifications.pushUnsubscribe":
+        await removePushSubscription(rt, ctx, "https://fcm.googleapis.com/fcm/send/iso");
+        return { ok: true };
+      case "notifications.pushTest":
+        await requestTestPush(rt, ctx);
+        return { ok: true };
       case "notificationSettings.get":
         return await getNotificationSettings(rt, ctx);
       case "notificationSettings.update":

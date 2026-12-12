@@ -1,0 +1,41 @@
+# Installable admin app with order push alerts
+
+- **Date:** 2026-12-12
+- **Agent:** claude
+- **Branch:** `feat/mobile-app-push` (not merged yet)
+- **Area:** db, contracts, domain, web, worker, admin, infra
+- **Type:** feature
+- **Supersedes:** none
+
+## Summary
+The store admin can be installed on a phone, has a phone layout for the essentials and sends a push notification for new orders and other store alerts (ADR-063, `docs/MOBILE-APP-PLAN.md`).
+
+## Release note
+Add your store admin to your phone's home screen and turn on order alerts to be notified the moment an order arrives. Turn them on from Home or from My account, Notifications. Orders and products are also easier to read on a phone.
+
+## What changed
+- `apps/admin`: `public/` (manifest, icons, `sw.js`, `offline.html`), `components/mobile/` (bottom bar, Home summary, alerts card), `lib/push.ts`; phone fixes on Orders, Products and order detail.
+- `packages/domain/src/notifications/push.ts`; the dispatcher pushes newly notified users; sessions revocation removes devices.
+- API `admin.notifications.pushConfig|pushSubscribe|pushUnsubscribe|pushTest`; queue `notification.push_test`.
+- Migration `0139_push_subscriptions`. Env `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY`, `PUSH_VAPID_SUBJECT` (web and worker). Dependency `web-push` 3.6.4 (the standard VAPID and payload encryption library).
+- `admin.nginx.conf` serves the manifest with its own type.
+
+## Decisions and trade-offs
+See ADR-063.
+
+**Merge order:** `feat/b2b-ordering` also has a migration numbered 0139 and originally used the same journal `when` (1797345600000). This one is 1797432000000. Drizzle skips a migration whose `when` is not later than the last applied one, without an error, so **whichever merges second must renumber its file and take a later `when`**. This happened on the shared local database. ADR 062 is taken by that branch; this one is 063.
+
+## Verification
+- Ran: see the results in the pull request. Real-database tests: `push-alerts.int.test.ts` (7), `notifications.int.test.ts`, `isolation.int.test.ts`, `b2-grants.int.test.ts`.
+- By hand, local demo store at 375 px: Home, Orders, order detail, Products, menu drawer. Real Chromium: sign in, service worker ready, manifest, turn alerts on and off, a delivered push shows the notification.
+- NOT verified: a real phone (Android or iPhone); delivery through a real push service (the browser subscription was faked, and the sender is faked in tests); tapping a notification; installing from the browser menu; light and dark on a device.
+- Modern Web Guidance: `form-factor-adaptation`, `responsive-table` (the card and folded-column pattern was kept instead of a restyled table). `install-web-app` is gated for volatile APIs and was not used; only feature-detected `beforeinstallprompt`. `legacy-scan` of `components/mobile`, `public`, `lib`: no findings.
+
+## Docs updated
+- [x] `docs/ARCHITECTURE.md`
+- [x] ADR-063
+- [x] `DEPLOYMENT.md`
+- [x] `progress.md`
+
+## Follow-ups and open questions
+- Owner: set the VAPID keys in Coolify; run the phone checks in `docs/MOBILE-APP-PLAN.md`.

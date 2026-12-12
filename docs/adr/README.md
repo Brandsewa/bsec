@@ -68,5 +68,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [059](059-wishlist.md) | Wishlist, saved-product insights and alerts | Proposed |
 | [060](060-digital-products.md) | Digital products: files, links, messages and licence keys, delivered from the buyer's account | Accepted |
 | [061](061-order-ids-backdating-costs-delete.md) | Short order IDs, back-dated orders, order costs, deleting any archived order | Accepted |
+| [063](063-mobile-admin-app-and-push.md) | Merchant mobile app: the admin as an installable web app, with web push | Proposed |
 
-**Next number: 062.**
+**Next number: 064** (062 is used by the B2B ordering branch).

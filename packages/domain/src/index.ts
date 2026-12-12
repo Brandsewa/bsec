@@ -257,6 +257,7 @@ export * from "./system/email-branding.ts";
 export * from "./notifications/catalog.ts";
 export * from "./notifications/rules.ts";
 export * from "./notifications/dispatcher.ts";
+export * from "./notifications/push.ts";
 export * from "./notifications/service.ts";
 export * from "./notifications/sms.ts";
 export * from "./notifications/branding-loader.ts";

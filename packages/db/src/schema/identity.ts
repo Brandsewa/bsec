@@ -152,6 +152,26 @@ export const userNotificationMutes = pgTable(
 );
 
 /**
+ * One browser or phone that asked for push alerts (ADR-063). Global like the mutes above: it belongs to a person, not a
+ * store. Which store events reach it is decided at send time from that store's active members, so nothing here grants
+ * access. The endpoint is unique: a shared phone moves to whoever turned alerts on last.
+ */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  },
+  (t) => [unique("push_subscriptions_endpoint_uniq").on(t.endpoint), index("push_subscriptions_user_idx").on(t.userId)],
+);
+
+/**
  * Roles: system roles seeded per store + custom roles (PLAN §5.3).
  * Tenant table: RLS enabled.
  */
