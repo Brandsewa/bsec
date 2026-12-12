@@ -2,6 +2,7 @@ import { and, desc, eq, ne } from "drizzle-orm";
 import { schema, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { deviceLabel, displayIp } from "./device.ts";
+import { removeAllPushSubscriptions } from "../notifications/push.ts";
 
 /** Everything that can appear in the Security activity list. Keep in step with the labels in the admin UI. */
 export const SECURITY_EVENT_TYPES = [
@@ -105,6 +106,8 @@ export async function revokeSession(
     .delete(schema.sessions)
     .where(and(eq(schema.sessions.id, sessionId), eq(schema.sessions.userId, userId)))
     .returning({ id: schema.sessions.id });
+  // Push alerts would keep reaching a signed-out phone, so every device re-registers on its next open (ADR-063).
+  if (deleted.length) await removeAllPushSubscriptions(rt._db.db, userId);
   if (deleted.length) await recordSecurityEvent(rt._db.db, { userId, type: "session_revoked", ip: req?.ip, userAgent: req?.userAgent });
   return { revoked: deleted.length > 0 };
 }
@@ -121,6 +124,7 @@ export async function revokeOtherSessions(
     .delete(schema.sessions)
     .where(and(eq(schema.sessions.userId, userId), ne(schema.sessions.id, currentSessionId)))
     .returning({ id: schema.sessions.id });
+  if (deleted.length) await removeAllPushSubscriptions(rt._db.db, userId);
   if (deleted.length) await recordSecurityEvent(rt._db.db, { userId, type: "other_sessions_revoked", ip: req?.ip, userAgent: req?.userAgent, meta: { count: deleted.length } });
   return { count: deleted.length };
 }

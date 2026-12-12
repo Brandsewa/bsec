@@ -1115,6 +1115,15 @@ export async function startJobs(opts: {
     }
   });
 
+  // "Send a test alert" from the admin app (ADR-063): providers are never called inside the request.
+  await boss.work<{ userId: string; tenantId: string }>(QUEUE_NAMES.NOTIFICATION_PUSH_TEST, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      const { sendTestPush } = await import("./notifications/push.ts");
+      const sent = await sendTestPush(db, job.data);
+      opts.log.info({ job_id: job.id, sent }, "notification.push_test processed");
+    }
+  });
+
   // In-app notifications older than the retention window are removed once a day
   await boss.work(QUEUE_NAMES.NOTIFICATION_RETENTION_SWEEP, { localConcurrency: 1 }, async (batch) => {
     for (const job of batch) {

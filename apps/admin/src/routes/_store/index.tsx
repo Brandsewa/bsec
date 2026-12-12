@@ -29,6 +29,8 @@ import { Card } from "@bs/ui";
 import { Progress } from "@bs/ui";
 import { Skeleton } from "@bs/ui";
 import { client, orpc } from "../../lib/orpc.ts";
+import { MobileHome } from "../../components/mobile/mobile-home.tsx";
+import { useIsMobile } from "../../hooks/use-mobile.ts";
 
 const LANDING_ROUTES = { orders: "/orders", products: "/products", analytics: "/analytics" } as const;
 const LANDED_KEY = "bs-admin-landed";
@@ -70,6 +72,8 @@ interface ChecklistStep {
 
 function HomePage() {
   const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
+  const { store } = Route.useRouteContext();
   const [showDismissed, setShowDismissed] = useState(false);
 
   const { data: onboarding, isLoading } = useQuery(
@@ -190,12 +194,17 @@ function HomePage() {
 
   return (
     <PageContainer>
-      <PageHeader
-        title="Home"
-        description="Welcome to your store control center. Manage products, orders, and storefront setup."
-      />
+      {/* Phones drop the heading and the two-step reminder (owner, 2026-12-12); the title stays for screen readers. */}
+      <div className="max-md:sr-only">
+        <PageHeader
+          title="Home"
+          description="Welcome to your store control center. Manage products, orders, and storefront setup."
+        />
+      </div>
 
-      {account.data && !account.data.twoFactorEnabled && !mfaDismissed && (
+      {isMobile && store?.permissions.includes("orders.read") ? <MobileHome /> : null}
+
+      {!isMobile && account.data && !account.data.twoFactorEnabled && !mfaDismissed && (
         <Alert className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between" role="status" data-testid="mfa-nudge">
           <div>
             <p className="font-semibold text-foreground">Protect your account with two-step verification</p>
@@ -244,7 +253,8 @@ function HomePage() {
         </Alert>
       )}
 
-      {/* Setup Checklist Section */}
+      {/* Setup Checklist Section. Hidden on phones only (owner, 2026-12-12); tablets and desktops show it as before. */}
+      <div className="hidden md:block">
       <PageSection
         title="Setup checklist"
         description={
@@ -376,6 +386,7 @@ function HomePage() {
           </Card>
         )}
       </PageSection>
+      </div>
     </PageContainer>
   );
 }

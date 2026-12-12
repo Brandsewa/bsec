@@ -461,6 +461,10 @@ import {
   listStoreInbox,
   markStoreInbox,
   listStoreActivity,
+  getPushConfig,
+  savePushSubscription,
+  removePushSubscription,
+  requestTestPush,
   listPolicies,
   getPolicy,
   savePolicyDraft,
@@ -1646,6 +1650,37 @@ export const storeRouter = os.router({
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listStoreActivity(context.rt, context.tenantCtx);
+        }),
+      pushConfig: os.admin.notifications.pushConfig
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getPushConfig(context.rt, context.tenantCtx);
+        }),
+      pushSubscribe: os.admin.notifications.pushSubscribe
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          await savePushSubscription(context.rt, context.tenantCtx, { ...input, userAgent: context.headers?.get("user-agent") });
+          return { ok: true as const };
+        }),
+      pushUnsubscribe: os.admin.notifications.pushUnsubscribe
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          await removePushSubscription(context.rt, context.tenantCtx, input.endpoint);
+          return { ok: true as const };
+        }),
+      pushTest: os.admin.notifications.pushTest
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(async ({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          await requestTestPush(context.rt, context.tenantCtx);
+          return { ok: true as const };
         }),
     },
     policies: {
@@ -4259,9 +4294,9 @@ export const storeRouter = os.router({
       stats: os.admin.abandonedCheckouts.stats
         .use(requireAdmin)
         .use(requirePermission("orders.read"))
-        .handler(({ context }) => {
+        .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return getAdminAbandonedCheckoutStats(context.rt, context.tenantCtx);
+          return getAdminAbandonedCheckoutStats(context.rt, context.tenantCtx, input);
         }),
       list: os.admin.abandonedCheckouts.list
         .use(requireAdmin)

@@ -2,6 +2,7 @@ import { createFileRoute, useRouteContext } from "@tanstack/react-router";
 import { Activity, Bell, Lock, ShieldCheck, UserRound } from "lucide-react";
 import { PageContainer, PageHeader, PageSkeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@bs/ui";
 import { ActivityTab } from "../../components/account/activity-tab.tsx";
+import { PhoneAlertsCard } from "../../components/mobile/phone-alerts-card.tsx";
 import { NotificationsTab } from "../../components/account/notifications-tab.tsx";
 import { PermissionsTab } from "../../components/account/permissions-tab.tsx";
 import { ProfileTab } from "../../components/account/profile-tab.tsx";
@@ -56,6 +57,7 @@ function AccountPage() {
             <SecurityTab />
           </TabsContent>
           <TabsContent value="notifications" className="mt-3">
+            <PhoneAlertsCard className="mb-4" />
             <NotificationsTab />
           </TabsContent>
           <TabsContent value="permissions" className="mt-3">

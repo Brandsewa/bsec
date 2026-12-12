@@ -9,10 +9,13 @@ import { ROUTE_PENDING_MIN_MS, ROUTE_PENDING_MS, ThemeProvider, loadPlatformBran
 import { routeTree } from "./routeTree.gen.ts";
 import { isUnauthorized } from "./lib/auth.ts";
 import { apiBase } from "./lib/config.ts";
+import { registerServiceWorker } from "./lib/push.ts";
 import "./index.css";
 
 // Platform brand (logo on sign-in pages, favicon, primary colour); a failure keeps the built-in look.
 void loadPlatformBrand(`${apiBase()}/api/brand`);
+
+registerServiceWorker();
 
 const sentryDsn = import.meta.env.VITE_SENTRY_DSN;
 if (sentryDsn) {

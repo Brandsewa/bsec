@@ -26,9 +26,12 @@ const BADGE_VARIANT: Record<string, "default" | "secondary" | "destructive" | "o
   disabled: "destructive",
 };
 
-export function StatusBadge({ status }: { status: string }) {
+/** Status tag on phones (owner, 2026-12-12): small text with tight padding, so several wrap cleanly. */
+export const PHONE_TAG = "h-auto px-1 py-px text-[9px]";
+
+export function StatusBadge({ status, className }: { status: string; className?: string }) {
   return (
-    <Badge variant={BADGE_VARIANT[status] ?? "outline"} className="capitalize">
+    <Badge variant={BADGE_VARIANT[status] ?? "outline"} className={className ? `capitalize ${className}` : "capitalize"}>
       {status.replace(/_/g, " ")}
     </Badge>
   );

@@ -5,6 +5,7 @@ import { sendPlatformEmail } from "../system/platform-mailer.ts";
 import { renderEmail, type EmailBrand } from "../system/email-templates.ts";
 import { loadPlatformBranding } from "./branding-loader.ts";
 import { loadSmsAdapter } from "./sms.ts";
+import { sendPushToUsers, type PushSender } from "./push.ts";
 import { getNotificationEvent, type NotificationChannel, type NotificationEventDef } from "./catalog.ts";
 import { channelEnabled, loadPlatformRule, loadTenantRule } from "./rules.ts";
 
@@ -36,6 +37,8 @@ export interface NotifyInput {
 export interface DispatchResult {
   inApp: number;
   emailed: number;
+  /** Devices that got a push alert (ADR-063). */
+  pushed: number;
   skipped: string[];
 }
 
@@ -87,8 +90,8 @@ async function platformRecipients(db: Db, roles: readonly string[]): Promise<Rec
   return res.rows.map((r) => ({ userId: r.user_id, email: r.email }));
 }
 
-export async function dispatchNotification(db: Db, input: NotifyInput): Promise<DispatchResult> {
-  const result: DispatchResult = { inApp: 0, emailed: 0, skipped: [] };
+export async function dispatchNotification(db: Db, input: NotifyInput, opts: { pushSender?: PushSender } = {}): Promise<DispatchResult> {
+  const result: DispatchResult = { inApp: 0, emailed: 0, pushed: 0, skipped: [] };
   const def = getNotificationEvent(input.eventKey);
   if (!def || def.audience === "customer") {
     result.skipped.push("unknown_or_customer_event");
@@ -126,6 +129,7 @@ export async function dispatchNotification(db: Db, input: NotifyInput): Promise<
   }
 
   // In-app inbox rows. The unique (user, event_ref) key makes a retried job add nothing.
+  const newlyNotified: string[] = [];
   if (inAppOn && def.tab) {
     for (const p of people) {
       const userId = p.userId;
@@ -139,6 +143,7 @@ export async function dispatchNotification(db: Db, input: NotifyInput): Promise<
             .returning({ id: schema.notifications.id }),
         );
         result.inApp += inserted.length;
+        if (inserted.length) newlyNotified.push(userId);
       } else {
         const inserted = await db
           .insert(schema.platformNotifications)
@@ -149,6 +154,16 @@ export async function dispatchNotification(db: Db, input: NotifyInput): Promise<
       }
     }
   } else if (!inAppOn) result.skipped.push("in_app_off");
+
+  // Push to the phones of the store users who just got a new inbox row (ADR-063). Following the in-app row keeps one set of
+  // switches and mutes, and a retried job sends nothing twice. Best effort: a push failure never fails the job.
+  if (def.audience === "store" && newlyNotified.length) {
+    try {
+      result.pushed = await sendPushToUsers(db, newlyNotified, { tenantId: storeTenantId, title: input.title, body: input.body ?? "", link: input.link, tag: input.eventRef }, opts.pushSender);
+    } catch {
+      result.skipped.push("push_failed");
+    }
+  }
 
   // Email through the platform mailer, in the BCom brand.
   if (emailOn) {

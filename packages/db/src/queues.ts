@@ -51,6 +51,8 @@ export const QUEUES = [
   { name: "media.backfill_hashes", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
   // Notification manager (docs/NOTIFICATION-MANAGER-PLAN.md): one dispatch job per event
   { name: "notification.dispatch", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
+  // Mobile app (ADR-063): the "send a test alert" button; real alerts go out inside notification.dispatch.
+  { name: "notification.push_test", options: { retryLimit: 1, retryDelay: 10 } },
   { name: "notification.retention_sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
   // Blog scheduling (ADR-033)
   { name: "blog.publish_due", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
@@ -124,5 +126,6 @@ export const QUEUE_NAMES = {
   SEO_INDEXNOW_SWEEP: "seo.indexnow_sweep",
   STAFF_INVITE_EMAIL: "staff.invite_email",
   NOTIFICATION_DISPATCH: "notification.dispatch",
+  NOTIFICATION_PUSH_TEST: "notification.push_test",
   NOTIFICATION_RETENTION_SWEEP: "notification.retention_sweep",
 } as const;

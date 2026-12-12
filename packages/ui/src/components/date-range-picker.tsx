@@ -87,8 +87,8 @@ export function DateRangePicker({
         <CalendarDays className="mr-1.5 size-3.5" aria-hidden />
         <span className={from || to ? "text-foreground" : "text-muted-foreground"}>{summary(from, to, emptyLabel)}</span>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto gap-0 p-0">
-        <div className="flex flex-col sm:flex-row">
+      <PopoverContent align="start" className="w-auto max-w-[calc(100vw-1rem)] gap-0 overflow-x-hidden p-0">
+        <div className="flex min-w-0 flex-col sm:flex-row">
           <div className="flex gap-1 overflow-x-auto border-b border-border p-2 sm:w-36 sm:flex-col sm:overflow-visible sm:border-r sm:border-b-0">
             {(presets ?? PRESETS.map((p) => ({ id: p.label, label: p.label, range: () => p.range() as { from: Date; to: Date } }))).map((p) => (
               <Button key={p.id} variant="ghost" size="sm" className="justify-start whitespace-nowrap" onClick={() => commit(p.range(base))}>
@@ -106,11 +106,11 @@ export function DateRangePicker({
               disabled={{ after: base }}
               autoFocus
             />
-            <div className="flex items-center justify-between gap-2 border-t border-border p-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-2">
               <span className="text-muted-foreground">
                 {draft?.from ? summary(format(draft.from, ISO), draft.to ? format(draft.to, ISO) : format(draft.from, ISO)) : "Pick a start and end date"}
               </span>
-              <div className="flex gap-1.5">
+              <div className="ml-auto flex gap-1.5">
                 <Button variant="ghost" size="sm" onClick={() => commit(undefined)}>
                   Clear
                 </Button>

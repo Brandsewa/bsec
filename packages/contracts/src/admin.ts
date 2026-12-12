@@ -5746,6 +5746,8 @@ export const adminContract = {
   abandonedCheckouts: {
     stats: oc
       .route({ method: "GET", path: "/admin/abandoned-checkouts/stats" })
+      // Optional range on the cart's last activity, as on the list; without it the figures cover all time.
+      .input(z.object({ dateFrom: z.string().datetime().optional(), dateTo: z.string().datetime().optional() }).optional())
       .output(AbandonedCheckoutStats),
     list: oc
       .route({ method: "GET", path: "/admin/abandoned-checkouts" })
