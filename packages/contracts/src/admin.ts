@@ -957,6 +957,8 @@ export const SeoHealthView = z.object({
   /** Pages listed in the store's sitemap right now. */
   indexablePageCount: z.number().int().nonnegative(),
   checks: z.array(SeoHealthCheck),
+  /** The store's Google product feed. `url` is null while the store is not live or is hidden from search engines. */
+  productFeed: z.object({ url: z.string().nullable() }),
   /** Pages kept out of search results, and why (the storefront decides this by rule; see `noindexReason`). Capped; `total` is the full count. */
   noindexed: z
     .object({

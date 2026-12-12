@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { evaluateStorefrontAccess, findCanonicalHost, findStoreRedirect, listStorefrontMarkets, recordLookupFailure } from "@bs/domain";
+import { evaluateStorefrontAccess, findCanonicalHost, findStoreRedirect, isStorefrontPathMissing, listStorefrontMarkets, recordLookupFailure } from "@bs/domain";
 import { server } from "@/server/runtime.ts";
 
 /**
@@ -59,16 +59,21 @@ export async function GET(request: NextRequest) {
     // A store redirect for the requested path (ADR-051). The middleware sends the path as `bs_path`; the market prefix is taken
     // off to match and handed back so a relative target can keep the visitor in their market.
     let redirect: { to: string; status: number; prefix: string } | null = null;
+    // Nothing at this address: the middleware answers a real 404 (storefront/missing-pages.ts). A failed check says nothing.
+    let missing = false;
     const requested = request.nextUrl.searchParams.get("bs_path");
     if (access.tenantId && access.allowed && requested && requested.startsWith("/")) {
       const first = `/${(requested.split("/")[1] ?? "").toLowerCase()}`;
       const market = marketPrefixesForTenant.find((p) => p.prefix && p.prefix === first);
-      const hit = await findStoreRedirect(rt, access.tenantId, market ? requested.slice(first.length) || "/" : requested).catch(() => null);
+      const path = market ? requested.slice(first.length) || "/" : requested;
+      const hit = await findStoreRedirect(rt, access.tenantId, path).catch(() => null);
       if (hit) redirect = { ...hit, prefix: market?.prefix ?? "" };
+      // A signed preview link shows a post that is not public yet; the page checks the signature itself.
+      else if (!request.nextUrl.searchParams.has("preview")) missing = await isStorefrontPathMissing(rt, access.tenantId, path).catch(() => false);
     }
     // A store with several of its own domains answers on one: the others redirect to the primary (domains/canonical.ts).
     const canonicalHost = access.tenantId ? await findCanonicalHost(rt._db.db, host).catch(() => null) : null;
-    return NextResponse.json({ ...access, marketPrefixes: marketPrefixesForTenant, redirect, canonicalHost });
+    return NextResponse.json({ ...access, marketPrefixes: marketPrefixesForTenant, redirect, canonicalHost, missing });
   } catch (error) {
     const { fallbackMode } = recordLookupFailure(host, error);
 

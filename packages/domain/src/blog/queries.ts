@@ -490,3 +490,35 @@ export async function listBlogForFeed(rt: Runtime, ctx: TenantContext, limit = 2
   const settings = await getPublicBlogSettings(rt, ctx);
   return { enabled: res.enabled, settings, posts: res.posts };
 }
+
+/**
+ * Does a `/blog...` address point at nothing? (storefront/missing-pages.ts.) `parts` are the decoded segments after the host,
+ * starting with "blog". No stricter than the pages: a page number past the end is left to the page.
+ */
+export async function isBlogPathMissing(rt: Runtime, tenantId: string, parts: readonly string[]): Promise<boolean> {
+  return withTenant(rt._db.db, tenantId, async (tx) => {
+    const settings = await readBlogSettings(tx, tenantId);
+    if (!settings.enabled) return true;
+    const [, second, ...rest] = parts;
+    if (!second || second === "page") return false;
+    if (second === "category" && rest.length > 0) {
+      const at = rest.indexOf("page");
+      const segments = at >= 0 ? rest.slice(0, at) : rest;
+      if (segments.length < 1 || segments.length > 2) return true;
+      const { rows } = await loadCategoryIndex(tx, tenantId);
+      const top = rows.find((r) => r.isActive && !r.parentId && r.slug === segments[0]);
+      return !(segments[1] ? rows.find((r) => r.isActive && r.parentId === top?.id && r.slug === segments[1]) : top);
+    }
+    if (rest.length > 0) return false;
+    const [post] = await tx.select({ id: bp.id }).from(bp).where(and(eq(bp.tenantId, tenantId), eq(bp.slug, second), visible)).limit(1);
+    if (post) return false;
+    // A changed address still answers: the page sends it on to the new one.
+    const [moved] = await tx
+      .select({ id: bp.id })
+      .from(schema.blogSlugRedirects)
+      .innerJoin(bp, and(eq(bp.tenantId, schema.blogSlugRedirects.tenantId), eq(bp.id, schema.blogSlugRedirects.postId)))
+      .where(and(eq(schema.blogSlugRedirects.tenantId, tenantId), eq(schema.blogSlugRedirects.fromSlug, second), visible))
+      .limit(1);
+    return !moved;
+  });
+}

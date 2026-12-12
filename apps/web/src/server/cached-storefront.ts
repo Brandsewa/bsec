@@ -46,6 +46,9 @@ import {
   listStorefrontMarkets,
   type StorefrontMarket,
   getStorefrontConsentConfig,
+  getProductFeedItems,
+  getUnpublishedPolicyPaths,
+  type FeedItem,
 } from "@bs/domain";
 import type { PublicConsentConfig } from "@bs/contracts";
 import { renderBlockDocument, resolveDefaultPages, walkBlocks, type BlockInstance } from "@bs/blocks";
@@ -493,4 +496,24 @@ export async function getCachedBlogFeed(tenantId: string) {
   cacheLife({ stale: 30, revalidate: 60, expire: 3600 });
   const { rt } = server();
   return listBlogForFeed(rt, createStorefrontTenantContext(tenantId), 20);
+}
+
+/** Policy addresses to leave out of menus and footers. Publishing a policy refreshes the store shell, so this follows. */
+export async function getCachedUnpublishedPolicyPaths(tenantId: string): Promise<string[]> {
+  "use cache";
+  cacheTag(tenantTag(tenantId, "store-shell"));
+  // The platform can switch the policies feature without touching the store, so this is kept short.
+  cacheLife({ stale: 30, revalidate: 60, expire: 3600 });
+  const { rt } = server();
+  return getUnpublishedPolicyPaths(rt, tenantId);
+}
+
+/** The Google product feed's items (docs/AGENT-READINESS-PLAN.md B1). Stock moves without an edit, so it also expires. */
+export async function getCachedProductFeedItems(tenantId: string, baseUrl: string, storeName: string): Promise<FeedItem[]> {
+  "use cache";
+  cacheTag(tenantTag(tenantId, "product"));
+  cacheTag(tenantTag(tenantId, "store-shell"));
+  cacheLife({ stale: 300, revalidate: 900, expire: 3600 });
+  const { rt } = server();
+  return getProductFeedItems(rt, tenantId, { baseUrl, storeName });
 }

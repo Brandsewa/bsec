@@ -16,6 +16,16 @@ export interface CollectionRule {
   value: unknown;
 }
 
+/** What a shopper is told about a variant's stock. Shared with the product feed, so the two never disagree. */
+export function variantStockStatus(
+  variant: { trackInventory: boolean; allowBackorder: boolean; preorderEnabled: boolean },
+  inventory: { available: number; lowStock: boolean } | undefined,
+): "in_stock" | "low_stock" | "out_of_stock" {
+  if (!variant.trackInventory || variant.allowBackorder || variant.preorderEnabled) return "in_stock";
+  if (!inventory || inventory.available <= 0) return "out_of_stock";
+  return inventory.lowStock ? "low_stock" : "in_stock";
+}
+
 export function parseCollectionRules(rules: unknown): CollectionRule[] {
   if (!rules) return [];
   if (Array.isArray(rules)) {
@@ -428,17 +438,7 @@ export async function getStorefrontProduct(
 
     const variants: StorefrontVariant[] = sellableRows.map((v) => {
       const inv = inventoryByVariant[v.id];
-      let stockStatus: "in_stock" | "low_stock" | "out_of_stock" = "in_stock";
-
-      if (!v.trackInventory) {
-        stockStatus = "in_stock";
-      } else if (v.allowBackorder || v.preorderEnabled) {
-        stockStatus = "in_stock";
-      } else if (!inv || inv.available <= 0) {
-        stockStatus = "out_of_stock";
-      } else if (inv.lowStock) {
-        stockStatus = "low_stock";
-      }
+      const stockStatus = variantStockStatus(v, inv);
 
       return {
         id: v.id,

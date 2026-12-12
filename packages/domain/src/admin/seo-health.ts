@@ -137,7 +137,13 @@ export async function getSeoHealth(rt: Runtime, ctx: TenantContext): Promise<Seo
     for (const c of allCollections) if (!okCol.has(c.slug)) keptOut.push({ type: "collection", name: c.title, path: `/collections/${c.slug}`, reason: c.indexable ? "Empty: no listed products, so search engines are asked to skip it." : "Marked \"hide from search engines\" in its settings." });
     for (const p of unlisted) keptOut.push({ type: "product", name: p.title, path: `/products/${p.slug}`, reason: "Status is Unlisted." });
     for (const p of posts) if ((p.seo as { noindex?: unknown } | null)?.noindex === true) keptOut.push({ type: "blog", name: p.title, path: `/blog/${p.slug}`, reason: "Marked \"hide from search engines\" in the post's settings." });
-    return { status, seo, store, counts, alt, cats, cols, policies, rates, contentImagesWithoutAlt, keptOut };
+    // The address the feed answers on: the primary domain, else any that works.
+    const hosts = await tx
+      .select({ hostname: schema.domains.hostname, isPrimary: schema.domains.isPrimary })
+      .from(schema.domains)
+      .where(and(eq(schema.domains.tenantId, t), inArray(schema.domains.status, ["active", "degraded"])));
+    const host = (hosts.find((d) => d.isPrimary) ?? hosts[0])?.hostname ?? null;
+    return { status, seo, store, counts, alt, cats, cols, policies, rates, contentImagesWithoutAlt, keptOut, host };
   });
 
   const crawlers = { ...DEFAULT_AI_CRAWLERS, ...((base.seo?.aiCrawlers as Record<string, "allow" | "block"> | null | undefined) ?? {}) };
@@ -145,7 +151,10 @@ export async function getSeoHealth(rt: Runtime, ctx: TenantContext): Promise<Seo
   const [assets, sitemap] = await Promise.all([getStorefrontBrandAssets(rt, t), getStorefrontSitemapUrls(rt, ctx, "health.invalid").catch(() => [])]);
   const publishedPolicies = base.policies.filter((p) => p.published && (CORE_POLICIES as readonly string[]).includes(p.handle)).length;
 
+  const feedOpen = base.status?.mode === "live" && (base.seo?.indexingEnabled ?? true) && base.host;
+
   return {
+    productFeed: { url: feedOpen ? `https://${base.host}/feeds/google.xml` : null },
     noindexed: { total: base.keptOut.length, items: base.keptOut.slice(0, 100) },
     indexablePageCount: sitemap.length,
     checks: buildSeoHealthChecks({

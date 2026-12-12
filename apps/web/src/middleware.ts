@@ -167,6 +167,8 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
     redirect?: { to: string; status: number; prefix: string } | null | undefined;
     /** The store's primary custom domain when this request came in on another one of its custom domains. */
     canonicalHost?: string | null | undefined;
+    /** Nothing lives at this address (storefront/missing-pages.ts). */
+    missing?: boolean | undefined;
   };
 
   try {
@@ -319,6 +321,23 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
   const forwarded = new Headers(base);
   forwarded.delete(MARKET_PREFIX_HEADER);
   const hasMarkets = (access.marketPrefixes?.length ?? 0) > 1;
+  // A real 404 for an address with nothing behind it. It has to happen here: once a page starts rendering its status is
+  // already 200. No route matches the rewrite target, so Next answers 404 with the store's own "not found" page.
+  if (access.missing && (request.method === "GET" || request.method === "HEAD")) {
+    if (matchedMarket) forwarded.set(MARKET_PREFIX_HEADER, requestedPrefix);
+    const gone = request.nextUrl.clone();
+    gone.pathname = "/_bs-missing";
+    gone.search = "";
+    return NextResponse.rewrite(gone, { request: { headers: forwarded }, status: 404 });
+  }
+  // The store's home page points AI agents at its Markdown map. Only where /llms.txt answers: a live, indexable store.
+  const storePath = matchedMarket ? pathname.slice(firstSegment.length + 1) || "/" : pathname;
+  const agentLinks = <T extends NextResponse>(res: T): T => {
+    if (storePath === "/" && access.tenantId && !access.noindex && (access.mode ?? "live") === "live") {
+      res.headers.append("Link", '</llms.txt>; rel="describedby"; type="text/plain"');
+    }
+    return res;
+  };
   if (matchedMarket) {
     const stripped = request.nextUrl.clone();
     stripped.pathname = pathname.slice(firstSegment.length + 1) || "/";
@@ -329,7 +348,7 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
     // Remember the choice so links without the prefix keep the shopper in this market (a strictly necessary cookie).
     rewritten.cookies.set({ name: MARKET_COOKIE, value: matchedMarket.handle, path: "/", sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 90 });
     if (access.noindex) rewritten.headers.set("X-Robots-Tag", "noindex, nofollow");
-    return rewritten;
+    return agentLinks(rewritten);
   }
   if (hasMarkets) forwarded.set(PATH_HEADER, request.nextUrl.pathname + request.nextUrl.search);
 
@@ -369,7 +388,7 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
       placed.cookies.set(cookie);
       placed.headers.set("x-bs-eval", evalStatus);
       if (access.noindex) placed.headers.set("X-Robots-Tag", "noindex, nofollow");
-      return placed;
+      return agentLinks(placed);
     }
   }
 
@@ -379,7 +398,7 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
   if (access.noindex) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
-  return response;
+  return agentLinks(response);
 }
 
 export const config = {
