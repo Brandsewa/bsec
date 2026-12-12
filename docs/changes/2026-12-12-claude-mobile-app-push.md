@@ -28,10 +28,10 @@ See ADR-063.
 **Merge order:** B2B ordering (#408) took migration 0139 and ADR 062 first, so this migration is 0140 (journal `when` 1797432000000, later than 0139_b2b). Drizzle silently skips a migration whose `when` is not later than the last applied one.
 
 ## Verification
-- Ran: see the results in the pull request. Real-database tests: `push-alerts.int.test.ts` (7), `notifications.int.test.ts`, `isolation.int.test.ts`, `b2-grants.int.test.ts`.
-- By hand, local demo store at 375 px: Home, Orders, order detail, Products, menu drawer. Real Chromium: sign in, service worker ready, manifest, turn alerts on and off, a delivered push shows the notification.
-- NOT verified: a real phone (Android or iPhone); delivery through a real push service (the browser subscription was faked, and the sender is faked in tests); tapping a notification; installing from the browser menu; light and dark on a device.
-- Modern Web Guidance: `form-factor-adaptation`, `responsive-table` (the card and folded-column pattern was kept instead of a restyled table). `install-web-app` is gated for volatile APIs and was not used; only feature-detected `beforeinstallprompt`. `legacy-scan` of `components/mobile`, `public`, `lib`: no findings.
+- Ran (after merging #408): `pnpm typecheck`, `lint`, `docs:check`, `build`, `turbo run test:fast` (all pass); `test:heavy` serially for db, platform, web (pass) and domain (190 files, 3788 tests pass; one worker crashed natively on Windows loading `ai-access.int.test.ts`, which passes alone, 25 of 25).
+- By hand, local demo store at 375 px (and 1280 px where desktop could change): Home, Orders, order detail, Products, menu drawer, date picker. Real Chromium: sign in, service worker ready, manifest, turn alerts on and off, a delivered push shows the notification. The bundled worker (`dist/main.js`) starts.
+- NOT verified: a real phone (Android or iPhone); delivery through a real push service (the browser subscription was faked, and the sender is faked in tests); tapping a notification; installing from the browser menu; light and dark on a device; keyboard-only walk of the new phone layouts.
+- Modern Web Guidance: `form-factor-adaptation`, `responsive-table` (the card and folded-column pattern was kept instead of a restyled table). `install-web-app` is gated for volatile APIs and was not used; only feature-detected `beforeinstallprompt`. `legacy-scan` of the touched folders: no findings in admin and `packages/ui`; four `ime-safe-enter-submit` findings in `packages/content-admin` files this change does not touch.
 
 ## Docs updated
 - [x] `docs/ARCHITECTURE.md`
