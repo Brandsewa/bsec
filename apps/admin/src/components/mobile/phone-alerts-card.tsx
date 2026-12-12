@@ -8,7 +8,8 @@ import { currentSubscription, disablePush, enablePush, installPrompt, isIos, isS
 
 /**
  * "Order alerts on this phone" (ADR-063): install the app, turn push on or off, send a test. Renders nothing when the
- * platform has no push keys or the person's role receives no store alerts.
+ * person's role receives no store alerts. Without push keys on the platform it says so: hiding it left an owner with no
+ * way to tell why no alert arrived.
  */
 export function PhoneAlertsCard({
   hideWhenOn = false,
@@ -21,7 +22,7 @@ export function PhoneAlertsCard({
   className?: string;
 }) {
   const config = useQuery({ ...orpc.admin.notifications.pushConfig.queryOptions(), staleTime: 60_000, retry: false });
-  const canInstall = useSyncExternalStore(installPrompt.subscribe, installPrompt.available);
+  const canInstall = useSyncExternalStore(installPrompt.subscribe, installPrompt.available, () => false);
   const [on, setOn] = useState<boolean | null>(null);
   const [denied, setDenied] = useState(() => pushSupported() && Notification.permission === "denied");
   const supported = pushSupported();
@@ -61,7 +62,21 @@ export function PhoneAlertsCard({
   );
 
   const publicKey = config.data?.publicKey;
-  if (!publicKey || !config.data?.eligible || on === null || (hideWhenOn && on)) return null;
+  if (!config.data?.eligible) return null;
+  if (!publicKey) {
+    return (
+      <Card className={className}>
+        <CardContent className="flex items-start gap-3">
+          <BellRing aria-hidden className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold">Order alerts on this device</h2>
+            <p className="text-sm text-muted-foreground max-md:text-[12px]">Phone alerts are not switched on for this platform yet. Email and in-app alerts still work.</p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+  if (on === null || (hideWhenOn && on)) return null;
 
   return (
     <Card className={className}>
