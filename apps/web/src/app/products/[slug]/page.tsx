@@ -211,9 +211,10 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     return <ProductCustomField field={field} showLabel={o.showLabel} label={o.label} locale={marketLocale} />;
   };
   // Coupon cards: the discounts the store chose to show (Discount > Show on the storefront).
-  const coupons = await getCachedStorefrontCoupons(tenantId, product.id).catch(() => []);
+  // Retail coupons and offers are not for trade buyers, who order by purchase order (ADR-062).
+  const coupons = marketCtx?.trade ? [] : await getCachedStorefrontCoupons(tenantId, product.id).catch(() => []);
   // The promotion bar under Add to cart ("Buy 2 Get 1 Free").
-  const offers = await getCachedProductOffers(tenantId, product.id).catch(() => []);
+  const offers = marketCtx?.trade ? [] : await getCachedProductOffers(tenantId, product.id).catch(() => []);
   const couponCards = (o: ProductCouponsOptions) => (
     <CouponCards coupons={coupons} title={o.title} showCount={o.showCount} showViewAll={o.showViewAll} viewAllLabel={o.viewAllLabel} />
   );

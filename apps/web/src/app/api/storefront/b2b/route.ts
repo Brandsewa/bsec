@@ -1,7 +1,9 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   CLAIM_TYPES,
+  clearCart,
   confirmB2bOnlinePayment,
   confirmSalesOrder,
   getB2bBuyer,
@@ -13,6 +15,7 @@ import {
   submitPurchaseOrder,
 } from "@bs/domain";
 import { customerApi, errorResponse } from "@/server/customer-session.ts";
+import { CART_COOKIE_NAME } from "@/app/api/storefront/cart/route.ts";
 import { server } from "@/server/runtime.ts";
 
 const id = z.string().uuid();
@@ -26,6 +29,7 @@ const Body = z.discriminatedUnion("action", [
     lines: z.array(z.object({ variantId: id, quantity: z.number().int().min(1).max(100_000) })).min(1).max(200),
     poNumber: text(60).optional(),
     note: text(2000).optional(),
+    fromCart: z.boolean().optional(),
     shippingAddress: z
       .object({ fullName: text(120), phone: text(20), addressLine1: text(200), addressLine2: text(200).optional(), city: text(100), state: text(100), pincode: text(12), country: text(60).optional() })
       .optional(),
@@ -58,8 +62,16 @@ export async function POST(req: Request) {
     if (!buyer) return NextResponse.json({ error: "Trade ordering is not available for this account" }, { status: 403 });
     const input = parsed.data;
     switch (input.action) {
-      case "submit":
-        return NextResponse.json(await submitPurchaseOrder(rt, tenantId, buyer, input));
+      case "submit": {
+        const order = await submitPurchaseOrder(rt, tenantId, buyer, input);
+        const token = input.fromCart ? (await cookies()).get(CART_COOKIE_NAME)?.value : undefined;
+        if (!token) return NextResponse.json(order);
+        // The order exists now: a cart that fails to empty must not make the buyer send it twice.
+        await clearCart(rt, { tenantId, storeStatus: "live", actor: { type: "system" }, roles: [], permissions: [], requestId: crypto.randomUUID() }, token).catch(() => undefined);
+        const response = NextResponse.json(order);
+        response.cookies.set({ name: "bs_cart_count", value: "0", path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production" });
+        return response;
+      }
       case "confirm":
         await confirmSalesOrder(rt, tenantId, buyer, input);
         break;

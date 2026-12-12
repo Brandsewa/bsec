@@ -3,6 +3,7 @@ import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
+import { invalidateCache } from "../cache-invalidation.ts";
 import { escapeLikePattern } from "../media-services.ts";
 import { audit, bad, dbOf, notFound, type Tx } from "./common.ts";
 import { loadPriceBook } from "./pricing.ts";
@@ -62,7 +63,7 @@ export async function savePriceList(rt: Runtime, ctx: TenantContext, input: Save
   if (!name) throw bad("Give the price list a name");
   if (!Number.isInteger(input.adjustmentBps) || input.adjustmentBps < -10_000 || input.adjustmentBps > 100_000) throw bad("The percentage is out of range");
 
-  return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
+  const saved = await withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
     const lists = await tx.select().from(schema.priceLists).where(eq(schema.priceLists.tenantId, ctx.tenantId));
     if (lists.some((l) => l.id !== input.id && l.name.toLowerCase() === name.toLowerCase())) throw bad("A price list with this name already exists");
     // Walk the parents: a list may never end up built on itself.
@@ -85,6 +86,8 @@ export async function savePriceList(rt: Runtime, ctx: TenantContext, input: Save
     await audit(tx, ctx, input.id ? "b2b.price_list_updated" : "b2b.price_list_created", "price_list", id, values);
     return { id };
   });
+  await invalidateCache(rt, ctx, { type: "markets_changed" });
+  return saved;
 }
 
 export async function deletePriceList(rt: Runtime, ctx: TenantContext, input: { id: string }): Promise<{ ok: true }> {
@@ -213,7 +216,7 @@ export async function savePriceListItems(rt: Runtime, ctx: TenantContext, input:
     const problem = itemProblem(i);
     if (problem) throw bad(problem);
   }
-  return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
+  const result = await withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
     const [list] = await tx.select({ id: schema.priceLists.id }).from(schema.priceLists).where(and(eq(schema.priceLists.tenantId, ctx.tenantId), eq(schema.priceLists.id, input.id))).limit(1);
     if (!list) throw notFound("Price list");
     const ids = [...new Set(input.items.map((i) => i.variantId))];
@@ -223,6 +226,8 @@ export async function savePriceListItems(rt: Runtime, ctx: TenantContext, input:
     await audit(tx, ctx, "b2b.price_list_items_saved", "price_list", input.id, { rows: input.items.length });
     return { saved: input.items.length };
   });
+  await invalidateCache(rt, ctx, { type: "markets_changed" });
+  return result;
 }
 
 export interface PriceImportRow {
@@ -238,7 +243,7 @@ export interface PriceImportRow {
 export async function importPriceList(rt: Runtime, ctx: TenantContext, input: { id: string; rows: PriceImportRow[]; apply: boolean }) {
   assertPermission(ctx, "products.write");
   if (input.rows.length > 5000) throw bad("Import at most 5,000 rows at a time");
-  return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
+  const result = await withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
     const [list] = await tx.select({ id: schema.priceLists.id }).from(schema.priceLists).where(and(eq(schema.priceLists.tenantId, ctx.tenantId), eq(schema.priceLists.id, input.id))).limit(1);
     if (!list) throw notFound("Price list");
     const skus = [...new Set(input.rows.map((r) => r.sku.trim().toLowerCase()).filter(Boolean))];
@@ -268,4 +273,6 @@ export async function importPriceList(rt: Runtime, ctx: TenantContext, input: { 
     }
     return { ready: ready.length, errors: errors.slice(0, 100), applied: input.apply && errors.length === 0 };
   });
+  if (result.applied) await invalidateCache(rt, ctx, { type: "markets_changed" });
+  return result;
 }

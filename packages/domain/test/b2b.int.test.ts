@@ -5,6 +5,11 @@ import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import {
   addContact,
+  addToCart,
+  getOrCreateCart,
+  getStorefrontProduct,
+  placeOrder,
+  priceCartForTrade,
   advanceAdminOrder,
   requestReturn,
   createProduct,
@@ -179,6 +184,34 @@ describe("B2B price lists", () => {
     await expect(getB2bOrder(web, b.ctx, { id: mine.id })).rejects.toThrow(/Not Found/);
     await expect(getBuyerB2bOrder(web, b.ctx.tenantId, b.buyer, mine.id)).rejects.toThrow(/Not Found/);
     await expect(saveCompany(web, b.ctx, { name: "X", status: "active", priceListId: a.listId, termId: null, shippingAddress: null, billingAddress: null })).rejects.toThrow(/Not Found/);
+  });
+});
+
+describe("B2B on the normal storefront", () => {
+  const reader = (s: Store, tradePriceList?: string): TenantContext => ({ tenantId: s.ctx.tenantId, storeStatus: "live", actor: { type: "system" }, roles: ["store_admin"], permissions: ["products.read"], requestId: "req-shop", tradePriceList });
+
+  it("shows list prices on product pages to the trade buyer only, and hides what the list hides", async () => {
+    const [first, second] = await withTenant(web._db.db, a.ctx.tenantId, (tx) =>
+      tx.select({ slug: schema.products.slug }).from(schema.products).where(eq(schema.products.tenantId, a.ctx.tenantId)).orderBy(schema.products.title),
+    );
+    expect((await getStorefrontProduct(web, reader(a), first!.slug))!.variants[0]!.price).toBe(100_000);
+    expect((await getStorefrontProduct(web, reader(a, a.listId), first!.slug))!.variants[0]!.price).toBe(90_000);
+    await savePriceListItems(web, a.ctx, { id: a.listId, items: [{ variantId: a.variants[1]!, fixedPrice: null, minQty: null, step: null, hidden: true, breaks: [] }] });
+    expect(await getStorefrontProduct(web, reader(a, a.listId), second!.slug)).toBeNull();
+    expect(await getStorefrontProduct(web, reader(a), second!.slug)).not.toBeNull();
+    await savePriceListItems(web, a.ctx, { id: a.listId, items: [{ variantId: a.variants[1]!, fixedPrice: null, minQty: null, step: null, hidden: false, breaks: [] }] });
+  });
+
+  it("re-prices the cart for the buyer and refuses them retail checkout", async () => {
+    const cart = await getOrCreateCart(web, reader(a));
+    const filled = await addToCart(web, reader(a), { token: cart.token, variantId: a.variants[0]!, quantity: 2 });
+    const priced = await priceCartForTrade(web, a.ctx.tenantId, a.buyer, filled);
+    expect(filled.subtotal).toBe(200_000);
+    expect(priced.cart.subtotal).toBe(180_000);
+    expect(priced.problems).toEqual({});
+    await expect(
+      placeOrder(web, reader(a), { cartToken: cart.token, customerId: a.buyer.customerId, email: a.buyer.email, phone: "9876543210", shippingAddress: ADDRESS, paymentMethod: "cod" } as Parameters<typeof placeOrder>[2]),
+    ).rejects.toThrow(/purchase order/);
   });
 });
 

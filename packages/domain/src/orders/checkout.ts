@@ -1,4 +1,5 @@
 import { isRazorpayCheckoutReady } from "../payments/razorpay-checkout.ts";
+import { findBuyer } from "../b2b/companies.ts";
 import { isHostedProviderReady } from "../payments/online-checkout.ts";
 import { formatMoney, minorUnitExponent } from "@bs/contracts/money";
 import { loadCheckoutMarket, toBaseCurrencyAmount } from "../markets/lookup.ts";
@@ -238,6 +239,11 @@ export async function placeOrder(
       const [byPhone] = await tx.select({ id: customers.id }).from(customers).where(and(eq(customers.tenantId, tenantId), eq(customers.phone, probePhone))).limit(1);
       probeCustomerId = byPhone?.id ?? null;
     }
+    // A signed-in trade buyer never pays retail checkout: they order by purchase order (ADR-062).
+    if (input.customerId && (await findBuyer(tx as unknown as Db, tenantId, input.customerId))) {
+      throw new Error("Bad Request: Trade accounts order by purchase order. Open your cart to send one.");
+    }
+
     const cart = await getOrCreateCart(rt, ctx, input.cartToken, tx, undefined, { customerId: probeCustomerId, strict: true });
     if (!cart || cart.items.length === 0) {
       throw new Error("Cannot place order with empty cart");

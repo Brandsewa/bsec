@@ -10,6 +10,7 @@ import { claimDeadline } from "./claims.ts";
 import { findBuyer, type B2bAddress, type Buyer } from "./companies.ts";
 import { loadPayments } from "./money.ts";
 import { assertInStock, placeB2bOrder } from "./place.ts";
+import type { StorefrontCart } from "../storefront/cart.ts";
 import { sellableVariantWhere, VARIANT_COLUMNS } from "./price-lists.ts";
 import { loadPriceBook, quantityProblem } from "./pricing.ts";
 import { readB2bSettings } from "./settings.ts";
@@ -64,6 +65,34 @@ async function priceLines(tx: Tx, tenantId: string, buyer: Buyer, lines: CartInp
     const problem = quantityProblem(l.quantity, price);
     if (problem) throw bad(`${row.productTitle}: ${problem}`);
     return { ...row, quantity: l.quantity, unitPrice: price.unitPrice };
+  });
+}
+
+/**
+ * The retail cart as a trade buyer sees it: their unit prices (quantity breaks included), no retail discounts, and why a
+ * line cannot be ordered. The cart itself keeps retail prices; a trade buyer never pays it through checkout.
+ */
+export async function priceCartForTrade(rt: Runtime, tenantId: string, buyer: Buyer, cart: StorefrontCart) {
+  return withTenant(dbOf(rt), tenantId, async (tx) => {
+    const ids = cart.items.map((i) => i.variantId);
+    const rows = ids.length
+      ? await tx.select(VARIANT_COLUMNS).from(schema.variants).innerJoin(schema.products, productJoin()).where(and(sellableVariantWhere(tenantId, undefined), inArray(schema.variants.id, ids)))
+      : [];
+    const book = await loadPriceBook(tx, tenantId, buyer.company.priceListId, ids);
+    const problems: Record<string, string> = {};
+    const items = cart.items.map((item) => {
+      const row = rows.find((r) => r.variantId === item.variantId);
+      const price = row ? book.price(item.variantId, Number(row.basePrice), item.quantity) : null;
+      if (!row || !price || price.hidden || (row.priceOnRequest && !price.hasFixedPrice)) {
+        problems[item.id] = "Not available on trade orders";
+        return { ...item, unitPriceSnapshot: 0, lineTotal: 0, autoFreeQty: 0 };
+      }
+      const problem = quantityProblem(item.quantity, price);
+      if (problem) problems[item.id] = problem;
+      return { ...item, autoFreeQty: 0, unitPriceSnapshot: price.unitPrice, lineTotal: price.unitPrice * item.quantity, variant: { ...item.variant, price: price.unitPrice } };
+    });
+    const priced: StorefrontCart = { ...cart, items, subtotal: items.reduce((a, i) => a + i.lineTotal, 0), discount: null, discounts: [], availableOffers: [], discountNudge: null, discountRejections: [], discountNotice: null };
+    return { cart: priced, problems };
   });
 }
 
