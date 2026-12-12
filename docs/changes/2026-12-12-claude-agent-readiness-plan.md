@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-12
 - **Agent:** claude
-- **Branch:** `feat/agent-readiness` (not merged yet)
+- **Branch:** `feat/agent-readiness` (merged in #406, a5d6180a)
 - **Area:** domain, web, docs, scripts
 - **Type:** feature
 - **Supersedes:** none
@@ -50,4 +50,4 @@ Your store now has a Google product feed; find its address and the setup steps i
 - Notion not updated; do it when this is committed.
 
 ## Definition of done
-Not complete until merged through a PR.
+Merged in #406 and deployed 2026-12-12.
