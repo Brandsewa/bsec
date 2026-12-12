@@ -2,7 +2,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { schema, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPlatformStaff, assertRoleAtLeast, writePlatformAudit, type AuditMeta } from "../platform-services.ts";
-import { loadPlatformBillingCredentials, type BillingMode } from "./billing-settings.ts";
+import { loadIntroOffer, loadPlatformBillingCredentials, type BillingCredentials, type BillingMode } from "./billing-settings.ts";
 
 /**
  * Razorpay plans for the platform's own plans (billing B2). Razorpay plans are immutable and separate per mode, so each
@@ -188,8 +188,58 @@ export async function syncBillingPlans(
     }
   }
 
+  // The introductory offer's flat-price plan (India, INR) is created here too, so the web app only ever looks it up.
+  if (currency === "INR" && (await loadIntroOffer(db)).enabled) {
+    const offer = await loadIntroOffer(db);
+    try {
+      if (await findIntroRazorpayPlanId(db, creds.mode, offer.pricePaise)) result.unchanged++;
+      else {
+        await ensureIntroRazorpayPlan(db, creds, offer.pricePaise, fetchImpl);
+        result.created++;
+      }
+    } catch (err) {
+      result.failed.push({ plan: "intro-offer", interval: "monthly", error: err instanceof Error ? err.message : "Could not reach Razorpay" });
+    }
+  }
+
   await db.transaction((tx) =>
     writePlatformAudit(tx, staffUserId, "platform_billing.plans_synced", "platform_billing", "default", null, { mode: creds.mode, currency, created: result.created, unchanged: result.unchanged, failed: result.failed.length }, meta),
   );
   return result;
 }
+
+/**
+ * The Razorpay plan behind the introductory price (a flat monthly amount, not a sellable plan). Created by the plan sync for the
+ * active mode and remembered; the web app only looks it up.
+ */
+export async function findIntroRazorpayPlanId(db: Db, mode: "test" | "live", amountPaise: number): Promise<string | null> {
+  const [found] = await db
+    .select({ id: schema.platformIntroPlans.razorpayPlanId })
+    .from(schema.platformIntroPlans)
+    .where(and(eq(schema.platformIntroPlans.mode, mode), eq(schema.platformIntroPlans.currency, "INR"), eq(schema.platformIntroPlans.amountMinor, amountPaise)))
+    .limit(1);
+  return found?.id ?? null;
+}
+
+/** Platform only (the web app cannot write this table): called by the plan sync in Super Admin. */
+export async function ensureIntroRazorpayPlan(db: Db, creds: BillingCredentials, amountPaise: number, fetchImpl: typeof fetch = fetch): Promise<string> {
+  const existing = await findIntroRazorpayPlanId(db, creds.mode === "live" ? "live" : "test", amountPaise);
+  if (existing) return existing;
+  const res = await fetchImpl("https://api.razorpay.com/v1/plans", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Basic ${Buffer.from(`${creds.keyId}:${creds.keySecret}`).toString("base64")}` },
+    body: JSON.stringify({
+      period: "monthly",
+      interval: 1,
+      item: { name: "Introductory offer (monthly)", amount: amountPaise, currency: "INR", description: "Brand Sewa introductory price for the first months" },
+      notes: { purpose: "intro_offer" },
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`Razorpay could not create the introductory plan (${res.status}): ${(await res.text()).slice(0, 200)}`);
+  const data = (await res.json()) as { id?: string };
+  if (!data.id) throw new Error("Razorpay did not return a plan id for the introductory offer");
+  await db.insert(schema.platformIntroPlans).values({ mode: creds.mode, currency: "INR", amountMinor: amountPaise, razorpayPlanId: data.id }).onConflictDoNothing();
+  return data.id;
+}
+

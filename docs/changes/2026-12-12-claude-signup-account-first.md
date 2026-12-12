@@ -49,6 +49,9 @@ Internal only. Not linked from the site yet; the old signup stays live until the
 - Tests: `owner-account.int.test.ts` 7 pass (intent flags, checklist from real data); `settings-overview.test.ts` pass.
 - NOT verified: the new admin checklist rows in a browser (the admin dev app was not run), Google, phones.
 
+## Fix after CI (PR 403): intro plan grants
+CI's B2 grants test caught that the new `platform_intro_plans` table was writable by the web role. Migration `0137_intro_plans_grants` revokes it (like `platform_razorpay_plans`), `saas-grants.ts` gives `app_saas` SELECT only, and the flat-price Razorpay plan is now created by the Super Admin plan sync (`syncBillingPlans`), not by the web app. Subscribe asks for a sync if it is missing. Tests: intro suite 10 pass, B2 grants 6 pass.
+
 ## Update: S3 introductory offer (two Razorpay subscriptions)
 - **Migration `0136_intro_offer`:** `platform_billing_settings.intro_enabled/intro_months/intro_price_paise`, `subscriptions.queued_provider_subscription_id`, table `platform_intro_plans`.
 - **Domain:** `subscribeToPlan({ intro: true })` creates the real plan's subscription (starts after the intro months) and the intro one (`ensureIntroRazorpayPlan`, 2 charges); `getIntroOffer`; webhook promotes the queued subscription on `subscription.completed`, ignores its `authenticated`, finds it by id on `charged`; `cancelTenantSubscription` and plan replacement cancel both. Super Admin card to switch the offer on and set price and months (audited).

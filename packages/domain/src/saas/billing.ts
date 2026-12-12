@@ -3,7 +3,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { schema, type Db } from "@bs/db";
 import { saasDb, type Runtime } from "../runtime.ts";
 import { LAPSED_TRIAL_TIER, tierForPlan } from "./plan-tiers.ts";
-import { loadInvoiceProfile, loadPlatformBillingCredentials, type BillingCredentials, type BillingProviderId } from "../platform/billing-settings.ts";
+import { loadInvoiceProfile, loadPlatformBillingCredentials, type BillingProviderId } from "../platform/billing-settings.ts";
 import { findRazorpayPlanId, usdCentsOf } from "../platform/billing-plans.ts";
 import { CashfreeApiError, cashfreeRequest, paiseToRupees, verifyCashfreeSignature, type CashfreeMode, PayPalProvider, toPayPalAmount, fromPayPalAmount } from "@bs/payments";
 import { enforceExtraMarketsQuota } from "../markets/service.ts";
@@ -1497,35 +1497,6 @@ export async function cancelTenantSubscription(
   return { ...res, cancelAt };
 }
 
-
-/**
- * The Razorpay plan behind the introductory price (a flat monthly amount, not a sellable plan). Created on first use for the active
- * mode and remembered, so every later store reuses it.
- */
-export async function ensureIntroRazorpayPlan(db: Db, creds: BillingCredentials, amountPaise: number, fetchImpl: typeof fetch = fetch): Promise<string> {
-  const [found] = await db
-    .select({ id: schema.platformIntroPlans.razorpayPlanId })
-    .from(schema.platformIntroPlans)
-    .where(and(eq(schema.platformIntroPlans.mode, creds.mode), eq(schema.platformIntroPlans.currency, "INR"), eq(schema.platformIntroPlans.amountMinor, amountPaise)))
-    .limit(1);
-  if (found) return found.id;
-  const res = await fetchImpl("https://api.razorpay.com/v1/plans", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Basic ${Buffer.from(`${creds.keyId}:${creds.keySecret}`).toString("base64")}` },
-    body: JSON.stringify({
-      period: "monthly",
-      interval: 1,
-      item: { name: "Introductory offer (monthly)", amount: amountPaise, currency: "INR", description: "Brand Sewa introductory price for the first months" },
-      notes: { purpose: "intro_offer" },
-    }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) throw new Error(`Razorpay could not create the introductory plan (${res.status}): ${(await res.text()).slice(0, 200)}`);
-  const data = (await res.json()) as { id?: string };
-  if (!data.id) throw new Error("Razorpay did not return a plan id for the introductory offer");
-  await db.insert(schema.platformIntroPlans).values({ mode: creds.mode, currency: "INR", amountMinor: amountPaise, razorpayPlanId: data.id }).onConflictDoNothing();
-  return data.id;
-}
 
 /** `months` calendar months after `from`, as Unix seconds (Razorpay's `start_at`). */
 export function addMonthsUnix(fromMs: number, months: number): number {

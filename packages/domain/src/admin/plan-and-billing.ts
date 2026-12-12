@@ -2,7 +2,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { schema, withTenant, QUEUE_NAMES } from "@bs/db";
 import { SaasNotConfiguredError, saasDb, type Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
-import { addMonthsUnix, cancelTenantSubscription, changeTenantPlan, ensureIntroRazorpayPlan, reconcileCashfreeSubscription, resolveBillingProvider, resolveSellableRazorpayPlanId } from "../saas/billing.ts";
+import { addMonthsUnix, cancelTenantSubscription, changeTenantPlan, reconcileCashfreeSubscription, resolveBillingProvider, resolveSellableRazorpayPlanId } from "../saas/billing.ts";
+import { findIntroRazorpayPlanId } from "../platform/billing-plans.ts";
 import { loadIntroOffer, loadPlatformBillingCredentials, resolveBillingGateways, type BillingProviderId } from "../platform/billing-settings.ts";
 import { listPublicPlans, listPublicPlanCompare } from "../saas/signup.ts";
 import { resolveEffectiveQuota, DEFAULT_TIER_TABLE, type PlanQuotaKey } from "../system/quotas.ts";
@@ -733,7 +734,9 @@ export async function subscribeToPlan(
         if (!planRow) throw new Error(`Not Found: plan '${input.planCode}'`);
         const realPlanId = await resolveSellableRazorpayPlanId(saasDb(rt), planRow, "monthly", candidate.mode === "live" ? "live" : "test");
         if (!realPlanId) throw new Error(`Bad Request: plan '${planRow.code}' has no Razorpay plan yet. Sync the plans in Super Admin first.`);
-        introPlanId = await ensureIntroRazorpayPlan(saasDb(rt), candidate, introOffer.pricePaise);
+        const foundIntroPlan = await findIntroRazorpayPlanId(saasDb(rt), candidate.mode === "live" ? "live" : "test", introOffer.pricePaise);
+        if (!foundIntroPlan) throw new Error("Bad Request: the introductory plan is not set up at Razorpay yet. Sync the plans in Super Admin first.");
+        introPlanId = foundIntroPlan;
         // The real plan's subscription starts when the intro months end. It is created first: if it fails nothing else exists yet.
         const second = await (await resolveBillingProvider(saasDb(rt), "razorpay")).createSubscription({
           planCode: input.planCode,

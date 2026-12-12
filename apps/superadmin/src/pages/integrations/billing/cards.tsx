@@ -455,7 +455,7 @@ export function IntroOfferCard({ view, trial, canEdit, onSaved }: { view: Platfo
       <CardHeader>
         <CardTitle>Introductory offer</CardTitle>
         <CardDescription>
-          After the free trial, a new Indian store pays this flat monthly price for the first months on any plan, then its chosen plan's own price. It needs Razorpay and uses two automatic payments approved at signup: the intro price, then the plan. Stores outside India are not offered it yet. Off by default.
+          After the free trial, a new Indian store pays this flat monthly price for the first months on any plan, then its chosen plan's own price. It needs Razorpay and uses two automatic payments approved at signup: the intro price, then the plan. Stores outside India are not offered it yet. Off by default. After switching it on or changing the price, press Sync plans on the Razorpay page.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

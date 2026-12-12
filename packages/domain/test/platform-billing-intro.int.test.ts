@@ -90,7 +90,15 @@ afterAll(async () => {
   await env?.stop();
 });
 
-const setIntro = (on: boolean) => rt._db.db.execute(sql`UPDATE platform_billing_settings SET intro_enabled = ${on}, intro_months = 2, intro_price_paise = 9900`);
+/** Switching the offer on is followed by the plan sync in Super Admin, which creates the flat-price Razorpay plan. */
+async function setIntro(on: boolean) {
+  await rt._db.db.execute(sql`UPDATE platform_billing_settings SET intro_enabled = ${on}, intro_months = 2, intro_price_paise = 9900`);
+  if (on) {
+    fakeRazorpay();
+    await syncBillingPlans(rt, owner);
+    vi.restoreAllMocks();
+  }
+}
 
 describe("introductory offer: Super Admin settings", () => {
   it("is off by default, validates the numbers, saves them, and writes an audit row", async () => {
@@ -128,9 +136,11 @@ describe("introductory offer: starting it", () => {
     expect(res.followUpCheckout!.subscriptionId).not.toBe(res.razorpayCheckout!.subscriptionId);
     expect(JSON.stringify(res)).not.toMatch(/secret/i);
 
-    const planCalls = calls.filter((c) => c.url.endsWith("/v1/plans"));
-    expect(planCalls).toHaveLength(1);
-    expect(planCalls[0]!.body).toMatchObject({ period: "monthly", interval: 1, item: { amount: 9900, currency: "INR" } });
+    // The web app never creates Razorpay plans: the flat-price plan already exists from the sync.
+    expect(calls.filter((c) => c.url.endsWith("/v1/plans"))).toHaveLength(0);
+    const introPlans = await rt._db.db.select().from(schema.platformIntroPlans);
+    expect(introPlans).toHaveLength(1);
+    expect(introPlans[0]).toMatchObject({ mode: "test", currency: "INR", amountMinor: 9900 });
 
     const subCalls = calls.filter((c) => c.url.endsWith("/v1/subscriptions"));
     expect(subCalls).toHaveLength(2);
@@ -144,7 +154,7 @@ describe("introductory offer: starting it", () => {
     twoMonths.setUTCMonth(twoMonths.getUTCMonth() + 2);
     expect(real!.body.start_at).toBe(Math.floor(twoMonths.getTime() / 1000));
     // The intro subscription: the intro plan, first charge when the trial ends, exactly 2 charges.
-    expect(intro!.body.plan_id).toBe(planCalls.length ? (await rt._db.db.select().from(schema.platformIntroPlans))[0]!.razorpayPlanId : "");
+    expect(intro!.body.plan_id).toBe(introPlans[0]!.razorpayPlanId);
     expect(intro!.body.start_at).toBe(trialEnd);
     expect(intro!.body.total_count).toBe(2);
     expect(intro!.body.notes).toMatchObject({ tenant_id: s.tenantId, plan_code: "growth" });
@@ -154,11 +164,23 @@ describe("introductory offer: starting it", () => {
     expect(sub.queuedProviderSubscriptionId).toBe(res.followUpCheckout!.subscriptionId);
     expect(sub.status).toBe("trialing");
 
-    // A second store reuses the stored intro plan: no new Razorpay plan.
-    const s2 = await makeStore();
+    // Syncing again does not create a second flat-price plan.
     fakeRazorpay();
-    await subscribeToPlan(rt, s2.ctx, { planCode: "starter", interval: "monthly", intro: true });
+    await syncBillingPlans(rt, owner);
     expect(calls.filter((c) => c.url.endsWith("/v1/plans"))).toHaveLength(0);
+    expect(await rt._db.db.select().from(schema.platformIntroPlans)).toHaveLength(1);
+  });
+
+  it("asks for a plan sync when the flat-price plan has not been created", async () => {
+    await setIntro(true);
+    await rt._db.db.execute(sql`DELETE FROM platform_intro_plans`);
+    const s = await makeStore();
+    fakeRazorpay();
+    expect(await errorOf(subscribeToPlan(rt, s.ctx, { planCode: "growth", interval: "monthly", intro: true }))).toMatch(/Sync the plans/);
+    expect(calls.filter((c) => c.url.endsWith("/v1/subscriptions"))).toHaveLength(0);
+    vi.restoreAllMocks();
+    fakeRazorpay();
+    await syncBillingPlans(rt, owner);
   });
 
   it("takes the real plan's subscription back when the intro subscription cannot be created", async () => {
