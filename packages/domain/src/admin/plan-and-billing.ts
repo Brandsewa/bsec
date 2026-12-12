@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { schema, withTenant, QUEUE_NAMES } from "@bs/db";
 import { SaasNotConfiguredError, saasDb, type Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
-import { addMonthsUnix, cancelTenantSubscription, changeTenantPlan, reconcileCashfreeSubscription, resolveBillingProvider, resolveSellableRazorpayPlanId } from "../saas/billing.ts";
+import { addMonthsUnix, cancelTenantSubscription, changeTenantPlan, reconcileCashfreeSubscription, reconcileRazorpaySubscription, resolveBillingProvider, resolveSellableRazorpayPlanId } from "../saas/billing.ts";
 import { findIntroRazorpayPlanId } from "../platform/billing-plans.ts";
 import { loadIntroOffer, loadPlatformBillingCredentials, resolveBillingGateways, type BillingProviderId } from "../platform/billing-settings.ts";
 import { listPublicPlans, listPublicPlanCompare } from "../saas/signup.ts";
@@ -56,6 +56,8 @@ export interface PlanAndBillingView {
     hasSubscription: boolean;
     /** The merchant finished authorising automatic payment, so the first charge will happen by itself. */
     authorized: boolean;
+    /** An introductory offer in progress: the flat price until `endsAt`, then the plan chosen (null when none). */
+    intro: { pricePaise: number; endsAt: string; nextPlanName: string; nextPlanPricePaise: number } | null;
     /** The store has no paid plan and no trial left (created by Super Admin, or its trial ended unpaid): it should choose a plan and pay. */
     activationRequired: boolean;
     /** The owner's account already has a phone number, so the payment form need not ask for one. */
@@ -132,6 +134,8 @@ export async function getPlanAndBilling(
   // Cashfree is asked directly whether the merchant finished authorising and whether the first payment went through: the webhook
   // is the primary route, but the merchant is back on this page before it arrives (and a webhook can be missed).
   if (sub && (await reconcileCashfreeSubscription(rt, sub))) sub = await loadSub();
+  // Razorpay likewise: "payment is set up" must show as soon as the merchant approved it, with or without the webhook.
+  if (sub && (await reconcileRazorpaySubscription(rt, sub))) sub = await loadSub();
 
   let currentPlan: typeof schema.plans.$inferSelect | null = null;
   if (sub?.planId) {
@@ -310,6 +314,12 @@ export async function getPlanAndBilling(
   } catch {
     freePromo = undefined;
   }
+  // The introductory offer this store took, for the billing page: the flat price until `endsAt`, then the plan it chose.
+  let introView: { pricePaise: number; endsAt: string; nextPlanName: string; nextPlanPricePaise: number } | null = null;
+  if (sub?.introPricePaise && sub.introEndsAt && sub.introNextPlanCode && sub.status !== "cancelled") {
+    const [next] = await db.select({ name: schema.plans.name, price: schema.plans.priceMonthlyPaise }).from(schema.plans).where(eq(schema.plans.code, sub.introNextPlanCode)).limit(1);
+    if (next && sub.introEndsAt.getTime() > Date.now()) introView = { pricePaise: sub.introPricePaise, endsAt: sub.introEndsAt.toISOString(), nextPlanName: next.name, nextPlanPricePaise: next.price };
+  }
   return {
     plan: planView,
     usage,
@@ -327,6 +337,7 @@ export async function getPlanAndBilling(
       freePeriodEndsAt: freePromo?.endsAt.toISOString() ?? null,
       firstPaymentCoupon: await firstPaymentCoupon(rt, ctx.tenantId),
       cancelAt: sub?.cancelAt?.toISOString() ?? null,
+      intro: introView,
     },
     openPlanChangeRequest,
   };
@@ -781,6 +792,14 @@ export async function subscribeToPlan(
   }
   if (!res || !creds) throw lastError instanceof Error ? lastError : new Error("Bad Request: online plan payment is not available yet. Request a plan change instead.");
 
+  if (introOffer && followUp) {
+    // The billing page and the sidebar card explain the offer from these.
+    await saasDb(rt)
+      .update(schema.subscriptions)
+      .set({ introPricePaise: introOffer.pricePaise, introEndsAt: new Date(addMonthsUnix(startAtMs || Date.now(), introOffer.months) * 1000), introNextPlanCode: input.planCode, updatedAt: new Date() })
+      .where(eq(schema.subscriptions.tenantId, ctx.tenantId));
+  }
+
   await withTenant(db, ctx.tenantId, async (tx) => {
     await tx.insert(schema.auditLogs).values({
       tenantId: ctx.tenantId,
@@ -808,6 +827,13 @@ export async function subscribeToPlan(
  * that has never paid, and no free-months promotion or percent coupon already on it.
  */
 async function introAvailability(rt: Runtime, tenantId: string, isGlobalMerchant: boolean, interval: "monthly" | "yearly"): Promise<string | null> {
+  const [existing] = await rt._db.db
+    .select({ authorizedAt: schema.subscriptions.authorizedAt, queued: schema.subscriptions.queuedProviderSubscriptionId })
+    .from(schema.subscriptions)
+    .where(eq(schema.subscriptions.tenantId, tenantId))
+    .orderBy(desc(schema.subscriptions.createdAt))
+    .limit(1);
+  if (existing?.authorizedAt || existing?.queued) return "automatic payment is already set up for this store";
   if (isGlobalMerchant) return "the introductory offer is only for stores in India for now";
   if (interval !== "monthly") return "the introductory offer is for monthly billing";
   const sdb = saasDb(rt);

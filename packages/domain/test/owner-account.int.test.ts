@@ -7,6 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { seedPlatformStaff } from "@bs/db/test-fixtures";
 import { AccountExistsError, createOwnerAccount, createPromotion, saveSignupLead, createRuntime, createStoreForOwner, getOnboardingProgress, listOwnerStores, ownerEmailExists, type Runtime, type TenantContext } from "../src/index.ts";
 import { STORE_PERMISSIONS } from "@bs/auth";
+import { createHmac } from "node:crypto";
 
 // Account-first signup (docs/SIGNUP-FLOW-PLAN.md): account alone, then stores for the signed-in owner. Real Postgres.
 const PW = { owner: "o_test", rw: "rw_test", platform: "p_test" };
@@ -152,5 +153,28 @@ describe("createStoreForOwner and listOwnerStores", () => {
     await expect(createStoreForOwner(rt, { userId, promoCode: "NOPE-NOT-REAL", clientIp: ip() })).rejects.toThrow();
     const count = await rt._db.db.execute<{ n: string }>(sql`SELECT count(*)::text AS n FROM tenants WHERE owner_user_id = ${userId}`);
     expect(count.rows[0]?.n).toBe("2");
+  });
+
+  it("a person Google signed in is created from the verified ticket with no bot token", async () => {
+    // (Outside production the bot check lets a missing token through, so only the Google path is exercised here; in production a person
+    // without a Google ticket still needs the token, which is what the code path below skips for Google.)
+    const secret = "test-secret-for-google-ticket";
+    const previous = process.env.BETTER_AUTH_SECRET;
+    process.env.BETTER_AUTH_SECRET = secret;
+    try {
+      const body = Buffer.from(JSON.stringify({ email: "googler@owner-account.test", name: "Gita Googler", sub: "google-sub-1", exp: Date.now() + 60_000 })).toString("base64url");
+      const ticket = `${body}.${createHmac("sha256", secret).update(`ticket:${body}`).digest("base64url")}`;
+      const res = await createOwnerAccount(rt, { email: "ignored@elsewhere.test", googleTicket: ticket, clientIp: ip() });
+      expect(res.email).toBe("googler@owner-account.test"); // the email Google verified, whatever the client sent
+      const accounts = await rt._db.db.select().from(schema.accounts).where(eq(schema.accounts.userId, res.userId));
+      expect(accounts.map((a) => a.providerId)).toEqual(["google"]);
+      const [user] = await rt._db.db.select().from(schema.users).where(eq(schema.users.id, res.userId));
+      expect(user?.emailVerified).toBe(true);
+    } finally {
+      if (previous === undefined) delete process.env.BETTER_AUTH_SECRET;
+      else process.env.BETTER_AUTH_SECRET = previous;
+    }
+    // A forged ticket is refused.
+    await expect(createOwnerAccount(rt, { email: "x@owner-account.test", googleTicket: "forged.ticket", clientIp: ip() })).rejects.toThrow(/expired|Google/i);
   });
 });

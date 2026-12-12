@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-12
 - **Agent:** claude
-- **Branch:** `feat/signup-flow` (not merged yet)
+- **Branch:** `feat/signup-flow` (merged in #403, 063b30a6; branch and worktree kept for now)
 - **Area:** domain, web
 - **Type:** feature
 - **Supersedes:** none (the old `/signup` wizard still exists until slice S6)

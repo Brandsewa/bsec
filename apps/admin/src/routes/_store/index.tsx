@@ -28,7 +28,6 @@ import { Button } from "@bs/ui";
 import { Card } from "@bs/ui";
 import { Progress } from "@bs/ui";
 import { Skeleton } from "@bs/ui";
-import { formatMoney } from "@bs/contracts/money";
 import { client, orpc } from "../../lib/orpc.ts";
 
 const LANDING_ROUTES = { orders: "/orders", products: "/products", analytics: "/analytics" } as const;
@@ -89,11 +88,6 @@ function HomePage() {
 
   // Only owners/admins can read the storefront mode; for everyone else the query fails quietly and no banner shows.
   const storefront = useQuery({ ...orpc.admin.storefront.getStatus.queryOptions(), retry: false });
-
-  // The free trial runs out unless automatic payment is set up: remind the owner (after "Skip for now" on the offer screen too).
-  const billing = useQuery({ ...orpc.admin.planAndBilling.get.queryOptions(), retry: false });
-  const introOffer = useQuery({ ...orpc.admin.planAndBilling.introOffer.queryOptions(), retry: false });
-  const trialNudge = billing.data?.plan?.status === "trialing" && !billing.data.billing.authorized ? billing.data.plan : null;
 
   // Gentle nudge to turn on two-step verification (optional). Hidden once on, or once dismissed on this device.
   const account = useQuery({ queryKey: ["admin", "account"], queryFn: () => client.admin.account.get(), retry: false });
@@ -200,24 +194,6 @@ function HomePage() {
         title="Home"
         description="Welcome to your store control center. Manage products, orders, and storefront setup."
       />
-
-      {trialNudge && (
-        <Alert className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between" role="status" data-testid="trial-nudge">
-          <div>
-            <p className="font-semibold text-foreground">
-              {typeof trialNudge.daysLeftInTrial === "number" ? `${trialNudge.daysLeftInTrial} ${trialNudge.daysLeftInTrial === 1 ? "day" : "days"} left in your free trial` : "Your free trial is running"}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {introOffer.data?.available
-                ? `Set up automatic payment now and pay only ${formatMoney(introOffer.data.pricePaise, "INR")} a month for ${introOffer.data.months} months, on any plan. The first real charge is when the trial ends.`
-                : "Choose a plan before it ends so your store keeps running."}
-            </p>
-          </div>
-          <Button size="sm" nativeButton={false} render={introOffer.data?.available ? <Link to="/start" /> : <Link to="/settings/plan-and-billing" />}>
-            {introOffer.data?.available ? "See the offer" : "Choose a plan"}
-          </Button>
-        </Alert>
-      )}
 
       {account.data && !account.data.twoFactorEnabled && !mfaDismissed && (
         <Alert className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between" role="status" data-testid="mfa-nudge">

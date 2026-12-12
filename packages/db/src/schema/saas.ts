@@ -83,6 +83,10 @@ export const subscriptions = pgTable("subscriptions", {
   // Introductory offer: the gateway subscription for the real plan, authorised at signup, that starts when the intro months end.
   // The webhook promotes it to `providerSubscriptionId` when the intro subscription completes.
   queuedProviderSubscriptionId: text("queued_provider_subscription_id"),
+  // Introductory offer details for the billing page: the flat price, when it ends, and the plan that starts after it.
+  introPricePaise: integer("intro_price_paise"),
+  introEndsAt: timestamp("intro_ends_at", { withTimezone: true }),
+  introNextPlanCode: text("intro_next_plan_code"),
   cancelAt: timestamp("cancel_at", { withTimezone: true }),
   // When the merchant finished authorising automatic payment on the gateway (null until then).
   authorizedAt: timestamp("authorized_at", { withTimezone: true }),

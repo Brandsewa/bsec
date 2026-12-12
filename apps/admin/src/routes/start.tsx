@@ -1,6 +1,6 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
 import { Button, PageSkeleton, cn, toast } from "@bs/ui";
 import { formatMoney } from "@bs/contracts/money";
@@ -42,6 +42,7 @@ function StartPage() {
   const { me, store } = Route.useRouteContext();
   const offerQuery = useQuery(orpc.admin.planAndBilling.introOffer.queryOptions());
   const plansQuery = useQuery(orpc.admin.planAndBilling.availablePlans.queryOptions());
+  const queryClient = useQueryClient();
   const subscribe = useMutation(orpc.admin.planAndBilling.subscribe.mutationOptions());
   const [planCode, setPlanCode] = useState("");
   const [phase, setPhase] = useState<Phase>("choose");
@@ -61,9 +62,11 @@ function StartPage() {
   // Paid or skipped: the dashboard. After a payment the webhook confirms it a few seconds later.
   useEffect(() => {
     if (phase !== "done") return;
+    void queryClient.invalidateQueries({ queryKey: orpc.admin.planAndBilling.get.key() });
+    void queryClient.invalidateQueries({ queryKey: orpc.admin.planAndBilling.introOffer.key() });
     const t = window.setTimeout(() => void navigate({ to: "/", replace: true }), 2500);
     return () => window.clearTimeout(t);
-  }, [phase, navigate]);
+  }, [phase, navigate, queryClient]);
 
   if (offerQuery.isLoading || plansQuery.isLoading || !offer || !chosen) return <PageSkeleton />;
 

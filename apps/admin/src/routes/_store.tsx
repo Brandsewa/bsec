@@ -15,6 +15,8 @@ import {
 } from "@bs/ui";
 import { AppShell } from "@/components/app-shell";
 import { SidebarAccount, SidebarSignOut } from "../components/account/sidebar-account.tsx";
+import { TrialCard } from "../components/billing/trial-card.tsx";
+import { apiBase } from "../lib/config.ts";
 import { GlobalSearch } from "../components/global-search.tsx";
 import { hasPermission, type StorePermission } from "@bs/auth/permissions";
 import { NAV, pagePermission } from "../lib/commands.ts";
@@ -84,9 +86,14 @@ function StoreShell() {
     return (
       <PageContainer size="small">
         <EmptyState
-          title="No store access"
-          description={`${me.user.email} is not a member of any store. Ask a store owner to invite you.`}
-          action={<Button onClick={onSignOut}>Sign out</Button>}
+          title="You do not have a store yet"
+          description={`${me.user.email} is signed in but is not a member of any store. Create your own store, or ask a store owner to invite you.`}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button nativeButton={false} render={<a href={`${apiBase()}/get-started`} />}>Create your store</Button>
+              <Button variant="outline" onClick={onSignOut}>Sign out</Button>
+            </div>
+          }
         />
       </PageContainer>
     );
@@ -133,7 +140,14 @@ function StoreShell() {
             </div>
           ) : undefined
         }
-        account={me.support ? undefined : <SidebarAccount name={me.user.name} email={me.user.email} />}
+        account={
+          me.support ? undefined : (
+            <>
+              <TrialCard />
+              <SidebarAccount name={me.user.name} email={me.user.email} />
+            </>
+          )
+        }
         signOut={me.support ? undefined : <SidebarSignOut onSignOut={() => void onSignOut()} />}
         topRight={
           <>

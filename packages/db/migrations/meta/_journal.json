@@ -925,6 +925,13 @@
       "when": 1797172800000,
       "tag": "0137_intro_plans_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797259200000,
+      "tag": "0138_subscription_intro_details",
+      "breakpoints": true
     }
   ]
 }
