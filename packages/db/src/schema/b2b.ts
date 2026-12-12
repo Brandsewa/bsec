@@ -280,6 +280,8 @@ export const b2bClaims = tenantTable(
     /** [{ orderItemId, title, quantity, amount }] */
     lines: jsonb("lines").notNull(),
     amount: money("amount").notNull(),
+    /** Private return-photo media ids. */
+    photos: uuid("photos").array().notNull().default(sql`'{}'`),
     note: text("note").notNull(),
     status: text("status").notNull().default("open"),
     acceptedAmount: money("accepted_amount").notNull().default(0),

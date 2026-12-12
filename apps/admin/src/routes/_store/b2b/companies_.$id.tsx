@@ -39,6 +39,41 @@ function CompanyPage() {
   return <CompanyForm key={company.data?.id ?? "new"} company={company.data ?? null} lists={lists.data} terms={settings.data.paymentTerms} />;
 }
 
+/** A salesperson places the order; it then follows the same steps as one the buyer sent. */
+function OrderForThem({ companyId }: { companyId: string }) {
+  const navigate = useNavigate();
+  const [list, setList] = useState("");
+  const [note, setNote] = useState("");
+  const create = useMutation({
+    mutationFn: () => client.admin.b2b.companies.createOrder({ id: companyId, list, ...(note.trim() ? { note } : {}) }),
+    onSuccess: ({ id, number }) => {
+      toast.success(`${number} created`);
+      void navigate({ to: "/b2b/orders/$id", params: { id } });
+    },
+    onError,
+  });
+  return (
+    <SectionCard title="Place an order for them" description="Uses their prices. You then send the sales order as usual.">
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          create.mutate();
+        }}
+      >
+        <Field>
+          <FieldLabel htmlFor="b2b-order-list">Items, one per line as SKU, quantity</FieldLabel>
+          <Textarea id="b2b-order-list" rows={4} required value={list} onChange={(e) => setList(e.target.value)} />
+        </Field>
+        <LabeledInput label="Note on the order (optional)" autoComplete="off" value={note} onChange={setNote} />
+        <div className="flex justify-end">
+          <Button type="submit" variant="outline" disabled={create.isPending}>{create.isPending ? "Creating..." : "Create order"}</Button>
+        </div>
+      </form>
+    </SectionCard>
+  );
+}
+
 const FROM = { slab: "quantity price", fixed: "fixed price", adjusted: "list percentage", base: "product price" } as const;
 
 /** What this company will see, and why, before they do. */
@@ -226,6 +261,8 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
             </div>
           ) : null}
         </form>
+
+        {company && can("orders.write") ? <OrderForThem companyId={company.id} /> : null}
 
         {company ? <PricePreview companyId={company.id} currency={currency} /> : null}
 

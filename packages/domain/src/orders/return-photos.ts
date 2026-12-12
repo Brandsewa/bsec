@@ -427,6 +427,11 @@ export async function cleanupOrphanedReturnPhotos(
             WHERE r.tenant_id = m.tenant_id
               AND m.id = ANY(r.photos)
           )
+          AND NOT EXISTS (
+            SELECT 1 FROM b2b_claims c
+            WHERE c.tenant_id = m.tenant_id
+              AND m.id = ANY(c.photos)
+          )
       `);
       return (res.rows ?? []) as Array<{ id: string; storageKey: string }>;
     });

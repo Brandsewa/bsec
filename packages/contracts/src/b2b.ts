@@ -171,7 +171,7 @@ export interface B2bOrderDetail {
   overdue: boolean;
   delivery: { orderNumber: string; fulfillmentStatus: string; deliveredAt: string | null; carrier: string | null; awb: string | null; trackingUrl: string | null } | null;
   payments: Array<{ id: string; amount: number; method: string; status: string; reference: string | null; shortReason: string | null; shortNote: string | null; submittedBy: string; rejectReason: string | null; createdAt: string }>;
-  claims: Array<{ id: string; type: string; lines: Array<{ orderItemId: string; title: string; quantity: number; amount: number }>; amount: number; note: string; status: string; acceptedAmount: number; decisionNote: string | null; createdAt: string }>;
+  claims: Array<{ id: string; type: string; lines: Array<{ orderItemId: string; title: string; quantity: number; amount: number }>; amount: number; note: string; status: string; acceptedAmount: number; decisionNote: string | null; createdAt: string; photoIds: string[]; photos?: Array<{ id: string; url: string; filename: string }> | undefined }>;
   company: { id: string; name: string; gstin: string | null; termId: string | null };
   buyer: { name: string; email: string } | null;
   defaults: { paymentTerms: B2bPaymentTerm[]; termId: string; allowOnline: boolean; allowBankTransfer: boolean; validityDays: number };
@@ -225,6 +225,7 @@ export const b2bAdminContract = {
       .output(z.custom<B2bCompanyList>()),
     get: route("GET", "/admin/b2b/companies/{id}").input(z.object({ id })).output(z.custom<B2bCompanyDetail>()),
     tally: route("GET", "/admin/b2b/tally").input(z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })).output(z.custom<{ xml: string; vouchers: number }>()),
+    createOrder: route("POST", "/admin/b2b/companies/{id}/orders").input(z.object({ id, list: z.string().min(1).max(20_000), note: z.string().max(2000).optional() })).output(z.custom<{ id: string; number: string }>()),
     prices: route("GET", "/admin/b2b/companies/{id}/prices").input(z.object({ id, q: z.string().max(100).optional(), quantity: z.coerce.number().int().min(1).max(100_000).optional() })).output(z.custom<B2bPricePreview[]>()),
     statement: route("GET", "/admin/b2b/companies/{id}/statement").input(z.object({ id })).output(z.custom<B2bStatement>()),
     save: route("POST", "/admin/b2b/companies")

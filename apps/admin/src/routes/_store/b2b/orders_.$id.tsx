@@ -465,6 +465,17 @@ function Claims({ order }: { order: B2bOrderDetail }) {
             </div>
             <p className="text-muted-foreground">{c.note}</p>
             <ul>{c.lines.map((l) => <li key={l.orderItemId}>{l.quantity} × {l.title}: {m(l.amount)}</li>)}</ul>
+            {c.photos && c.photos.length > 0 ? (
+              <ul className="flex flex-wrap gap-2">
+                {c.photos.map((photo, i) => (
+                  <li key={photo.id}>
+                    <a href={photo.url} target="_blank" rel="noreferrer">
+                      <img src={photo.url} alt={`Claim photo ${i + 1}`} loading="lazy" className="size-20 rounded-md border border-border object-cover" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {c.decisionNote ? <p className="text-muted-foreground">Your answer: {c.decisionNote}</p> : null}
             {c.status === "open" && can("orders.write") ? (
               <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">

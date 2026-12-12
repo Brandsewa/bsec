@@ -4,6 +4,9 @@ import { z } from "zod";
 import {
   CLAIM_TYPES,
   clearCart,
+  finishClaimPhoto,
+  readOrderList,
+  startClaimPhoto,
   confirmB2bOnlinePayment,
   confirmSalesOrder,
   getB2bBuyer,
@@ -34,6 +37,9 @@ const Body = z.discriminatedUnion("action", [
       .object({ fullName: text(120), phone: text(20), addressLine1: text(200), addressLine2: text(200).optional(), city: text(100), state: text(100), pincode: text(12), country: text(60).optional() })
       .optional(),
   }),
+  z.object({ action: z.literal("list"), text: z.string().min(1).max(20_000) }),
+  z.object({ action: z.literal("photo"), id, filename: text(255).min(1), mime: text(100).min(1), bytes: z.number().int().min(1).max(5 * 1024 * 1024) }),
+  z.object({ action: z.literal("photoDone"), id, mediaId: id, storageKey: z.string().min(1).max(500) }),
   z.object({ action: z.literal("confirm"), id, version: z.number().int().positive() }),
   z.object({ action: z.literal("reply"), id, reply: z.enum(["change", "decline"]), note: text(2000).min(1) }),
   z.object({ action: z.literal("bank"), ...payment, reference: text(100).min(4) }),
@@ -45,6 +51,7 @@ const Body = z.discriminatedUnion("action", [
     type: z.enum(CLAIM_TYPES),
     note: text(2000).min(1),
     lines: z.array(z.object({ orderItemId: id, quantity: z.number().int().positive(), amount })).min(1).max(200),
+    photos: z.array(id).max(5).optional(),
   }),
 ]);
 
@@ -72,6 +79,12 @@ export async function POST(req: Request) {
         response.cookies.set({ name: "bs_cart_count", value: "0", path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production" });
         return response;
       }
+      case "list":
+        return NextResponse.json(await readOrderList(rt, tenantId, buyer, input.text));
+      case "photo":
+        return NextResponse.json(await startClaimPhoto(rt, tenantId, buyer, input));
+      case "photoDone":
+        return NextResponse.json(await finishClaimPhoto(rt, tenantId, buyer, input));
       case "confirm":
         await confirmSalesOrder(rt, tenantId, buyer, input);
         break;

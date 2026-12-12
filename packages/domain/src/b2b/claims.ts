@@ -1,4 +1,5 @@
 import { must } from "./common.ts";
+import { ownClaimPhotos } from "./extras.ts";
 import { and, eq } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { assertPermission, type TenantContext } from "../context.ts";
@@ -15,6 +16,7 @@ export const CLAIM_TYPES = ["damaged", "short", "wrong", "other"] as const;
 export type ClaimType = (typeof CLAIM_TYPES)[number];
 
 export interface ClaimInput {
+  photos?: string[] | undefined;
   id: string;
   type: ClaimType;
   note: string;
@@ -52,7 +54,7 @@ export async function raiseB2bClaim(rt: Runtime, tenantId: string, buyer: Buyer,
     });
     const amount = lines.reduce((sum, l) => sum + l.amount, 0);
     if (amount > order.grandTotal - view.money.deducted) throw bad("The claim is more than the order");
-    const [claim] = await tx.insert(schema.b2bClaims).values({ tenantId, b2bOrderId: order.id, type: input.type, lines, amount, note }).returning({ id: schema.b2bClaims.id });
+    const [claim] = await tx.insert(schema.b2bClaims).values({ tenantId, b2bOrderId: order.id, type: input.type, lines, amount, note, photos: await ownClaimPhotos(tx, tenantId, must(order.orderId), input.photos ?? []) }).returning({ id: schema.b2bClaims.id });
     return { order, claimId: must(claim).id, amount };
   });
   await notifyStore(rt, tenantId, { eventKey: "store_b2b_claim", eventRef: `b2b_claim_${done.claimId}`, title: `Claim on ${done.order.number}`, body: `${buyer.company.name} is holding back ${rupees(done.amount)} (${input.type}): ${note}`, b2bOrderId: done.order.id });

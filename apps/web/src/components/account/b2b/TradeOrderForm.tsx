@@ -4,7 +4,7 @@ import React, { useEffect, useId, useRef, useState, type FormEvent } from "react
 import { useRouter } from "next/navigation";
 import { useUserInvalidAria } from "@/lib/user-invalid-aria.ts";
 import { PurchaseOrderFields, purchaseOrderValues } from "./PurchaseOrderFields.tsx";
-import { b2bPost, buttonClass, cardClass, inr } from "./shared.ts";
+import { b2bPost, buttonClass, cardClass, inputClass, inr, quietButtonClass } from "./shared.ts";
 
 export interface TradeItem {
   variantId: string;
@@ -71,6 +71,20 @@ export function TradeOrderForm({ items, storeKey, needsAddress }: { items: Trade
     });
   }
 
+  const [list, setList] = useState("");
+  const [listNote, setListNote] = useState("");
+  async function addList() {
+    setListNote("");
+    try {
+      const res = await b2bPost<{ items: Array<TradeItem & { quantity: number }>; errors: string[] }>({ action: "list", text: list });
+      for (const { quantity, ...item } of res.items) set(item, String(quantity));
+      setListNote([`${res.items.length} item(s) added to your order.`, ...res.errors].join(" "));
+      if (res.errors.length === 0) setList("");
+    } catch (err) {
+      setListNote(err instanceof Error ? err.message : "Could not read the list");
+    }
+  }
+
   const lines = Object.values(picked);
   const total = lines.reduce((sum, l) => sum + unitPrice(l.item, Number(l.quantity) || 0) * (Number(l.quantity) || 0), 0);
 
@@ -99,6 +113,18 @@ export function TradeOrderForm({ items, storeKey, needsAddress }: { items: Trade
 
   return (
     <form ref={formRef} onSubmit={submit} className="space-y-4">
+      <details className={cardClass}>
+        <summary className="cursor-pointer text-sm font-semibold">Order from a list</summary>
+        <div className="mt-3 space-y-2">
+          <label htmlFor={`${baseId}-list`} className="block text-sm">One item per line, as SKU, quantity</label>
+          <textarea id={`${baseId}-list`} rows={4} value={list} onChange={(e) => setList(e.target.value)} className={inputClass} />
+          <div className="flex flex-wrap items-center gap-3">
+            <input type="file" accept=".csv,text/csv,text/plain" aria-label="Upload a CSV list" onChange={(e) => void e.target.files?.[0]?.text().then(setList)} className="text-sm" />
+            <button type="button" className={quietButtonClass} disabled={!list.trim()} onClick={() => void addList()}>Add to order</button>
+          </div>
+          <p className="text-sm" aria-live="polite">{listNote}</p>
+        </div>
+      </details>
       <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
         {items.map((item) => {
           const quantity = picked[item.variantId]?.quantity ?? "";

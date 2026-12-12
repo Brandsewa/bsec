@@ -5,6 +5,9 @@ import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import {
   addContact,
+  createOrderForCompany,
+  parseOrderList,
+  readOrderList,
   exportTallyVouchers,
   reminderDue,
   runB2bReminderSweep,
@@ -179,6 +182,16 @@ describe("B2B price lists", () => {
     const prices = await previewCompanyPrices(web, s.ctx, { id: s.companyId });
     expect(prices.map((p) => p.unitPrice)).toEqual([84_000, 35_000]);
     await expect(savePriceList(web, s.ctx, { id: s.listId, name: "Retailer", basePriceListId: null, adjustmentBps: 500, method: "margin_mrp" })).rejects.toThrow(/margin/);
+  });
+
+  it("reads an order list and lets staff order for the company", async () => {
+    expect(parseOrderList("sku,qty\nAB-1, 2\nab-1;3\nbad line").lines).toEqual([{ sku: "AB-1", quantity: 5 }]);
+    const read = await readOrderList(web, a.ctx.tenantId, a.buyer, "b2b-a-0,3\nnope,1");
+    expect(read.items.map((i) => [i.sku, i.quantity])).toEqual([["b2b-a-0", 3]]);
+    expect(read.errors).toHaveLength(1);
+    const created = await createOrderForCompany(web, a.ctx, { id: a.companyId, list: "b2b-a-0,3" });
+    expect((await getB2bOrder(web, a.ctx, { id: created.id })).lines[0]).toMatchObject({ quantity: 3 });
+    await expect(createOrderForCompany(web, a.ctx, { id: b.companyId, list: "b2b-a-0,1" })).rejects.toThrow();
   });
 
   it("previews an import before writing anything", async () => {

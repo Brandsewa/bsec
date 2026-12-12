@@ -960,6 +960,13 @@
       "when": 1797604800000,
       "tag": "0142_b2b_margin",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1797691200000,
+      "tag": "0143_b2b_claim_photos",
+      "breakpoints": true
     }
   ]
 }

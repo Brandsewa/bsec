@@ -1,6 +1,7 @@
 import { must } from "./common.ts";
+import { getReturnPhotoUrls } from "../orders/return-photos.ts";
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
-import { schema, withTenant } from "@bs/db";
+import { schema, withTenant, type Db } from "@bs/db";
 import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
 import { estimateAdminDraftOrder } from "../admin/orders.ts";
@@ -83,7 +84,12 @@ async function merchantView(tx: Tx, tenantId: string, id: string) {
 
 export async function getB2bOrder(rt: Runtime, ctx: TenantContext, input: { id: string }) {
   assertPermission(ctx, "orders.read");
-  return withTenant(dbOf(rt), ctx.tenantId, (tx) => merchantView(tx, ctx.tenantId, input.id));
+  return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
+    const view = await merchantView(tx, ctx.tenantId, input.id);
+    // Short-lived links to the private photos, for staff only.
+    const claims = await Promise.all(view.claims.map(async (c) => ({ ...c, photos: await getReturnPhotoUrls(tx as unknown as Db, ctx.tenantId, c.photoIds) })));
+    return { ...view, claims };
+  });
 }
 
 export interface SalesOrderInput {
