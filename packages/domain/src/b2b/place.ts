@@ -17,7 +17,7 @@ export async function assertInStock(tx: Tx, tenantId: string, id: string): Promi
     const [variant] = await tx.select({ track: schema.variants.trackInventory, backorder: schema.variants.allowBackorder, preorder: schema.variants.preorderEnabled }).from(schema.variants).where(and(eq(schema.variants.tenantId, tenantId), eq(schema.variants.id, must(line.variantId)))).limit(1);
     if (!variant?.track || variant.backorder || variant.preorder) continue;
     const [level] = await tx.select({ free: sql<number>`coalesce(sum(${schema.inventoryLevels.available}), 0)::int` }).from(schema.inventoryLevels).where(and(eq(schema.inventoryLevels.tenantId, tenantId), eq(schema.inventoryLevels.variantId, must(line.variantId))));
-    if (Number(level?.free ?? 0) < wanted.get(must(line.variantId))!) throw bad(`${line.productTitle} is out of stock. Ask the seller to revise the sales order.`);
+    if (Number(level?.free ?? 0) < must(wanted.get(must(line.variantId)))) throw bad(`${line.productTitle} is out of stock. Ask the seller to revise the sales order.`);
   }
 }
 

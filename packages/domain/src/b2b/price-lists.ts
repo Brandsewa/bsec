@@ -207,7 +207,7 @@ function itemProblem(i: PriceListItemInput): string | null {
   if (new Set(i.breaks.map((b) => b.minQty)).size !== i.breaks.length) return "Two slabs start at the same quantity";
   const every = i.freeEvery ?? null;
   const free = i.freeQty ?? null;
-  if ((every === null) !== (free === null) || (every !== null && (!whole(every, 1) || !whole(free!, 1)))) return "A scheme needs how many to buy and how many are free";
+  if ((every === null) !== (free === null) || (every !== null && (!whole(every, 1) || !whole(free ?? 0, 1)))) return "A scheme needs how many to buy and how many are free";
   return null;
 }
 

@@ -10,7 +10,8 @@ Merchants sell to other businesses. The buyer sends a purchase order at their ow
 2. **A separate payment ledger** (`b2b_payments`) holds part payments, reported bank transfers and refunds. Retail `payment_intents` and settlement are unchanged; the Razorpay settle function hands a payment with no intent to the B2B ledger. The order's `payment_status` is kept in step and gains `partially_paid`.
 3. **An unverified bank reference places the order but never releases goods.** The fulfilment state machine refuses to ship a B2B order until the advance (or, for "before dispatch" terms, the total) is verified.
 4. **Claims issue a value credit note** split into taxable value and GST as each line was charged. One tax invoice per order stays (ADR-054).
-5. **Trade prices are read per request behind a signed-in, verified contact** of an active company. They are never written into cached pages, JSON-LD, feeds or agent endpoints. Buyers order from `/account/trade`, not from the public product pages.
+5. **Trade prices are read per request behind a signed-in, verified contact** of an active company. They never reach a guest, feeds or agent endpoints. **Amended 2026-12-13:** a signed-in trade buyer also sees their prices on the normal storefront pages. The price list id (from the server session only) is part of the cached loaders' key, so a cached page is shared only by buyers on the same list, never with a guest. Their cart becomes a purchase order, and retail checkout refuses them. A trade buyer cannot buy at retail from the same sign-in.
+7. **Added 2026-12-13:** credit limit and overdue hold are checked on the server when a sales order is accepted; statements are computed from orders, payments and claims, never stored as a second balance.
 6. Permissions reuse existing ones: `customers.*` for companies, `products.*` for price lists, `orders.*` (and `orders.refund`) for deals, `checkout.manage` for settings.
 
 ## Consequences

@@ -110,7 +110,7 @@ export async function loadPriceBook(tx: Tx, tenantId: string, priceListId: strin
       const offer = rows.find((r) => r.freeEvery !== null && r.freeQty !== null);
       return {
         ...resolve(0, variantId, basePrice, quantity),
-        scheme: offer ? { every: offer.freeEvery!, free: offer.freeQty! } : null,
+        scheme: offer?.freeEvery && offer.freeQty ? { every: offer.freeEvery, free: offer.freeQty } : null,
         minQty: rows.find((r) => r.minQty !== null)?.minQty ?? 1,
         step: rows.find((r) => r.step !== null)?.step ?? 1,
         hidden: rows[0]?.hidden ?? false,

@@ -4,7 +4,7 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 
 ## In flight
 
-- Claude · `fix/b2b-test-findings` · fixes from the B2B demo store test (docs/changes/2026-12-12-claude-b2b-test-fixes.md) · 2026-12-12
+- Claude · `feat/b2b-storefront-and-credit` · trade prices on the storefront, credit, statements, schemes, reminders, Tally export (docs/changes/2026-12-13-claude-b2b-storefront-and-later.md) · 2026-12-13
 - Claude · `fix/push-alerts` · say when phone alerts are not switched on (docs/MOBILE-APP-PLAN.md) · 2026-12-12
 - Claude · `feat/agent-readiness` · agent readiness: audit script, real 404s, Google product feed, AI signals (docs/AGENT-READINESS-PLAN.md) · 2026-12-12
 - Claude · `feat/simple-trial-billing` · simple trial then plan, 7-day grace then pause, store address at signup, three-plan page (supersedes the intro offer) · 2026-12-12

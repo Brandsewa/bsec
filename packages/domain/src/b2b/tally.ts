@@ -4,7 +4,7 @@ import type { TenantContext } from "../context.ts";
 import { assertCanExportFinance } from "../finance/reports.ts";
 import type { InvoiceTotals } from "../orders/invoices.ts";
 import type { Runtime } from "../runtime.ts";
-import { audit, bad, dbOf } from "./common.ts";
+import { audit, bad, dbOf, must } from "./common.ts";
 
 /**
  * Trade sales, credit notes and receipts as vouchers for TallyPrime's XML import (plan "Later"). The ledgers named here
@@ -91,7 +91,7 @@ export async function exportTallyVouchers(rt: Runtime, ctx: TenantContext, input
       const amount = refund ? -p.amount : p.amount;
       vouchers.push({
         type: refund ? "Payment" : "Receipt",
-        date: p.verifiedAt!,
+        date: must(p.verifiedAt),
         number: `${p.order}-${index + 1}`,
         party: p.company,
         narration: `${refund ? "Refund for" : "Payment for"} ${p.order}${p.reference ? `, ref ${p.reference}` : ""}`,
