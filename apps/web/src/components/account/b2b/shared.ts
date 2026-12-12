@@ -1,0 +1,32 @@
+/** Small helpers shared by the trade ordering screens. No library: these pages keep the storefront's JavaScript light. */
+export const inr = (minor: number) => `₹${(minor / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+export const STAGE_TEXT: Record<string, string> = {
+  po_submitted: "Sent to seller",
+  so_sent: "Sales order ready",
+  change_requested: "Change asked",
+  expired: "Expired",
+  declined: "Declined",
+  cancelled: "Cancelled",
+  confirmed: "Order placed",
+  dispatched: "Dispatched",
+  delivered: "Delivered",
+  closed: "Closed",
+};
+
+export async function b2bPost<T = { ok: boolean }>(body: Record<string, unknown>): Promise<T> {
+  const res = await fetch("/api/storefront/b2b", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(data.error ?? "Something went wrong. Please try again.");
+  return data as T;
+}
+
+export const inputClass = "w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)]";
+export const buttonClass = "rounded-md bg-[var(--foreground)] px-4 py-2 text-sm font-semibold text-[var(--background)] disabled:opacity-50";
+export const quietButtonClass = "rounded-md border border-[var(--border)] px-4 py-2 text-sm font-medium text-[var(--foreground)] disabled:opacity-50";
+export const cardClass = "rounded-lg border border-[var(--border)] p-4";
+
+export function toPaise(value: string): number | null {
+  const cleaned = value.replaceAll(",", "").trim();
+  return /^\d+(\.\d{1,2})?$/.test(cleaned) ? Math.round(Number(cleaned) * 100) : null;
+}
