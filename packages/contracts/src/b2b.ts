@@ -179,7 +179,7 @@ export interface B2bOrderDetail {
   receivedAt: string | null;
   overdue: boolean;
   delivery: { orderNumber: string; fulfillmentStatus: string; deliveredAt: string | null; carrier: string | null; awb: string | null; trackingUrl: string | null } | null;
-  payments: Array<{ id: string; amount: number; method: string; status: string; reference: string | null; shortReason: string | null; shortNote: string | null; submittedBy: string; rejectReason: string | null; createdAt: string }>;
+  payments: Array<{ id: string; amount: number; method: string; status: string; reference: string | null; shortReason: string | null; shortNote: string | null; submittedBy: string; rejectReason: string | null; voucherNumber: string | null; createdAt: string }>;
   claims: Array<{ id: string; type: string; lines: Array<{ orderItemId: string; title: string; quantity: number; amount: number }>; amount: number; note: string; status: string; acceptedAmount: number; decisionNote: string | null; createdAt: string; photoIds: string[]; photos?: Array<{ id: string; url: string; filename: string }> | undefined }>;
   company: { id: string; name: string; gstin: string | null; termId: string | null };
   buyer: { name: string; email: string } | null;
@@ -225,8 +225,8 @@ export const b2bAdminContract = {
       .input(z.object({ id, items: z.array(ItemRule.extend({ variantId: id })).max(2000) }))
       .output(z.object({ saved: z.number().int() })),
     import: route("POST", "/admin/b2b/price-lists/{id}/import")
-      .input(z.object({ id, apply: z.boolean(), rows: z.array(ItemRule.extend({ sku: z.string().max(100) })).max(5000) }))
-      .output(z.object({ ready: z.number().int(), applied: z.boolean(), errors: z.array(z.object({ row: z.number().int(), sku: z.string(), message: z.string() })) })),
+      .input(z.object({ id, apply: z.boolean(), rows: z.array(ItemRule.partial().extend({ sku: z.string().max(100), problem: z.string().max(300).optional() })).max(5000) }))
+      .output(z.object({ ready: z.number().int(), applied: z.boolean(), errors: z.array(z.object({ row: z.number().int(), sku: z.string(), message: z.string() })), warnings: z.array(z.object({ row: z.number().int(), sku: z.string(), message: z.string() })) })),
   },
   companies: {
     list: route("GET", "/admin/b2b/companies")

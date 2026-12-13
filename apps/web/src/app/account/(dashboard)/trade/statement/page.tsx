@@ -5,6 +5,8 @@ import { cardClass, inr } from "@/components/account/b2b/shared.ts";
 
 export const metadata = { title: "Statement", robots: { index: false, follow: false } };
 
+/** "2026-12-12" as "12 Dec 2026". The day is already counted in India time. */
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const KIND = { order: "Order", payment: "Payment", refund: "Refund", credit: "Claim credit" } as const;
 
 export default async function TradeStatementPage() {
@@ -26,7 +28,7 @@ export default async function TradeStatementPage() {
         <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
           {account.entries.map((e, i) => (
             <li key={i} className="flex flex-wrap justify-between gap-2 p-3 text-sm">
-              <span>{e.date} · {KIND[e.kind]} · {e.reference}</span>
+              <span><time dateTime={e.date}>{day(e.date)}</time> · {KIND[e.kind]} · {e.reference}</span>
               <span className="tabular-nums">{e.debit > 0 ? inr(e.debit) : `- ${inr(e.credit)}`} <span className="text-[var(--muted-foreground)]">balance {inr(e.balance)}</span></span>
             </li>
           ))}

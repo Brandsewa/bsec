@@ -93,7 +93,7 @@ function TallyExport() {
   if (!can("finance.read")) return null;
   return (
     <PageSection>
-      <SectionCard title="Export for Tally" description='Vouchers in TallyPrime XML. Tally needs ledgers called Sales, CGST, SGST, IGST, Round Off and Bank, and one per company with the same name.'>
+      <SectionCard title="Export for Tally" description='Vouchers in TallyPrime XML. Tally needs ledgers called Sales, CGST, SGST, IGST, Round Off and Bank, and one per company with the same name. Each voucher has a fixed ID: to import the same dates again, set TallyPrime to overwrite vouchers with the same GUID.'>
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {

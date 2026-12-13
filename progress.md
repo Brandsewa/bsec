@@ -4,6 +4,7 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 
 ## In flight
 
+- Claude · `fix/b2b-test-defects` · B2B test defects, receipt and refund vouchers (docs/B2B-FIX-PLAN.md) · 2026-12-13
 - Claude · `feat/design-updates-shell` · admin sidebar, sign-in screen and sign-up page design · 2026-12-13
 
 - Claude · `feat/b2b-buyer-gaps` · B2B: buyer confirms receipt, trade details on the product page, buyer-price filter and sort, Growth-plan gate (docs/changes/2026-12-13-claude-b2b-buyer-gaps.md) · 2026-12-13

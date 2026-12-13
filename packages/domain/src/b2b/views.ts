@@ -107,7 +107,7 @@ export async function buildOrderView(tx: Tx, tenantId: string, order: B2bOrderRo
     delivery: delivery
       ? { orderNumber: delivery.orderNumber, fulfillmentStatus: delivery.fulfillmentStatus, deliveredAt: delivery.deliveredAt?.toISOString() ?? null, carrier: delivery.carrier, awb: delivery.awb, trackingUrl: delivery.trackingUrl }
       : null,
-    payments: payments.filter((p) => p.status !== "started").map((p) => ({ id: p.id, amount: p.amount, method: p.method, status: p.status, reference: p.reference, shortReason: p.shortReason, shortNote: p.shortNote, submittedBy: p.submittedBy, rejectReason: p.rejectReason, createdAt: p.createdAt.toISOString() })),
+    payments: payments.filter((p) => p.status !== "started").map((p) => ({ id: p.id, amount: p.amount, method: p.method, status: p.status, reference: p.reference, shortReason: p.shortReason, shortNote: p.shortNote, submittedBy: p.submittedBy, rejectReason: p.rejectReason, voucherNumber: p.voucherNumber, createdAt: p.createdAt.toISOString() })),
     claims: claims.map((c) => ({ id: c.id, type: c.type, lines: c.lines as Array<{ orderItemId: string; title: string; quantity: number; amount: number }>, amount: c.amount, note: c.note, status: c.status, acceptedAmount: c.acceptedAmount, decisionNote: c.decisionNote, createdAt: c.createdAt.toISOString(), photoIds: c.photos })),
     claimable,
   };

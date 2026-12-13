@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import type { TenantContext } from "../context.ts";
 import { assertCanExportFinance } from "../finance/reports.ts";
@@ -14,6 +14,8 @@ interface Voucher {
   type: "Sales" | "Credit Note" | "Receipt" | "Payment";
   date: Date;
   number: string;
+  /** Fixed per record, so importing the same voucher again updates it instead of adding a second one. */
+  remoteId: string;
   party: string;
   narration: string;
   /** Positive = debit, negative = credit, in paise. */
@@ -31,7 +33,7 @@ export function tallyXml(vouchers: readonly Voucher[]): string {
         .filter(([, amount]) => amount !== 0)
         .map(([ledger, amount]) => `<ALLLEDGERENTRIES.LIST><LEDGERNAME>${xml(ledger)}</LEDGERNAME><ISDEEMEDPOSITIVE>${amount > 0 ? "Yes" : "No"}</ISDEEMEDPOSITIVE><AMOUNT>${(-amount / 100).toFixed(2)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
         .join("");
-      return `<TALLYMESSAGE xmlns:UDF="TallyUDF"><VOUCHER VCHTYPE="${v.type}" ACTION="Create"><DATE>${tallyDate(v.date)}</DATE><VOUCHERTYPENAME>${v.type}</VOUCHERTYPENAME><VOUCHERNUMBER>${xml(v.number)}</VOUCHERNUMBER><PARTYLEDGERNAME>${xml(v.party)}</PARTYLEDGERNAME><NARRATION>${xml(v.narration)}</NARRATION>${entries}</VOUCHER></TALLYMESSAGE>`;
+      return `<TALLYMESSAGE xmlns:UDF="TallyUDF"><VOUCHER REMOTEID="${xml(v.remoteId)}" VCHTYPE="${v.type}" ACTION="Create"><DATE>${tallyDate(v.date)}</DATE><GUID>${xml(v.remoteId)}</GUID><VOUCHERTYPENAME>${v.type}</VOUCHERTYPENAME><VOUCHERNUMBER>${xml(v.number)}</VOUCHERNUMBER><PARTYLEDGERNAME>${xml(v.party)}</PARTYLEDGERNAME><NARRATION>${xml(v.narration)}</NARRATION>${entries}</VOUCHER></TALLYMESSAGE>`;
     })
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME></REQUESTDESC><REQUESTDATA>\n${body}\n</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>\n`;
@@ -50,14 +52,14 @@ export async function exportTallyVouchers(rt: Runtime, ctx: TenantContext, input
   return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
     const companyOf = and(eq(schema.b2bCompanies.tenantId, schema.b2bOrders.tenantId), eq(schema.b2bCompanies.id, schema.b2bOrders.companyId));
     const invoices = await tx
-      .select({ number: schema.invoices.number, type: schema.invoices.type, issuedAt: schema.invoices.issuedAt, totals: schema.invoices.totals, order: schema.b2bOrders.number, company: schema.b2bCompanies.name })
+      .select({ id: schema.invoices.id, number: schema.invoices.number, type: schema.invoices.type, issuedAt: schema.invoices.issuedAt, totals: schema.invoices.totals, order: schema.b2bOrders.number, company: schema.b2bCompanies.name })
       .from(schema.invoices)
       .innerJoin(schema.b2bOrders, and(eq(schema.b2bOrders.tenantId, schema.invoices.tenantId), eq(schema.b2bOrders.orderId, schema.invoices.orderId)))
       .innerJoin(schema.b2bCompanies, companyOf)
       .where(and(eq(schema.invoices.tenantId, ctx.tenantId), gte(schema.invoices.issuedAt, start), lt(schema.invoices.issuedAt, end)))
       .orderBy(asc(schema.invoices.issuedAt));
     const payments = await tx
-      .select({ amount: schema.b2bPayments.amount, method: schema.b2bPayments.method, reference: schema.b2bPayments.reference, verifiedAt: schema.b2bPayments.verifiedAt, order: schema.b2bOrders.number, company: schema.b2bCompanies.name })
+      .select({ id: schema.b2bPayments.id, voucherNumber: schema.b2bPayments.voucherNumber, orderId: schema.b2bPayments.b2bOrderId, amount: schema.b2bPayments.amount, method: schema.b2bPayments.method, reference: schema.b2bPayments.reference, verifiedAt: schema.b2bPayments.verifiedAt, order: schema.b2bOrders.number, company: schema.b2bCompanies.name })
       .from(schema.b2bPayments)
       .innerJoin(schema.b2bOrders, and(eq(schema.b2bOrders.tenantId, schema.b2bPayments.tenantId), eq(schema.b2bOrders.id, schema.b2bPayments.b2bOrderId)))
       .innerJoin(schema.b2bCompanies, companyOf)
@@ -74,6 +76,7 @@ export async function exportTallyVouchers(rt: Runtime, ctx: TenantContext, input
         type: credit ? "Credit Note" : "Sales",
         date: i.issuedAt,
         number: i.number,
+        remoteId: `bsec-${i.id}`,
         party: i.company,
         narration: `Trade order ${i.order}`,
         entries: [
@@ -86,13 +89,20 @@ export async function exportTallyVouchers(rt: Runtime, ctx: TenantContext, input
         ],
       };
     });
-    payments.forEach((p, index) => {
+    // Without a voucher number, a payment is numbered by its place among all of its order's payments, never by the range.
+    const orderIds = [...new Set(payments.map((p) => p.orderId))];
+    const siblings = orderIds.length
+      ? await tx.select({ id: schema.b2bPayments.id, orderId: schema.b2bPayments.b2bOrderId }).from(schema.b2bPayments).where(and(eq(schema.b2bPayments.tenantId, ctx.tenantId), inArray(schema.b2bPayments.b2bOrderId, orderIds))).orderBy(asc(schema.b2bPayments.createdAt), asc(schema.b2bPayments.id))
+      : [];
+    const place = (p: { id: string; orderId: string }) => siblings.filter((s) => s.orderId === p.orderId).findIndex((s) => s.id === p.id) + 1;
+    payments.forEach((p) => {
       const refund = p.method === "refund";
       const amount = refund ? -p.amount : p.amount;
       vouchers.push({
         type: refund ? "Payment" : "Receipt",
         date: must(p.verifiedAt),
-        number: `${p.order}-${index + 1}`,
+        number: p.voucherNumber ?? `${p.order}-P${place(p)}`,
+        remoteId: `bsec-${p.id}`,
         party: p.company,
         narration: `${refund ? "Refund for" : "Payment for"} ${p.order}${p.reference ? `, ref ${p.reference}` : ""}`,
         entries: [["Bank", amount], [p.company, -amount]],

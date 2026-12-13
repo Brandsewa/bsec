@@ -32,6 +32,7 @@ import { fromMinor, LabeledInput, StageBadge, toCount, toMinor } from "../../../
 import { money } from "../../../components/order-parts.tsx";
 import { useAccess } from "../../../lib/use-can.ts";
 import { errorMessage } from "../../../lib/errors.ts";
+import { downloadB2bVoucherPdf } from "../../../lib/invoice-download.ts";
 import { B2bPlanNotice, useB2bPlanIncluded } from "../../../components/b2b/plan-notice.tsx";
 import { client, orpc } from "../../../lib/orpc.ts";
 
@@ -397,6 +398,11 @@ function Payments({ order }: { order: B2bOrderDetail }) {
                 {p.reference ? <span className="font-mono"> · {p.reference}</span> : null} · {when(p.createdAt)}
                 {p.shortReason ? <span className="block text-muted-foreground">Paid less: {REASON_LABEL[p.shortReason] ?? p.shortReason}. {p.shortNote}</span> : null}
                 {p.rejectReason ? <span className="block text-destructive">Not accepted: {p.rejectReason}</span> : null}
+                {p.voucherNumber ? (
+                  <Button variant="link" size="sm" className="block h-auto p-0" onClick={() => void downloadB2bVoucherPdf(p.id, `${p.voucherNumber}.pdf`).catch(onError)}>
+                    Download {p.method === "refund" ? "refund" : "receipt"} voucher {p.voucherNumber}
+                  </Button>
+                ) : null}
               </div>
               {p.status === "submitted" && can("orders.write") ? (
                 <div className="flex gap-2">
@@ -468,6 +474,7 @@ function Claims({ order }: { order: B2bOrderDetail }) {
               {c.status !== "open" ? <Badge variant={c.status === "rejected" ? "destructive" : "success"}>{c.status === "rejected" ? "Rejected" : `Accepted ${m(c.acceptedAmount)}`}</Badge> : null}
             </div>
             <p className="text-muted-foreground">{c.note}</p>
+            {c.status !== "open" && c.acceptedAmount > 0 ? <p className="text-muted-foreground">If the buyer is GST registered, check in the GST portal (IMS) that they accepted the credit note: your tax reduces only then.</p> : null}
             <ul>{c.lines.map((l) => <li key={l.orderItemId}>{l.quantity} × {l.title}: {m(l.amount)}</li>)}</ul>
             {c.photos && c.photos.length > 0 ? (
               <ul className="flex flex-wrap gap-2">

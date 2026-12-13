@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
-import { generateInvoice, getIndianFinancialYear } from "../orders/invoices.ts";
+import { generateInvoice, type TaxLineCalculation, getIndianFinancialYear } from "../orders/invoices.ts";
 import { allocateSequenceNumber } from "../orders/sequences.ts";
 import { audit, bad, dbOf, emailBuyer, notFound, notifyStore, rupees, staffId, type Tx } from "./common.ts";
 import type { Buyer } from "./companies.ts";
@@ -62,28 +62,34 @@ export async function raiseB2bClaim(rt: Runtime, tenantId: string, buyer: Buyer,
 
 type ClaimLine = { orderItemId: string; quantity: number; amount: number };
 
+/** The last moment a credit note for an invoice of financial year "2025-26" can still reduce GST: 30 November 2026. */
+export function creditNoteDeadline(fy: string): Date {
+  return new Date(`${2000 + Number(fy.slice(-2))}-11-30T23:59:59+05:30`);
+}
+
 /** A value credit note for an accepted claim, split into taxable value and GST exactly as each line was charged. */
 async function claimCreditNote(rt: Runtime, ctx: TenantContext, tx: Tx, order: B2bOrderRow, claimLines: ClaimLine[], claimed: number, accepted: number): Promise<string> {
   const invoice = await generateInvoice(rt, ctx, { orderId: must(order.orderId) }, tx);
   const [original] = await tx.select().from(schema.invoices).where(and(eq(schema.invoices.tenantId, ctx.tenantId), eq(schema.invoices.id, invoice.invoiceId))).limit(1);
-  const items = await tx.select().from(schema.orderItems).where(and(eq(schema.orderItems.tenantId, ctx.tenantId), eq(schema.orderItems.orderId, must(order.orderId))));
+  // The note reverses what the tax invoice charged, so its split comes from the invoice's own stored lines (s.34(1)).
+  const invoiced = (original?.totals as { lines?: TaxLineCalculation[] } | undefined)?.lines ?? [];
+  // After 30 November following the invoice's financial year the tax can no longer be adjusted (s.34(2)): value only.
+  const adjustable = Date.now() <= creditNoteDeadline(must(original).fy).getTime();
   let left = accepted;
   const lines = claimLines
     .map((claim, index) => {
-      const item = must(items.find((i) => i.id === claim.orderItemId));
+      const item = must(invoiced.find((i) => i.orderItemId === claim.orderItemId));
       // A partly accepted claim is shared across its lines; the last line takes the rounding.
       const value = index === claimLines.length - 1 ? left : Math.min(left, Math.round((claim.amount * accepted) / claimed));
       left -= value;
-      const taxable0 = item.taxableValuePaise != null ? Number(item.taxableValuePaise) : Number(item.total) - Number(item.discountAmount);
-      const tax0 = item.taxableValuePaise != null ? Number(item.taxPaise ?? 0) : 0;
-      const taxable = taxable0 + tax0 > 0 ? Math.round((value * taxable0) / (taxable0 + tax0)) : value;
+      const taxable = adjustable && item.lineTotal > 0 ? Math.round((value * item.taxableAmount) / item.lineTotal) : value;
       const tax = value - taxable;
-      const inter = Number(item.igst) > 0;
+      const inter = item.isInterState;
       const cgst = inter ? 0 : Math.floor(tax / 2);
       return {
-        orderItemId: item.id, variantId: item.variantId, sku: item.sku, productTitle: item.productTitle, hsn: item.hsn,
+        orderItemId: item.orderItemId, variantId: item.variantId, sku: item.sku, productTitle: item.productTitle, hsn: item.hsn,
         quantity: claim.quantity, unitPrice: Math.round(value / claim.quantity), discountAmount: 0, taxableAmount: taxable,
-        taxRateBps: item.taxRateBps, isInterState: inter, cgst, sgst: inter ? 0 : tax - cgst, igst: inter ? tax : 0, totalTax: tax, lineTotal: value,
+        taxRateBps: adjustable ? item.taxRateBps : 0, isInterState: inter, cgst, sgst: inter ? 0 : tax - cgst, igst: inter ? tax : 0, totalTax: tax, lineTotal: value,
       };
     })
     .filter((l) => l.lineTotal > 0);
@@ -102,7 +108,7 @@ async function claimCreditNote(rt: Runtime, ctx: TenantContext, tx: Tx, order: B
       totals, parentInvoiceId: invoice.invoiceId,
     })
     .returning({ id: schema.invoices.id });
-  await tx.insert(schema.orderEvents).values({ tenantId: ctx.tenantId, orderId: must(order.orderId), type: "invoice.credit_note_issued", message: `Credit note ${seq.formatted} issued for a claim of ${rupees(accepted)}`, actorType: ctx.actor.type, actorId: staffId(ctx) });
+  await tx.insert(schema.orderEvents).values({ tenantId: ctx.tenantId, orderId: must(order.orderId), type: "invoice.credit_note_issued", message: `Credit note ${seq.formatted} issued for a claim of ${rupees(accepted)}${adjustable ? "" : ", without a GST adjustment (past 30 November)"}`, actorType: ctx.actor.type, actorId: staffId(ctx) });
   return must(note).id;
 }
 

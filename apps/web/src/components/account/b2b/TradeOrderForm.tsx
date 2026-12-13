@@ -74,16 +74,16 @@ export function TradeOrderForm({ items, storeKey, needsAddress }: { items: Trade
   }
 
   const [list, setList] = useState("");
-  const [listNote, setListNote] = useState("");
+  const [listNote, setListNote] = useState<string[]>([]);
   async function addList() {
-    setListNote("");
+    setListNote([]);
     try {
       const res = await b2bPost<{ items: Array<TradeItem & { quantity: number }>; errors: string[] }>({ action: "list", text: list });
       for (const { quantity, ...item } of res.items) set(item, String(quantity));
-      setListNote([`${res.items.length} item(s) added to your order.`, ...res.errors].join(" "));
+      setListNote([`${res.items.length} item(s) added to your order.`, ...res.errors]);
       if (res.errors.length === 0) setList("");
     } catch (err) {
-      setListNote(err instanceof Error ? err.message : "Could not read the list");
+      setListNote([err instanceof Error ? err.message : "Could not read the list"]);
     }
   }
 
@@ -124,7 +124,7 @@ export function TradeOrderForm({ items, storeKey, needsAddress }: { items: Trade
             <input type="file" accept=".csv,text/csv,text/plain" aria-label="Upload a CSV list" onChange={(e) => void e.target.files?.[0]?.text().then(setList)} className="text-sm" />
             <button type="button" className={quietButtonClass} disabled={!list.trim()} onClick={() => void addList()}>Add to order</button>
           </div>
-          <p className="text-sm" aria-live="polite">{listNote}</p>
+          <div className="text-sm" aria-live="polite">{listNote.map((line, i) => <p key={i}>{line}</p>)}</div>
         </div>
       </details>
       <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
