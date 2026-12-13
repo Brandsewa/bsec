@@ -6,7 +6,8 @@ import { FloatingInput, FloatingPassword } from "../components/floating-input.ts
 import { SplitAuthShell } from "../components/split-auth-shell.tsx";
 import { apiBase } from "../lib/config.ts";
 import { fetchMe, signIn, verifyBackupCode, verifyTotp } from "../lib/auth.ts";
-import { fetchGoogleSignin, startGoogleSignIn, startOneTap } from "../lib/google.ts";
+import { fetchGoogleSignin, signInWithGoogleInApp, startGoogleSignIn, startOneTap } from "../lib/google.ts";
+import { isNativeApp } from "../lib/native.ts";
 import { safeReturnTo } from "../lib/return-to.ts";
 
 function googleErrorMessage(search: string): string | null {
@@ -64,7 +65,7 @@ function LoginPage() {
   const googleOn = Boolean(google?.enabled);
 
   useEffect(() => {
-    if (!google?.enabled || !google.oneTap || !google.clientId) return;
+    if (isNativeApp() || !google?.enabled || !google.oneTap || !google.clientId) return;
     let cleanup: (() => void) | undefined;
     let cancelled = false;
     void startOneTap(google.clientId, () => {
@@ -83,6 +84,14 @@ function LoginPage() {
 
   async function onGoogle() {
     setError(null);
+    if (isNativeApp() && google?.clientId) {
+      const result = await signInWithGoogleInApp(google.clientId);
+      if (result === "ok") {
+        queryClient.clear();
+        await afterSignIn();
+      } else if (result !== "cancelled") setError(result.message);
+      return;
+    }
     const res = await startGoogleSignIn(returnTo);
     if (res.message) setError(res.message);
   }

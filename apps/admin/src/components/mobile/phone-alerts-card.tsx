@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { BellRing, Share } from "lucide-react";
 import { Button, Card, CardContent, toast } from "@bs/ui";
 import { orpc } from "../../lib/orpc.ts";
+import { enableNativePush, isNativeApp, nativePushAvailable, nativePushState } from "../../lib/native.ts";
 import { currentSubscription, disablePush, enablePush, installPrompt, isIos, isStandalone, pushSupported } from "../../lib/push.ts";
 
 /**
@@ -25,29 +26,41 @@ export function PhoneAlertsCard({
   const canInstall = useSyncExternalStore(installPrompt.subscribe, installPrompt.available, () => false);
   const [on, setOn] = useState<boolean | null>(null);
   const [denied, setDenied] = useState(() => pushSupported() && Notification.permission === "denied");
-  const supported = pushSupported();
-  const needsInstall = isIos() && !isStandalone();
+  const native = isNativeApp();
+  const [nativeReady, setNativeReady] = useState(true);
+  const supported = native ? nativeReady : pushSupported();
+  const needsInstall = !native && isIos() && !isStandalone();
 
   useEffect(() => {
     let live = true;
+    const readNative = async () => {
+      const ready = await nativePushAvailable();
+      const state = ready ? await nativePushState() : { on: false, denied: false };
+      if (!live) return;
+      setNativeReady(ready);
+      setOn(state.on);
+      setDenied(state.denied);
+    };
     const read = () =>
-      void currentSubscription().then((s) => {
-        if (!live) return;
-        setOn(Boolean(s) && Notification.permission === "granted");
-        setDenied(pushSupported() && Notification.permission === "denied");
-      });
+      native
+        ? void readNative()
+        : void currentSubscription().then((s) => {
+            if (!live) return;
+            setOn(Boolean(s) && Notification.permission === "granted");
+            setDenied(pushSupported() && Notification.permission === "denied");
+          });
     read();
     document.addEventListener("visibilitychange", read);
     return () => {
       live = false;
       document.removeEventListener("visibilitychange", read);
     };
-  }, []);
+  }, [native]);
 
   const toggle = useMutation({
     mutationFn: async (next: boolean) => {
       if (!next) return disablePush().then(() => false);
-      const result = await enablePush(config.data?.publicKey ?? "");
+      const result = native ? await enableNativePush() : await enablePush(config.data?.publicKey ?? "");
       setDenied(result === "denied");
       return result === "on";
     },
@@ -61,9 +74,9 @@ export function PhoneAlertsCard({
     }),
   );
 
-  const publicKey = config.data?.publicKey;
   if (!config.data?.eligible) return null;
-  if (!publicKey) {
+  // Browsers need the web push keys, the Android app needs Firebase on the server.
+  if (native ? !config.data.appPush : !config.data.publicKey) {
     return (
       <Card className={className}>
         <CardContent className="flex items-start gap-3">
@@ -91,7 +104,9 @@ export function PhoneAlertsCard({
                 : needsInstall
                   ? "On iPhone and iPad, first add this app to your Home Screen, then open it from there."
                   : !supported
-                    ? "This browser cannot show alerts. Try Chrome on Android, or Safari from the Home Screen on iPhone."
+                    ? native
+                      ? "This copy of the app was built without alerts. Install a newer one."
+                      : "This browser cannot show alerts. Try Chrome on Android, or Safari from the Home Screen on iPhone."
                     : denied
                       ? "Notifications are blocked. Allow them in your phone or browser settings, then reopen the app."
                       : "Get a notification when a new order arrives, even when the app is closed."}

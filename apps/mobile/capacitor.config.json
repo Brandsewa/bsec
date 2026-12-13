@@ -1,0 +1,21 @@
+{
+  "appId": "si.bcom.admin",
+  "appName": "Store Admin",
+  "webDir": "www",
+  "server": {
+    "url": "https://admin.bcom.si",
+    "errorPath": "offline.html"
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    },
+    "SystemBars": {
+      "insetsHandling": "disable"
+    }
+  }
+}

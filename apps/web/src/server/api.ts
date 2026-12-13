@@ -467,6 +467,7 @@ import {
   listStoreActivity,
   getPushConfig,
   savePushSubscription,
+  saveAppPushDevice,
   removePushSubscription,
   requestTestPush,
   listPolicies,
@@ -1668,6 +1669,14 @@ export const storeRouter = os.router({
         .handler(async ({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           await savePushSubscription(context.rt, context.tenantCtx, { ...input, userAgent: context.headers?.get("user-agent") });
+          return { ok: true as const };
+        }),
+      pushRegisterApp: os.admin.notifications.pushRegisterApp
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          await saveAppPushDevice(context.rt, context.tenantCtx, { token: input.token, userAgent: context.headers?.get("user-agent") });
           return { ok: true as const };
         }),
       pushUnsubscribe: os.admin.notifications.pushUnsubscribe

@@ -10,6 +10,7 @@ x-app-env: &app-env
   # Phone push alerts (ADR-063); empty switches them off.
   PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
   PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
+  FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-}
 
 services:
   postgres:

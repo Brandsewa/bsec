@@ -113,6 +113,8 @@ Live since 2026-11-25. Sentry organisation `brand-sewa`, **US data region** (mat
 
 `PUSH_VAPID_PUBLIC_KEY` and `PUSH_VAPID_PRIVATE_KEY` on **web and worker**, the same values on both; `PUSH_VAPID_SUBJECT` (`mailto:` or `https:`) is optional. Without them the admin hides the alerts option. Generate once with `pnpm --filter @bs/domain exec web-push generate-vapid-keys`. Changing the keys later silences every device until each turns alerts on again.
 
+`FCM_SERVICE_ACCOUNT` (the Firebase service account JSON, base64 encoded) goes on **web and worker** to send alerts to the Android app (ADR-064). Empty switches that off. Setup: `apps/mobile/README.md`.
+
 ## Encryption Key Specification
 The code (`packages/payments/src/crypto.ts` and `packages/shipping/src/crypto.ts`) reads:
 1. `TENANT_SECRETS_KEY` (primary)

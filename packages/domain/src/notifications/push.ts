@@ -3,15 +3,18 @@ import webpush from "web-push";
 import { QUEUE_NAMES, schema, withTenant, type Db } from "@bs/db";
 import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
+import { fcmAccount, sendFcm } from "./fcm.ts";
 
 /**
  * Web push for the admin app (ADR-063). A device is stored against the person, not the store: who receives a store's alert
- * is decided from that store's active members at send time. Without the three PUSH_VAPID_* variables the feature is off.
+ * is decided from that store's active members at send time. Browsers need the PUSH_VAPID_* variables; the Android app (ADR-064) needs
+ * FCM_SERVICE_ACCOUNT and is stored in the same table with its Firebase token as "fcm:<token>".
  */
 
 /** Store roles the catalog's store events go to. A device of anyone else would never receive anything. */
 const ALERT_ROLES = ["store_owner", "store_admin"];
 const MAX_DEVICES = 10;
+const APP_PREFIX = "fcm:";
 
 /**
  * The worker POSTs to the endpoint, and the browser chooses it, so it is only accepted when it is one of the browser vendors'
@@ -54,7 +57,13 @@ export interface PushDevice {
 /** Resolves "gone" when the browser dropped the subscription, so the row can be removed. */
 export type PushSender = (device: PushDevice, payload: string) => Promise<"sent" | "gone" | "failed">;
 
-const sendWithWebPush: PushSender = async (device, payload) => {
+const sendToDevice: PushSender = async (device, payload) => {
+  if (device.endpoint.startsWith(APP_PREFIX)) {
+    const account = fcmAccount();
+    if (!account) return "failed";
+    const message = JSON.parse(payload) as { title: string; body: string; url: string; tag: string };
+    return await sendFcm(account, device.endpoint.slice(APP_PREFIX.length), message);
+  }
   const keys = vapidKeys();
   if (!keys) return "failed";
   try {
@@ -81,7 +90,7 @@ export interface PushMessage {
 }
 
 export async function sendPushToUsers(db: Db, userIds: string[], message: PushMessage, sender?: PushSender): Promise<number> {
-  if (!userIds.length || (!sender && !vapidKeys())) return 0;
+  if (!userIds.length || (!sender && !vapidKeys() && !fcmAccount())) return 0;
   const t = schema.pushSubscriptions;
   const devices = await db.select({ id: t.id, endpoint: t.endpoint, p256dh: t.p256dh, auth: t.auth }).from(t).where(inArray(t.userId, userIds));
   if (!devices.length) return 0;
@@ -96,7 +105,7 @@ export async function sendPushToUsers(db: Db, userIds: string[], message: PushMe
     tag: message.tag,
   });
 
-  const send = sender ?? sendWithWebPush;
+  const send = sender ?? sendToDevice;
   const results = await Promise.all(devices.map(async (d) => ({ id: d.id, outcome: await send(d, payload).catch(() => "failed" as const) })));
   const gone = results.filter((r) => r.outcome === "gone").map((r) => r.id);
   const sent = results.filter((r) => r.outcome === "sent").map((r) => r.id);
@@ -111,9 +120,9 @@ function staffId(ctx: TenantContext): string {
   return ctx.actor.userId;
 }
 
-export async function getPushConfig(rt: Runtime, ctx: TenantContext): Promise<{ publicKey: string | null; eligible: boolean }> {
+export async function getPushConfig(rt: Runtime, ctx: TenantContext): Promise<{ publicKey: string | null; eligible: boolean; appPush: boolean }> {
   assertPermission(ctx, "orders.read");
-  if (ctx.actor.type !== "staff") return { publicKey: null, eligible: false };
+  if (ctx.actor.type !== "staff") return { publicKey: null, eligible: false, appPush: false };
   const userId = ctx.actor.userId;
   const [row] = await withTenant(rt._db.db, ctx.tenantId, (tx) =>
     tx
@@ -123,7 +132,7 @@ export async function getPushConfig(rt: Runtime, ctx: TenantContext): Promise<{ 
       .where(and(eq(schema.memberships.tenantId, ctx.tenantId), eq(schema.memberships.userId, userId), eq(schema.memberships.status, "active")))
       .limit(1),
   );
-  return { publicKey: vapidKeys()?.publicKey ?? null, eligible: ALERT_ROLES.includes(row?.role ?? "") };
+  return { publicKey: vapidKeys()?.publicKey ?? null, eligible: ALERT_ROLES.includes(row?.role ?? ""), appPush: fcmAccount() !== null };
 }
 
 export async function savePushSubscription(
@@ -134,6 +143,18 @@ export async function savePushSubscription(
   assertPermission(ctx, "orders.read");
   const userId = staffId(ctx);
   if (!isAllowedPushEndpoint(input.endpoint)) throw new Error("This browser's push service is not supported");
+  await upsertDevice(rt, userId, input);
+}
+
+/** The Android app's Firebase token. It never names a host, so there is no address to check. */
+export async function saveAppPushDevice(rt: Runtime, ctx: TenantContext, input: { token: string; userAgent?: string | null | undefined }): Promise<void> {
+  assertPermission(ctx, "orders.read");
+  const userId = staffId(ctx);
+  if (!/^[A-Za-z0-9_:-]{20,500}$/.test(input.token)) throw new Error("That is not an app alert token");
+  await upsertDevice(rt, userId, { endpoint: `${APP_PREFIX}${input.token}`, p256dh: "", auth: "", userAgent: input.userAgent });
+}
+
+async function upsertDevice(rt: Runtime, userId: string, input: { endpoint: string; p256dh: string; auth: string; userAgent?: string | null | undefined }): Promise<void> {
   const t = schema.pushSubscriptions;
   const values = { userId, endpoint: input.endpoint, p256dh: input.p256dh, auth: input.auth, userAgent: input.userAgent?.slice(0, 300) ?? null };
   await rt._db.db.insert(t).values(values).onConflictDoUpdate({ target: t.endpoint, set: values });

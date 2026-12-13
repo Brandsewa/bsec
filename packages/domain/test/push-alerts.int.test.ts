@@ -10,6 +10,7 @@ import {
   isAllowedPushEndpoint,
   removePushSubscription,
   revokeOtherSessions,
+  saveAppPushDevice,
   savePushSubscription,
   sendPushToUsers,
   type PushSender,
@@ -110,6 +111,16 @@ describe("push alerts", () => {
 
   it("refuses an unknown push service", async () => {
     await expect(savePushSubscription(rt, ctxFor(tenantA, ownerA), { endpoint: "https://internal.test/x", p256dh: "p", auth: "a" })).rejects.toThrow(/not supported/i);
+  });
+
+  it("keeps the Android app's token beside browser devices, and refuses anything that is not a token", async () => {
+    const token = `app-${run}:APA91bExampleTokenValue`;
+    await saveAppPushDevice(rt, ctxFor(tenantB, ownerB), { token });
+    const { calls, sender } = recorder();
+    await sendPushToUsers(rwDb.db, [ownerB], { tenantId: tenantB, title: "t", body: "", tag: "t" }, sender);
+    expect(calls.map((c) => c.endpoint)).toContain(`fcm:${token}`);
+    await expect(saveAppPushDevice(rt, ctxFor(tenantB, ownerB), { token: "https://internal.test/x" })).rejects.toThrow(/not an app alert token/i);
+    await removePushSubscription(rt, ctxFor(tenantB, ownerB), `fcm:${token}`);
   });
 
   it("moves a shared phone to whoever turned alerts on last, and only its owner can remove it", async () => {

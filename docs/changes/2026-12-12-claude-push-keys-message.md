@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-12
 - **Agent:** claude
-- **Branch:** `fix/push-alerts` (not merged yet)
+- **Branch:** `fix/push-alerts` (merged in #410, 080fa608)
 - **Area:** admin
 - **Type:** fix
 - **Supersedes:** none
