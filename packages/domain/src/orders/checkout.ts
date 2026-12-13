@@ -239,11 +239,6 @@ export async function placeOrder(
       const [byPhone] = await tx.select({ id: customers.id }).from(customers).where(and(eq(customers.tenantId, tenantId), eq(customers.phone, probePhone))).limit(1);
       probeCustomerId = byPhone?.id ?? null;
     }
-    // A signed-in trade buyer never pays retail checkout: they order by purchase order (ADR-062).
-    if (input.customerId && (await findBuyer(tx as unknown as Db, tenantId, input.customerId))) {
-      throw new Error("Bad Request: Trade accounts order by purchase order. Open your cart to send one.");
-    }
-
     const cart = await getOrCreateCart(rt, ctx, input.cartToken, tx, undefined, { customerId: probeCustomerId, strict: true });
     if (!cart || cart.items.length === 0) {
       throw new Error("Cannot place order with empty cart");
@@ -265,6 +260,10 @@ export async function placeOrder(
       .where(and(eq(variants.tenantId, tenantId), inArray(variants.id, cart.items.map((i) => i.variantId))));
     const hasDigital = lineKinds.some((r) => r.kind === "digital");
     const digitalOnly = lineKinds.length > 0 && lineKinds.every((r) => r.kind === "digital");
+    // A signed-in trade buyer orders physical goods by purchase order; digital goods they buy like anyone (ADR-062).
+    if (!digitalOnly && input.customerId && (await findBuyer(tx as unknown as Db, tenantId, input.customerId))) {
+      throw new Error("Bad Request: Trade accounts order by purchase order. Open your cart to send one.");
+    }
     if (hasDigital && !input.customerId) {
       throw new Error("Bad Request: Please sign in or create an account to buy digital products. Your downloads are kept in your account.");
     }

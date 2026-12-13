@@ -47,9 +47,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   };
 
   const marketCtx = await getMarketContext(access.tenantId);
-  // A trade buyer orders by purchase order, from the cart (ADR-062).
-  if (marketCtx.trade) redirect("/cart");
-  const cart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region }, token, undefined, marketCtx.marketId);
+  const cart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region, tradeBuyer: Boolean(marketCtx.trade) }, token, undefined, marketCtx.marketId);
 
   if (!cart.items || cart.items.length === 0) {
     redirect("/cart");
@@ -60,6 +58,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   const cartMarket = marketCtx.markets.find((m) => m.id === cart.marketId);
   // Digital items (ADR-060): a cart that ships nothing needs no shipping options, address or COD.
   const digital = await getStorefrontDigitalCheckout(rt, access.tenantId, cart.items.map((i) => i.variantId));
+  // A trade buyer orders physical goods by purchase order, from the cart; a digital-only cart checks out as usual (ADR-062).
+  if (marketCtx.trade && !digital.digitalOnly) redirect("/cart");
   const rates = digital.digitalOnly ? [] : await getTenantShippingRates(rt._db.db, access.tenantId, cart.subtotal, cartMarket ? { market: { id: cartMarket.id, isBase: cartMarket.isBase }, destination: { country: options.defaultCountry } } : {});
   const shippingRates = rates.map((r) => ({
     method: r.method,

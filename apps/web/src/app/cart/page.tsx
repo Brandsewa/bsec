@@ -54,19 +54,26 @@ export default async function CartPage() {
   const token = cookieStore.get(CART_COOKIE_NAME)?.value;
 
   const marketCtx = await getMarketContext(access.tenantId);
-  const cart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region }, token, undefined, marketCtx.marketId);
+  const cart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region, tradeBuyer: Boolean(marketCtx.trade) }, token, undefined, marketCtx.marketId);
 
   if (marketCtx.trade) {
     const priced = await forShopper(rt, access.tenantId, marketCtx, cart);
+    const named = priced.cart.items.map((i) => ({
+      ...i,
+      name: i.variant.title === "Default Title" ? i.product.title : `${i.product.title} (${i.variant.title})`,
+      digital: priced.digitalItemIds.includes(i.id),
+    }));
+    const physical = named.filter((i) => !i.digital);
     return (
       <div className="bs-skin">
         <TradeCartView
-          subtotal={priced.cart.subtotal}
+          subtotal={physical.reduce((sum, i) => sum + i.lineTotal, 0)}
+          digital={named.filter((i) => i.digital).map((i) => ({ id: i.id, name: i.name, slug: i.product.slug, quantity: i.quantity, lineTotal: i.lineTotal }))}
           needsAddress={!marketCtx.trade.company.shippingAddress}
-          lines={priced.cart.items.map((i) => ({
+          lines={physical.map((i) => ({
             id: i.id,
             variantId: i.variantId,
-            name: i.variant.title === "Default Title" ? i.product.title : `${i.product.title} (${i.variant.title})`,
+            name: i.name,
             slug: i.product.slug,
             quantity: i.quantity,
             unitPrice: i.unitPriceSnapshot,

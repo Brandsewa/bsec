@@ -431,7 +431,8 @@ export async function getStorefrontProduct(
     const scopedMarketId = await getScopedMarketId(tx);
     const marketPriced = await isNonBaseMarket(tx, ctx.tenantId, scopedMarketId);
     const marketPrices = marketPriced ? await loadMarketPriceMap(tx, ctx.tenantId, scopedMarketId, variantRows.map((v) => v.id)) : new Map<string, { price: number; compareAtPrice: number | null }>();
-    const priceList = marketPriced ? null : await getScopedPriceList(tx);
+    // Trade pricing is for physical goods; digital products sell at retail to everyone (ADR-062).
+    const priceList = marketPriced || p.kind === "digital" ? null : await getScopedPriceList(tx);
     const tradeBook = priceList ? await loadPriceBook(tx, ctx.tenantId, priceList, variantRows.map((v) => v.id)) : null;
     const trade = (v: (typeof variantRows)[number]) => tradeBook?.price(v.id, Number(v.price), 1) ?? null;
     const sellableRows = marketPriced ? variantRows.filter((v) => marketPrices.has(v.id)) : variantRows.filter((v) => !trade(v)?.hidden);
@@ -1654,9 +1655,11 @@ export async function buildProductSummaries(
   const statePrices = priceRegion ? await loadStatePriceMap(tx, tenantIdOf(products), priceRegion, variantRows.map((v) => v.id)) : new Map<string, { price: number; compareAtPrice: number | null }>();
   const summaryPriceList = summaryMarketPriced ? null : await getScopedPriceList(tx);
   const tradeBook = summaryPriceList ? await loadPriceBook(tx, tenantIdOf(products), summaryPriceList, variantRows.map((v) => v.id)) : null;
+  const digitalIds = new Set(products.filter((p) => p.kind === "digital").map((p) => p.id));
+  const tradePrice = (v: (typeof variantRows)[number]) => (digitalIds.has(v.productId) ? undefined : tradeBook?.price(v.id, Number(v.price), 1));
   /** A variant's price outside another market: the trade buyer's, else the state's (with that row's compare-at), else its own. */
   const regionalPrice = (v: (typeof variantRows)[number]): { price: number; compareAt: number | undefined } => {
-    const own = tradeBook?.price(v.id, Number(v.price), 1);
+    const own = tradePrice(v);
     if (own) return { price: own.unitPrice, compareAt: undefined };
     const state = statePrices.get(v.id);
     if (state) return { price: state.price, compareAt: state.compareAtPrice ?? undefined };
@@ -1666,7 +1669,7 @@ export async function buildProductSummaries(
   for (const v of variantRows) {
     const pId = v.productId;
     if (summaryMarketPriced && !summaryPrices.has(v.id)) continue;
-    if (tradeBook?.price(v.id, Number(v.price), 1).hidden) continue;
+    if (tradePrice(v)?.hidden) continue;
     const own = regionalPrice(v);
     const price = summaryMarketPriced ? (summaryPrices.get(v.id)?.price ?? Number(v.price)) : own.price;
     const compareAt = summaryMarketPriced ? (summaryPrices.get(v.id)?.compareAtPrice ?? undefined) : own.compareAt;

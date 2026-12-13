@@ -61,9 +61,11 @@ export interface CspOptions {
    * plain http on another origin than the store host). Named explicitly so pictures and videos load wherever they live.
    */
   mediaOrigins?: string[];
+  /** Where the browser uploads private files with a signed link (return and claim photos). */
+  uploadOrigins?: string[];
 }
 
-export function storefrontCspDirectives({ nonce, dev, frameAncestors, extraFrameSources = [], https = true, mediaOrigins = [] }: CspOptions): Record<string, string[]> {
+export function storefrontCspDirectives({ nonce, dev, frameAncestors, extraFrameSources = [], https = true, mediaOrigins = [], uploadOrigins = [] }: CspOptions): Record<string, string[]> {
   return {
     "default-src": ["'self'"],
     "script-src": [`'nonce-${nonce}'`, "'strict-dynamic'", "https:", "'unsafe-inline'", ...(dev ? ["'unsafe-eval'"] : [])],
@@ -72,7 +74,7 @@ export function storefrontCspDirectives({ nonce, dev, frameAncestors, extraFrame
     // Merchant media comes from the media CDN, product feeds and video thumbnails; images cannot run code.
     "img-src": ["'self'", "data:", "blob:", "https:", ...mediaOrigins],
     "media-src": ["'self'", "blob:", "https:", ...mediaOrigins],
-    "connect-src": ["'self'", ...CONNECT_HOSTS, ...mediaOrigins, ...(dev ? ["ws:", "http://localhost:*", "http://*.localhost:*"] : [])],
+    "connect-src": ["'self'", ...CONNECT_HOSTS, ...mediaOrigins, ...uploadOrigins, ...(dev ? ["ws:", "http://localhost:*", "http://*.localhost:*"] : [])],
     "frame-src": ["'self'", ...FRAME_HOSTS, ...extraFrameSources],
     "worker-src": ["'self'", "blob:"],
     "manifest-src": ["'self'"],

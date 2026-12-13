@@ -3,12 +3,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   CLAIM_TYPES,
-  clearCart,
   finishClaimPhoto,
   readOrderList,
   startClaimPhoto,
   confirmB2bOnlinePayment,
   confirmSalesOrder,
+  getOrCreateCart,
+  removeCartItem,
+  type Runtime,
   getB2bBuyer,
   raiseB2bClaim,
   replyToSalesOrder,
@@ -55,6 +57,14 @@ const Body = z.discriminatedUnion("action", [
   }),
 ]);
 
+/** Removes what was ordered and returns how many items are still in the cart. */
+async function takeOrderedFromCart(rt: Runtime, tenantId: string, token: string, variantIds: string[]): Promise<number> {
+  const ctx = { tenantId, storeStatus: "live" as const, actor: { type: "system" as const }, roles: [], permissions: [], requestId: crypto.randomUUID(), tradeBuyer: true };
+  let cart = await getOrCreateCart(rt, ctx, token);
+  for (const item of cart.items.filter((i) => variantIds.includes(i.variantId))) cart = await removeCartItem(rt, ctx, { token, itemId: item.id });
+  return cart.itemCount;
+}
+
 /** Everything a signed-in trade buyer can do (ADR-062). Prices and amounts are always worked out on the server. */
 export async function POST(req: Request) {
   try {
@@ -74,9 +84,9 @@ export async function POST(req: Request) {
         const token = input.fromCart ? (await cookies()).get(CART_COOKIE_NAME)?.value : undefined;
         if (!token) return NextResponse.json(order);
         // The order exists now: a cart that fails to empty must not make the buyer send it twice.
-        await clearCart(rt, { tenantId, storeStatus: "live", actor: { type: "system" }, roles: [], permissions: [], requestId: crypto.randomUUID() }, token).catch(() => undefined);
+        const left = await takeOrderedFromCart(rt, tenantId, token, input.lines.map((l) => l.variantId)).catch(() => null);
         const response = NextResponse.json(order);
-        response.cookies.set({ name: "bs_cart_count", value: "0", path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production" });
+        if (left !== null) response.cookies.set({ name: "bs_cart_count", value: String(left), path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production" });
         return response;
       }
       case "list":

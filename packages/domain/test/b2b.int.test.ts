@@ -246,6 +246,24 @@ describe("B2B on the normal storefront", () => {
     await savePriceListItems(web, a.ctx, { id: a.listId, items: [{ variantId: a.variants[1]!, fixedPrice: null, minQty: null, step: null, hidden: false, breaks: [] }] });
   });
 
+  it("leaves digital products at retail: same price, same checkout", async () => {
+    const [product] = await withTenant(web._db.db, a.ctx.tenantId, (tx) =>
+      tx.select({ id: schema.products.id, slug: schema.products.slug }).from(schema.products).where(eq(schema.products.tenantId, a.ctx.tenantId)).orderBy(schema.products.title),
+    );
+    await withTenant(web._db.db, a.ctx.tenantId, (tx) => tx.update(schema.products).set({ kind: "digital" }).where(eq(schema.products.id, product!.id)));
+    try {
+      expect((await getStorefrontProduct(web, reader(a, a.listId), product!.slug))!.variants[0]!.price).toBe(100_000);
+      const cart = await getOrCreateCart(web, reader(a));
+      const filled = await addToCart(web, reader(a), { token: cart.token, variantId: a.variants[0]!, quantity: 1 });
+      const priced = await priceCartForTrade(web, a.ctx.tenantId, a.buyer, filled);
+      expect(priced.cart.subtotal).toBe(100_000);
+      expect(priced.digitalItemIds).toEqual([priced.cart.items[0]!.id]);
+      expect(priced.problems).toEqual({});
+    } finally {
+      await withTenant(web._db.db, a.ctx.tenantId, (tx) => tx.update(schema.products).set({ kind: "physical" }).where(eq(schema.products.id, product!.id)));
+    }
+  });
+
   it("re-prices the cart for the buyer and refuses them retail checkout", async () => {
     const cart = await getOrCreateCart(web, reader(a));
     const filled = await addToCart(web, reader(a), { token: cart.token, variantId: a.variants[0]!, quantity: 2 });
