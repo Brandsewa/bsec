@@ -1,9 +1,9 @@
 import { must } from "../../../components/b2b/b2b-parts.tsx";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Download, Upload } from "lucide-react";
-import { Button, buttonVariants, Checkbox, EmptyState, Field, FieldLabel, Input, PageContainer, PageHeader, PageSection, PageSkeleton, SectionCard, SimpleSelect, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast } from "@bs/ui";
+import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, EmptyState, Field, FieldLabel, Input, PageContainer, PageHeader, PageSection, PageSkeleton, SectionCard, SimpleSelect, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast } from "@bs/ui";
 import type { B2bPriceList, B2bPriceListItems } from "@bs/contracts";
 import { useDebouncedValue } from "../../../components/data-table/use-table-state.ts";
 import { fromMinor, LabeledInput, Pager, toCount, toMinor } from "../../../components/b2b/b2b-parts.tsx";
@@ -48,11 +48,10 @@ function PriceListPage() {
 
   return (
     <PageContainer>
-      <PageHeader title={data.list.name} description="Prices follow your store's tax setting (with or without GST), like product prices." />
+      <PageHeader title={data.list.name} description="Prices follow your store's tax setting (with or without GST), like product prices." aside={<ImportExport id={id} name={data.list.name} />} />
       <PageSection>
         <B2bPlanNotice />
         <ListRule list={data.list} lists={lists.data} />
-        <ImportExport id={id} name={data.list.name} />
         <SectionCard title="Item prices" description="Leave a field blank to use the list rule. Slabs are written as quantity:price, for example 10:90, 50:85.">
           <Input type="search" aria-label="Search products" placeholder="Search by product or SKU" value={text} onChange={(e) => setText(e.target.value)} className="mb-3 max-w-sm" />
           <Items key={`${page}:${q}:${query.dataUpdatedAt}`} id={id} items={data.items} />
@@ -122,6 +121,7 @@ function ImportExport({ id, name }: { id: string; name: string }) {
   const [rows, setRows] = useState<ReturnType<typeof priceRows> | null>(null);
   type Note = { row: number; sku: string; message: string };
   const [result, setResult] = useState<{ ready: number; errors: Note[]; warnings: Note[] } | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const exportAll = useMutation({
     mutationFn: async () => {
@@ -142,6 +142,7 @@ function ImportExport({ id, name }: { id: string; name: string }) {
         toast.success(`${res.ready} prices imported`);
         setRows(null);
         setResult(null);
+        setImporting(false);
         void queryClient.invalidateQueries({ queryKey: orpc.admin.b2b.key() });
       } else setResult(res);
     },
@@ -163,49 +164,56 @@ function ImportExport({ id, name }: { id: string; name: string }) {
   }
 
   return (
-    <SectionCard title="Import and export" description="Export the list, edit it in Excel, save as CSV and import it. A column you delete is left as it is; a blank cell clears the setting. Nothing changes until you confirm.">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" disabled={exportAll.isPending} onClick={() => exportAll.mutate()}>
-          <Download aria-hidden /> Export CSV
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="outline" size="sm" disabled={exportAll.isPending} onClick={() => exportAll.mutate()}>
+        <Download aria-hidden /> Export CSV
+      </Button>
+      {can("products.write") ? (
+        <Button size="sm" variant="outline" onClick={() => setImporting(true)}>
+          <Upload aria-hidden /> Import CSV
         </Button>
-        {can("products.write") ? (
-          <label className={buttonVariants({ variant: "outline" })}>
-            <Upload aria-hidden /> Choose CSV to import
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              className="sr-only"
-              onChange={(e) => {
-                void pick(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-          </label>
-        ) : null}
-      </div>
-      {result ? (
-        <div className="mt-3 space-y-2 text-sm" aria-live="polite">
-          <p>{result.ready} rows are ready. {result.errors.length > 0 ? "Fix these in the file and choose it again:" : ""}</p>
-          {result.errors.length > 0 ? (
-            <ul className="max-h-48 overflow-y-auto text-destructive">
-              {result.errors.map((e) => <li key={`${e.row}-${e.sku}`}>Row {e.row} ({e.sku || "no SKU"}): {e.message}</li>)}
-            </ul>
-          ) : (
-            <>
-              {result.warnings.length > 0 ? (
-                <>
-                  <p className="font-medium">Blank cells will remove settings from these rows:</p>
-                  <ul className="max-h-48 overflow-y-auto">
-                    {result.warnings.map((w) => <li key={`${w.row}-${w.sku}`}>Row {w.row} ({w.sku}) {w.message}</li>)}
-                  </ul>
-                </>
-              ) : null}
-              <Button disabled={run.isPending} onClick={() => rows && run.mutate({ rows, apply: true })}>Import {result.ready} rows</Button>
-            </>
-          )}
-        </div>
       ) : null}
-    </SectionCard>
+      <Dialog open={importing} onOpenChange={(open) => { setImporting(open); if (!open) { setRows(null); setResult(null); } }}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Import prices</DialogTitle>
+            <DialogDescription>Export the list, edit it in Excel, save as CSV and import it. A column you delete is left as it is; a blank cell clears the setting. Nothing changes until you confirm.</DialogDescription>
+          </DialogHeader>
+          <input
+            type="file"
+            aria-label="Choose a CSV file"
+            accept=".csv,text/csv"
+            className="text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-muted file:px-3 file:py-1.5 file:text-sm"
+            onChange={(e) => {
+              void pick(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          {result ? (
+            <div className="space-y-2 text-sm" aria-live="polite">
+              <p>{result.ready} rows are ready. {result.errors.length > 0 ? "Fix these in the file and choose it again:" : ""}</p>
+              {result.errors.length > 0 ? (
+                <ul className="max-h-48 overflow-y-auto text-destructive">
+                  {result.errors.map((e) => <li key={`${e.row}-${e.sku}`}>Row {e.row} ({e.sku || "no SKU"}): {e.message}</li>)}
+                </ul>
+              ) : (
+                <>
+                  {result.warnings.length > 0 ? (
+                    <>
+                      <p className="font-medium">Blank cells will remove settings from these rows:</p>
+                      <ul className="max-h-48 overflow-y-auto">
+                        {result.warnings.map((w) => <li key={`${w.row}-${w.sku}`}>Row {w.row} ({w.sku}) {w.message}</li>)}
+                      </ul>
+                    </>
+                  ) : null}
+                  <Button size="sm" disabled={run.isPending} onClick={() => rows && run.mutate({ rows, apply: true })}>Import {result.ready} rows</Button>
+                </>
+              )}
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 
@@ -270,9 +278,45 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
     onError,
   });
 
+  // One block per product, its variants together, in the order the server sent them.
+  const groups = [...items.reduce((map, i) => map.set(i.productId, [...(map.get(i.productId) ?? []), i]), new Map<string, typeof items>()).values()];
+  const priceRange = (values: number[]) => {
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+    return low === high ? money(low, currency) : `${money(low, currency)} – ${money(high, currency)}`;
+  };
+  const sku = (value: string | null) => <span className="block truncate font-mono text-xs text-muted-foreground" title={value ?? ""}>{value}</span>;
+  const cells = (i: (typeof items)[number], name: string) => {
+    const d = edits[i.variantId] ?? draftOf(i);
+    const set = (patch: Partial<Draft>) => setEdits((all) => ({ ...all, [i.variantId]: { ...d, ...patch } }));
+    return (
+      <>
+        <TableCell className="text-right tabular-nums">{money(i.basePrice, currency)}</TableCell>
+        <TableCell className="text-right font-medium tabular-nums">{money(i.price, currency)}</TableCell>
+        <TableCell><Input aria-label={`Fixed price of ${name}`} inputMode="decimal" className="w-full" value={d.fixed} onChange={(e) => set({ fixed: e.target.value })} /></TableCell>
+        <TableCell><Input aria-label={`Minimum quantity of ${name}`} inputMode="numeric" className="w-full" value={d.min} onChange={(e) => set({ min: e.target.value })} /></TableCell>
+        <TableCell><Input aria-label={`Quantity step of ${name}`} inputMode="numeric" className="w-full" value={d.step} onChange={(e) => set({ step: e.target.value })} /></TableCell>
+        <TableCell><Input aria-label={`Quantity slabs of ${name}`} className="w-full" value={d.slabs} onChange={(e) => set({ slabs: e.target.value })} /></TableCell>
+        <TableCell><Input aria-label={`Scheme of ${name}, for example 10+1`} className="w-full" placeholder="e.g. 10+1" value={d.scheme} onChange={(e) => set({ scheme: e.target.value })} /></TableCell>
+        <TableCell className="text-center"><Checkbox aria-label={`Hide ${name} from this list`} checked={d.hidden} onCheckedChange={(v) => set({ hidden: v === true })} /></TableCell>
+      </>
+    );
+  };
+
   return (
     <>
-      <Table>
+      <Table className="w-full min-w-[62rem] table-fixed">
+        <colgroup>
+          <col />
+          <col className="w-28" />
+          <col className="w-28" />
+          <col className="w-28" />
+          <col className="w-24" />
+          <col className="w-20" />
+          <col className="w-40" />
+          <col className="w-24" />
+          <col className="w-14" />
+        </colgroup>
         <TableHeader>
           <TableRow>
             <TableHead>Product</TableHead>
@@ -282,27 +326,47 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
             <TableHead>Minimum</TableHead>
             <TableHead>Step</TableHead>
             <TableHead>Quantity slabs</TableHead>
-            <TableHead>Scheme (buy+free)</TableHead>
-            <TableHead>Hide</TableHead>
+            <TableHead>Buy+free</TableHead>
+            <TableHead className="text-center">Hide</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {items.map((i) => {
-            const d = edits[i.variantId] ?? draftOf(i);
-            const set = (patch: Partial<Draft>) => setEdits((all) => ({ ...all, [i.variantId]: { ...d, ...patch } }));
-            const name = `${i.productTitle}${i.variantTitle !== "Default Title" ? ` (${i.variantTitle})` : ""}`;
+          {groups.map((group) => {
+            const first = must(group[0]);
+            const title = first.productTitle;
+            if (group.length === 1) {
+              const variant = /^Default( Title)?$/.test(first.variantTitle) ? "" : first.variantTitle;
+              return (
+                <TableRow key={first.variantId}>
+                  <TableCell className="max-w-0">
+                    <span className="block truncate font-medium" title={title}>{title}</span>
+                    {sku([variant, first.sku].filter(Boolean).join(" · "))}
+                  </TableCell>
+                  {cells(first, `${title} ${variant}`.trim())}
+                </TableRow>
+              );
+            }
             return (
-              <TableRow key={i.variantId}>
-                <TableCell>{name}<span className="block font-mono text-xs text-muted-foreground">{i.sku}</span></TableCell>
-                <TableCell className="text-right tabular-nums">{money(i.basePrice, currency)}</TableCell>
-                <TableCell className="text-right font-medium tabular-nums">{money(i.price, currency)}</TableCell>
-                <TableCell><Input aria-label={`Fixed price of ${name}`} inputMode="decimal" className="w-24" value={d.fixed} onChange={(e) => set({ fixed: e.target.value })} /></TableCell>
-                <TableCell><Input aria-label={`Minimum quantity of ${name}`} inputMode="numeric" className="w-20" value={d.min} onChange={(e) => set({ min: e.target.value })} /></TableCell>
-                <TableCell><Input aria-label={`Quantity step of ${name}`} inputMode="numeric" className="w-20" value={d.step} onChange={(e) => set({ step: e.target.value })} /></TableCell>
-                <TableCell><Input aria-label={`Quantity slabs of ${name}`} className="w-40" value={d.slabs} onChange={(e) => set({ slabs: e.target.value })} /></TableCell>
-                <TableCell><Input aria-label={`Scheme of ${name}, for example 10+1`} className="w-20" placeholder="10+1" value={d.scheme} onChange={(e) => set({ scheme: e.target.value })} /></TableCell>
-                <TableCell><Checkbox aria-label={`Hide ${name} from this list`} checked={d.hidden} onCheckedChange={(v) => set({ hidden: v === true })} /></TableCell>
-              </TableRow>
+              <Fragment key={first.productId}>
+                <TableRow className="bg-muted/40">
+                  <TableCell className="max-w-0">
+                    <span className="block truncate font-medium" title={title}>{title}</span>
+                    <span className="block text-xs text-muted-foreground">{group.length} variants</span>
+                  </TableCell>
+                  <TableCell className="text-right text-muted-foreground tabular-nums">{priceRange(group.map((i) => i.basePrice))}</TableCell>
+                  <TableCell className="text-right text-muted-foreground tabular-nums">{priceRange(group.map((i) => i.price))}</TableCell>
+                  <TableCell colSpan={6} />
+                </TableRow>
+                {group.map((i) => (
+                  <TableRow key={i.variantId}>
+                    <TableCell className="max-w-0 pl-8">
+                      <span className="block truncate" title={i.variantTitle}>{i.variantTitle}</span>
+                      {sku(i.sku)}
+                    </TableCell>
+                    {cells(i, `${title} (${i.variantTitle})`)}
+                  </TableRow>
+                ))}
+              </Fragment>
             );
           })}
         </TableBody>

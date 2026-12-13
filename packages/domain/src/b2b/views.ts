@@ -2,8 +2,9 @@ import { and, asc, eq } from "drizzle-orm";
 import { schema } from "@bs/db";
 import { notFound, rupees, type BalanceDue, type Tx } from "./common.ts";
 import { balanceDueDate, computeMoney, istDay, loadClaims, loadDelivery, loadPayments, type B2bOrderRow } from "./money.ts";
+import { threadOf } from "./messages.ts";
 
-export type Stage = "po_submitted" | "so_sent" | "change_requested" | "expired" | "declined" | "cancelled" | "confirmed" | "dispatched" | "delivered" | "closed";
+export type Stage = "draft" | "po_submitted" | "so_sent" | "change_requested" | "expired" | "declined" | "cancelled" | "confirmed" | "dispatched" | "delivered" | "closed";
 
 export function termsText(o: { advancePercent: number; balanceDue: string; balanceDays: number }): string {
   const due = o.balanceDue as BalanceDue;
@@ -45,6 +46,8 @@ export async function buildOrderView(tx: Tx, tenantId: string, order: B2bOrderRo
     ? await tx.select({ id: schema.invoices.id, number: schema.invoices.number, type: schema.invoices.type }).from(schema.invoices).where(and(eq(schema.invoices.tenantId, tenantId), eq(schema.invoices.orderId, order.orderId))).orderBy(asc(schema.invoices.createdAt))
     : [];
 
+  const messages = await threadOf(tx, tenantId, order);
+
   let stage: Stage;
   if (isExpired(order, hasMoney)) stage = "expired";
   else if (order.status === "placing") stage = "so_sent";
@@ -67,7 +70,9 @@ export async function buildOrderView(tx: Tx, tenantId: string, order: B2bOrderRo
 
   return {
     id: order.id,
-    number: order.number,
+    // A draft gets its number when it is sent.
+    number: order.status === "draft" ? "Draft" : order.number,
+    messages,
     companyId: order.companyId,
     stage,
     buyerPoNumber: order.buyerPoNumber,

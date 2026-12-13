@@ -2,6 +2,7 @@
 export const inr = (minor: number) => `₹${(minor / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export const STAGE_TEXT: Record<string, string> = {
+  draft: "Draft",
   po_submitted: "Sent to seller",
   so_sent: "Sales order ready",
   change_requested: "Change asked",
@@ -21,10 +22,19 @@ export async function b2bPost<T = { ok: boolean }>(body: Record<string, unknown>
   return data as T;
 }
 
-export const inputClass = "w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)]";
+export const inputClass = "w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm text-[var(--foreground)]";
 export const buttonClass = "rounded-md bg-[var(--foreground)] px-4 py-2 text-sm font-semibold text-[var(--background)] disabled:opacity-50";
-export const quietButtonClass = "rounded-md border border-[var(--border)] px-4 py-2 text-sm font-medium text-[var(--foreground)] disabled:opacity-50";
-export const cardClass = "rounded-lg border border-[var(--border)] p-4";
+export const quietButtonClass = "rounded-md border border-[var(--border)] bg-white px-4 py-2 text-sm font-medium text-[var(--foreground)] disabled:opacity-50";
+// The account area's off-white (its --muted), the same surface as the sidebar.
+export const cardClass = "rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4";
+export const PAGE_SIZES = [10, 25, 50];
+/** One height for every filter and pager control. */
+export const smallControlClass = "h-8! rounded-md text-xs! py-0!";
+export const smallButtonClass = "rounded-md border border-[var(--border)] bg-white px-2.5 py-1 text-xs font-medium text-[var(--foreground)] disabled:opacity-50";
+export const tableBoxClass = "overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--muted)]";
+export const tableClass = "w-full border-collapse text-sm";
+export const thClass = "border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--foreground)_4%,var(--muted))] px-3 py-2 text-left text-xs font-semibold whitespace-nowrap";
+export const tdClass = "border-b border-[var(--border)] px-3 py-2 align-top";
 
 export function toPaise(value: string): number | null {
   const cleaned = value.replaceAll(",", "").trim();

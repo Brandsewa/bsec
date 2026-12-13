@@ -18,6 +18,11 @@ import {
   addContact,
   removeContact,
   listB2bOrders,
+  archiveB2bOrders,
+  cancelB2bOrders,
+  deleteB2bOrders,
+  getCompanyOrderCatalog,
+  postB2bMessage,
   getB2bOrder,
   previewSalesOrder,
   sendSalesOrder,
@@ -2602,6 +2607,10 @@ export const storeRouter = os.router({
           .use(requireAdmin)
           .use(requirePermission("finance.read"))
           .handler(({ context, input }) => exportTallyVouchers(context.rt, context.tenantCtx, input)),
+        catalog: os.admin.b2b.companies.catalog
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => getCompanyOrderCatalog(context.rt, context.tenantCtx, input)),
         createOrder: os.admin.b2b.companies.createOrder
           .use(requireAdmin)
           .use(requirePermission("orders.write"))
@@ -2640,6 +2649,22 @@ export const storeRouter = os.router({
           .use(requireAdmin)
           .use(requirePermission("orders.read"))
           .handler(({ context, input }) => getB2bOrder(context.rt, context.tenantCtx, input)),
+        cancel: os.admin.b2b.orders.cancel
+          .use(requireAdmin)
+          .use(requirePermission("orders.cancel"))
+          .handler(({ context, input }) => cancelB2bOrders(context.rt, context.tenantCtx, input)),
+        archive: os.admin.b2b.orders.archive
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => archiveB2bOrders(context.rt, context.tenantCtx, input)),
+        delete: os.admin.b2b.orders.delete
+          .use(requireAdmin)
+          .use(requirePermission("orders.delete"))
+          .handler(({ context, input }) => deleteB2bOrders(context.rt, context.tenantCtx, input)),
+        message: os.admin.b2b.orders.message
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => postB2bMessage(context.rt, context.tenantCtx, input)),
         preview: os.admin.b2b.orders.preview
           .use(requireAdmin)
           .use(requirePermission("orders.write"))

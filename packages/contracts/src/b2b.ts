@@ -35,6 +35,7 @@ export const B2bSettingsView = B2bSettingsSchema.extend({ planIncluded: z.boolea
 export type B2bSettingsViewData = z.infer<typeof B2bSettingsView>;
 
 export const B2bAddressSchema = z.object({
+  companyName: z.string().trim().max(160).optional(),
   fullName: z.string().trim().min(1).max(120),
   phone: z.string().trim().min(5).max(20),
   addressLine1: z.string().trim().min(1).max(200),
@@ -59,6 +60,7 @@ const ItemRule = z.object({
 
 export interface B2bPriceList {
   id: string;
+  code: string;
   name: string;
   basePriceListId: string | null;
   adjustmentBps: number;
@@ -71,6 +73,7 @@ export interface B2bPriceListItems {
   list: { id: string; name: string; basePriceListId: string | null; adjustmentBps: number; method: "percent" | "margin_mrp" };
   items: Array<{
     variantId: string;
+    productId: string;
     productTitle: string;
     variantTitle: string;
     sku: string | null;
@@ -90,7 +93,7 @@ export interface B2bPriceListItems {
 }
 
 export interface B2bCompanyList {
-  items: Array<{ id: string; name: string; gstin: string | null; status: "active" | "inactive"; priceListName: string | null; contacts: number }>;
+  items: Array<{ id: string; code: string; name: string; gstin: string | null; status: "active" | "inactive"; priceListName: string | null; contacts: number }>;
   total: number;
   page: number;
 }
@@ -115,11 +118,13 @@ export interface B2bStatement {
   overdueOrders: string[];
   creditLimit: number | null;
   holdWhenOverdue: boolean;
-  entries: Array<{ date: string; kind: "order" | "payment" | "refund" | "credit"; reference: string; debit: number; credit: number; balance: number }>;
+  entries: Array<{ entryNo: string; orderId: string; transactionId: string | null; document: string | null; date: string; kind: "order" | "payment" | "refund" | "credit"; reference: string; debit: number; credit: number; balance: number }>;
 }
 
 export interface B2bCompanyDetail {
   id: string;
+  code: string;
+  priceListName: string | null;
   name: string;
   gstin: string | null;
   status: "active" | "inactive";
@@ -132,19 +137,30 @@ export interface B2bCompanyDetail {
   creditLimit: number | null;
   holdWhenOverdue: boolean;
   contacts: Array<{ id: string; customerId: string; name: string; email: string; phone: string | null; verified: boolean }>;
-  orders: Array<{ id: string; number: string; status: string; grandTotal: number; createdAt: string }>;
+  orders: Array<{ id: string; number: string; stage: B2bStage; grandTotal: number; owed: number | null; createdAt: string }>;
 }
 
-export type B2bStage = "po_submitted" | "so_sent" | "change_requested" | "expired" | "declined" | "cancelled" | "confirmed" | "dispatched" | "delivered" | "closed";
+export type B2bStage = "draft" | "po_submitted" | "so_sent" | "change_requested" | "expired" | "declined" | "cancelled" | "confirmed" | "dispatched" | "delivered" | "closed";
 
 export interface B2bOrderList {
-  items: Array<{ id: string; number: string; companyName: string; buyerPoNumber: string | null; stage: B2bStage; grandTotal: number; owed: number; toVerify: number; openClaim: number; overdue: boolean; createdAt: string }>;
+  items: Array<{ id: string; number: string; companyName: string; buyerPoNumber: string | null; stage: B2bStage; grandTotal: number; owed: number; toVerify: number; openClaim: number; overdue: boolean; createdAt: string; archived: boolean; canCancel: boolean; canArchive: boolean }>;
   total: number;
   page: number;
 }
 
+export interface B2bMessageData {
+  id: string;
+  author: "merchant" | "buyer";
+  authorName: string;
+  kind: "message" | "change" | "note" | "decline" | "cancel";
+  body: string;
+  createdAt: string;
+}
+
 export interface B2bOrderDetail {
   id: string;
+  messages: B2bMessageData[];
+  archived: boolean;
   number: string;
   stage: B2bStage;
   buyerPoNumber: string | null;
@@ -205,6 +221,20 @@ export const B2bSalesOrderInput = z.object({
 export type B2bSalesOrderData = z.infer<typeof B2bSalesOrderInput>;
 
 const Ok = z.object({ ok: z.boolean() });
+const Bulk = z.object({ results: z.array(z.object({ id: z.string(), ok: z.boolean(), reason: z.string().optional() })), successCount: z.number().int(), skippedCount: z.number().int() });
+const ids = z.array(id).min(1).max(100);
+
+export interface B2bOrderCatalog {
+  products: Array<{
+    productId: string;
+    title: string;
+    image: string | null;
+    variants: Array<{ variantId: string; title: string; sku: string | null; price: number; minQty: number; step: number; breaks: Array<{ minQty: number; unitPrice: number }>; scheme: string | null }>;
+  }>;
+  total: number;
+  page: number;
+  pageSize: number;
+}
 const route = (method: "GET" | "POST" | "DELETE", path: `/${string}`) => oc.route({ method, path });
 
 export const b2bAdminContract = {
@@ -234,7 +264,21 @@ export const b2bAdminContract = {
       .output(z.custom<B2bCompanyList>()),
     get: route("GET", "/admin/b2b/companies/{id}").input(z.object({ id })).output(z.custom<B2bCompanyDetail>()),
     tally: route("GET", "/admin/b2b/tally").input(z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })).output(z.custom<{ xml: string; vouchers: number }>()),
-    createOrder: route("POST", "/admin/b2b/companies/{id}/orders").input(z.object({ id, list: z.string().min(1).max(20_000), note: z.string().max(2000).optional() })).output(z.custom<{ id: string; number: string }>()),
+    createOrder: route("POST", "/admin/b2b/companies/{id}/orders")
+      .input(
+        z.object({
+          id,
+          lines: z.array(z.object({ variantId: id, quantity: z.number().int().min(1).max(100_000) })).min(1).max(200),
+          poNumber: z.string().max(60).optional(),
+          note: z.string().max(2000).optional(),
+          shippingAddress: B2bAddressSchema.optional(),
+          charges: z.object({ shippingAmount: money, packagingAmount: money, otherAmount: money, otherLabel: z.string().max(80).optional() }).optional(),
+        }),
+      )
+      .output(z.custom<{ id: string; number: string }>()),
+    catalog: route("GET", "/admin/b2b/companies/{id}/catalog")
+      .input(z.object({ id, q: z.string().max(100).optional(), page: z.coerce.number().int().min(1).optional() }))
+      .output(z.custom<B2bOrderCatalog>()),
     prices: route("GET", "/admin/b2b/companies/{id}/prices").input(z.object({ id, q: z.string().max(100).optional(), quantity: z.coerce.number().int().min(1).max(100_000).optional() })).output(z.custom<B2bPricePreview[]>()),
     statement: route("GET", "/admin/b2b/companies/{id}/statement").input(z.object({ id })).output(z.custom<B2bStatement>()),
     save: route("POST", "/admin/b2b/companies")
@@ -260,9 +304,13 @@ export const b2bAdminContract = {
   },
   orders: {
     list: route("GET", "/admin/b2b/orders")
-      .input(z.object({ tab: z.enum(["all", "new", "sent", "open", "attention"]).optional(), q: z.string().max(100).optional(), page: z.coerce.number().int().min(1).optional() }))
+      .input(z.object({ tab: z.enum(["all", "new", "sent", "open", "attention", "archived"]).optional(), q: z.string().max(100).optional(), page: z.coerce.number().int().min(1).optional(), from: z.string().datetime().optional(), to: z.string().datetime().optional() }))
       .output(z.custom<B2bOrderList>()),
     get: route("GET", "/admin/b2b/orders/{id}").input(z.object({ id })).output(z.custom<B2bOrderDetail>()),
+    cancel: route("POST", "/admin/b2b/orders/cancel").input(z.object({ ids, reason: z.string().min(1).max(1000) })).output(Bulk),
+    archive: route("POST", "/admin/b2b/orders/archive").input(z.object({ ids, archived: z.boolean() })).output(Bulk),
+    delete: route("POST", "/admin/b2b/orders/delete").input(z.object({ ids })).output(Bulk),
+    message: route("POST", "/admin/b2b/orders/{id}/messages").input(z.object({ id, body: z.string().min(1).max(2000) })).output(Ok),
     preview: route("POST", "/admin/b2b/orders/{id}/preview").input(B2bSalesOrderInput).output(z.object({ subtotal: z.number(), taxTotal: z.number(), grandTotal: z.number() })),
     send: route("POST", "/admin/b2b/orders/{id}/send").input(B2bSalesOrderInput).output(z.custom<B2bOrderDetail>()),
     decline: route("POST", "/admin/b2b/orders/{id}/decline").input(z.object({ id, reason: z.string().min(1).max(1000) })).output(z.custom<B2bOrderDetail>()),

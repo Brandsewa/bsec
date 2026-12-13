@@ -45,12 +45,15 @@ export const priceLists = tenantTable(
     adjustmentBps: integer("adjustment_bps").notNull().default(0),
     /** "percent" adjusts the parent list or product price; "margin_mrp" takes the margin off MRP (stored as a negative bps). */
     method: text("method").notNull().default("percent"),
+    /** Human-readable id (BCPL-0001), numbered per store and never reused. */
+    code: text("code"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     unique("price_lists_tenant_id_uniq").on(t.tenantId, t.id),
     unique("price_lists_tenant_name_uniq").on(t.tenantId, t.name),
+    unique("price_lists_tenant_code_uniq").on(t.tenantId, t.code),
     check("price_lists_adjustment_chk", sql`${t.adjustmentBps} between -10000 and 100000`),
     check("price_lists_method_chk", sql`${t.method} in ('percent', 'margin_mrp')`),
     tenantForeignKey({ tableTenantId: t.tenantId, column: t.basePriceListId, target: { tenantId: t.tenantId, id: t.id }, name: "price_lists_base_fk", onDelete: "restrict" }),
@@ -115,12 +118,15 @@ export const b2bCompanies = tenantTable(
     shippingAddress: jsonb("shipping_address"),
     billingAddress: jsonb("billing_address"),
     note: text("note"),
+    /** Human-readable id (BCCID-0001), numbered per store and never reused. */
+    code: text("code"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     unique("b2b_companies_tenant_id_uniq").on(t.tenantId, t.id),
     index("b2b_companies_tenant_name_idx").on(t.tenantId, t.name),
+    unique("b2b_companies_tenant_code_uniq").on(t.tenantId, t.code),
     check("b2b_companies_status_chk", sql`${t.status} in ('active', 'inactive')`),
     check("b2b_companies_credit_limit_chk", sql`${t.creditLimit} is null or ${t.creditLimit} >= 0`),
     tenantForeignKey({ tableTenantId: t.tenantId, column: t.priceListId, target: priceLists, name: "b2b_companies_price_list_fk", onDelete: "restrict" }),
@@ -181,6 +187,10 @@ export const b2bOrders = tenantTable(
     /** The buyer's confirmation that the goods arrived, and which contact gave it. */
     receivedAt: timestamp("received_at", { withTimezone: true }),
     receivedBy: uuid("received_by"),
+    /** Put away by the merchant; the buyer sees no difference. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    /** Statement entry id (BCTX-000001), set once the order appears on a statement. */
+    entryNo: text("entry_no"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -190,7 +200,7 @@ export const b2bOrders = tenantTable(
     unique("b2b_orders_tenant_order_uniq").on(t.tenantId, t.orderId),
     index("b2b_orders_tenant_status_idx").on(t.tenantId, t.status, t.createdAt),
     index("b2b_orders_tenant_company_idx").on(t.tenantId, t.companyId),
-    check("b2b_orders_status_chk", sql`${t.status} in ('po_submitted', 'so_sent', 'change_requested', 'placing', 'placed', 'declined', 'expired', 'cancelled')`),
+    check("b2b_orders_status_chk", sql`${t.status} in ('draft', 'po_submitted', 'so_sent', 'change_requested', 'placing', 'placed', 'declined', 'expired', 'cancelled')`),
     check("b2b_orders_advance_chk", sql`${t.advancePercent} between 0 and 100`),
     check("b2b_orders_balance_chk", sql`${t.balanceDue} in ('before_dispatch', 'on_delivery', 'after_delivery', 'after_invoice')`),
     tenantForeignKey({ tableTenantId: t.tenantId, column: t.companyId, target: b2bCompanies, name: "b2b_orders_company_fk", onDelete: "restrict" }),
@@ -264,6 +274,8 @@ export const b2bPayments = tenantTable(
     rejectReason: text("reject_reason"),
     /** Receipt or refund voucher (s.31(3)(d), (e)), set when money moves before the tax invoice exists. */
     voucherNumber: text("voucher_number"),
+    /** Statement entry id, set once the payment appears on a statement. */
+    entryNo: text("entry_no"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -297,6 +309,8 @@ export const b2bClaims = tenantTable(
     decidedBy: uuid("decided_by"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     creditNoteId: uuid("credit_note_id"),
+    /** Statement entry id, set once the credit appears on a statement. */
+    entryNo: text("entry_no"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -305,5 +319,27 @@ export const b2bClaims = tenantTable(
     check("b2b_claims_status_chk", sql`${t.status} in ('open', 'accepted', 'partly_accepted', 'rejected')`),
     check("b2b_claims_amount_chk", sql`${t.amount} > 0 and ${t.acceptedAmount} between 0 and ${t.amount}`),
     tenantForeignKey({ tableTenantId: t.tenantId, column: t.b2bOrderId, target: b2bOrders, name: "b2b_claims_order_fk", onDelete: "cascade" }),
+  ],
+);
+
+/** The conversation on one deal, written by either side. */
+export const b2bMessages = tenantTable(
+  "b2b_messages",
+  {
+    id: id(),
+    b2bOrderId: uuid("b2b_order_id").notNull(),
+    /** merchant | buyer */
+    author: text("author").notNull(),
+    authorName: text("author_name").notNull().default(""),
+    /** message | change | note | decline | cancel */
+    kind: text("kind").notNull().default("message"),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("b2b_messages_tenant_order_idx").on(t.tenantId, t.b2bOrderId, t.createdAt),
+    check("b2b_messages_author_chk", sql`${t.author} in ('merchant', 'buyer')`),
+    check("b2b_messages_kind_chk", sql`${t.kind} in ('message', 'change', 'note', 'decline', 'cancel')`),
+    tenantForeignKey({ tableTenantId: t.tenantId, column: t.b2bOrderId, target: b2bOrders, name: "b2b_messages_order_fk", onDelete: "cascade" }),
   ],
 );

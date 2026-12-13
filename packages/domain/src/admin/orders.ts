@@ -1830,6 +1830,73 @@ async function reverseOrderLedger(tx: Db, tenantId: string, orderId: string, ord
 }
 
 /**
+ * Removes one order and everything that goes with it, inside the caller's transaction. The caller has checked the
+ * permission and that it may go; B2B deletion shares this, so both lists delete the same way.
+ */
+export async function deleteOrderRecords(tx: Db, rt: Runtime, ctx: TenantContext, order: typeof schema.orders.$inferSelect): Promise<void> {
+  const id = order.id;
+  const actorUserId = ctx.actor.type === "staff" ? ctx.actor.userId : null;
+  const ofOrder = <T extends { tenantId: AnyPgColumn; orderId: AnyPgColumn }>(table: T) =>
+    and(eq(table.tenantId, ctx.tenantId), eq(table.orderId, id));
+
+  const invoices = await tx.select({ number: schema.invoices.number, type: schema.invoices.type }).from(schema.invoices).where(ofOrder(schema.invoices));
+  const refunds = await tx.select({ id: schema.refunds.id, amount: schema.refunds.amount }).from(schema.refunds).where(ofOrder(schema.refunds));
+  const shipments = await tx.select({ id: schema.fulfillments.id }).from(schema.fulfillments).where(ofOrder(schema.fulfillments));
+  const returns = await tx.select({ id: schema.returns.id }).from(schema.returns).where(ofOrder(schema.returns));
+  const items = await tx.select({ id: schema.orderItems.id }).from(schema.orderItems).where(ofOrder(schema.orderItems));
+
+  await reverseOrderLedger(tx, ctx.tenantId, id, order.number, [...refunds, ...shipments, ...returns].map((r) => r.id));
+  // Stock still held for the order goes back on sale; stock already sold stays sold.
+  await releaseReservation(tx, ctx.tenantId, { orderId: id, reason: "cancelled" });
+  await tx.delete(schema.inventoryReservations).where(ofOrder(schema.inventoryReservations));
+
+  // These point at the order with a two-column key, where ON DELETE SET NULL would also clear tenant_id.
+  await tx
+    .update(schema.returns)
+    .set({ exchangeOrderId: null })
+    .where(and(eq(schema.returns.tenantId, ctx.tenantId), eq(schema.returns.exchangeOrderId, id)));
+  await tx.update(schema.quoteRequests).set({ orderId: null }).where(ofOrder(schema.quoteRequests));
+  if (items.length > 0) {
+    await tx
+      .update(schema.reviews)
+      .set({ orderItemId: null })
+      .where(and(eq(schema.reviews.tenantId, ctx.tenantId), inArray(schema.reviews.orderItemId, items.map((i) => i.id))));
+  }
+
+  // Invoices before returns (a credit note points at its return); everything else cascades from the order.
+  await tx.delete(schema.invoices).where(ofOrder(schema.invoices));
+  await tx.delete(schema.refunds).where(ofOrder(schema.refunds));
+  await tx.delete(schema.returns).where(ofOrder(schema.returns));
+  await tx.delete(schema.fulfillments).where(ofOrder(schema.fulfillments));
+  await tx.delete(schema.orders).where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, id)));
+
+  // Audit log: what was removed, with no customer PII.
+  await tx.insert(schema.auditLogs).values({
+    tenantId: ctx.tenantId,
+    actorType: ctx.actor.type,
+    actorId: actorUserId,
+    action: "order.deleted",
+    targetType: "order",
+    targetId: id,
+    diff: {
+      orderNumber: order.number,
+      placedAt: order.placedAt.toISOString(),
+      total: Number(order.grandTotal),
+      currency: order.currency,
+      status: order.status,
+      paymentStatus: order.paymentStatus,
+      invoices: invoices.map((i) => `${i.type}:${i.number}`),
+      refunded: refunds.reduce((sum, r) => sum + Number(r.amount), 0),
+      actor: actorUserId ?? ctx.actor.type,
+    },
+  });
+
+  if (order.customerId && rt._jobs) {
+    await rt._jobs.send(QUEUE_NAMES.CUSTOMERS_REFRESH_METRICS, { tenantId: ctx.tenantId, customerId: order.customerId });
+  }
+}
+
+/**
  * Permanently deletes archived orders, whatever their status (owner decision 2026-12-08, replaces the 2026-10-08 rule that
  * allowed only unpaid cancelled orders). Invoices, refunds, returns and shipments go with the order; their numbers stay in
  * the audit log and are never issued again. Costs recorded against the order stay in Expenses.
@@ -1842,7 +1909,6 @@ export async function deleteOrders(
   assertPermission(ctx, "orders.delete");
   const db = rt._db.db;
   const ids = Array.from(new Set(input.ids)).slice(0, 100);
-  const actorUserId = ctx.actor.type === "staff" ? ctx.actor.userId : null;
 
   return await withTenant(db, ctx.tenantId, async (tx) => {
     const results: Array<{ id: string; ok: boolean; reason?: string }> = [];
@@ -1863,64 +1929,7 @@ export async function deleteOrders(
         continue;
       }
 
-      const ofOrder = <T extends { tenantId: AnyPgColumn; orderId: AnyPgColumn }>(table: T) =>
-        and(eq(table.tenantId, ctx.tenantId), eq(table.orderId, id));
-
-      const invoices = await tx.select({ number: schema.invoices.number, type: schema.invoices.type }).from(schema.invoices).where(ofOrder(schema.invoices));
-      const refunds = await tx.select({ id: schema.refunds.id, amount: schema.refunds.amount }).from(schema.refunds).where(ofOrder(schema.refunds));
-      const shipments = await tx.select({ id: schema.fulfillments.id }).from(schema.fulfillments).where(ofOrder(schema.fulfillments));
-      const returns = await tx.select({ id: schema.returns.id }).from(schema.returns).where(ofOrder(schema.returns));
-      const items = await tx.select({ id: schema.orderItems.id }).from(schema.orderItems).where(ofOrder(schema.orderItems));
-
-      await reverseOrderLedger(tx, ctx.tenantId, id, order.number, [...refunds, ...shipments, ...returns].map((r) => r.id));
-      // Stock still held for the order goes back on sale; stock already sold stays sold.
-      await releaseReservation(tx, ctx.tenantId, { orderId: id, reason: "cancelled" });
-      await tx.delete(schema.inventoryReservations).where(ofOrder(schema.inventoryReservations));
-
-      // These point at the order with a two-column key, where ON DELETE SET NULL would also clear tenant_id.
-      await tx
-        .update(schema.returns)
-        .set({ exchangeOrderId: null })
-        .where(and(eq(schema.returns.tenantId, ctx.tenantId), eq(schema.returns.exchangeOrderId, id)));
-      await tx.update(schema.quoteRequests).set({ orderId: null }).where(ofOrder(schema.quoteRequests));
-      if (items.length > 0) {
-        await tx
-          .update(schema.reviews)
-          .set({ orderItemId: null })
-          .where(and(eq(schema.reviews.tenantId, ctx.tenantId), inArray(schema.reviews.orderItemId, items.map((i) => i.id))));
-      }
-
-      // Invoices before returns (a credit note points at its return); everything else cascades from the order.
-      await tx.delete(schema.invoices).where(ofOrder(schema.invoices));
-      await tx.delete(schema.refunds).where(ofOrder(schema.refunds));
-      await tx.delete(schema.returns).where(ofOrder(schema.returns));
-      await tx.delete(schema.fulfillments).where(ofOrder(schema.fulfillments));
-      await tx.delete(schema.orders).where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, id)));
-
-      // Audit log: what was removed, with no customer PII.
-      await tx.insert(schema.auditLogs).values({
-        tenantId: ctx.tenantId,
-        actorType: ctx.actor.type,
-        actorId: actorUserId,
-        action: "order.deleted",
-        targetType: "order",
-        targetId: id,
-        diff: {
-          orderNumber: order.number,
-          placedAt: order.placedAt.toISOString(),
-          total: Number(order.grandTotal),
-          currency: order.currency,
-          status: order.status,
-          paymentStatus: order.paymentStatus,
-          invoices: invoices.map((i) => `${i.type}:${i.number}`),
-          refunded: refunds.reduce((sum, r) => sum + Number(r.amount), 0),
-          actor: actorUserId ?? ctx.actor.type,
-        },
-      });
-
-      if (order.customerId && rt._jobs) {
-        await rt._jobs.send(QUEUE_NAMES.CUSTOMERS_REFRESH_METRICS, { tenantId: ctx.tenantId, customerId: order.customerId });
-      }
+      await deleteOrderRecords(tx, rt, ctx, order);
 
       results.push({ id, ok: true });
     }

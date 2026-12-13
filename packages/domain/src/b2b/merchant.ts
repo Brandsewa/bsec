@@ -1,21 +1,23 @@
 import { must } from "./common.ts";
 import { assertB2bPlan } from "./entitlement.ts";
 import { getReturnPhotoUrls } from "../orders/return-photos.ts";
-import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
 import { estimateAdminDraftOrder } from "../admin/orders.ts";
 import { escapeLikePattern } from "../media-services.ts";
-import { audit, bad, BALANCE_DUE, dbOf, emailBuyer, rupees, type BalanceDue, type Tx } from "./common.ts";
+import { archiveProblem, cancelProblem } from "./manage.ts";
+import { addMessage, keepThread } from "./messages.ts";
+import { audit, bad, BALANCE_DUE, dbOf, emailBuyer, notFound, rupees, type BalanceDue, type Tx } from "./common.ts";
 import { loadPayments } from "./money.ts";
 import { placeB2bOrder } from "./place.ts";
 import { readB2bSettings } from "./settings.ts";
 import { buildOrderView, orderLines, orderRow, termsText } from "./views.ts";
 
-export type B2bOrderTab = "all" | "new" | "sent" | "open" | "attention";
+export type B2bOrderTab = "all" | "new" | "sent" | "open" | "attention" | "archived";
 
-export async function listB2bOrders(rt: Runtime, ctx: TenantContext, input: { tab?: B2bOrderTab | undefined; q?: string | undefined; page?: number | undefined; companyId?: string | undefined } = {}) {
+export async function listB2bOrders(rt: Runtime, ctx: TenantContext, input: { tab?: B2bOrderTab | undefined; q?: string | undefined; page?: number | undefined; companyId?: string | undefined; from?: string | undefined; to?: string | undefined } = {}) {
   assertPermission(ctx, "orders.read");
   const page = Math.max(1, input.page ?? 1);
   return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
@@ -31,7 +33,13 @@ export async function listB2bOrders(rt: Runtime, ctx: TenantContext, input: { ta
       : input.tab === "open" ? eq(o.status, "placed")
       : input.tab === "attention" ? attention
       : undefined;
-    const where = and(eq(o.tenantId, ctx.tenantId), tab, input.companyId ? eq(o.companyId, input.companyId) : undefined, like ? or(ilike(o.number, like), ilike(schema.b2bCompanies.name, like), ilike(o.buyerPoNumber, like)) : undefined);
+    const where = and(
+      eq(o.tenantId, ctx.tenantId),
+      ne(o.status, "draft"),
+      input.tab === "archived" ? isNotNull(o.archivedAt) : isNull(o.archivedAt),
+      input.from ? gte(o.createdAt, new Date(input.from)) : undefined,
+      input.to ? lt(o.createdAt, new Date(input.to)) : undefined,
+      tab, input.companyId ? eq(o.companyId, input.companyId) : undefined, like ? or(ilike(o.number, like), ilike(schema.b2bCompanies.name, like), ilike(o.buyerPoNumber, like)) : undefined);
     const join = and(eq(schema.b2bCompanies.tenantId, o.tenantId), eq(schema.b2bCompanies.id, o.companyId));
     const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(o).innerJoin(schema.b2bCompanies, join).where(where);
     const rows = await tx.select({ order: o, companyName: schema.b2bCompanies.name }).from(o).innerJoin(schema.b2bCompanies, join).where(where).orderBy(desc(o.createdAt), desc(o.id)).limit(25).offset((page - 1) * 25);
@@ -50,6 +58,9 @@ export async function listB2bOrders(rt: Runtime, ctx: TenantContext, input: { ta
         openClaim: v.money.openClaim,
         overdue: v.overdue,
         createdAt: v.createdAt,
+        archived: r.order.archivedAt !== null,
+        canCancel: !cancelProblem({ stage: v.stage, money: v.money, status: r.order.status, dispatched: v.stage === "dispatched" }),
+        canArchive: !archiveProblem({ stage: v.stage, money: v.money, archived: r.order.archivedAt !== null }),
       });
     }
     return { items, total: Number(count?.n ?? 0), page };
@@ -58,6 +69,7 @@ export async function listB2bOrders(rt: Runtime, ctx: TenantContext, input: { ta
 
 async function merchantView(tx: Tx, tenantId: string, id: string) {
   const order = await orderRow(tx, tenantId, id);
+  if (order.status === "draft") throw notFound("Order");
   const view = await buildOrderView(tx, tenantId, order);
   const [company] = await tx.select().from(schema.b2bCompanies).where(and(eq(schema.b2bCompanies.tenantId, tenantId), eq(schema.b2bCompanies.id, order.companyId))).limit(1);
   const [buyer] = order.customerId ? await tx.select({ name: schema.customers.name, email: schema.customers.email }).from(schema.customers).where(and(eq(schema.customers.tenantId, tenantId), eq(schema.customers.id, order.customerId))).limit(1) : [];
@@ -70,6 +82,7 @@ async function merchantView(tx: Tx, tenantId: string, id: string) {
   const settings = await readB2bSettings(tx, tenantId);
   return {
     ...view,
+    archived: order.archivedAt !== null,
     lines: view.lines.map((l) => ({ ...l, stock: l.variantId ? (stock.get(l.variantId) ?? null) : 0 })),
     company: { id: must(company).id, name: must(company).name, gstin: must(company).gstin, termId: must(company).termId },
     buyer: buyer ? { name: buyer.name, email: String(buyer.email) } : null,
@@ -170,6 +183,9 @@ export async function sendSalesOrder(rt: Runtime, ctx: TenantContext, input: Sal
       await tx.update(schema.b2bOrderLines).set({ quantity: m.quantity, unitPrice: m.unitPrice, priceReason: m.unitPrice === m.line.listUnitPrice ? null : m.priceReason }).where(and(eq(schema.b2bOrderLines.tenantId, ctx.tenantId), eq(schema.b2bOrderLines.id, m.line.id)));
     }
     const version = order.version + 1;
+    await keepThread(tx, ctx.tenantId, order);
+    const note = input.merchantNote?.trim();
+    if (note && note !== order.merchantNote) await addMessage(tx, ctx.tenantId, order.id, { author: "merchant", authorName: "", kind: "note", body: note });
     const values = {
       status: "so_sent",
       version,
@@ -222,6 +238,8 @@ export async function declineB2bOrder(rt: Runtime, ctx: TenantContext, input: { 
     if (!["po_submitted", "so_sent", "change_requested"].includes(order.status)) throw bad("This order can no longer be declined. Cancel the placed order instead.");
     const payments = await loadPayments(tx, ctx.tenantId, order.id);
     if (payments.some((p) => p.status === "submitted" || p.status === "verified")) throw bad("A payment has been made. Reject or refund it first.");
+    await keepThread(tx, ctx.tenantId, order);
+    await addMessage(tx, ctx.tenantId, order.id, { author: "merchant", authorName: "", kind: "decline", body: reason });
     await tx.update(schema.b2bOrders).set({ status: "declined", declineReason: reason, updatedAt: new Date() }).where(and(eq(schema.b2bOrders.tenantId, ctx.tenantId), eq(schema.b2bOrders.id, order.id)));
     await audit(tx, ctx, "b2b.order_declined", "b2b_order", order.id, { number: order.number, reason });
     const [buyer] = order.customerId ? await tx.select({ email: schema.customers.email }).from(schema.customers).where(and(eq(schema.customers.tenantId, ctx.tenantId), eq(schema.customers.id, order.customerId))).limit(1) : [];

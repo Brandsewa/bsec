@@ -1,5 +1,5 @@
 import { must } from "./common.ts";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
@@ -16,7 +16,8 @@ import { sellableVariantWhere, VARIANT_COLUMNS } from "./price-lists.ts";
 import { assertCreditAllowed } from "./credit.ts";
 import { freeUnits, loadPriceBook, quantityProblem, schemeText } from "./pricing.ts";
 import { readB2bSettings } from "./settings.ts";
-import { buildOrderView, isExpired, orderRow } from "./views.ts";
+import { addMessage, keepThread } from "./messages.ts";
+import { buildOrderView, isExpired, orderLines, orderRow } from "./views.ts";
 
 const productJoin = () => and(eq(schema.products.tenantId, schema.variants.tenantId), eq(schema.products.id, schema.variants.productId));
 
@@ -142,54 +143,130 @@ export async function quoteB2bCart(rt: Runtime, tenantId: string, buyer: Buyer, 
   });
 }
 
-export async function submitPurchaseOrder(
-  rt: Runtime,
-  tenantId: string,
-  buyer: Buyer,
-  input: { lines: CartInput; poNumber?: string | undefined; note?: string | undefined; shippingAddress?: B2bAddress | undefined },
-) {
+export interface PurchaseOrderInput {
+  /** A draft being changed or sent. */
+  id?: string | undefined;
+  lines: CartInput;
+  poNumber?: string | undefined;
+  note?: string | undefined;
+  shippingAddress?: B2bAddress | undefined;
+  /** Set only when the store's staff create the order; a buyer never sets the seller's charges. */
+  charges?: { shippingAmount: number; packagingAmount: number; otherAmount: number; otherLabel?: string | undefined } | undefined;
+}
+
+const DRAFT = "DRAFT-";
+
+/** The buyer's own draft, locked. */
+async function draftRow(tx: Tx, tenantId: string, buyer: Buyer, id: string) {
+  const order = await orderRow(tx, tenantId, id, true);
+  if (order.companyId !== buyer.company.id || order.status !== "draft") throw notFound("Draft");
+  return order;
+}
+
+/** Saves a purchase order, either as a draft only the buyer sees or sent to the store. */
+async function savePurchaseOrder(rt: Runtime, tenantId: string, buyer: Buyer, input: PurchaseOrderInput, draft: boolean) {
   const address = input.shippingAddress ?? (buyer.company.shippingAddress as B2bAddress | null);
-  if (!address?.addressLine1 || !address.city || !address.state || !address.pincode) throw bad("Add a delivery address with city, state and PIN code");
-  const created = await withTenant(dbOf(rt), tenantId, async (tx) => {
+  if (!draft && !(address?.addressLine1 && address.city && address.state && address.pincode)) throw bad("Add a delivery address with city, state and PIN code");
+  const saved = await withTenant(dbOf(rt), tenantId, async (tx) => {
+    const old = input.id ? await draftRow(tx, tenantId, buyer, input.id) : null;
     const priced = await priceLines(tx, tenantId, buyer, input.lines);
     const goods = priced.reduce((a, l) => a + l.unitPrice * l.quantity, 0);
-    const seq = await allocateSequenceNumber(tx, tenantId, "b2b_order", "", { defaultPrefix: "B2B-", defaultPadding: 4 });
-    const [order] = await tx
-      .insert(schema.b2bOrders)
-      .values({
-        tenantId,
-        number: seq.formatted,
-        companyId: buyer.company.id,
-        customerId: buyer.customerId,
-        buyerPoNumber: input.poNumber?.trim().slice(0, 60) || null,
-        buyerNote: input.note?.trim().slice(0, 2000) || null,
-        subtotal: goods,
-        grandTotal: goods,
-        shippingAddress: address,
-        billingAddress: buyer.company.billingAddress ?? address,
-      })
-      .returning({ id: schema.b2bOrders.id, number: schema.b2bOrders.number });
+    // A draft takes its order number only when it is sent, so the store sees no gaps for unsent ones.
+    const number = draft
+      ? (old?.number ?? `${DRAFT}${crypto.randomUUID()}`)
+      : old && !old.number.startsWith(DRAFT)
+        ? old.number
+        : (await allocateSequenceNumber(tx, tenantId, "b2b_order", "", { defaultPrefix: "B2B-", defaultPadding: 4 })).formatted;
+    const values = {
+      number,
+      status: draft ? "draft" : "po_submitted",
+      companyId: buyer.company.id,
+      customerId: buyer.customerId,
+      buyerPoNumber: input.poNumber?.trim().slice(0, 60) || null,
+      buyerNote: input.note?.trim().slice(0, 2000) || null,
+      subtotal: goods,
+      grandTotal: goods,
+      shippingAmount: input.charges?.shippingAmount ?? 0,
+      packagingAmount: input.charges?.packagingAmount ?? 0,
+      otherAmount: input.charges?.otherAmount ?? 0,
+      otherLabel: input.charges?.otherLabel?.trim() || null,
+      shippingAddress: address ?? {},
+      billingAddress: buyer.company.billingAddress ?? address,
+      // The order dates from when it was sent, not from when it was first typed.
+      ...(draft ? {} : { createdAt: new Date() }),
+      updatedAt: new Date(),
+    };
+    let id = old?.id;
+    if (id) {
+      await tx.update(schema.b2bOrders).set(values).where(and(eq(schema.b2bOrders.tenantId, tenantId), eq(schema.b2bOrders.id, id)));
+      await tx.delete(schema.b2bOrderLines).where(and(eq(schema.b2bOrderLines.tenantId, tenantId), eq(schema.b2bOrderLines.b2bOrderId, id)));
+    } else {
+      const [created] = await tx.insert(schema.b2bOrders).values({ tenantId, ...values }).returning({ id: schema.b2bOrders.id });
+      id = must(created).id;
+    }
     await tx.insert(schema.b2bOrderLines).values(
       priced.map((l, position) => ({
-        tenantId, b2bOrderId: must(order).id, variantId: l.variantId, position, productTitle: l.productTitle, variantTitle: l.variantTitle, sku: l.sku,
+        tenantId, b2bOrderId: must(id), variantId: l.variantId, position, productTitle: l.productTitle, variantTitle: l.variantTitle, sku: l.sku,
         requestedQty: l.quantity, quantity: l.quantity, listUnitPrice: l.unitPrice, unitPrice: l.unitPrice, priceReason: l.priceReason,
       })),
     );
-    return { ...must(order), goods };
+    if (!draft) await keepThread(tx, tenantId, await orderRow(tx, tenantId, id));
+    return { id, number: draft ? "Draft" : number, goods };
   });
-  await notifyStore(rt, tenantId, { eventKey: "store_b2b_po", eventRef: `b2b_po_${created.id}`, title: `New purchase order ${created.number}`, body: `${buyer.company.name} sent a purchase order worth ${rupees(created.goods)} before charges and tax.`, b2bOrderId: created.id });
-  return { id: created.id, number: created.number };
+  if (!draft) {
+    await notifyStore(rt, tenantId, { eventKey: "store_b2b_po", eventRef: `b2b_po_${saved.id}`, title: `New purchase order ${saved.number}`, body: `${buyer.company.name} sent a purchase order worth ${rupees(saved.goods)} before charges and tax.`, b2bOrderId: saved.id });
+  }
+  return { id: saved.id, number: saved.number };
 }
 
-export async function listBuyerB2bOrders(rt: Runtime, tenantId: string, buyer: Buyer) {
+export const submitPurchaseOrder = (rt: Runtime, tenantId: string, buyer: Buyer, input: PurchaseOrderInput) => savePurchaseOrder(rt, tenantId, buyer, input, false);
+export const saveB2bDraft = (rt: Runtime, tenantId: string, buyer: Buyer, input: PurchaseOrderInput) => savePurchaseOrder(rt, tenantId, buyer, input, true);
+
+export async function deleteB2bDraft(rt: Runtime, tenantId: string, buyer: Buyer, input: { id: string }): Promise<{ ok: true }> {
   return withTenant(dbOf(rt), tenantId, async (tx) => {
-    const rows = await tx.select().from(schema.b2bOrders).where(and(eq(schema.b2bOrders.tenantId, tenantId), eq(schema.b2bOrders.companyId, buyer.company.id))).orderBy(desc(schema.b2bOrders.createdAt)).limit(100);
-    const out = [];
+    const order = await draftRow(tx, tenantId, buyer, input.id);
+    await tx.delete(schema.b2bOrders).where(and(eq(schema.b2bOrders.tenantId, tenantId), eq(schema.b2bOrders.id, order.id)));
+    return { ok: true as const };
+  });
+}
+
+/** A draft ready to be edited again: today's prices, without anything no longer sold to this buyer. */
+export async function getB2bDraft(rt: Runtime, tenantId: string, buyer: Buyer, id: string) {
+  return withTenant(dbOf(rt), tenantId, async (tx) => {
+    const order = await orderRow(tx, tenantId, id);
+    if (order.companyId !== buyer.company.id || order.status !== "draft") throw notFound("Draft");
+    // Scheme goods are added again on saving.
+    const lines = (await orderLines(tx, tenantId, id)).filter((l) => l.variantId && !(l.unitPrice === 0 && l.priceReason?.startsWith("Free:")));
+    const ids = lines.map((l) => must(l.variantId));
+    const rows = ids.length ? await tx.select(VARIANT_COLUMNS).from(schema.variants).innerJoin(schema.products, productJoin()).where(and(sellableVariantWhere(tenantId, undefined), inArray(schema.variants.id, ids))) : [];
+    const book = await loadPriceBook(tx, tenantId, buyer.company.priceListId, ids);
+    const items = lines.flatMap((l) => {
+      const row = rows.find((r) => r.variantId === l.variantId);
+      const price = row ? book.price(row.variantId, Number(row.basePrice), 1) : null;
+      if (!row || !price || price.hidden || (row.priceOnRequest && !price.hasFixedPrice)) return [];
+      return [{ variantId: row.variantId, productTitle: row.productTitle, variantTitle: row.variantTitle, sku: row.sku, price: price.unitPrice, minQty: price.minQty, step: price.step, breaks: price.breaks, scheme: schemeText(price.scheme), quantity: l.quantity }];
+    });
+    return { id: order.id, poNumber: order.buyerPoNumber ?? "", note: order.buyerNote ?? "", shippingAddress: order.shippingAddress as Partial<B2bAddress>, items, dropped: lines.length - items.length };
+  });
+}
+
+export async function listBuyerB2bOrders(rt: Runtime, tenantId: string, buyer: Buyer, input: { placed?: boolean | undefined; page?: number | undefined; pageSize?: number | undefined } = {}) {
+  const pageSize = Math.min(100, Math.max(1, Math.floor(input.pageSize ?? 25) || 25));
+  return withTenant(dbOf(rt), tenantId, async (tx) => {
+    const o = schema.b2bOrders;
+    // "Orders" are the placed ones; everything before that is a purchase order.
+    const where = and(eq(o.tenantId, tenantId), eq(o.companyId, buyer.company.id), input.placed === undefined ? undefined : input.placed ? eq(o.status, "placed") : ne(o.status, "placed"));
+    const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(o).where(where);
+    const total = Number(count?.n ?? 0);
+    // A page past the end shows the last one.
+    const page = Math.min(Math.max(1, Math.floor(input.page ?? 1) || 1), Math.max(1, Math.ceil(total / pageSize)));
+    const rows = await tx.select().from(o).where(where).orderBy(desc(o.createdAt), desc(o.id)).limit(pageSize).offset((page - 1) * pageSize);
+    const items = [];
     for (const row of rows) {
       const v = await buildOrderView(tx, tenantId, row);
-      out.push({ id: v.id, number: v.number, buyerPoNumber: v.buyerPoNumber, stage: v.stage, grandTotal: v.grandTotal, owed: v.money.owed, dueNow: v.money.dueNow, createdAt: v.createdAt });
+      items.push({ id: v.id, number: v.number, buyerPoNumber: v.buyerPoNumber, stage: v.stage, items: v.lines.filter((l) => l.quantity > 0).length, grandTotal: v.grandTotal, owed: v.money.owed, dueNow: v.money.dueNow, createdAt: v.createdAt });
     }
-    return out;
+    return { items, total, page, pageSize };
   });
 }
 
@@ -261,6 +338,8 @@ export async function replyToSalesOrder(rt: Runtime, tenantId: string, buyer: Bu
     if (order.companyId !== buyer.company.id) throw notFound("Order");
     if (order.status !== "so_sent" && !(input.reply === "decline" && order.status === "po_submitted")) throw bad("This order can no longer be changed");
     if ((await loadPayments(tx, tenantId, order.id)).some((p) => p.status === "submitted" || p.status === "verified")) throw bad("A payment has been made. Contact the seller to change this order.");
+    await keepThread(tx, tenantId, order);
+    await addMessage(tx, tenantId, order.id, { author: "buyer", authorName: buyer.name || buyer.email, kind: input.reply === "change" ? "change" : "decline", body: note });
     await tx
       .update(schema.b2bOrders)
       .set({ status: input.reply === "change" ? "change_requested" : "cancelled", changeNote: note, updatedAt: new Date() })

@@ -1,15 +1,18 @@
 import { must } from "./common.ts";
-import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
 import { escapeLikePattern } from "../media-services.ts";
 import { validateGstin } from "../orders/gst-validation.ts";
+import { assignId, ensureIds } from "./ids.ts";
+import { buildOrderView } from "./views.ts";
 import { assertB2bPlan, b2bPlanIncluded } from "./entitlement.ts";
 import { audit, bad, dbOf, emailBuyer, notFound, type Tx } from "./common.ts";
 import { readB2bSettings } from "./settings.ts";
 
 export interface B2bAddress {
+  companyName?: string | undefined;
   fullName: string;
   phone: string;
   addressLine1: string;
@@ -39,8 +42,9 @@ export async function listCompanies(rt: Runtime, ctx: TenantContext, input: { q?
   assertPermission(ctx, "customers.read");
   const page = Math.max(1, input.page ?? 1);
   return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
+    await ensureIds(tx, ctx.tenantId, "company");
     const like = input.q?.trim() ? `%${escapeLikePattern(input.q.trim())}%` : null;
-    const where = and(eq(schema.b2bCompanies.tenantId, ctx.tenantId), like ? or(ilike(schema.b2bCompanies.name, like), ilike(schema.b2bCompanies.gstin, like)) : undefined);
+    const where = and(eq(schema.b2bCompanies.tenantId, ctx.tenantId), like ? or(ilike(schema.b2bCompanies.name, like), ilike(schema.b2bCompanies.gstin, like), ilike(schema.b2bCompanies.code, like)) : undefined);
     const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.b2bCompanies).where(where);
     const rows = await tx.select().from(schema.b2bCompanies).where(where).orderBy(asc(schema.b2bCompanies.name), asc(schema.b2bCompanies.id)).limit(50).offset((page - 1) * 50);
     const lists = await tx.select({ id: schema.priceLists.id, name: schema.priceLists.name }).from(schema.priceLists).where(eq(schema.priceLists.tenantId, ctx.tenantId));
@@ -49,6 +53,7 @@ export async function listCompanies(rt: Runtime, ctx: TenantContext, input: { q?
     return {
       items: rows.map((r) => ({
         id: r.id,
+        code: r.code ?? "",
         name: r.name,
         gstin: r.gstin,
         status: r.status as "active" | "inactive",
@@ -70,7 +75,9 @@ async function companyRow(tx: Tx, tenantId: string, id: string) {
 export async function getCompany(rt: Runtime, ctx: TenantContext, input: { id: string }) {
   assertPermission(ctx, "customers.read");
   return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
+    await ensureIds(tx, ctx.tenantId, "company");
     const row = await companyRow(tx, ctx.tenantId, input.id);
+    const [list] = row.priceListId ? await tx.select({ name: schema.priceLists.name }).from(schema.priceLists).where(and(eq(schema.priceLists.tenantId, ctx.tenantId), eq(schema.priceLists.id, row.priceListId))).limit(1) : [];
     const contacts = await tx
       .select({ id: schema.b2bContacts.id, customerId: schema.customers.id, name: schema.customers.name, email: schema.customers.email, phone: schema.customers.phone, verified: sql<boolean>`${schema.customers.emailVerified} or ${schema.customers.phoneVerified}` })
       .from(schema.b2bContacts)
@@ -78,9 +85,9 @@ export async function getCompany(rt: Runtime, ctx: TenantContext, input: { id: s
       .where(and(eq(schema.b2bContacts.tenantId, ctx.tenantId), eq(schema.b2bContacts.companyId, input.id)))
       .orderBy(asc(schema.b2bContacts.createdAt));
     const orders = await tx
-      .select({ id: schema.b2bOrders.id, number: schema.b2bOrders.number, status: schema.b2bOrders.status, grandTotal: schema.b2bOrders.grandTotal, createdAt: schema.b2bOrders.createdAt })
+      .select()
       .from(schema.b2bOrders)
-      .where(and(eq(schema.b2bOrders.tenantId, ctx.tenantId), eq(schema.b2bOrders.companyId, input.id)))
+      .where(and(eq(schema.b2bOrders.tenantId, ctx.tenantId), eq(schema.b2bOrders.companyId, input.id), ne(schema.b2bOrders.status, "draft"), isNull(schema.b2bOrders.archivedAt)))
       .orderBy(desc(schema.b2bOrders.createdAt))
       .limit(20);
     // What the company still owes on placed orders: total less accepted claims and verified payments.
@@ -90,8 +97,15 @@ export async function getCompany(rt: Runtime, ctx: TenantContext, input: { id: s
         - coalesce((select sum(case when p.method = 'refund' then -p.amount else p.amount end) from b2b_payments p where p.tenant_id = o.tenant_id and p.b2b_order_id = o.id and p.status = 'verified'), 0))), 0) as owed
       from b2b_orders o join orders r on r.tenant_id = o.tenant_id and r.id = o.order_id
       where o.tenant_id = ${ctx.tenantId} and o.company_id = ${input.id} and o.status = 'placed' and r.status <> 'cancelled'`);
+    const recent = [];
+    for (const o of orders) {
+      const v = await buildOrderView(tx, ctx.tenantId, o);
+      recent.push({ id: v.id, number: v.number, stage: v.stage, grandTotal: v.grandTotal, owed: v.stage === "po_submitted" ? null : v.money.owed, createdAt: v.createdAt });
+    }
     return {
       id: row.id,
+      code: row.code ?? "",
+      priceListName: list?.name ?? null,
       name: row.name,
       gstin: row.gstin,
       status: row.status as "active" | "inactive",
@@ -104,7 +118,7 @@ export async function getCompany(rt: Runtime, ctx: TenantContext, input: { id: s
       note: row.note,
       outstanding: Number(owed.rows[0]?.owed ?? 0),
       contacts: contacts.map((c) => ({ ...c, email: String(c.email), verified: Boolean(c.verified) })),
-      orders: orders.map((o) => ({ ...o, createdAt: o.createdAt.toISOString() })),
+      orders: recent,
     };
   });
 }
@@ -149,6 +163,7 @@ export async function saveCompany(rt: Runtime, ctx: TenantContext, input: SaveCo
     } else {
       const [created] = await tx.insert(schema.b2bCompanies).values({ tenantId: ctx.tenantId, ...values }).returning({ id: schema.b2bCompanies.id });
       id = must(created).id;
+      await assignId(tx, ctx.tenantId, "company", id);
     }
     await audit(tx, ctx, input.id ? "b2b.company_updated" : "b2b.company_created", "b2b_company", id, { name, status: input.status, priceListId: input.priceListId });
     return { id };
@@ -159,8 +174,10 @@ export async function deleteCompany(rt: Runtime, ctx: TenantContext, input: { id
   assertPermission(ctx, "customers.write");
   return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
     const row = await companyRow(tx, ctx.tenantId, input.id);
-    const [order] = await tx.select({ id: schema.b2bOrders.id }).from(schema.b2bOrders).where(and(eq(schema.b2bOrders.tenantId, ctx.tenantId), eq(schema.b2bOrders.companyId, input.id))).limit(1);
+    const [order] = await tx.select({ id: schema.b2bOrders.id }).from(schema.b2bOrders).where(and(eq(schema.b2bOrders.tenantId, ctx.tenantId), eq(schema.b2bOrders.companyId, input.id), ne(schema.b2bOrders.status, "draft"))).limit(1);
     if (order) throw bad("This company has orders. Set it to inactive instead.");
+    // Unsent drafts belong only to its buyers and go with it.
+    await tx.delete(schema.b2bOrders).where(and(eq(schema.b2bOrders.tenantId, ctx.tenantId), eq(schema.b2bOrders.companyId, input.id)));
     await tx.delete(schema.b2bCompanies).where(and(eq(schema.b2bCompanies.tenantId, ctx.tenantId), eq(schema.b2bCompanies.id, input.id)));
     await audit(tx, ctx, "b2b.company_deleted", "b2b_company", input.id, { name: row.name });
     return { ok: true as const };
@@ -191,7 +208,7 @@ export async function addContact(rt: Runtime, ctx: TenantContext, input: { compa
     subject: `You can now order for ${companyName}`,
     lines: [
       `You have been added as a trade buyer for ${companyName}.`,
-      "Set your password with the button below (enter this email address), then sign in and open Trade orders in your account.",
+      "Set your password with the button below (enter this email address), then sign in and open B2B orders in your account.",
     ],
     path: "/account/forgot-password",
     ctaLabel: "Set your password",

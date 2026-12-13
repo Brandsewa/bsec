@@ -87,11 +87,10 @@ function OrderView({ order }: { order: B2bOrderDetail }) {
       <PageHeader
         title={`Order ${order.number}`}
         description={`${order.company.name}${order.company.gstin ? ` · GSTIN ${order.company.gstin}` : ""}${order.buyerPoNumber ? ` · Buyer PO ${order.buyerPoNumber}` : ""}`}
-      />
-      <PageSection>
-        <B2bPlanNotice />
-        <div className="flex flex-wrap items-center gap-2">
+        aside={
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <StageBadge stage={order.stage} />
+          {order.archived ? <Badge variant="outline">Archived</Badge> : null}
           {order.overdue ? <Badge variant="destructive">Overdue</Badge> : null}
           {order.receivedAt ? <Badge variant="success">Buyer confirmed receipt {when(order.receivedAt)}</Badge> : null}
           {order.validUntil && order.stage === "so_sent" ? <span className="text-sm text-muted-foreground">Valid until {when(order.validUntil)}</span> : null}
@@ -101,20 +100,29 @@ function OrderView({ order }: { order: B2bOrderDetail }) {
             </Button>
           ) : null}
         </div>
-        {order.buyerNote ? <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm">Buyer's note: {order.buyerNote}</p> : null}
-        {order.changeNote ? <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm">Change asked: {order.changeNote}</p> : null}
-        {order.declineReason ? <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm">Declined: {order.declineReason}</p> : null}
-
-        {editable ? <SalesOrderEditor order={order} /> : <Summary order={order} />}
-        {order.stage !== "po_submitted" ? <Payments order={order} /> : null}
-        {order.claims.length > 0 ? <Claims order={order} /> : null}
-
-        <SectionCard title="Delivery address">
-          <p className="text-sm">
-            {[order.shippingAddress["fullName"], order.shippingAddress["addressLine1"], order.shippingAddress["addressLine2"], order.shippingAddress["city"], order.shippingAddress["state"], order.shippingAddress["pincode"], order.shippingAddress["phone"]].filter(Boolean).join(", ")}
-          </p>
-          {order.buyer ? <p className="mt-1 text-sm text-muted-foreground">Ordered by {order.buyer.name || order.buyer.email} ({order.buyer.email})</p> : null}
-        </SectionCard>
+        }
+      />
+      <PageSection>
+        <B2bPlanNotice />
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid min-w-0 gap-4">
+            {editable ? <SalesOrderEditor order={order} /> : <Summary order={order} />}
+            {order.stage !== "po_submitted" ? <Payments order={order} /> : null}
+            {order.claims.length > 0 ? <Claims order={order} /> : null}
+          </div>
+          <div className="grid min-w-0 gap-4">
+            <SectionCard title="Delivery address">
+              <address className="text-sm not-italic">
+                <span className="block font-medium">{[order.shippingAddress["companyName"], order.shippingAddress["fullName"]].filter(Boolean).join(" · ")}</span>
+                <span className="block">{[order.shippingAddress["addressLine1"], order.shippingAddress["addressLine2"]].filter(Boolean).join(", ")}</span>
+                <span className="block">{[order.shippingAddress["city"], order.shippingAddress["state"], order.shippingAddress["pincode"]].filter(Boolean).join(", ")}</span>
+                <span className="block">{order.shippingAddress["phone"]}</span>
+              </address>
+              {order.buyer ? <p className="mt-2 text-sm break-words text-muted-foreground">Ordered by {order.buyer.name || order.buyer.email} ({order.buyer.email})</p> : null}
+            </SectionCard>
+            <Conversation order={order} />
+          </div>
+        </div>
       </PageSection>
     </PageContainer>
   );
@@ -260,11 +268,9 @@ function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
           <TableHeader>
             <TableRow>
               <TableHead>Item</TableHead>
-              <TableHead className="text-right">Asked</TableHead>
-              <TableHead className="text-right">In stock</TableHead>
+              <TableHead className="text-right">Asked / stock</TableHead>
               <TableHead>Quantity</TableHead>
               <TableHead>Unit price</TableHead>
-              <TableHead>Reason for price change</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -275,12 +281,14 @@ function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
               const short = l.stock !== null && (toCount(draft.quantity) ?? 0) > l.stock;
               return (
                 <TableRow key={l.id}>
-                  <TableCell>{name}<span className="block text-xs text-muted-foreground">{l.sku} · list {m(l.listUnitPrice)}</span></TableCell>
-                  <TableCell className="text-right tabular-nums">{l.requestedQty}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${short ? "font-semibold text-destructive" : ""}`}>{l.stock ?? "Not tracked"}</TableCell>
-                  <TableCell><Input aria-label={`Quantity of ${name}`} inputMode="numeric" className="w-24" value={draft.quantity} onChange={(e) => update(l.id, { quantity: e.target.value })} /></TableCell>
-                  <TableCell><Input aria-label={`Unit price of ${name}`} inputMode="decimal" className="w-28" value={draft.unitPrice} onChange={(e) => update(l.id, { unitPrice: e.target.value })} /></TableCell>
-                  <TableCell><Input aria-label={`Reason for the price of ${name}`} value={draft.priceReason} disabled={!changed} onChange={(e) => update(l.id, { priceReason: e.target.value })} /></TableCell>
+                  <TableCell className="w-full max-w-0 min-w-40">
+                    <span className="block truncate" title={name}>{name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{l.sku} · list {m(l.listUnitPrice)}</span>
+                    {changed ? <Input aria-label={`Reason for the price of ${name}`} placeholder="Reason for the new price" className="mt-1" value={draft.priceReason} onChange={(e) => update(l.id, { priceReason: e.target.value })} /> : null}
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap tabular-nums">{l.requestedQty} / <span className={short ? "font-semibold text-destructive" : "text-muted-foreground"}>{l.stock ?? "not tracked"}</span></TableCell>
+                  <TableCell><Input aria-label={`Quantity of ${name}`} inputMode="numeric" className="w-20" value={draft.quantity} onChange={(e) => update(l.id, { quantity: e.target.value })} /></TableCell>
+                  <TableCell><Input aria-label={`Unit price of ${name}`} inputMode="decimal" className="w-24" value={draft.unitPrice} onChange={(e) => update(l.id, { unitPrice: e.target.value })} /></TableCell>
                 </TableRow>
               );
             })}
@@ -289,7 +297,7 @@ function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
       </SectionCard>
 
       <SectionCard title="Charges and payment">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <LabeledInput label="Shipping" inputMode="decimal" value={shipping} onChange={(v) => { setShipping(v); setPreview(null); }} />
           <LabeledInput label="Packaging" inputMode="decimal" value={packaging} onChange={(v) => { setPackaging(v); setPreview(null); }} />
           <LabeledInput label="Other charge" inputMode="decimal" value={other} onChange={(v) => { setOther(v); setPreview(null); }} />
@@ -502,6 +510,57 @@ function Claims({ order }: { order: B2bOrderDetail }) {
           </li>
         ))}
       </ul>
+    </SectionCard>
+  );
+}
+
+const AUTHOR = { merchant: "You", buyer: "Buyer" } as const;
+const KIND_LABEL = { message: "", change: "asked for a change", note: "added a note", decline: "declined", cancel: "cancelled the order" } as const;
+
+/** Everything said on this order, oldest first, with a reply that reaches the buyer by email. */
+function Conversation({ order }: { order: B2bOrderDetail }) {
+  const { can } = useAccess();
+  const refresh = useRefresh();
+  const [body, setBody] = useState("");
+  const send = useMutation({
+    mutationFn: () => client.admin.b2b.orders.message({ id: order.id, body }),
+    onSuccess: () => {
+      setBody("");
+      refresh("Message sent to the buyer");
+    },
+    onError,
+  });
+  return (
+    <SectionCard title="Conversation" description="The buyer sees this on their order and is emailed when you write.">
+      {order.messages.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No messages yet.</p>
+      ) : (
+        <ol className="space-y-3 border-l border-border pl-3">
+          {order.messages.map((msg) => (
+            <li key={msg.id} className="text-sm">
+              <p className="text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">{msg.author === "buyer" ? msg.authorName || AUTHOR.buyer : msg.authorName || AUTHOR.merchant}</span> {KIND_LABEL[msg.kind]} ·{" "}
+                <time dateTime={msg.createdAt}>{new Date(msg.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</time>
+              </p>
+              <p className="break-words whitespace-pre-wrap">{msg.body}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+      {can("orders.write") ? (
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send.mutate();
+          }}
+        >
+          <Textarea aria-label="Message to the buyer" placeholder="Write to the buyer" rows={2} maxLength={2000} required value={body} onChange={(e) => setBody(e.target.value)} />
+          <div className="flex justify-end">
+            <Button type="submit" size="sm" disabled={send.isPending || !body.trim()}>{send.isPending ? "Sending..." : "Send message"}</Button>
+          </div>
+        </form>
+      ) : null}
     </SectionCard>
   );
 }
