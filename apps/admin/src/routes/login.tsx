@@ -29,7 +29,11 @@ export const Route = createFileRoute("/login")({
     const returnTo = safeReturnTo(s.returnTo);
     return { ...(returnTo ? { returnTo } : {}), ...(typeof s.store === "string" ? { store: s.store } : {}) };
   },
-  pendingComponent: () => <AuthCardSkeleton />,
+  pendingComponent: () => (
+    <div data-theme="dark" className="auth-dark grid min-h-dvh place-items-center p-4">
+      <AuthCardSkeleton />
+    </div>
+  ),
   beforeLoad: async ({ context, search }) => {
     const me = await context.queryClient.fetchQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 0 }).catch(() => null);
     if (me) {

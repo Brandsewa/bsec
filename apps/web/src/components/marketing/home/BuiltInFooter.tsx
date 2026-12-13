@@ -24,7 +24,7 @@ function FootCol({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** The built-in footer. The signup page is a client component, so it uses this one directly. */
+/** The built-in footer, used until one is published under Storefront > Pages > Footer. */
 export function BuiltInFooter() {
   const nav = useContext(SiteNavContext);
   return (
