@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Agent:** claude
-- **Branch:** `feat/android-app`  (not merged yet)
+- **Branch:** `feat/android-app` (merged in #414, 36455a40)
 - **Area:** mobile (new), admin, domain, contracts, web API, CI, docs
 - **Type:** feature
 - **Supersedes:** none

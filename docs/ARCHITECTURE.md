@@ -431,7 +431,7 @@ Checkout: a signed-in shopper's saved addresses (default first) are offered as c
 
 **Phone app (ADR-063).** `apps/admin` is installable (`public/manifest.webmanifest`, `sw.js`, `components/mobile/`). Alerts: API `admin.notifications.push*`, queue `notification.push_test`; the `notification.dispatch` job pushes users who got a new inbox row (`packages/domain/src/notifications/push.ts`). Env `PUSH_VAPID_*` on web and worker.
 
-**Android app (ADR-064).** `apps/mobile` (`android/`: `MainActivity` creates the `orders` channel and its sound, `BsecNativePlugin` does Google sign-in) loads `admin.<root>`. In the admin, `lib/native.ts` handles the app's alerts (`admin.notifications.pushRegisterApp`, token stored as `fcm:<token>`); the server sends with `notifications/fcm.ts`. Env `FCM_SERVICE_ACCOUNT` on web and worker. APK built by `.github/workflows/android.yml`; setup in `apps/mobile/README.md`.
+**Android app (ADR-064).** `apps/mobile` (`android/`: `MainActivity` creates the `orders` channel and its sound, `BsecNativePlugin` does Google sign-in) loads `admin.<root>`. In the admin, `lib/native.ts` handles the app's alerts (`admin.notifications.pushRegisterApp`, token stored as `fcm:<token>`); the server sends with `notifications/fcm.ts`. Env `FCM_SERVICE_ACCOUNT` on web and worker. APK built by `.github/workflows/android.yml`; setup in `apps/mobile/README.md`; full setup and upgrade reference in `docs/MOBILE-APP.md`.
 
 **Mobile app settings (ADR-064).** Super Admin `/mobile-apps` edits `platform_app_settings` (`platform/app-settings.ts`, `mobileApps.*`); `apps/mobile/scripts/apply-settings.mjs` reads `GET /api/app-config/android` during the APK build.
 

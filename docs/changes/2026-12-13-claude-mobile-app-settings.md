@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Agent:** claude
-- **Branch:** `feat/app-settings`  (not merged yet)
+- **Branch:** `feat/app-settings` (merged in #417, 211d0747)
 - **Area:** db, domain, contracts, platform API, web API, superadmin, mobile, CI
 - **Type:** feature
 - **Supersedes:** none

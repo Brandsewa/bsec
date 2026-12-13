@@ -5,7 +5,6 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 ## In flight
 
 - Claude · `feat/b2b-storefront-and-credit` · trade prices on the storefront, credit, statements, schemes, reminders, Tally export (docs/changes/2026-12-13-claude-b2b-storefront-and-later.md) · 2026-12-13
-- Claude · `feat/app-settings` · Super Admin settings for the mobile apps (docs/adr/064-android-app-shell.md) · 2026-12-13
 - Claude · `feat/agent-readiness` · agent readiness: audit script, real 404s, Google product feed, AI signals (docs/AGENT-READINESS-PLAN.md) · 2026-12-12
 - Claude · `feat/simple-trial-billing` · simple trial then plan, 7-day grace then pause, store address at signup, three-plan page (supersedes the intro offer) · 2026-12-12
 - Claude · `feat/page-builder-fixes` · page builder: Image Carousel widget, heading formatting, multi card typography, image fields, trust strip alignment, save/publish loading, preview tab reuse · 2026-12-11
@@ -428,6 +427,7 @@ Cached "not found" never cleared after a draft product was published; Add to Car
 - Load, noisy-neighbour and capacity tests, second restore drill, security penetration test: deferred.
 
 ### Decisions on record
+- Mobile app (owner, 2026-12-13): Android only for now; the native iPhone app is parked (`docs/MOBILE-APP.md` section 9).
 - Razorpay, Shiprocket and Resend keys, Sentry and uptime accounts: set up at the very end (2026-09-29).
 - Payment gateways (owner, 2026-10-08): Razorpay and Stripe only, test mode only. Super Admin enables a gateway for the platform and separately allows live mode; each store then connects its own keys and activates it (`docs/ADMIN-IMPROVEMENTS-PLAN.md` 6.4). PayPal, shipping, live keys and online checkout wiring are still deferred.
 - Multi-market (owner, 2026-10-28, `docs/MULTIMARKET-PLAN.md`, ADR-040): PayPal joins Razorpay and Stripe (sandbox only; Brand Sewa billing of global merchants by PayPal in USD, Indian merchants stay on Razorpay in INR); manual exchange rates; merchant-entered taxes; duties not collected; subfolder markets only; market limits are extra markets on top of the base (Starter 1, Growth 2, Enterprise 5); merchant is seller of record and uses their own gateway accounts; first pilot is the Indian store selling abroad; built and verified one phase at a time.
