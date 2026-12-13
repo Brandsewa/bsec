@@ -70,6 +70,7 @@ export const QUEUES = [
   { name: "backup.check", options: { retryLimit: 1, retryBackoff: true, retryDelay: 30 } },
   // B2B buyer emails (ADR-062)
   { name: "b2b.email", options: { retryLimit: 5, retryBackoff: true, retryDelay: 10 } },
+  { name: "b2b.reminder_sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 60 } },
 ] as const;
 
 export type QueueName = (typeof QUEUES)[number]["name"];
