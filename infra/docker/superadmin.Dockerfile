@@ -28,4 +28,6 @@ FROM nginxinc/nginx-unprivileged:1.29-alpine AS runtime
 COPY infra/docker/superadmin.nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/superadmin/dist /usr/share/nginx/html
 EXPOSE 8080
-HEALTHCHECK --interval=15s --timeout=5s --retries=3 CMD wget -qO- http://127.0.0.1:8080/health >/dev/null || exit 1
+# Traefik sends no traffic until the first probe passes, and Coolify drops the old container a few seconds after
+# starting the new one, so probe every second while starting.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --start-interval=1s --retries=3 CMD wget -qO- http://127.0.0.1:8080/health >/dev/null || exit 1

@@ -204,7 +204,8 @@ Notes:
 - `priority=1` keeps the wildcard below the explicit routers, so `admin.`, `platform.`, `superadmin.` and `media.` keep going to their own applications.
 - HTTPS for the wildcard is terminated by Cloudflare (proxied record); the origin serves the default certificate, so Cloudflare SSL mode must stay "Full".
 - Because the labels are manual, **changing bsec-web's domains in Coolify does not update them**: edit the labels by hand.
-- While the admin, platform or superadmin container restarts, the wildcard also catches its host and the web app answers with its "Opening Soon" page instead of a 503. That is expected for the duration of a deploy.
+- While the admin, platform or superadmin container has no healthy instance, the wildcard also catches its host and the web app answers for it ("Store Not Found" or "Opening Soon") instead of a 503.
+- During a deploy Coolify removes the old container a few seconds after starting the new one, and Traefik sends nothing to a container until Docker reports it healthy. The app images therefore probe every second while starting (`--start-interval=1s`, needs Docker Engine 25 or later). Keep that flag when changing a `HEALTHCHECK`.
 - `media.bcom.si` is the public address of the R2 images bucket, so `media` can never be a store slug.
 - The platform's own site (`bcom.si`, `www.bcom.si`, or `MARKETING_HOST`) is served by the same application but is recognised by the layout and middleware (`apps/web/src/server/hosts.ts`) and never gets the store gate, header or footer.
 
