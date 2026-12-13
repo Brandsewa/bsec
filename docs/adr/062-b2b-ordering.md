@@ -14,6 +14,9 @@ Merchants sell to other businesses. The buyer sends a purchase order at their ow
 7. **Added 2026-12-13:** credit limit and overdue hold are checked on the server when a sales order is accepted; statements are computed from orders, payments and claims, never stored as a second balance.
 6. Permissions reuse existing ones: `customers.*` for companies, `products.*` for price lists, `orders.*` (and `orders.refund`) for deals, `checkout.manage` for settings.
 
+8. **Added 2026-12-13:** B2B is included from the Growth plan and above (`plans.features.b2b`), enforced in the domain services. A lower plan keeps its data, can read and delete it and finish orders already placed, and takes no new trade business; its trade buyers are ordinary shoppers.
+9. **Added 2026-12-13:** the buyer can confirm receipt once the whole order is dispatched; that also marks it delivered. A trade buyer's listing filter and price sort use their own prices.
+
 ## Consequences
 - Freight, packing and other charges are stored separately on the deal and added together as the order's shipping amount, so they are taxed with the goods' highest rate and print as shipping on the invoice.
 - Prices follow the store's tax mode; a list cannot be tax-exclusive on its own.

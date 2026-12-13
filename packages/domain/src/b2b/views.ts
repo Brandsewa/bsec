@@ -13,6 +13,12 @@ export function termsText(o: { advancePercent: number; balanceDue: string; balan
   return `${o.advancePercent}% in advance, ${100 - o.advancePercent}% ${when}`;
 }
 
+/**
+ * The buyer may say the goods arrived once everything has left: the order is fully dispatched, or the store already marked
+ * it delivered. A part-dispatched order waits, so a confirmation never marks unsent goods as delivered.
+ */
+export const canConfirmReceipt = (receivedAt: Date | null, orderStatus: string | null) => !receivedAt && (orderStatus === "fulfilled" || orderStatus === "delivered");
+
 export const isExpired = (o: B2bOrderRow, hasMoney: boolean, now = new Date()) => o.status === "so_sent" && !hasMoney && o.validUntil !== null && o.validUntil < now;
 
 export async function orderRow(tx: Tx, tenantId: string, id: string, lock = false): Promise<B2bOrderRow> {
@@ -92,6 +98,8 @@ export async function buildOrderView(tx: Tx, tenantId: string, order: B2bOrderRo
     createdAt: order.createdAt.toISOString(),
     money,
     balanceDueOn: due?.toISOString() ?? null,
+    receivedAt: order.receivedAt?.toISOString() ?? null,
+    canConfirmReceipt: order.status === "placed" && canConfirmReceipt(order.receivedAt, delivery?.orderStatus ?? null),
     overdue: Boolean(due && money.owed - money.openClaim > 0 && istDay(due) < istDay(new Date())),
     documents,
     // Prices include GST when the total is just goods plus charges.

@@ -30,6 +30,9 @@ export const B2bSettingsSchema = z.object({
   validityDays: z.number().int().min(1).max(180),
 });
 export type B2bSettingsData = z.infer<typeof B2bSettingsSchema>;
+/** `planIncluded` is false on a plan without B2B (it starts at Growth): the data stays, new trade business is refused. */
+export const B2bSettingsView = B2bSettingsSchema.extend({ planIncluded: z.boolean() });
+export type B2bSettingsViewData = z.infer<typeof B2bSettingsView>;
 
 export const B2bAddressSchema = z.object({
   fullName: z.string().trim().min(1).max(120),
@@ -172,6 +175,8 @@ export interface B2bOrderDetail {
   createdAt: string;
   money: { grandTotal: number; deducted: number; payable: number; verified: number; submitted: number; owed: number; refundDue: number; openClaim: number; advanceAmount: number; dueNow: number; dispatchNeeds: number };
   balanceDueOn: string | null;
+  /** When the buyer confirmed the goods arrived, if they did. */
+  receivedAt: string | null;
   overdue: boolean;
   delivery: { orderNumber: string; fulfillmentStatus: string; deliveredAt: string | null; carrier: string | null; awb: string | null; trackingUrl: string | null } | null;
   payments: Array<{ id: string; amount: number; method: string; status: string; reference: string | null; shortReason: string | null; shortNote: string | null; submittedBy: string; rejectReason: string | null; createdAt: string }>;
@@ -204,8 +209,8 @@ const route = (method: "GET" | "POST" | "DELETE", path: `/${string}`) => oc.rout
 
 export const b2bAdminContract = {
   settings: {
-    get: route("GET", "/admin/b2b/settings").output(B2bSettingsSchema),
-    save: route("POST", "/admin/b2b/settings").input(B2bSettingsSchema).output(B2bSettingsSchema),
+    get: route("GET", "/admin/b2b/settings").output(B2bSettingsView),
+    save: route("POST", "/admin/b2b/settings").input(B2bSettingsSchema).output(B2bSettingsView),
   },
   priceLists: {
     list: route("GET", "/admin/b2b/price-lists").output(z.custom<B2bPriceList[]>()),

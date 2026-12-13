@@ -32,6 +32,7 @@ import { fromMinor, LabeledInput, StageBadge, toCount, toMinor } from "../../../
 import { money } from "../../../components/order-parts.tsx";
 import { useAccess } from "../../../lib/use-can.ts";
 import { errorMessage } from "../../../lib/errors.ts";
+import { B2bPlanNotice, useB2bPlanIncluded } from "../../../components/b2b/plan-notice.tsx";
 import { client, orpc } from "../../../lib/orpc.ts";
 
 export const Route = createFileRoute("/_store/b2b/orders_/$id")({
@@ -78,7 +79,8 @@ function B2bOrderPage() {
 
 function OrderView({ order }: { order: B2bOrderDetail }) {
   const { can } = useAccess();
-  const editable = can("orders.write") && ["po_submitted", "so_sent", "change_requested", "expired"].includes(order.stage) && order.money.verified === 0 && order.money.submitted === 0;
+  const included = useB2bPlanIncluded();
+  const editable = included && can("orders.write") && ["po_submitted", "so_sent", "change_requested", "expired"].includes(order.stage) && order.money.verified === 0 && order.money.submitted === 0;
   return (
     <PageContainer>
       <PageHeader
@@ -86,9 +88,11 @@ function OrderView({ order }: { order: B2bOrderDetail }) {
         description={`${order.company.name}${order.company.gstin ? ` · GSTIN ${order.company.gstin}` : ""}${order.buyerPoNumber ? ` · Buyer PO ${order.buyerPoNumber}` : ""}`}
       />
       <PageSection>
+        <B2bPlanNotice />
         <div className="flex flex-wrap items-center gap-2">
           <StageBadge stage={order.stage} />
           {order.overdue ? <Badge variant="destructive">Overdue</Badge> : null}
+          {order.receivedAt ? <Badge variant="success">Buyer confirmed receipt {when(order.receivedAt)}</Badge> : null}
           {order.validUntil && order.stage === "so_sent" ? <span className="text-sm text-muted-foreground">Valid until {when(order.validUntil)}</span> : null}
           {order.orderId ? (
             <Button variant="outline" size="sm" render={<Link to="/orders/$orderId" params={{ orderId: order.orderId }} />}>

@@ -2253,6 +2253,10 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       case "b2b.orders.recordPayment":
       case "b2b.orders.decideClaim": {
         const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        // B2B needs a plan that includes it. The store has no subscription for the rest of the suite, so this one is removed again.
+        const [growth] = await dbPlatform.db.select({ id: schema.plans.id }).from(schema.plans).where(eq(schema.plans.code, "growth"));
+        const [subscription] = await dbPlatform.db.insert(schema.subscriptions).values({ tenantId: ctx.tenantId, planId: growth!.id, status: "active" }).returning({ id: schema.subscriptions.id });
+        try {
         const address = { fullName: "Iso Traders", phone: "+919876543210", addressLine1: "1 Road", city: "Pune", state: "Maharashtra", pincode: "411001", country: "IN" };
         const fx = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
           const tenantId = ctx.tenantId;
@@ -2336,6 +2340,9 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
           case "b2b.orders.decideClaim": return await decideB2bClaim(rt, ctx, { claimId: fx.claimId, decision: "rejected", note: "Checked" });
         }
         throw new Error(`Unhandled b2b proc: ${procPath}`);
+        } finally {
+          await dbPlatform.db.delete(schema.subscriptions).where(eq(schema.subscriptions.id, subscription!.id));
+        }
       }
 
       // --- Quotes ---

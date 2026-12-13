@@ -1,4 +1,5 @@
 import { must } from "./common.ts";
+import { assertB2bPlan } from "./entitlement.ts";
 import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { assertPermission, type TenantContext } from "../context.ts";
@@ -62,6 +63,7 @@ export interface SavePriceListInput {
 
 export async function savePriceList(rt: Runtime, ctx: TenantContext, input: SavePriceListInput): Promise<{ id: string }> {
   assertPermission(ctx, "products.write");
+  await assertB2bPlan(dbOf(rt), ctx.tenantId);
   const name = input.name.trim();
   if (!name) throw bad("Give the price list a name");
   if (!Number.isInteger(input.adjustmentBps) || input.adjustmentBps < -10_000 || input.adjustmentBps > 100_000) throw bad("The percentage is out of range");
@@ -230,6 +232,7 @@ async function writeItem(tx: Tx, tenantId: string, priceListId: string, i: Price
 
 export async function savePriceListItems(rt: Runtime, ctx: TenantContext, input: { id: string; items: PriceListItemInput[] }): Promise<{ saved: number }> {
   assertPermission(ctx, "products.write");
+  await assertB2bPlan(dbOf(rt), ctx.tenantId);
   if (input.items.length > 2000) throw bad("Save at most 2,000 rows at a time");
   for (const i of input.items) {
     const problem = itemProblem(i);
@@ -261,6 +264,7 @@ export interface PriceImportRow {
 /** Matches rows by SKU. With `apply: false` nothing is written: the merchant sees what would happen first. */
 export async function importPriceList(rt: Runtime, ctx: TenantContext, input: { id: string; rows: PriceImportRow[]; apply: boolean }) {
   assertPermission(ctx, "products.write");
+  await assertB2bPlan(dbOf(rt), ctx.tenantId);
   if (input.rows.length > 5000) throw bad("Import at most 5,000 rows at a time");
   const result = await withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
     const [list] = await tx.select({ id: schema.priceLists.id }).from(schema.priceLists).where(and(eq(schema.priceLists.tenantId, ctx.tenantId), eq(schema.priceLists.id, input.id))).limit(1);

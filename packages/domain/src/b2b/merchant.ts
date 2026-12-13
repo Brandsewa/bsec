@@ -1,4 +1,5 @@
 import { must } from "./common.ts";
+import { assertB2bPlan } from "./entitlement.ts";
 import { getReturnPhotoUrls } from "../orders/return-photos.ts";
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
@@ -145,6 +146,7 @@ async function totals(rt: Runtime, ctx: TenantContext, input: SalesOrderInput) {
 
 export async function previewSalesOrder(rt: Runtime, ctx: TenantContext, input: SalesOrderInput) {
   assertPermission(ctx, "orders.write");
+  await assertB2bPlan(dbOf(rt), ctx.tenantId);
   checkSalesOrder(input);
   const t = await totals(rt, ctx, input);
   return { subtotal: t.subtotal, taxTotal: t.taxTotal, grandTotal: t.grandTotal };
@@ -153,6 +155,7 @@ export async function previewSalesOrder(rt: Runtime, ctx: TenantContext, input: 
 /** Sends (or re-sends) the sales order: the buyer may accept only this newest version. */
 export async function sendSalesOrder(rt: Runtime, ctx: TenantContext, input: SalesOrderInput) {
   assertPermission(ctx, "orders.write");
+  await assertB2bPlan(dbOf(rt), ctx.tenantId);
   checkSalesOrder(input);
   const t = await totals(rt, ctx, input);
   if (t.grandTotal <= 0) throw bad("The total must be more than zero");

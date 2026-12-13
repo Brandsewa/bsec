@@ -215,7 +215,7 @@ The existing Quotes and price-on-request features stay as they are; they serve p
 | D5 | Gateway in the first release | Razorpay only, test mode until you enable live |
 | D6 | Can the buyer counter a price? | No; "ask for a change" with a note, and the merchant resends |
 | D7 | Retail and wholesale in one store? | Yes |
-| D8 | Which bsec plans include B2B? | Your call |
+| D8 | Which bsec plans include B2B? | Growth and above (owner, 2026-12-13) |
 
 ## 7. For a CA
 
@@ -251,13 +251,13 @@ Asked by the owner after testing: the order sheet lists names only, so picking v
 3. Cart: the cart is priced from the list, discounts are off, and quantity rules are enforced. A short form (PO number, note, address) turns the cart into a purchase order through the existing service.
 4. Retail checkout refuses a trade buyer on the server.
 
-**Limits of a first version:** price filter and price sorting stay on public prices; non-base markets are excluded.
+**Limits of a first version:** non-base markets are excluded. (Price filter and sorting use the buyer's prices since 2026-12-13.)
 
 **Acceptance**
 - A guest never receives a trade price on any page or API, checked with two buyers on different lists and a guest in the same cache lifetime.
 - A buyer cannot complete retail checkout.
 - Product page script stays within its budget.
 
-**Built as recommended** (no retail buying from the same sign-in), without the struck-through public price or the step and slab hints on the product page; those show in the cart and the order sheet.
+**Built as recommended** (no retail buying from the same sign-in). The struck-through public price and the minimum, step and slabs on the product page were added on 2026-12-13.
 
 **Decision taken:** may a trade buyer also buy at retail from the same sign-in? No. A trade buyer is always in trade mode; personal shopping uses another account.

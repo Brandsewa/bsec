@@ -8,6 +8,7 @@ import { useDebouncedValue } from "../../../components/data-table/use-table-stat
 import { Pager, StageBadge } from "../../../components/b2b/b2b-parts.tsx";
 import { money } from "../../../components/order-parts.tsx";
 import { useStoreCurrency } from "../../../lib/use-store-currency.ts";
+import { B2bPlanNotice } from "../../../components/b2b/plan-notice.tsx";
 import { errorMessage } from "../../../lib/errors.ts";
 import { orpc, type client } from "../../../lib/orpc.ts";
 
@@ -71,6 +72,7 @@ function B2bOrdersPage() {
     <PageContainer>
       <PageHeader title="B2B orders" description="Purchase orders from your trade buyers, from request to payment." />
       <PageSection>
+        <B2bPlanNotice />
         <ScrollTabs tabs={TABS} value={tab} onChange={(v) => go({ tab: v as Tab })} />
         <Input type="search" aria-label="Search B2B orders" placeholder="Search by order number, company or PO number" value={text} onChange={(e) => setText(e.target.value)} className="max-w-sm" />
         <DataTable

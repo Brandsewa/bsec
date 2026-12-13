@@ -81,6 +81,8 @@ export default async function TradeOrderPage({ params }: { params: Promise<{ id:
         {order.balanceDueOn && order.money.owed > 0 ? <p className="mt-2 text-right text-sm">{order.overdue ? "Overdue since" : "Balance due"} {date(order.balanceDueOn)}</p> : null}
       </section>
 
+      {order.receivedAt ? <p className="text-sm">You confirmed receipt on {date(order.receivedAt)}.</p> : null}
+
       {order.delivery && (order.delivery.awb || order.delivery.deliveredAt) ? (
         <p className="text-sm">
           {order.delivery.deliveredAt ? `Delivered ${date(order.delivery.deliveredAt)}. ` : "On its way. "}
@@ -145,6 +147,7 @@ export default async function TradeOrderPage({ params }: { params: Promise<{ id:
         allowBank={order.allowBankTransfer}
         bankDetails={order.bankDetails}
         canClaim={order.canClaim}
+        canConfirmReceipt={order.canConfirmReceipt}
         claimable={order.claimable}
       />
     </div>

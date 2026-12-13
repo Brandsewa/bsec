@@ -7,6 +7,7 @@ import { Button, Checkbox, EmptyState, Field, FieldLabel, FormSkeleton, PageSkel
 import type { B2bBalanceDue, B2bSettingsData } from "@bs/contracts";
 import { LabeledInput, toCount } from "../../../components/b2b/b2b-parts.tsx";
 import { SettingsCard, SettingsPageFrame, useUnsavedGuard } from "../../../components/settings/settings-page.tsx";
+import { B2bPlanNotice } from "../../../components/b2b/plan-notice.tsx";
 import { orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 
@@ -35,6 +36,13 @@ function B2bSettingsPage() {
         <SettingsCard>
           <EmptyState icon={AlertTriangle} title="Could not load B2B settings" description={errorMessage(query.error)} action={<Button onClick={() => void query.refetch()}>Try again</Button>} />
         </SettingsCard>
+      </SettingsPageFrame>
+    );
+  }
+  if (!query.data.planIncluded) {
+    return (
+      <SettingsPageFrame title={TITLE} description={DESCRIPTION}>
+        <B2bPlanNotice />
       </SettingsPageFrame>
     );
   }

@@ -5,6 +5,7 @@ import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
 import { escapeLikePattern } from "../media-services.ts";
 import { validateGstin } from "../orders/gst-validation.ts";
+import { assertB2bPlan, b2bPlanIncluded } from "./entitlement.ts";
 import { audit, bad, dbOf, emailBuyer, notFound, type Tx } from "./common.ts";
 import { readB2bSettings } from "./settings.ts";
 
@@ -110,6 +111,7 @@ export async function getCompany(rt: Runtime, ctx: TenantContext, input: { id: s
 
 export async function saveCompany(rt: Runtime, ctx: TenantContext, input: SaveCompanyInput): Promise<{ id: string }> {
   assertPermission(ctx, "customers.write");
+  await assertB2bPlan(dbOf(rt), ctx.tenantId);
   const name = input.name.trim();
   if (!name) throw bad("Enter the company name");
   const gstin = input.gstin?.trim().toUpperCase() || null;
@@ -168,6 +170,7 @@ export async function deleteCompany(rt: Runtime, ctx: TenantContext, input: { id
 /** Adds a buyer to a company, creating the customer account if needed, and emails the sign-in instructions. */
 export async function addContact(rt: Runtime, ctx: TenantContext, input: { companyId: string; email: string; name: string }): Promise<{ ok: true }> {
   assertPermission(ctx, "customers.write");
+  await assertB2bPlan(dbOf(rt), ctx.tenantId);
   const email = input.email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad("Enter a valid email address");
   const companyName = await withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
@@ -208,7 +211,8 @@ export async function removeContact(rt: Runtime, ctx: TenantContext, input: { id
 }
 
 /**
- * Who may see trade prices: a verified customer who is a contact of an active company, in a store with B2B switched on.
+ * Who may see trade prices: a verified customer who is a contact of an active company, in a store with B2B switched on
+ * whose plan includes it.
  * An unverified address proves nothing, so it never unlocks prices or credit (plan section 3.5).
  */
 export async function findBuyer(tx: Tx, tenantId: string, customerId: string) {
@@ -220,7 +224,7 @@ export async function findBuyer(tx: Tx, tenantId: string, customerId: string) {
     .where(and(eq(schema.b2bContacts.tenantId, tenantId), eq(schema.b2bContacts.customerId, customerId)))
     .limit(1);
   if (!row || row.company.status !== "active" || row.status !== "active" || !(row.emailVerified || row.phoneVerified)) return null;
-  if (!(await readB2bSettings(tx, tenantId)).enabled) return null;
+  if (!(await readB2bSettings(tx, tenantId)).enabled || !(await b2bPlanIncluded(tx, tenantId))) return null;
   return { customerId, company: row.company, email: String(row.email), phone: row.phone ?? "", name: row.name };
 }
 

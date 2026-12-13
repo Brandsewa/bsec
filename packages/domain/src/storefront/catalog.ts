@@ -6,7 +6,7 @@ import type { TenantContext } from "../context.ts";
 import { isFeatureEnabled } from "../features.ts";
 import { publicMediaUrl } from "../media/storage.ts";
 import type { RichDescriptionValue } from "../rich-description.ts";
-import { loadPriceBook } from "../b2b/pricing.ts";
+import { schemeText, loadPriceBook } from "../b2b/pricing.ts";
 import { getScopedMarketId, getScopedPriceList, getScopedPriceRegion, withMarketScope } from "../markets/scope.ts";
 import { loadStatePriceMap } from "../apps/state-pricing.ts";
 import { isNonBaseMarket, loadMarketPriceMap } from "../markets/lookup.ts";
@@ -159,6 +159,20 @@ export interface StorefrontVariant {
   availableQuantity?: number | undefined;
   createdAt: string;
   updatedAt: string;
+  trade?: StorefrontTradeTerms | undefined;
+}
+
+/** What a trade buyer is told about one variant. Present only under a trade price list's own cache key (ADR-062). */
+export interface StorefrontTradeTerms {
+  /** What a shopper without a trade account pays, shown struck through. */
+  publicPrice: number;
+  minQty: number;
+  /** Case size: quantities go up from the minimum in this step. */
+  step: number;
+  /** Quantity slabs: from `minQty` units, each costs `unitPrice`. */
+  breaks: Array<{ minQty: number; unitPrice: number }>;
+  /** A free-goods scheme in words, or null. */
+  scheme: string | null;
 }
 
 export interface StorefrontProductDetail {
@@ -445,7 +459,9 @@ export async function getStorefrontProduct(
       const inv = inventoryByVariant[v.id];
       const stockStatus = variantStockStatus(v, inv);
 
+      const terms = trade(v);
       return {
+        ...(terms ? { trade: { publicPrice: Number(v.price), minQty: terms.minQty, step: terms.step, breaks: terms.breaks, scheme: schemeText(terms.scheme) } } : {}),
         id: v.id,
         productId: v.productId,
         sku: v.sku,
@@ -634,6 +650,42 @@ export async function getStorefrontCollection(
 }
 
 type ListingTx = Parameters<Parameters<typeof withTenant>[2]>[0];
+
+/** A trade buyer's unit prices per listed product, one per variant they can buy. Null for everyone else. */
+type TradePrices = Map<string, number[]> | null;
+
+/**
+ * The price filter, price slider and price sort must go by what this buyer pays, and a price list cannot be expressed in
+ * the listing query, so its prices are worked out here (at quantity 1, as on the cards) and handed to the query. Only runs
+ * for a signed-in trade buyer, and only under their price list's own cache key (ADR-062).
+ */
+async function loadTradePrices(tx: ListingTx, tenantId: string): Promise<TradePrices> {
+  const priceList = await getScopedPriceList(tx);
+  if (!priceList) return null;
+  const rows = await tx
+    .select({ id: schema.variants.id, productId: schema.variants.productId, price: schema.variants.price, kind: schema.products.kind })
+    .from(schema.variants)
+    .innerJoin(schema.products, and(eq(schema.products.tenantId, schema.variants.tenantId), eq(schema.products.id, schema.variants.productId)))
+    .where(and(eq(schema.variants.tenantId, tenantId), inArray(schema.products.status, [...LISTED_PRODUCT_STATUSES]), isNull(schema.products.deletedAt)));
+  const book = await loadPriceBook(tx, tenantId, priceList, rows.filter((r) => r.kind !== "digital").map((r) => r.id));
+  const prices = new Map<string, number[]>();
+  for (const r of rows) {
+    // Digital goods keep their retail price for a trade buyer.
+    const trade = r.kind === "digital" ? null : book.price(r.id, Number(r.price), 1);
+    if (trade?.hidden) continue;
+    prices.set(r.productId, [...(prices.get(r.productId) ?? []), trade?.unitPrice ?? Number(r.price)]);
+  }
+  return prices;
+}
+
+const isPriceSort = (sort: string | null | undefined) => sort === "price_asc" || sort === "price_desc";
+
+/** Orders products by the lowest price each has for this buyer. */
+function tradePriceOrder(prices: NonNullable<TradePrices>, direction: "asc" | "desc"): SQL {
+  const ranked = [...prices].map(([id, list]) => ({ id, lowest: Math.min(...list) })).sort((a, b) => a.lowest - b.lowest).map((p) => p.id);
+  const position = sql`array_position(${sql.param(ranked)}::uuid[], ${schema.products.id})`;
+  return direction === "asc" ? sql`${position} asc` : sql`${position} desc nulls last`;
+}
 /** What the product listing needs from a collection, or from a category dressed as one (see getStorefrontCategory). */
 type ListingSource = Pick<typeof schema.collections.$inferSelect, "id" | "type" | "rules" | "match" | "sortOrder">;
 
@@ -716,6 +768,10 @@ async function listCollectionProducts(
       }
     }
 
+    // Worked out only when a price filter, price sort or price slider is in play.
+    const usesPrice = priceMin !== undefined || priceMax !== undefined || isPriceSort(opts?.sort ?? col.sortOrder) || facetDefs.some((f) => f.filter.kind === "price");
+    const tradePrices = usesPrice ? await loadTradePrices(tx, ctx.tenantId) : null;
+
     // Build parameterized filter conditions
     const filterConditions: SQL[] = [];
     if (parsedInStock) {
@@ -723,7 +779,10 @@ async function listCollectionProducts(
         sql`exists (select 1 from variants v join inventory_levels il on il.tenant_id = v.tenant_id and il.variant_id = v.id where v.tenant_id = ${schema.products.tenantId} and v.product_id = ${schema.products.id} and (il.on_hand - il.reserved) > 0)`
       );
     }
-    if (priceMin !== undefined && priceMax !== undefined) {
+    if (tradePrices && (priceMin !== undefined || priceMax !== undefined)) {
+      const matching = [...tradePrices].filter(([, list]) => list.some((p) => p >= (priceMin ?? 0) && p <= (priceMax ?? Number.MAX_SAFE_INTEGER))).map(([id]) => id);
+      filterConditions.push(matching.length > 0 ? inArray(schema.products.id, matching) : sql`false`);
+    } else if (priceMin !== undefined && priceMax !== undefined) {
       filterConditions.push(
         sql`exists (select 1 from variants v where v.tenant_id = ${schema.products.tenantId} and v.product_id = ${schema.products.id} and market_variant_price(v.tenant_id, v.id, v.price) >= ${priceMin} and market_variant_price(v.tenant_id, v.id, v.price) <= ${priceMax})`
       );
@@ -768,9 +827,9 @@ async function listCollectionProducts(
     const effectiveSort = opts?.sort ?? col.sortOrder;
     let orderClause = asc(schema.products.createdAt);
     if (effectiveSort === "price_asc") {
-      orderClause = asc(minPriceSql);
+      orderClause = tradePrices ? tradePriceOrder(tradePrices, "asc") : asc(minPriceSql);
     } else if (effectiveSort === "price_desc") {
-      orderClause = desc(minPriceSql);
+      orderClause = tradePrices ? tradePriceOrder(tradePrices, "desc") : desc(minPriceSql);
     } else if (effectiveSort === "newest" || effectiveSort === "created_desc") {
       orderClause = desc(schema.products.createdAt);
     } else if (effectiveSort === "oldest" || effectiveSort === "created_asc") {
@@ -925,7 +984,18 @@ async function listCollectionProducts(
           let minPrice: number;
           let maxPrice: number;
 
-          if (isAutomated) {
+          if (tradePrices) {
+            const listed = isAutomated
+              ? await tx.select({ id: schema.products.id }).from(schema.products).where(autoBaseWhere)
+              : await tx
+                  .select({ id: schema.products.id })
+                  .from(schema.collectionProducts)
+                  .innerJoin(schema.products, and(eq(schema.products.tenantId, schema.collectionProducts.tenantId), eq(schema.products.id, schema.collectionProducts.productId)))
+                  .where(manualBaseWhere);
+            const all = listed.flatMap((p) => tradePrices.get(p.id) ?? []);
+            minPrice = all.reduce((a, b) => Math.min(a, b), all[0] ?? 0);
+            maxPrice = all.reduce((a, b) => Math.max(a, b), 0);
+          } else if (isAutomated) {
             const [priceRow] = await tx
               .select({
                 minPrice: sql<number>`coalesce(min(market_variant_price(${schema.variants.tenantId}, ${schema.variants.id}, ${schema.variants.price})), 0)::int`,
@@ -1363,11 +1433,12 @@ export async function getStorefrontCategory(
     const minPriceSql = sql`(select min(market_variant_price(v.tenant_id, v.id, v.price)) from variants v where v.tenant_id = ${schema.products.tenantId} and v.product_id = ${schema.products.id})`;
     // The shopper's choice wins; otherwise the category's own default order (like a collection's).
     const effectiveSort = opts?.sort ?? cat.sortOrder;
+    const tradePrices = isPriceSort(effectiveSort) ? await loadTradePrices(tx, ctx.tenantId) : null;
     let orderClause: SQL = asc(schema.productCategories.position);
     if (effectiveSort === "price_asc") {
-      orderClause = asc(minPriceSql);
+      orderClause = tradePrices ? tradePriceOrder(tradePrices, "asc") : asc(minPriceSql);
     } else if (effectiveSort === "price_desc") {
-      orderClause = desc(minPriceSql);
+      orderClause = tradePrices ? tradePriceOrder(tradePrices, "desc") : desc(minPriceSql);
     } else if (effectiveSort === "newest" || effectiveSort === "created_desc") {
       orderClause = desc(schema.products.createdAt);
     } else if (effectiveSort === "oldest" || effectiveSort === "created_asc") {

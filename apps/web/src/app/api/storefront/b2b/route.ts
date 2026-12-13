@@ -8,6 +8,7 @@ import {
   startClaimPhoto,
   confirmB2bOnlinePayment,
   confirmSalesOrder,
+  confirmGoodsReceived,
   getOrCreateCart,
   removeCartItem,
   type Runtime,
@@ -43,6 +44,7 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("photo"), id, filename: text(255).min(1), mime: text(100).min(1), bytes: z.number().int().min(1).max(5 * 1024 * 1024) }),
   z.object({ action: z.literal("photoDone"), id, mediaId: id, storageKey: z.string().min(1).max(500) }),
   z.object({ action: z.literal("confirm"), id, version: z.number().int().positive() }),
+  z.object({ action: z.literal("received"), id }),
   z.object({ action: z.literal("reply"), id, reply: z.enum(["change", "decline"]), note: text(2000).min(1) }),
   z.object({ action: z.literal("bank"), ...payment, reference: text(100).min(4) }),
   z.object({ action: z.literal("online"), ...payment }),
@@ -97,6 +99,9 @@ export async function POST(req: Request) {
         return NextResponse.json(await finishClaimPhoto(rt, tenantId, buyer, input));
       case "confirm":
         await confirmSalesOrder(rt, tenantId, buyer, input);
+        break;
+      case "received":
+        await confirmGoodsReceived(rt, tenantId, buyer, input);
         break;
       case "reply":
         await replyToSalesOrder(rt, tenantId, buyer, input);

@@ -6,6 +6,7 @@ import type { Runtime } from "../runtime.ts";
 import { getB2bBuyer, submitPurchaseOrder } from "./buyer.ts";
 import type { Buyer } from "./companies.ts";
 import { audit, bad, dbOf, notFound, type Tx } from "./common.ts";
+import { assertB2bPlan } from "./entitlement.ts";
 import { sellableVariantWhere, VARIANT_COLUMNS } from "./price-lists.ts";
 import { loadPriceBook, schemeText } from "./pricing.ts";
 import { orderRow } from "./views.ts";
@@ -103,6 +104,7 @@ export async function readOrderList(rt: Runtime, tenantId: string, buyer: Buyer,
 /** A salesperson sends a purchase order for a company, which then goes through the same steps as the buyer's own. */
 export async function createOrderForCompany(rt: Runtime, ctx: TenantContext, input: { id: string; list: string; note?: string | undefined }) {
   assertPermission(ctx, "orders.write");
+  await assertB2bPlan(dbOf(rt), ctx.tenantId);
   const contacts = await withTenant(dbOf(rt), ctx.tenantId, (tx) =>
     tx.select({ customerId: schema.b2bContacts.customerId }).from(schema.b2bContacts).where(and(eq(schema.b2bContacts.tenantId, ctx.tenantId), eq(schema.b2bContacts.companyId, input.id))).orderBy(asc(schema.b2bContacts.createdAt)),
   );
