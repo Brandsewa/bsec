@@ -145,6 +145,16 @@ describe("buy 2 get 1 free adds the third item by itself", () => {
     expect(back.discounts).toEqual([]);
   });
 
+  it("never adds free items to a trade buyer's cart, and takes out ones added before they signed in", async () => {
+    const trade = { ...ctx, tradeBuyer: true };
+    const token = await newCart();
+    await addToCart(rtWeb, ctx, { token, variantId: pickleVariant, quantity: 2 });
+    const opened = await getOrCreateCart(rtWeb, trade, token);
+    expect(lineOf(opened, pickleVariant)).toMatchObject({ quantity: 2, autoFreeQty: 0 });
+    const changed = await updateCartItemQuantity(rtWeb, trade, { token, itemId: lineOf(opened, pickleVariant)!.id, quantity: 20 });
+    expect(lineOf(changed, pickleVariant)).toMatchObject({ quantity: 20, autoFreeQty: 0 });
+  });
+
   it("the free item is charged as free at checkout and reserved from stock", async () => {
     const token = await newCart();
     await addToCart(rtWeb, ctx, { token, variantId: pickleVariant, quantity: 2 });

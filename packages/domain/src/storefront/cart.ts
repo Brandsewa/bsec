@@ -655,7 +655,8 @@ export async function syncAutoFreeLines(tx: CartTx, ctx: TenantContext, cartReco
     return null;
   };
 
-  const plan = own.length === 0
+  // A trade buyer gets no retail free items (their price list has its own schemes); any already in the cart come out.
+  const plan = own.length === 0 || ctx.tradeBuyer
     ? []
     : await planAutoAdds(tx as unknown as Db, ctx.tenantId, {
         codes: cartRecord.discountCodes ?? [],
@@ -734,11 +735,13 @@ export async function updateCartItemQuantity(
         .from(schema.cartItems)
         .where(and(eq(schema.cartItems.id, input.itemId), eq(schema.cartItems.cartId, cartRecord.id)))
         .limit(1);
-      const free = current?.free ?? 0;
+      // A trade buyer's number is all their own.
+      const free = ctx.tradeBuyer ? 0 : (current?.free ?? 0);
       await tx
         .update(schema.cartItems)
         .set({
           quantity: input.quantity > free ? input.quantity : input.quantity + free,
+          ...(ctx.tradeBuyer ? { autoFreeQty: 0 } : {}),
           updatedAt: sql`now()`,
         })
         .where(

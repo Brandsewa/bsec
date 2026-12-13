@@ -75,7 +75,7 @@ export async function GET(req: Request) {
 
     const existingToken = await getCookieValue(CART_COOKIE_NAME, req);
     const marketCtx = await getMarketContext(access.tenantId);
-    const stored = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region }, existingToken, undefined, marketCtx.marketId);
+    const stored = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region, tradeBuyer: Boolean(marketCtx.trade) }, existingToken, undefined, marketCtx.marketId);
     const { cart } = await forShopper(rt, access.tenantId, marketCtx, stored);
 
     // The store's own free-shipping amount (from its shipping settings), for the mini cart's progress bar. Null when it has none.

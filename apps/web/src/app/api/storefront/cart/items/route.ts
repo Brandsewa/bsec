@@ -82,10 +82,10 @@ export async function POST(req: Request) {
     const marketCtx = await getMarketContext(access.tenantId);
     const marketId = marketCtx.marketId;
     // Creates the cart in the shopper's market, or moves an existing one there, so the price added is the price shown.
-    const initialCart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region }, token || undefined, undefined, marketId);
+    const initialCart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region, tradeBuyer: Boolean(marketCtx.trade) }, token || undefined, undefined, marketId);
     token = initialCart.token;
 
-    const stored = await addToCart(rt, tenantCtx, {
+    const stored = await addToCart(rt, { ...tenantCtx, tradeBuyer: Boolean(marketCtx.trade) }, {
       token,
       variantId: parsed.data.variantId,
       quantity: parsed.data.quantity,
@@ -213,12 +213,13 @@ export async function PATCH(req: Request) {
       requestId: crypto.randomUUID(),
     };
 
-    const stored = await updateCartItemQuantity(rt, tenantCtx, {
+    const marketCtx = await getMarketContext(access.tenantId);
+    const stored = await updateCartItemQuantity(rt, { ...tenantCtx, tradeBuyer: Boolean(marketCtx.trade) }, {
       token,
       itemId: parsed.data.itemId,
       quantity: parsed.data.quantity,
     });
-    const { cart } = await forShopper(rt, access.tenantId, await getMarketContext(access.tenantId), stored);
+    const { cart } = await forShopper(rt, access.tenantId, marketCtx, stored);
 
     const response = NextResponse.json({
       cart,
@@ -289,11 +290,12 @@ export async function DELETE(req: Request) {
       requestId: crypto.randomUUID(),
     };
 
-    const stored = await removeCartItem(rt, tenantCtx, {
+    const marketCtx = await getMarketContext(access.tenantId);
+    const stored = await removeCartItem(rt, { ...tenantCtx, tradeBuyer: Boolean(marketCtx.trade) }, {
       token,
       itemId: parsed.data.itemId,
     });
-    const { cart } = await forShopper(rt, access.tenantId, await getMarketContext(access.tenantId), stored);
+    const { cart } = await forShopper(rt, access.tenantId, marketCtx, stored);
 
     const response = NextResponse.json({
       cart,

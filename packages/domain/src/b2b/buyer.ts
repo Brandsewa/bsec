@@ -104,7 +104,8 @@ export async function priceCartForTrade(rt: Runtime, tenantId: string, buyer: Bu
     const book = await loadPriceBook(tx, tenantId, buyer.company.priceListId, ids);
     const problems: Record<string, string> = {};
     const schemes: Record<string, string> = {};
-    const items = cart.items.map((item) => {
+    const own = cart.items.map((i) => ({ ...i, quantity: i.quantity - (i.autoFreeQty ?? 0) })).filter((i) => i.quantity > 0);
+    const items = own.map((item) => {
       const row = rows.find((r) => r.variantId === item.variantId);
       const price = row ? book.price(item.variantId, Number(row.basePrice), item.quantity) : null;
       if (!row || !price || price.hidden || (row.priceOnRequest && !price.hasFixedPrice)) {
@@ -117,7 +118,7 @@ export async function priceCartForTrade(rt: Runtime, tenantId: string, buyer: Bu
       if (problem) problems[item.id] = problem;
       return { ...item, autoFreeQty: 0, unitPriceSnapshot: price.unitPrice, lineTotal: price.unitPrice * item.quantity, variant: { ...item.variant, price: price.unitPrice } };
     });
-    const priced: StorefrontCart = { ...cart, items, subtotal: items.reduce((a, i) => a + i.lineTotal, 0), discount: null, discounts: [], availableOffers: [], discountNudge: null, discountRejections: [], discountNotice: null };
+    const priced: StorefrontCart = { ...cart, items, itemCount: items.reduce((a, i) => a + i.quantity, 0), subtotal: items.reduce((a, i) => a + i.lineTotal, 0), discount: null, discounts: [], availableOffers: [], discountNudge: null, discountRejections: [], discountNotice: null };
     return { cart: priced, problems, schemes };
   });
 }

@@ -23,7 +23,7 @@ import {
 import { server } from "@/server/runtime.ts";
 import { getCachedStoreName, getCachedOfferExtras, getCachedProductCustomFields,getCachedStorefrontCoupons, getCachedProductOffers, getCachedRelatedShowcaseData, getCachedStorefrontHomePage, getCachedStorefrontProduct, getCachedThemePage } from "@/server/cached-storefront.ts";
 import { BlockRenderer } from "@/components/blocks/BlockRenderer.tsx";
-import { ProductDetailSection } from "@/components/product/ProductDetailSection.tsx";
+import { DEFAULT_PRODUCT_DETAIL_OPTIONS, ProductDetailSection } from "@/components/product/ProductDetailSection.tsx";
 import { LONG_DESCRIPTION_KEY, longDescriptionBody } from "@/components/product/long-description.tsx";
 import { ShopEvent } from "@/components/analytics/ShopEvent.tsx";
 
@@ -193,7 +193,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   const relatedData = template ? await getCachedRelatedShowcaseData(tenantId, product.id, adaptedBlocks, marketId).catch(() => ({})) : {};
   const renderData = template ? { ...template.renderData, data: { ...template.renderData.data, ...relatedData } } : undefined;
   const detail = (options?: Parameters<typeof ProductDetailSection>[0]["options"]) => (
-    <ProductDetailSection product={product} options={options} customFields={customFields} coupons={coupons} offers={offers} paymentImageUrl={options?.paymentImageMediaId ? media[options.paymentImageMediaId] : undefined} currency={marketCurrency} locale={marketLocale} />
+    <ProductDetailSection product={product} options={marketCtx?.trade ? { ...DEFAULT_PRODUCT_DETAIL_OPTIONS, ...options, showBuyNow: false } : options} customFields={customFields} coupons={coupons} offers={offers} paymentImageUrl={options?.paymentImageMediaId ? media[options.paymentImageMediaId] : undefined} currency={marketCurrency} locale={marketLocale} />
   );
   // Custom fields (ADR-034): loaded once for the product and handed to the theme's "Custom field" blocks.
   const customFields = await getCachedProductCustomFields(tenantId, product.id).catch(() => []);

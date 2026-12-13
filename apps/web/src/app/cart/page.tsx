@@ -54,7 +54,7 @@ export default async function CartPage() {
   const token = cookieStore.get(CART_COOKIE_NAME)?.value;
 
   const marketCtx = await getMarketContext(access.tenantId);
-  const cart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region }, token, undefined, marketCtx.marketId);
+  const cart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region, tradeBuyer: Boolean(marketCtx.trade) }, token, undefined, marketCtx.marketId);
 
   if (marketCtx.trade) {
     const priced = await forShopper(rt, access.tenantId, marketCtx, cart);

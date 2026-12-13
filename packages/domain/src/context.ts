@@ -84,6 +84,8 @@ export interface TenantContext {
   priceRegion?: string | null | undefined;
   /** B2B (ADR-062): the price list of the signed-in trade buyer. Base market only; absent = retail prices. */
   tradePriceList?: string | null | undefined;
+  /** B2B (ADR-062): the shopper is a signed-in trade buyer, so retail offers leave their cart alone. */
+  tradeBuyer?: boolean | undefined;
 }
 
 /** The store's owner or an admin. Platform support never counts. */
