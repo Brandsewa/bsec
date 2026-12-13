@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, CircleAlert, XCircle } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, CircleAlert, Copy, XCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Badge, Button, EmptyState, PageSkeleton, TableSkeleton } from "@bs/ui";
 import { SettingsCard, SettingsPageFrame } from "../../../components/settings/settings-page.tsx";
 import { orpc } from "../../../lib/orpc.ts";
@@ -23,6 +24,57 @@ const LINK_KIND_LABEL = {
   shopify_checkout: "Old checkout link",
   www_host: "www not connected",
 } as const;
+
+/** A value with a copy button. The result is shown and read out from a status line beside the button, never inside it. */
+function CopyField({ value, label }: { value: string; label: string }) {
+  const [result, setResult] = useState<"Copied" | "Copy failed" | "">("");
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = async () => {
+    let next: "Copied" | "Copy failed" = "Copied";
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      next = "Copy failed";
+    }
+    window.clearTimeout(timer.current);
+    setResult(next);
+    timer.current = window.setTimeout(() => setResult(""), 2000);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 px-2 py-1">
+      <code className="min-w-0 flex-1 break-all text-xs">{value}</code>
+      <span role="status" className="text-xs text-muted-foreground">
+        {result}
+      </span>
+      <Button type="button" variant="ghost" size="sm" aria-label={`Copy ${label}`} onClick={() => void copy()}>
+        {result === "Copied" ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+      </Button>
+    </div>
+  );
+}
+
+/** The store's product feed and how to hand it to Google (docs/AGENT-READINESS-PLAN.md B2). */
+function ProductFeedCard({ url }: { url: string | null }) {
+  return (
+    <SettingsCard title="Google product feed" description="Google Merchant Center can read your products from this address and keep price and stock up to date. Listings can be free.">
+      {url ? (
+        <>
+          <CopyField value={url} label="product feed address" />
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+            <li>Create a Google Merchant Center account, then verify and claim your store&apos;s website there.</li>
+            <li>Add your products from a file link, paste the address above and have it fetched every day.</li>
+            <li>Set your delivery charges and return policy in Merchant Center, the same as in this store.</li>
+            <li>After a few days, check Merchant Center for products that need attention.</li>
+          </ol>
+          <p className="mt-3 text-sm text-muted-foreground">Digital products, price-on-request products and products without a picture are not in the feed.</p>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">Your feed turns on once your store is live and open to search engines.</p>
+      )}
+    </SettingsCard>
+  );
+}
 
 /** Links in menus and published pages that lead nowhere, with what to do about each. Read-only. */
 function BrokenLinksCard() {
@@ -148,6 +200,7 @@ export function SeoHealthPage() {
               })}
             </ul>
           </SettingsCard>
+          {health.data ? <ProductFeedCard url={health.data.productFeed.url} /> : null}
           {health.data?.noindexed ? <KeptOutCard data={health.data.noindexed} /> : null}
           <BrokenLinksCard />
         </>

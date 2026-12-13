@@ -93,7 +93,7 @@ export interface ListDiscountCodesInput {
 }
 
 export async function listDiscountCodes(rt: Runtime, ctx: TenantContext, input: ListDiscountCodesInput) {
-  assertPermission(ctx, "discounts.write");
+  assertPermission(ctx, "discounts.read");
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const d = await loadCodeListDiscount(tx, ctx, input.id);
     const base = and(eq(schema.discountCodes.tenantId, ctx.tenantId), eq(schema.discountCodes.discountId, d.id));

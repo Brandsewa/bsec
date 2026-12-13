@@ -24,7 +24,7 @@ infra/          Dockerfiles, Coolify runbook, backups
 - Migrations run only as `app_owner`; web/worker use `app_rw`; only platform uses `app_platform`.
 
 ## Local development
-Requirements: Node 24.15, pnpm 10.34.5 (`corepack enable`), Docker.
+Requirements: Node 26.15, pnpm 10.34.5 (`npm install --global pnpm@10.34.5`), Docker.
 
 ```bash
 pnpm install

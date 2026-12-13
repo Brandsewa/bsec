@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
 import type { CSSProperties, ReactNode, ElementType } from "react";
-import { parseMarkdownToHtml } from "./markdown.ts";
+import { parseInlineMarkdownToHtml, parseMarkdownToHtml } from "./markdown.ts";
 import type {
   BlockProduct,
   CartContentsOptions,
@@ -587,6 +587,9 @@ export function HeadingView({ props }: A<R.HeadingProps>): ReactNode {
 
   const hasCustomFontSize = Boolean(props.typography?.fontSize);
 
+  // Sanitised in the parser: only line breaks, bold, italic and safe links survive.
+  const inline = (raw: string) => ({ __html: parseInlineMarkdownToHtml(raw, { links: !props.link }) });
+
   const content = (
     <Tag
       className={cx(
@@ -594,11 +597,9 @@ export function HeadingView({ props }: A<R.HeadingProps>): ReactNode {
         !hasCustomFontSize && (props.size === "auto" || !props.size ? `bsb-lvl-${props.level}` : `bsb-h-${props.size}`)
       )}
     >
-      {textMobile ? <span className="brx-only-mobile">{textMobile}</span> : null}
-      {textTablet ? <span className="brx-only-tablet">{textTablet}</span> : null}
-      <span className={cx(textMobile && "brx-hide-mobile", textTablet && "brx-hide-tablet")}>
-        {textDesktop}
-      </span>
+      {textMobile ? <span className="brx-only-mobile" dangerouslySetInnerHTML={inline(textMobile)} /> : null}
+      {textTablet ? <span className="brx-only-tablet" dangerouslySetInnerHTML={inline(textTablet)} /> : null}
+      <span className={cx(textMobile && "brx-hide-mobile", textTablet && "brx-hide-tablet")} dangerouslySetInnerHTML={inline(textDesktop)} />
     </Tag>
   );
 
@@ -1054,6 +1055,15 @@ export function SiteHeaderView({ props, ctx }: A<R.SiteHeaderProps>): ReactNode 
               <span className="bsb-sr">Search</span>
               {SearchIcon}
             </NavLink>
+          ) : null}
+          {props.showWishlist ? (
+            <span className="bs-wish-link">
+              <NavLink ctx={ctx} href="/wishlist" className="bsb-site-icon">
+                <span className="bsb-sr">Saved products</span>
+                {HEART_ICON}
+                <span className="bs-wish-count" data-wish-count="" />
+              </NavLink>
+            </span>
           ) : null}
           {props.showCart ? (
             ctx?.renderCart ? (
@@ -1566,12 +1576,16 @@ const UserIcon = (
   </svg>
 );
 
+/** The same cart icon the storefront's listing cards use (apps/web CardCartButton), so every card has one look. */
 const BAG_ICON = (
   <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M6 7h12l1 13H5L6 7z" />
-    <path d="M9 7a3 3 0 0 1 6 0" />
+    <circle cx="8" cy="21" r="1" />
+    <circle cx="19" cy="21" r="1" />
+    <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
   </svg>
 );
+
+const HEART_ICON = <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20.5 4.2 12.9a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1z" /></svg>;
 
 function ShowcaseCard({ p, props, ctx, eager }: { p: BlockProduct; props: R.ProductShowcaseProps; ctx: RenderContext | undefined; eager: boolean }): ReactNode {
   const imgSizes = `(max-width: 767px) ${Math.round(100 / Number(props.perViewMobile))}vw, (max-width: 1023px) ${Math.round(100 / Number(props.perViewTablet))}vw, ${Math.round(100 / Number(props.perViewDesktop))}vw`;
@@ -1616,6 +1630,11 @@ function ShowcaseCard({ p, props, ctx, eager }: { p: BlockProduct; props: R.Prod
           p.title,
         )}
         {props.showSaleBadge && saving > 0 ? <span className="bsb-psc-badge bsb-psc-badge-r">Save {saving}%</span> : null}
+        {p.id ? (
+          <button type="button" className="bs-wish bs-wish-card" data-wish={p.id} aria-pressed="false" aria-label={`Add ${p.title} to saved list`} suppressHydrationWarning>
+            {HEART_ICON}
+          </button>
+        ) : null}
         {props.showAddToCart ? (
           <button
             type="button"

@@ -74,6 +74,16 @@ describe("middleware sends the policy with a per-request nonce", () => {
     expect(again.headers.get("content-security-policy")).not.toBe(csp);
   });
 
+  it("lets the browser upload private photos to the storage the server signs links for", async () => {
+    const middleware = await load();
+    vi.stubEnv("R2_ENDPOINT", "");
+    vi.stubEnv("R2_ACCOUNT_ID", "abc123");
+    const res = await middleware(new NextRequest("http://localhost/account", { headers: { host: "localhost" } }));
+    vi.unstubAllEnvs();
+    const connect = (res.headers.get("content-security-policy") ?? "").split("; ").find((d) => d.startsWith("connect-src"));
+    expect(connect).toContain("https://abc123.r2.cloudflarestorage.com");
+  });
+
   it("sends no page policy on API routes and strips a visitor's nonce header there too", async () => {
     const middleware = await load();
     const res = await middleware(new NextRequest("http://localhost/api/auth/session", { headers: { host: "localhost", "x-nonce": "attacker" } }));

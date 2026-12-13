@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { orpc } from "../lib/orpc.ts";
-import { ChevronRight, ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink } from "lucide-react";
 import {
   cn,
   Sidebar,
@@ -22,6 +22,9 @@ import {
   TooltipProvider,
   type NavGroup,
 } from "@bs/ui";
+import { adminColorRule } from "../lib/admin-theme-tokens.ts";
+import { MobileTabBar } from "./mobile/mobile-tab-bar.tsx";
+import { SidebarBrand } from "./sidebar-brand.tsx";
 
 /** The one item that matches the current path best (longest matching href), so /settings does not stay lit on /settings/taxes. */
 function bestMatch(groups: NavGroup[], activeHref: string): string | undefined {
@@ -48,36 +51,19 @@ function savedOpen(): boolean {
  * Store admin shell with collapsible grouped navigation. Desktop: left rail that collapses to icons (Ctrl/Cmd+B or the rail edge).
  * Mobile: drawer opened from the header trigger.
  */
-/**
- * Applies the store's admin sidebar colours (Settings > Branding) as CSS variables, per colour mode. With nothing set, no
- * style is added and the dashboard looks as before.
- */
+
+/** Applies the store's admin sidebar colours (Settings > Branding, or the dark default) as CSS variables, per colour mode. */
 function useAdminDashboardColors() {
   const brand = useQuery(orpc.admin.branding.get.queryOptions());
   const colors = brand.data?.adminColors;
+  const css = adminColorRule(":root", colors?.light) + adminColorRule(':root[data-theme="dark"]', colors?.dark);
   useEffect(() => {
-    type Mode = { sidebar?: string | null | undefined; sidebarText?: string | null | undefined; hover?: string | null | undefined; hoverText?: string | null | undefined };
-    const rule = (sel: string, m?: Mode) => {
-      // Hovered and current rows: the chosen hover colours, else a tint of the sidebar text over the sidebar, so a dark
-      // sidebar never gets the light default highlight.
-      const hover = m?.hover ?? (m?.sidebar || m?.sidebarText ? `color-mix(in srgb, ${m?.sidebarText ?? "var(--foreground)"} 14%, ${m?.sidebar ?? "var(--background)"})` : null);
-      const hoverText = m?.hoverText ?? m?.sidebarText;
-      const decls = [
-        m?.sidebar ? `--sidebar:${m.sidebar};` : "",
-        m?.sidebarText ? `--sidebar-foreground:${m.sidebarText};` : "",
-        hover ? `--sidebar-accent:${hover};` : "",
-        hoverText ? `--sidebar-accent-foreground:${hoverText};` : "",
-      ].join("");
-      return decls ? `${sel}{${decls}}` : "";
-    };
-    const css = rule(':root', colors?.light) + rule(':root[data-theme="dark"]', colors?.dark);
-    if (!css) return;
     const el = document.createElement("style");
     el.setAttribute("data-admin-colors", "");
     el.textContent = css;
     document.head.appendChild(el);
     return () => el.remove();
-  }, [colors?.light?.sidebar, colors?.light?.sidebarText, colors?.light?.hover, colors?.light?.hoverText, colors?.dark?.sidebar, colors?.dark?.sidebarText, colors?.dark?.hover, colors?.dark?.hoverText]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [css]);
 }
 
 export function AppShell({
@@ -85,6 +71,8 @@ export function AppShell({
   groups,
   activeHref,
   topRight,
+  account,
+  signOut,
   banner,
   children,
 }: {
@@ -92,6 +80,10 @@ export function AppShell({
   groups: NavGroup[];
   activeHref: string;
   topRight?: ReactNode;
+  /** The signed-in person, shown above Settings at the foot of the sidebar. */
+  account?: ReactNode;
+  /** Shown below Settings. */
+  signOut?: ReactNode;
   banner?: ReactNode;
   children: ReactNode;
 }) {
@@ -120,10 +112,11 @@ export function AppShell({
 
   return (
     <TooltipProvider>
-      <SidebarProvider defaultOpen={savedOpen()} style={{ "--sidebar-width": "16rem" } as React.CSSProperties}>
+      <SidebarProvider defaultOpen={savedOpen()} style={{ "--sidebar-width": "calc(14.4rem - 10px)" } as React.CSSProperties}>
         <Sidebar collapsible="icon">
-          <SidebarHeader>
-            <div className="flex h-8 items-center px-2 group-data-[collapsible=icon]:hidden">{brand}</div>
+          {/* As tall as the top bar, so its line runs straight on from the top bar's. */}
+          <SidebarHeader className="h-12 justify-center border-b border-border-soft">
+            <SidebarBrand fallback={brand} />
           </SidebarHeader>
           <SidebarContent className="flex flex-col justify-between">
             <SidebarGroup className="py-1">
@@ -195,23 +188,25 @@ export function AppShell({
                           previous group animated closed, so clicks landed on the wrong item. The collapsed icon rail
                           still shows its flyout through the tooltip. */}
                       <SidebarMenuButton
+                        aria-expanded={isOpen}
                         onClick={() => {
                           setOpenGroup((prev) => (prev === label ? null : label));
                         }}
                         tooltip={flyoutTooltip}
                         className={cn(
                           "justify-between font-normal",
-                          hasActiveChild && !isOpen && "font-medium text-foreground bg-sidebar-accent/50"
+                          hasActiveChild && !isOpen && "bg-sidebar-accent/50 font-medium"
                         )}
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           {Icon ? <Icon /> : null}
                           <span className="truncate">{g.label}</span>
                         </div>
-                        <ChevronRight
+                        <ChevronDown
+                          aria-hidden
                           className={cn(
-                            "size-4 shrink-0 transition-transform duration-200 group-data-[collapsible=icon]:hidden",
-                            isOpen && "rotate-90"
+                            "size-4 shrink-0 transition-transform duration-200 motion-reduce:transition-none group-data-[collapsible=icon]:hidden",
+                            isOpen && "rotate-180"
                           )}
                         />
                       </SidebarMenuButton>
@@ -234,7 +229,7 @@ export function AppShell({
                         aria-hidden={!isOpen}
                       >
                         <div>
-                          <SidebarMenuSub>
+                          <SidebarMenuSub className="mr-0 pr-0">
                             {g.items.map((item) => {
                               const ItemIcon = item.icon;
                               const active = item.href === current;
@@ -260,10 +255,11 @@ export function AppShell({
               </SidebarMenu>
             </SidebarGroup>
 
-            {settingsGroup ? (
-              <SidebarGroup className="mt-auto border-t border-border-soft pt-2">
+            {settingsGroup || account || signOut ? (
+              <SidebarGroup className="mt-auto gap-1 border-t border-border-soft pt-2">
+                {account}
                 <SidebarMenu>
-                  {settingsGroup.items.map((item) => {
+                  {settingsGroup?.items.map((item) => {
                     const Icon = item.icon;
                     const active = item.href === current;
                     return (
@@ -280,6 +276,7 @@ export function AppShell({
                     );
                   })}
                 </SidebarMenu>
+                {signOut}
               </SidebarGroup>
             ) : null}
           </SidebarContent>
@@ -294,8 +291,10 @@ export function AppShell({
             </div>
             <div className="ml-auto flex min-w-0 shrink-0 items-center gap-2">{topRight}</div>
           </header>
-          <main className="min-w-0 flex-1 bg-canvas">{children}</main>
+          {/* The bottom padding keeps content clear of the phone tab bar (ADR-063). */}
+          <main className="min-w-0 flex-1 bg-canvas pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:pb-0">{children}</main>
         </SidebarInset>
+        <MobileTabBar hrefs={groups.flatMap((g) => g.items.map((i) => i.href))} activeHref={activeHref} />
       </SidebarProvider>
     </TooltipProvider>
   );

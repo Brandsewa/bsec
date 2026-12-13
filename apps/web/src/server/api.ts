@@ -1,3 +1,37 @@
+import {
+  getB2bSettings,
+  saveB2bSettings,
+  listPriceLists,
+  savePriceList,
+  deletePriceList,
+  listPriceListItems,
+  savePriceListItems,
+  importPriceList,
+  listCompanies,
+  getCompany,
+  getCompanyStatement,
+  previewCompanyPrices,
+  createOrderForCompany,
+  exportTallyVouchers,
+  saveCompany,
+  deleteCompany,
+  addContact,
+  removeContact,
+  listB2bOrders,
+  archiveB2bOrders,
+  cancelB2bOrders,
+  deleteB2bOrders,
+  getCompanyOrderCatalog,
+  postB2bMessage,
+  getB2bOrder,
+  previewSalesOrder,
+  sendSalesOrder,
+  declineB2bOrder,
+  retryPlaceB2bOrder,
+  verifyB2bPayment,
+  recordB2bPayment,
+  decideB2bClaim,
+} from "@bs/domain";
 import "server-only";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -22,6 +56,7 @@ import { aiBase, handleAuthorize, handleMcp, handleRegister, handleRevoke, handl
 import {
   adjustInventory,
   assertPermission,
+  b2bVoucherPdf,
   buildTenantContext,
   getAdminMe,
   getAccountProfile,
@@ -56,6 +91,7 @@ import {
   setMarketTaxRules,
   acknowledgeMarketCompliance,
   setMarketProductVisibility,
+  listMarketProductVisibility,
   saveCashfreeCredentials,
   getStorePaymentProvider,
   clearProviderCredentials,
@@ -84,6 +120,9 @@ import {
   revokeInvitation,
   saveRazorpayCredentials,
   setMemberRole,
+  setMemberStatus,
+  updateRolePermissions,
+  resetRolePermissions,
   checkHealth,
   createBrand,
   createCategory,
@@ -234,6 +273,7 @@ import {
   verifyStorefrontPassword,
   listAdminOrders,
   getAdminOrderStats,
+  getAdminOrderProfit,
   getAdminOrderDetail,
   estimateAdminDraftOrder,
   createAdminDraftOrder,
@@ -306,6 +346,30 @@ import {
   createPresetSegments,
   getSegmentActivity,
   getAdminCustomerDetail,
+  getAdminWishlistSettings,
+  getDigitalSettings,
+  updateDigitalSettings,
+  getDigitalUsage,
+  listDigitalAssets,
+  setProductDigitalTerms,
+  requestDigitalUpload,
+  finalizeDigitalUpload,
+  createDigitalAsset,
+  updateDigitalAsset,
+  deleteDigitalAsset,
+  addLicenseKeys,
+  listOrderEntitlements,
+  listDownloadLog,
+  resendDigitalEmail,
+  resetDownloads,
+  extendAccess,
+  revokeAccess,
+  restoreAccess,
+  notifyProductBuyers,
+  updateWishlistSettings,
+  getPopularWishlistProducts,
+  getCustomerWishlistView,
+  getCustomerWishlistCounts,
   createAdminCustomer,
   getAdminCustomerStats,
   listAdminCustomerTags,
@@ -343,6 +407,11 @@ import {
   SaasNotConfiguredError,
   saveSignupLead,
   completeSignup,
+  AccountExistsError,
+  ownerEmailExists,
+  createOwnerAccount,
+  listOwnerStores,
+  createStoreForOwner,
   previewPromoCode,
   acceptTenantOwnerInvite,
   listPublicPlans,
@@ -402,6 +471,11 @@ import {
   listStoreInbox,
   markStoreInbox,
   listStoreActivity,
+  getPushConfig,
+  savePushSubscription,
+  saveAppPushDevice,
+  removePushSubscription,
+  requestTestPush,
   listPolicies,
   getPolicy,
   savePolicyDraft,
@@ -1146,6 +1220,15 @@ export const storeRouter = os.router({
             throw mapAuthError(e);
           });
         }),
+      listProductVisibility: os.admin.markets.listProductVisibility
+        .use(requireAdmin)
+        .use(requirePermission("markets.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listMarketProductVisibility(context.rt, context.tenantCtx, input.id).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
       setProductVisibility: os.admin.markets.setProductVisibility
         .use(requireAdmin)
         .use(requirePermission("markets.manage"))
@@ -1260,6 +1343,27 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listStoreRoles(context.rt, context.tenantCtx);
         }),
+      updateRole: os.admin.memberships.updateRole
+        .use(requireAdmin)
+        .use(requirePermission("staff.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return updateRolePermissions(context.rt, context.tenantCtx, input);
+        }),
+      resetRole: os.admin.memberships.resetRole
+        .use(requireAdmin)
+        .use(requirePermission("staff.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return resetRolePermissions(context.rt, context.tenantCtx, input);
+        }),
+      setStatus: os.admin.memberships.setStatus
+        .use(requireAdmin)
+        .use(requirePermission("staff.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return setMemberStatus(context.rt, context.tenantCtx, input);
+        }),
       setRole: os.admin.memberships.setRole
         .use(requireAdmin)
         .use(requirePermission("staff.manage"))
@@ -1335,7 +1439,7 @@ export const storeRouter = os.router({
     settingsOverview: {
       get: os.admin.settingsOverview.get
         .use(requireAdmin)
-        .use(requirePermission("settings.write"))
+        .use(requirePermission("settings.read"))
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getSettingsOverview(context.rt, context.tenantCtx);
@@ -1417,7 +1521,7 @@ export const storeRouter = os.router({
     taxSettings: {
       get: os.admin.taxSettings.get
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("taxes.read"))
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getTaxSettings(context.rt, context.tenantCtx);
@@ -1433,7 +1537,7 @@ export const storeRouter = os.router({
     taxPlaces: {
       get: os.admin.taxPlaces.get
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("taxes.read"))
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getTaxPlaces(context.rt, context.tenantCtx);
@@ -1447,7 +1551,7 @@ export const storeRouter = os.router({
         }),
       test: os.admin.taxPlaces.test
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("taxes.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return testTaxPlace(context.rt, context.tenantCtx, input).catch((e) => { throw mapAuthError(e); });
@@ -1456,7 +1560,7 @@ export const storeRouter = os.router({
     taxClasses: {
       list: os.admin.taxClasses.list
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("taxes.read"))
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listTaxClasses(context.rt, context.tenantCtx);
@@ -1557,6 +1661,45 @@ export const storeRouter = os.router({
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listStoreActivity(context.rt, context.tenantCtx);
+        }),
+      pushConfig: os.admin.notifications.pushConfig
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getPushConfig(context.rt, context.tenantCtx);
+        }),
+      pushSubscribe: os.admin.notifications.pushSubscribe
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          await savePushSubscription(context.rt, context.tenantCtx, { ...input, userAgent: context.headers?.get("user-agent") });
+          return { ok: true as const };
+        }),
+      pushRegisterApp: os.admin.notifications.pushRegisterApp
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          await saveAppPushDevice(context.rt, context.tenantCtx, { token: input.token, userAgent: context.headers?.get("user-agent") });
+          return { ok: true as const };
+        }),
+      pushUnsubscribe: os.admin.notifications.pushUnsubscribe
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          await removePushSubscription(context.rt, context.tenantCtx, input.endpoint);
+          return { ok: true as const };
+        }),
+      pushTest: os.admin.notifications.pushTest
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(async ({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          await requestTestPush(context.rt, context.tenantCtx);
+          return { ok: true as const };
         }),
     },
     policies: {
@@ -2210,7 +2353,7 @@ export const storeRouter = os.router({
         }),
       adjust: os.admin.inventory.adjust
         .use(requireAdmin)
-        .use(requirePermission("products.write"))
+        .use(requirePermission("inventory.write"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return adjustInventory(context.rt, context.tenantCtx, input);
@@ -2411,6 +2554,155 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return activateTheme(context.rt, context.tenantCtx, input);
         }),
+    },
+
+    // B2B ordering (ADR-062)
+    b2b: {
+      settings: {
+        get: os.admin.b2b.settings.get
+          .use(requireAdmin)
+          .use(requirePermission("orders.read"))
+          .handler(({ context }) => getB2bSettings(context.rt, context.tenantCtx)),
+        save: os.admin.b2b.settings.save
+          .use(requireAdmin)
+          .use(requirePermission("checkout.manage"))
+          .handler(({ context, input }) => saveB2bSettings(context.rt, context.tenantCtx, input)),
+      },
+      priceLists: {
+        list: os.admin.b2b.priceLists.list
+          .use(requireAdmin)
+          .use(requirePermission("products.read"))
+          .handler(({ context }) => listPriceLists(context.rt, context.tenantCtx)),
+        save: os.admin.b2b.priceLists.save
+          .use(requireAdmin)
+          .use(requirePermission("products.write"))
+          .handler(({ context, input }) => savePriceList(context.rt, context.tenantCtx, input)),
+        delete: os.admin.b2b.priceLists.delete
+          .use(requireAdmin)
+          .use(requirePermission("products.write"))
+          .handler(({ context, input }) => deletePriceList(context.rt, context.tenantCtx, input)),
+        items: os.admin.b2b.priceLists.items
+          .use(requireAdmin)
+          .use(requirePermission("products.read"))
+          .handler(({ context, input }) => listPriceListItems(context.rt, context.tenantCtx, input)),
+        saveItems: os.admin.b2b.priceLists.saveItems
+          .use(requireAdmin)
+          .use(requirePermission("products.write"))
+          .handler(({ context, input }) => savePriceListItems(context.rt, context.tenantCtx, input)),
+        import: os.admin.b2b.priceLists.import
+          .use(requireAdmin)
+          .use(requirePermission("products.write"))
+          .handler(({ context, input }) => importPriceList(context.rt, context.tenantCtx, input)),
+      },
+      companies: {
+        list: os.admin.b2b.companies.list
+          .use(requireAdmin)
+          .use(requirePermission("customers.read"))
+          .handler(({ context, input }) => listCompanies(context.rt, context.tenantCtx, input)),
+        get: os.admin.b2b.companies.get
+          .use(requireAdmin)
+          .use(requirePermission("customers.read"))
+          .handler(({ context, input }) => getCompany(context.rt, context.tenantCtx, input)),
+        tally: os.admin.b2b.companies.tally
+          .use(requireAdmin)
+          .use(requirePermission("finance.read"))
+          .handler(({ context, input }) => exportTallyVouchers(context.rt, context.tenantCtx, input)),
+        catalog: os.admin.b2b.companies.catalog
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => getCompanyOrderCatalog(context.rt, context.tenantCtx, input)),
+        createOrder: os.admin.b2b.companies.createOrder
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => createOrderForCompany(context.rt, context.tenantCtx, input)),
+        prices: os.admin.b2b.companies.prices
+          .use(requireAdmin)
+          .use(requirePermission("customers.read"))
+          .handler(({ context, input }) => previewCompanyPrices(context.rt, context.tenantCtx, input)),
+        statement: os.admin.b2b.companies.statement
+          .use(requireAdmin)
+          .use(requirePermission("customers.read"))
+          .handler(({ context, input }) => getCompanyStatement(context.rt, context.tenantCtx, input)),
+        save: os.admin.b2b.companies.save
+          .use(requireAdmin)
+          .use(requirePermission("customers.write"))
+          .handler(({ context, input }) => saveCompany(context.rt, context.tenantCtx, input)),
+        delete: os.admin.b2b.companies.delete
+          .use(requireAdmin)
+          .use(requirePermission("customers.write"))
+          .handler(({ context, input }) => deleteCompany(context.rt, context.tenantCtx, input)),
+        addContact: os.admin.b2b.companies.addContact
+          .use(requireAdmin)
+          .use(requirePermission("customers.write"))
+          .handler(({ context, input }) => addContact(context.rt, context.tenantCtx, input)),
+        removeContact: os.admin.b2b.companies.removeContact
+          .use(requireAdmin)
+          .use(requirePermission("customers.write"))
+          .handler(({ context, input }) => removeContact(context.rt, context.tenantCtx, input)),
+      },
+      orders: {
+        list: os.admin.b2b.orders.list
+          .use(requireAdmin)
+          .use(requirePermission("orders.read"))
+          .handler(({ context, input }) => listB2bOrders(context.rt, context.tenantCtx, input)),
+        get: os.admin.b2b.orders.get
+          .use(requireAdmin)
+          .use(requirePermission("orders.read"))
+          .handler(({ context, input }) => getB2bOrder(context.rt, context.tenantCtx, input)),
+        cancel: os.admin.b2b.orders.cancel
+          .use(requireAdmin)
+          .use(requirePermission("orders.cancel"))
+          .handler(({ context, input }) => cancelB2bOrders(context.rt, context.tenantCtx, input)),
+        archive: os.admin.b2b.orders.archive
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => archiveB2bOrders(context.rt, context.tenantCtx, input)),
+        delete: os.admin.b2b.orders.delete
+          .use(requireAdmin)
+          .use(requirePermission("orders.delete"))
+          .handler(({ context, input }) => deleteB2bOrders(context.rt, context.tenantCtx, input)),
+        message: os.admin.b2b.orders.message
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => postB2bMessage(context.rt, context.tenantCtx, input)),
+        preview: os.admin.b2b.orders.preview
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => previewSalesOrder(context.rt, context.tenantCtx, input)),
+        send: os.admin.b2b.orders.send
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => sendSalesOrder(context.rt, context.tenantCtx, input)),
+        decline: os.admin.b2b.orders.decline
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => declineB2bOrder(context.rt, context.tenantCtx, input)),
+        place: os.admin.b2b.orders.place
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => retryPlaceB2bOrder(context.rt, context.tenantCtx, input)),
+        verifyPayment: os.admin.b2b.orders.verifyPayment
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(async ({ context, input }) => {
+            await verifyB2bPayment(context.rt, context.tenantCtx, input);
+            return { ok: true };
+          }),
+        recordPayment: os.admin.b2b.orders.recordPayment
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(async ({ context, input }) => {
+            await recordB2bPayment(context.rt, context.tenantCtx, input);
+            return { ok: true };
+          }),
+        decideClaim: os.admin.b2b.orders.decideClaim
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(async ({ context, input }) => {
+            await decideB2bClaim(context.rt, context.tenantCtx, input);
+            return { ok: true };
+          }),
+      },
     },
 
     // Blog (ADR-033)
@@ -2713,6 +3005,13 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getAdminOrderStats(context.rt, context.tenantCtx);
         }),
+      profit: os.admin.orders.profit
+        .use(requireAdmin)
+        .use(requirePermission("finance.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getAdminOrderProfit(context.rt, context.tenantCtx, input);
+        }),
       get: os.admin.orders.get
         .use(requireAdmin)
         .use(requirePermission("orders.read"))
@@ -2743,7 +3042,7 @@ export const storeRouter = os.router({
         }),
       cancel: os.admin.orders.cancel
         .use(requireAdmin)
-        .use(requirePermission("orders.write"))
+        .use(requirePermission("orders.cancel"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return cancelAdminOrder(context.rt, context.tenantCtx, input);
@@ -3045,14 +3344,14 @@ export const storeRouter = os.router({
     returnSettings: {
       get: os.admin.returnSettings.get
         .use(requireAdmin)
-        .use(requirePermission("settings.write"))
+        .use(requirePermission("returns.manage"))
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getReturnSettings(context.rt, context.tenantCtx);
         }),
       update: os.admin.returnSettings.update
         .use(requireAdmin)
-        .use(requirePermission("settings.write"))
+        .use(requirePermission("returns.manage"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return updateReturnSettings(context.rt, context.tenantCtx, input);
@@ -3071,6 +3370,178 @@ export const storeRouter = os.router({
           throw err;
         }
       }),
+    },
+    digital: {
+      getSettings: os.admin.digital.getSettings
+        .use(requireAdmin)
+        .use(requirePermission("products.read"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getDigitalSettings(context.rt, context.tenantCtx);
+        }),
+      updateSettings: os.admin.digital.updateSettings
+        .use(requireAdmin)
+        .use(requirePermission("settings.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return updateDigitalSettings(context.rt, context.tenantCtx, input);
+        }),
+      usage: os.admin.digital.usage
+        .use(requireAdmin)
+        .use(requirePermission("products.read"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getDigitalUsage(context.rt, context.tenantCtx);
+        }),
+      listAssets: os.admin.digital.listAssets
+        .use(requireAdmin)
+        .use(requirePermission("products.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listDigitalAssets(context.rt, context.tenantCtx, input.productId);
+        }),
+      setProductTerms: os.admin.digital.setProductTerms
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return setProductDigitalTerms(context.rt, context.tenantCtx, input);
+        }),
+      requestUpload: os.admin.digital.requestUpload
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return requestDigitalUpload(context.rt, context.tenantCtx, input);
+        }),
+      finalizeUpload: os.admin.digital.finalizeUpload
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return finalizeDigitalUpload(context.rt, context.tenantCtx, input.assetId);
+        }),
+      createAsset: os.admin.digital.createAsset
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return createDigitalAsset(context.rt, context.tenantCtx, input);
+        }),
+      updateAsset: os.admin.digital.updateAsset
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return updateDigitalAsset(context.rt, context.tenantCtx, input);
+        }),
+      deleteAsset: os.admin.digital.deleteAsset
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return deleteDigitalAsset(context.rt, context.tenantCtx, input.id);
+        }),
+      addLicenseKeys: os.admin.digital.addLicenseKeys
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return addLicenseKeys(context.rt, context.tenantCtx, input);
+        }),
+      orderEntitlements: os.admin.digital.orderEntitlements
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listOrderEntitlements(context.rt, context.tenantCtx, input.orderId);
+        }),
+      downloadLog: os.admin.digital.downloadLog
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listDownloadLog(context.rt, context.tenantCtx, input.id);
+        }),
+      resend: os.admin.digital.resend
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return resendDigitalEmail(context.rt, context.tenantCtx, input.id);
+        }),
+      resetDownloads: os.admin.digital.resetDownloads
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return resetDownloads(context.rt, context.tenantCtx, input.id);
+        }),
+      extend: os.admin.digital.extend
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return extendAccess(context.rt, context.tenantCtx, input);
+        }),
+      revoke: os.admin.digital.revoke
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return revokeAccess(context.rt, context.tenantCtx, input);
+        }),
+      restore: os.admin.digital.restore
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return restoreAccess(context.rt, context.tenantCtx, input.id);
+        }),
+      notifyBuyers: os.admin.digital.notifyBuyers
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return notifyProductBuyers(context.rt, context.tenantCtx, input.productId);
+        }),
+    },
+    wishlist: {
+      getSettings: os.admin.wishlist.getSettings
+        .use(requireAdmin)
+        .use(requirePermission("settings.read"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getAdminWishlistSettings(context.rt, context.tenantCtx);
+        }),
+      updateSettings: os.admin.wishlist.updateSettings
+        .use(requireAdmin)
+        .use(requirePermission("settings.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return updateWishlistSettings(context.rt, context.tenantCtx, input);
+        }),
+      popular: os.admin.wishlist.popular
+        .use(requireAdmin)
+        .use(requirePermission("customers.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getPopularWishlistProducts(context.rt, context.tenantCtx, input);
+        }),
+      customer: os.admin.wishlist.customer
+        .use(requireAdmin)
+        .use(requirePermission("customers.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getCustomerWishlistView(context.rt, context.tenantCtx, input);
+        }),
+      customerCounts: os.admin.wishlist.customerCounts
+        .use(requireAdmin)
+        .use(requirePermission("customers.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getCustomerWishlistCounts(context.rt, context.tenantCtx, input.ids);
+        }),
     },
     customers: {
       list: os.admin.customers.list
@@ -3228,14 +3699,14 @@ export const storeRouter = os.router({
     segments: {
       list: os.admin.segments.list
         .use(requireAdmin)
-        .use(requirePermission("customers.read"))
+        .use(requirePermission("leads.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listSegments(context.rt, context.tenantCtx, input);
         }),
       get: os.admin.segments.get
         .use(requireAdmin)
-        .use(requirePermission("customers.read"))
+        .use(requirePermission("leads.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getSegment(context.rt, context.tenantCtx, input);
@@ -3332,7 +3803,7 @@ export const storeRouter = os.router({
     forms: {
       list: os.admin.forms.list
         .use(requireAdmin)
-        .use(requirePermission("customers.read"))
+        .use(requirePermission("leads.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listAdminFormSubmissions(context.rt, context.tenantCtx, input);
@@ -3355,7 +3826,7 @@ export const storeRouter = os.router({
     leads: {
       list: os.admin.leads.list
         .use(requireAdmin)
-        .use(requirePermission("customers.read"))
+        .use(requirePermission("leads.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listAdminLeads(context.rt, context.tenantCtx, input);
@@ -3373,7 +3844,7 @@ export const storeRouter = os.router({
     discounts: {
       list: os.admin.discounts.list
         .use(requireAdmin)
-        .use(requirePermission("discounts.write"))
+        .use(requirePermission("discounts.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listAdminDiscounts(context.rt, context.tenantCtx, input);
@@ -3387,7 +3858,7 @@ export const storeRouter = os.router({
         }),
       get: os.admin.discounts.get
         .use(requireAdmin)
-        .use(requirePermission("discounts.write"))
+        .use(requirePermission("discounts.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getAdminDiscount(context.rt, context.tenantCtx, input);
@@ -3408,7 +3879,7 @@ export const storeRouter = os.router({
         }),
       stats: os.admin.discounts.stats
         .use(requireAdmin)
-        .use(requirePermission("discounts.write"))
+        .use(requirePermission("discounts.read"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getAdminDiscountStats(context.rt, context.tenantCtx, input);
@@ -3423,7 +3894,7 @@ export const storeRouter = os.router({
           }),
         list: os.admin.discounts.codes.list
           .use(requireAdmin)
-          .use(requirePermission("discounts.write"))
+          .use(requirePermission("discounts.read"))
           .handler(({ context, input }) => {
             if (!context.tenantCtx) throw new Error("Missing tenant context");
             return listDiscountCodes(context.rt, context.tenantCtx, input);
@@ -3646,7 +4117,7 @@ export const storeRouter = os.router({
     billing: {
       getSubscription: os.admin.billing.getSubscription
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("billing.read"))
         .handler(async ({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           const data = await getTenantSubscription(context.rt, context.tenantCtx.tenantId);
@@ -3687,7 +4158,7 @@ export const storeRouter = os.router({
     planAndBilling: {
       get: os.admin.planAndBilling.get
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("billing.read"))
         .handler(async ({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getPlanAndBilling(context.rt, context.tenantCtx).catch((e) => {
@@ -3698,21 +4169,21 @@ export const storeRouter = os.router({
         }),
       availablePlans: os.admin.planAndBilling.availablePlans
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("billing.read"))
         .handler(async ({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listAvailablePlans(context.rt, context.tenantCtx);
         }),
       compare: os.admin.planAndBilling.compare
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("billing.read"))
         .handler(async ({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getPlanCompare(context.rt, context.tenantCtx);
         }),
       subscribe: os.admin.planAndBilling.subscribe
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("billing.read"))
         .handler(async ({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return subscribeToPlan(context.rt, context.tenantCtx, input).catch((e) => {
@@ -3721,7 +4192,7 @@ export const storeRouter = os.router({
         }),
       cancelSubscription: os.admin.planAndBilling.cancelSubscription
         .use(requireAdmin)
-        .use(requirePermission("settings.read"))
+        .use(requirePermission("billing.read"))
         .handler(async ({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return cancelPlanSubscription(context.rt, context.tenantCtx).catch((e) => {
@@ -3878,9 +4349,9 @@ export const storeRouter = os.router({
       stats: os.admin.abandonedCheckouts.stats
         .use(requireAdmin)
         .use(requirePermission("orders.read"))
-        .handler(({ context }) => {
+        .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return getAdminAbandonedCheckoutStats(context.rt, context.tenantCtx);
+          return getAdminAbandonedCheckoutStats(context.rt, context.tenantCtx, input);
         }),
       list: os.admin.abandonedCheckouts.list
         .use(requireAdmin)
@@ -4266,6 +4737,12 @@ api.get("/public/google-signin", async (c) => {
   return c.json(cfg, 200, { "cache-control": "no-store" });
 });
 
+/** The same config under /saas so the signup page (marketing host only) never goes through the storefront host check. */
+api.get("/saas/google-signin", async (c) => {
+  const cfg = await getPublicGoogleSignin(server().rt._db.db);
+  return c.json(cfg, 200, { "cache-control": "no-store" });
+});
+
 /** Public content for the panel beside the admin sign-in form (text, colours, picture). */
 api.get("/public/login-panel", async (c) => {
   const panel = await getPublicLoginPanel(server().rt._db.db);
@@ -4526,6 +5003,71 @@ api.post("/saas/google/verify", async (c) => {
   }
 });
 
+/**
+ * Account-first signup (docs/SIGNUP-FLOW-PLAN.md). Step 1: does this email already have an account? The page then shows
+ * sign-in or create-account. Rate limited like lead capture; the answer is the same shape Shopify and others give.
+ */
+api.post("/saas/account/check", async (c) => {
+  const db = saasDb(server().rt);
+  const limit = await checkLeadCaptureRateLimit(db, clientIp(c.req.raw.headers));
+  if (!limit.allowed) return c.json({ error: "Too many attempts. Please try again later." }, 429);
+  const body = (await c.req.json().catch(() => ({}))) as { email?: unknown };
+  const email = typeof body.email === "string" ? body.email.slice(0, 200) : "";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return c.json({ error: "Enter a valid email address." }, 400);
+  return c.json({ exists: await ownerEmailExists(server().rt, email) });
+});
+
+/** Creates the owner account only (no store). A known email gets 409 `account_exists` so the page can say "sign in". */
+api.post("/saas/account/create", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { email?: string; name?: string; password?: string; googleTicket?: string; turnstileToken?: string };
+  try {
+    const res = await createOwnerAccount(server().rt, {
+      email: typeof body.email === "string" ? body.email : "",
+      ...(typeof body.name === "string" ? { name: body.name.slice(0, 120) } : {}),
+      ...(typeof body.password === "string" ? { password: body.password } : {}),
+      ...(typeof body.googleTicket === "string" ? { googleTicket: body.googleTicket } : {}),
+      ...(typeof body.turnstileToken === "string" ? { turnstileToken: body.turnstileToken } : {}),
+      clientIp: clientIp(c.req.raw.headers),
+    });
+    return c.json({ ok: true, email: res.email }, 201);
+  } catch (err: unknown) {
+    if (err instanceof AccountExistsError) return c.json({ error: err.message, code: err.code }, 409);
+    if (err instanceof SaasNotConfiguredError) return c.json({ error: err.message }, 503);
+    return c.json({ error: err instanceof Error ? err.message : "Could not create the account." }, 400);
+  }
+});
+
+/** The signed-in owner's stores, for the "Welcome back" screen. */
+api.get("/saas/account/stores", async (c) => {
+  const session = await resolveStaffSession(c.req.raw.headers);
+  if (!session) return c.json({ error: "Not signed in" }, 401);
+  return c.json(await listOwnerStores(server().rt, session.user.id), 200, { "cache-control": "no-store" });
+});
+
+/** Creates a store for the signed-in owner with a placeholder name and address; the dashboard checklist finishes the setup. */
+api.post("/saas/store/create", async (c) => {
+  const session = await resolveStaffSession(c.req.raw.headers);
+  if (!session) return c.json({ error: "Not signed in" }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { country?: string; sellsPhysical?: unknown; sellsDigital?: unknown; planCode?: unknown; promoCode?: unknown; slug?: unknown; storeName?: unknown; leadId?: unknown };
+  try {
+    const result = await createStoreForOwner(server().rt, {
+      userId: session.user.id,
+      ...(typeof body.country === "string" ? { country: body.country.slice(0, 2) } : {}),
+      ...(typeof body.planCode === "string" ? { planCode: body.planCode.slice(0, 40) } : {}),
+      ...(typeof body.promoCode === "string" ? { promoCode: body.promoCode.slice(0, 40) } : {}),
+      ...(typeof body.slug === "string" ? { desiredSlug: body.slug.slice(0, 40) } : {}),
+      ...(typeof body.leadId === "string" && /^[0-9a-f-]{36}$/i.test(body.leadId) ? { leadId: body.leadId } : {}),
+      ...(typeof body.storeName === "string" && body.storeName.trim() ? { storeName: body.storeName.trim().slice(0, 80) } : {}),
+      ...(typeof body.sellsPhysical === "boolean" && typeof body.sellsDigital === "boolean" ? { sells: { physical: body.sellsPhysical, digital: body.sellsDigital } } : {}),
+      clientIp: clientIp(c.req.raw.headers),
+    });
+    return c.json({ tenantId: result.tenantId, slug: result.slug, storeUrl: result.storeUrl, adminUrl: result.adminUrl }, 201);
+  } catch (err: unknown) {
+    if (err instanceof SaasNotConfiguredError) return c.json({ error: err.message }, 503);
+    return c.json({ error: err instanceof Error ? err.message : "Could not create the store." }, 400);
+  }
+});
+
 api.post("/saas/signup", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as Parameters<typeof completeSignup>[1];
   const rt = server().rt;
@@ -4638,6 +5180,34 @@ api.get("/admin/orders/invoices/:id/pdf", async (c) => {
   });
 });
 
+/** A receipt or refund voucher of a trade order (ADR-062). */
+api.get("/admin/b2b/vouchers/:id/pdf", async (c) => {
+  const session = await resolveStaffSession(c.req.raw.headers);
+  if (!session) return c.json({ error: "Unauthorized" }, 401);
+  const tenantCtx = await buildTenantContext(server().rt._db.db, {
+    entryPath: "admin",
+    headers: c.req.raw.headers,
+    session,
+    request: { method: c.req.method, path: c.req.path },
+  });
+  if (!tenantCtx) return c.json({ error: "Store context required" }, 400);
+  try {
+    assertPermission(tenantCtx, "orders.read");
+  } catch {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+  const id = c.req.param("id");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ error: "Not found" }, 404);
+  try {
+    const { pdf, number } = await b2bVoucherPdf(server().rt, tenantCtx, id);
+    return new Response(new Uint8Array(pdf), {
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${number.replace(/[^A-Za-z0-9-]/g, "-")}.pdf"`, "Cache-Control": "private, no-store" },
+    });
+  } catch {
+    return c.json({ error: "Not found" }, 404);
+  }
+});
+
 api.get("/admin/finance/export", async (c) => {
   const session = await resolveStaffSession(c.req.raw.headers);
   if (!session) return c.json({ error: "Unauthorized" }, 401);
@@ -4682,7 +5252,7 @@ api.get("/admin/finance/export", async (c) => {
     const isTruncated = res.items.length > MAX_EXPORT_ROWS;
     const slice = res.items.slice(0, MAX_EXPORT_ROWS);
 
-    const headers = ["Number", "Date", "Category", "Paid From", "Payee", "Amount (INR)", "Currency", "Settled", "Note"];
+    const headers = ["Number", "Date", "Category", "Paid From", "Payee", "Amount (INR)", "Currency", "Settled", "Note", "Order ID"];
     const rows = [headers.join(",")];
 
     for (const exp of slice) {
@@ -4697,6 +5267,7 @@ api.get("/admin/finance/export", async (c) => {
           escapeCsv(exp.currency),
           escapeCsv(exp.settlement ? `Yes (${exp.settlement.settledAt})` : "No"),
           escapeCsv(exp.note),
+          escapeCsv(exp.orderNumber),
         ].join(","),
       );
     }

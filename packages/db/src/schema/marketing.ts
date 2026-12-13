@@ -48,6 +48,10 @@ export const formSubmissions = tenantTable(
     email: citext("email").notNull(),
     phone: text("phone"),
     choice: text("choice"),
+    /** The dropdown's label at the time of sending, so the inbox can name the answer. */
+    choiceLabel: text("choice_label"),
+    /** The short id the merchant quotes ("#1A2B3C4D"). The database fills it, including for older rows. */
+    reference: text("reference").notNull().default(sql`upper(substr(md5((gen_random_uuid())::text), 1, 8))`),
     message: text("message"),
     recipientEmail: text("recipient_email"),
     status: text("status").notNull().default("new"), // new, read, archived

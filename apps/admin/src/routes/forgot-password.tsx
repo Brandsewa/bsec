@@ -1,16 +1,12 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { AuthCardSkeleton, Button, Field, FieldError, FieldGroup } from "@bs/ui";
 import { FloatingInput } from "../components/floating-input.tsx";
 import { SplitAuthShell } from "../components/split-auth-shell.tsx";
-import { fetchMe, requestPasswordReset } from "../lib/auth.ts";
+import { requestPasswordReset } from "../lib/auth.ts";
 
 export const Route = createFileRoute("/forgot-password")({
   pendingComponent: () => <AuthCardSkeleton />,
-  beforeLoad: async ({ context }) => {
-    const me = await context.queryClient.fetchQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 0 }).catch(() => null);
-    if (me) throw redirect({ to: "/" });
-  },
   component: ForgotPasswordPage,
 });
 

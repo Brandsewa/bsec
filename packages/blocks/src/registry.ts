@@ -25,6 +25,7 @@ import { PRODUCT_ELEMENTS } from "./product-elements.ts";
 import * as VC from "./views-collection-showcase.tsx";
 import * as VT from "./views-trust-strip.tsx";
 import * as VM from "./views-multi-card.tsx";
+import * as VIC from "./views-image-carousel.tsx";
 import * as VTB from "./views-tabs.tsx";
 import { MARKETING_BLOCK_DEFINITIONS } from "./marketing-blocks.ts";
 
@@ -170,6 +171,62 @@ export const GalleryBlock: BlockDefinition<GalleryProps> = {
   render: V.GalleryView,
 };
 
+/**
+ * Image carousel: pictures from the media library in a swipeable row, with the same arrows, page lines and autoplay
+ * as the other store sliders. Width and height are automatic unless set.
+ */
+export const ImageCarouselSchema = z.object({
+  title: z.string().max(120).optional(),
+  description: z.string().max(400).optional(),
+  headerAlign: z.enum(["left", "center", "right"]).default("center"),
+  images: z
+    .array(z.object({ mediaId: z.string().min(1), caption: z.string().max(200).optional(), link: hrefSchema.optional() }))
+    .max(40)
+    .default([]),
+  width: widthSchema.default("wide"),
+  tone: toneSchema.default("default"),
+  box: layoutSchema.default({ desktop: { paddingTop: "32px", paddingBottom: "32px" }, mobile: { paddingTop: "24px", paddingBottom: "24px" } }),
+  perViewDesktop: z.number().int().min(1).max(8).default(4),
+  perViewTablet: z.number().int().min(1).max(5).default(2),
+  perViewMobile: z.number().int().min(1).max(3).default(1),
+  gap: z.number().int().min(0).max(48).default(16),
+  radius: z.number().int().min(0).max(48).default(8),
+  /** auto: every picture keeps its own shape. */
+  shape: z.enum(["auto", "square", "portrait", "landscape", "wide"]).default("auto"),
+  /** px; 0 follows the shape. */
+  imageHeight: z.number().int().min(0).max(900).default(0),
+  /** px on phones; 0 uses the height above. */
+  imageHeightMobile: z.number().int().min(0).max(700).default(0),
+  /** px; 0 fills the row by the pictures-per-screen setting. */
+  imageWidth: z.number().int().min(0).max(900).default(0),
+  fit: z.enum(["cover", "contain"]).default("cover"),
+  showCaptions: z.boolean().default(true),
+  /** A picture without its own link opens in the full-screen viewer. */
+  lightbox: z.boolean().default(true),
+  arrows: z.boolean().default(true),
+  arrowsShow: z.enum(["hover", "always"]).default("hover"),
+  dots: z.boolean().default(true),
+  dotsDesktop: z.boolean().default(false),
+  dotsColor: z.enum(["light", "dark", "brand"]).default("dark"),
+  autoplay: z.boolean().default(false),
+  interval: z.number().int().min(2).max(20).default(5),
+  loop: z.boolean().default(true),
+  pauseOnHover: z.boolean().default(true),
+  /** With auto scroll on: step a page at a time, or slide without stopping (no arrows or page lines then). */
+  scrollStyle: z.enum(["page", "continuous"]).default("page"),
+  /** Continuous scroll speed: seconds for one picture to pass. */
+  pictureSeconds: z.number().int().min(1).max(30).default(4),
+});
+export type ImageCarouselProps = z.infer<typeof ImageCarouselSchema>;
+
+export const ImageCarouselBlock: BlockDefinition<ImageCarouselProps> = {
+  type: "ImageCarousel",
+  version: 1,
+  schema: ImageCarouselSchema,
+  defaultProps: ImageCarouselSchema.parse({}),
+  render: VIC.ImageCarouselView,
+};
+
 /* ------------------------------------------------------------------ */
 /* Layout primitives. Children live in the `content` slot.             */
 /* ------------------------------------------------------------------ */
@@ -224,7 +281,8 @@ export const BlockBlock: BlockDefinition<BlockProps> = {
 /* ------------------------------------------------------------------ */
 
 export const HeadingSchema = z.object({
-  text: z.string().min(1).max(300),
+  /** Plain text with line breaks, **bold**, *italic* and [links](/path). */
+  text: z.string().min(1).max(1000),
   level: z.enum(["h1", "h2", "h3", "h4", "h5", "h6"]).default("h2"),
   // Legacy size field kept optional for backward compatibility
   size: z.enum(["sm", "md", "lg", "xl", "auto"]).default("auto").optional(),
@@ -379,6 +437,8 @@ export const SiteHeaderSchema = z.object({
   showSearch: z.boolean().default(true),
   showAccount: z.boolean().default(true),
   showCart: z.boolean().default(true),
+  /** The saved-products heart; only visible while the store has the wishlist switched on (ADR-059). */
+  showWishlist: z.boolean().default(true),
   sticky: z.boolean().default(true),
   tone: toneSchema.default("default"),
 });
@@ -399,6 +459,7 @@ export const SiteHeaderBlock: BlockDefinition<SiteHeaderProps> = {
     showSearch: true,
     showAccount: true,
     showCart: true,
+    showWishlist: true,
     sticky: true,
     tone: "default",
   },
@@ -557,7 +618,7 @@ export const ProductDetailSchema = z.object({
         /** "custom_field" shows the product's own value of the custom field `fieldKey` (hidden when the product has none); "static" shows `text`. */
         source: z.enum(["static", "custom_field"]).default("static"),
         fieldKey: z.string().max(80).optional(),
-        text: z.string().max(2000).optional(),
+        text: z.string().max(20000).optional(),
       }),
     )
     .max(8)
@@ -1103,6 +1164,10 @@ export const ReviewsMarqueeSchema = z.object({
   imagePlace: z.enum(["below", "above"]).default("below"),
   /** Where the heading block sits next to the reviews. "split" puts the heading on top and the description and buttons at the bottom. */
   textPosition: z.enum(["top", "middle", "bottom", "split"]).default("middle"),
+  /** "split": heading beside moving reviews. "grid": heading row on top, still cards across the full width below. */
+  layout: z.enum(["split", "grid"]).default("split"),
+  /** Grid layout: cards per row on desktop. */
+  gridColumns: z.enum(["3", "4"]).default("3"),
   /** Which side the heading sits on; the moving reviews take the other side. */
   textSide: z.enum(["right", "left"]).default("right"),
   source: z.enum(["latest", "top"]).default("top"),
@@ -1301,7 +1366,7 @@ export const TabsSectionSchema = z.object({
         title: z.string().min(1).max(80),
         icon: iconNameSchema.optional(),
         /** Markdown: **bold**, *italic*, [link](url), lists, line breaks. `{{field:key}}` pulls in that product custom field. */
-        content: z.string().max(5000).default(""),
+        content: z.string().max(20000).default(""),
       }),
     )
     .min(1)
@@ -1345,7 +1410,19 @@ export const MultiCardItemSchema = z.object({
   /** Style 2 only: the picture across the top of the card. */
   imageMediaId: z.string().optional(),
 });
+const fontPx = z.number().int().min(8).max(120).optional();
+/** One element's text size per screen, px. A smaller screen without its own value follows the larger one. */
+const deviceFontSizeSchema = z.object({ desktop: fontPx, tablet: fontPx, mobile: fontPx }).default({});
+export const MULTI_CARD_TEXT_PARTS = ["title", "subtitle", "heading", "text", "link"] as const;
+const headingTagSchema = z.enum(["h1", "h2", "h3", "h4", "h5", "h6"]);
+
 export const MultiCardSchema = z.object({
+  /** Heading level of the section title and of each card's heading. */
+  titleTag: headingTagSchema.default("h2"),
+  cardHeadingTag: headingTagSchema.default("h3"),
+  fontSizes: z
+    .object({ title: deviceFontSizeSchema, subtitle: deviceFontSizeSchema, heading: deviceFontSizeSchema, text: deviceFontSizeSchema, link: deviceFontSizeSchema })
+    .default({ title: {}, subtitle: {}, heading: {}, text: {}, link: {} }),
   // Section
   tone: toneSchema.default("default"),
   sectionBg: hexColorSchema.optional(),
@@ -1442,7 +1519,7 @@ export const ProductCouponsBlock: BlockDefinition<ProductCouponsProps> = {
 
 /**
  * Simple contact form: name and email always, and optionally a phone number, a dropdown list and a message. Submissions land in
- * the store admin inbox (Form submissions); `recipientEmail` records where they are meant to be sent (empty = the store's admin email).
+ * the store admin inbox (Form submissions) and are emailed to the owner and admins; `recipientEmail` is one more address for this form.
  * It can be switched off without removing the block.
  */
 export const ContactFormSchema = z.object({
@@ -1461,6 +1538,8 @@ export const ContactFormSchema = z.object({
   phoneRequired: z.boolean().default(false),
   showDropdown: z.boolean().default(false),
   dropdownLabel: z.string().max(60).default("Topic"),
+  /** Whether a visitor may pick several choices from the dropdown. */
+  dropdownMultiple: z.boolean().default(false),
   /** The dropdown choices, separated by commas. */
   dropdownOptions: z.string().max(600).default("General question, Order support, Wholesale"),
   showMessage: z.boolean().default(true),
@@ -1587,6 +1666,7 @@ export const BLOCK_DEFINITIONS: Record<BlockType, AnyBlockDefinition> = {
   CollectionGrid: CollectionGridBlock,
   Reviews: ReviewsBlock,
   Gallery: GalleryBlock,
+  ImageCarousel: ImageCarouselBlock,
   TrustStrip: TrustStripBlock,
   Section: SectionBlock,
   Container: ContainerBlock,

@@ -35,6 +35,8 @@ export async function middleware(request: NextRequest) {
     frameAncestors: adminFrameAncestors(process.env.ADMIN_ORIGINS),
     extraFrameSources: platformOrigin(process.env.BETTER_AUTH_URL),
     mediaOrigins: mediaOriginsFrom(process.env.R2_PUBLIC_URL, process.env.MEDIA_PUBLIC_URL),
+    // The same endpoint the server signs upload links for (domain media/storage.ts).
+    uploadOrigins: mediaOriginsFrom(process.env.R2_ENDPOINT || (process.env.R2_ACCOUNT_ID ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : undefined)),
     https: request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https",
   });
   base.set("x-nonce", nonce);
@@ -81,13 +83,14 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
     (hostname === "localhost" && (
       pathname === "/" ||
       pathname.startsWith("/signup") ||
+      pathname.startsWith("/get-started") ||
       pathname.startsWith("/preview/") ||
       pathname.startsWith("/api/saas/") ||
       request.nextUrl.searchParams.get("marketing") === "true"
     ));
 
   // S6: Only platform marketing host serves /signup and /api/saas/*; other hosts return 404
-  if (pathname.startsWith("/signup") || pathname.startsWith("/api/saas/")) {
+  if (pathname.startsWith("/signup") || pathname.startsWith("/get-started") || pathname.startsWith("/api/saas/")) {
     if (!isMarketingHost) {
       return new NextResponse("Not Found", { status: 404 });
     }
@@ -112,6 +115,12 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
     // pages read it from the platform root host, which the gate would otherwise answer "Store Not Found".
     pathname === "/api/brand" ||
     pathname.startsWith("/api/brand/") ||
+    // The admin sign-in page asks the platform root host whether to offer "Continue with Google".
+    pathname === "/api/public/google-signin" ||
+    // and the text, colours and picture of the panel beside that form (Super Admin > Sign-in page).
+    pathname === "/api/public/login-panel" ||
+    // The Android app build reads the app's name and icon from the platform root host (ADR-064).
+    pathname === "/api/app-config/android" ||
     // The checkout bot-check frame (audit A3-04): served from the platform host for stores on their own domain, about no store.
     pathname === "/challenge-frame"
   ) {
@@ -166,6 +175,8 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
     redirect?: { to: string; status: number; prefix: string } | null | undefined;
     /** The store's primary custom domain when this request came in on another one of its custom domains. */
     canonicalHost?: string | null | undefined;
+    /** Nothing lives at this address (storefront/missing-pages.ts). */
+    missing?: boolean | undefined;
   };
 
   try {
@@ -289,8 +300,9 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
   // The market header is only ever set here, never trusted from the visitor; the original path (without the prefix) is passed on
   // so the layout can write hreflang links and the market switcher can return to the same page.
   // One address per store: a request on a secondary custom domain (for example the bare domain when www is primary) is sent to the
-  // primary one, same path and query. GET and HEAD only; the platform address is never redirected.
-  if (access.canonicalHost && (request.method === "GET" || request.method === "HEAD")) {
+  // primary one, same path and query. GET and HEAD only. The platform address redirects too once a custom domain is primary and live,
+  // except for a preview/bypass visit by the merchant.
+  if (access.canonicalHost && !access.isBypass && (request.method === "GET" || request.method === "HEAD")) {
     return NextResponse.redirect(`https://${access.canonicalHost}${request.nextUrl.pathname}${request.nextUrl.search}`, 308);
   }
   // A redirect the merchant set up (ADR-051): a real HTTP redirect before any page renders. A relative target keeps the visitor's
@@ -317,6 +329,23 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
   const forwarded = new Headers(base);
   forwarded.delete(MARKET_PREFIX_HEADER);
   const hasMarkets = (access.marketPrefixes?.length ?? 0) > 1;
+  // A real 404 for an address with nothing behind it. It has to happen here: once a page starts rendering its status is
+  // already 200. No route matches the rewrite target, so Next answers 404 with the store's own "not found" page.
+  if (access.missing && (request.method === "GET" || request.method === "HEAD")) {
+    if (matchedMarket) forwarded.set(MARKET_PREFIX_HEADER, requestedPrefix);
+    const gone = request.nextUrl.clone();
+    gone.pathname = "/_bs-missing";
+    gone.search = "";
+    return NextResponse.rewrite(gone, { request: { headers: forwarded }, status: 404 });
+  }
+  // The store's home page points AI agents at its Markdown map. Only where /llms.txt answers: a live, indexable store.
+  const storePath = matchedMarket ? pathname.slice(firstSegment.length + 1) || "/" : pathname;
+  const agentLinks = <T extends NextResponse>(res: T): T => {
+    if (storePath === "/" && access.tenantId && !access.noindex && (access.mode ?? "live") === "live") {
+      res.headers.append("Link", '</llms.txt>; rel="describedby"; type="text/plain"');
+    }
+    return res;
+  };
   if (matchedMarket) {
     const stripped = request.nextUrl.clone();
     stripped.pathname = pathname.slice(firstSegment.length + 1) || "/";
@@ -327,7 +356,7 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
     // Remember the choice so links without the prefix keep the shopper in this market (a strictly necessary cookie).
     rewritten.cookies.set({ name: MARKET_COOKIE, value: matchedMarket.handle, path: "/", sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 90 });
     if (access.noindex) rewritten.headers.set("X-Robots-Tag", "noindex, nofollow");
-    return rewritten;
+    return agentLinks(rewritten);
   }
   if (hasMarkets) forwarded.set(PATH_HEADER, request.nextUrl.pathname + request.nextUrl.search);
 
@@ -367,7 +396,7 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
       placed.cookies.set(cookie);
       placed.headers.set("x-bs-eval", evalStatus);
       if (access.noindex) placed.headers.set("X-Robots-Tag", "noindex, nofollow");
-      return placed;
+      return agentLinks(placed);
     }
   }
 
@@ -377,7 +406,7 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
   if (access.noindex) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
-  return response;
+  return agentLinks(response);
 }
 
 export const config = {

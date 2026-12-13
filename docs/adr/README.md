@@ -64,5 +64,12 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [055](055-refund-lifecycle.md) | Refunds have a lifecycle and a log | Proposed |
 | [056](056-tax-rates-by-class-and-suggestions.md) | Tax rates by region and class, registration numbers, suggested rates | Proposed |
 | [057](057-gst-registration-status.md) | A store's GST status decides tax, documents and where it delivers | Proposed |
+| [058](058-editable-store-roles.md) | Six store roles with permissions the merchant can edit | Accepted |
+| [059](059-wishlist.md) | Wishlist, saved-product insights and alerts | Proposed |
+| [060](060-digital-products.md) | Digital products: files, links, messages and licence keys, delivered from the buyer's account | Accepted |
+| [061](061-order-ids-backdating-costs-delete.md) | Short order IDs, back-dated orders, order costs, deleting any archived order | Accepted |
+| [062](062-b2b-ordering.md) | B2B ordering: price lists, sales orders, part payments, claims | Accepted |
+| [063](063-mobile-admin-app-and-push.md) | Merchant mobile app: the admin as an installable web app, with web push | Proposed |
+| [064](064-android-app-shell.md) | Android shell around the live admin, with Firebase alerts and our own order sound | Proposed |
 
-**Next number: 058.**
+**Next number: 064.**

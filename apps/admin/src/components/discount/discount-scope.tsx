@@ -28,14 +28,15 @@ export interface TierRow {
 }
 
 export interface ScopeState {
-  target: "products" | "collections";
+  /** "all" = the whole catalog: stored as `appliesTo: all`, the same as an order discount. */
+  target: "all" | "products" | "collections";
   products: PickedProduct[];
   collectionIds: string[];
   /** Whole currency units, "" = no cap. */
   maxDiscount: string;
   excludeOnSale: boolean;
   oncePerOrder: boolean;
-  /** "Spend more, save more". */
+  /** Quantity or spend tiers ("buy 3, get 5% off"). */
   tiersOn: boolean;
   tierBy: "subtotal" | "quantity";
   tiers: TierRow[];
@@ -56,9 +57,10 @@ export const emptyScope: ScopeState = {
   excludeOnSale: false,
   oncePerOrder: false,
   tiersOn: false,
-  tierBy: "subtotal",
+  tierBy: "quantity",
   tiers: [{ threshold: "", value: "" }],
-  countEligibleOnly: false,
+  // "3 products" means 3 of the chosen items unless the merchant says otherwise.
+  countEligibleOnly: true,
   maxShipping: "",
   markets: [],
   bxgy: emptyBxgy,
@@ -77,7 +79,8 @@ export function scopeFromDiscount(d: {
   const kind: DiscountKind =
     d.type === "free_shipping" ? "shipping" : d.type === "buy_x_get_y" ? "bxgy" : d.type === "bundle" ? "bundle" : d.appliesTo.type === "all" ? "order" : "products";
   const names = new Map((d.appliesToItems ?? []).map((i) => [i.id, i.title]));
-  const tierBy = d.rules.tierBy ?? "subtotal";
+  // A discount without tiers yet starts on "number of items"; stored tiers keep their meaning (missing = amount spent).
+  const tierBy = d.rules.tierBy ?? (d.rules.tiers?.length ? "subtotal" : "quantity");
   return {
     kind,
     scope: {
@@ -95,7 +98,7 @@ export function scopeFromDiscount(d: {
             value: d.type === "fixed" ? toUnits(t.value) : String(t.value),
           }))
         : [{ threshold: "", value: "" }],
-      countEligibleOnly: d.rules.countEligibleOnly ?? false,
+      countEligibleOnly: d.rules.tiers?.length ? (d.rules.countEligibleOnly ?? false) : true,
       maxShipping: d.rules.maxShipping ? toUnits(d.rules.maxShipping) : "",
       markets: d.rules.markets ?? [],
       bxgy: d.rules.bxgy ? bxgyFromRules(d.rules.bxgy, names) : emptyBxgy,
@@ -113,7 +116,7 @@ const positive = (raw: string) => {
 export function scopeValid(kind: DiscountKind, type: DiscountType, scope: ScopeState): boolean {
   if (kind === "bxgy") return bxgyValid(scope.bxgy);
   if (kind === "bundle") return bundleValid(scope.bundle);
-  if (kind === "products") {
+  if (kind === "products" && scope.target !== "all") {
     if (scope.target === "products" ? scope.products.length === 0 : scope.collectionIds.length === 0) return false;
   }
   if (scope.maxDiscount.trim() !== "" && type === "percent" && !positive(scope.maxDiscount)) return false;
@@ -135,7 +138,7 @@ export function scopeValid(kind: DiscountKind, type: DiscountType, scope: ScopeS
 /** The `appliesTo` and `rules` the API takes, from the form. Amounts go from whole currency units to minor units. */
 export function buildSetup(kind: DiscountKind, type: DiscountType, scope: ScopeState): { appliesTo: DiscountAppliesTo; rules: DiscountRules } {
   const appliesTo: DiscountAppliesTo =
-    kind !== "products"
+    kind !== "products" || scope.target === "all"
       ? { type: "all" }
       : scope.target === "products"
         ? { type: "products", productIds: scope.products.map((p) => p.id) }
@@ -154,14 +157,14 @@ export function buildSetup(kind: DiscountKind, type: DiscountType, scope: ScopeS
   }
   if (type === "percent" && scope.maxDiscount.trim() !== "") rules.maxDiscount = Math.round(Number(scope.maxDiscount) * 100);
   if (scope.excludeOnSale) rules.excludeOnSale = true;
-  if (kind === "products" && type === "fixed" && scope.oncePerOrder) rules.oncePerOrder = true;
+  if (appliesTo.type !== "all" && type === "fixed" && scope.oncePerOrder) rules.oncePerOrder = true;
   if (scope.tiersOn) {
     rules.tiers = scope.tiers.map((t) => ({
       threshold: scope.tierBy === "subtotal" ? Math.round(Number(t.threshold) * 100) : Math.round(Number(t.threshold)),
       value: type === "fixed" ? Math.round(Number(t.value) * 100) : Math.round(Number(t.value)),
     }));
     if (scope.tierBy === "quantity") rules.tierBy = "quantity";
-    if (kind === "products" && scope.countEligibleOnly) rules.countEligibleOnly = true;
+    if (appliesTo.type !== "all" && scope.countEligibleOnly) rules.countEligibleOnly = true;
   }
   return { appliesTo, rules };
 }
@@ -241,14 +244,14 @@ function TierEditor({ type, sym, scope, set }: { type: DiscountType; sym: string
   return (
     <div className="grid gap-3">
       <Field>
-        <FieldLabel htmlFor="discount-tier-by">Tiers are based on</FieldLabel>
+        <FieldLabel htmlFor="discount-tier-by">Levels are based on</FieldLabel>
         <SimpleSelect
           id="discount-tier-by"
           value={scope.tierBy}
           onChange={(v) => set({ tierBy: v as ScopeState["tierBy"] })}
           options={[
-            { value: "subtotal", label: "Amount spent" },
             { value: "quantity", label: "Number of items" },
+            { value: "subtotal", label: "Amount spent" },
           ]}
         />
       </Field>
@@ -263,18 +266,20 @@ function TierEditor({ type, sym, scope, set }: { type: DiscountType; sym: string
               <FieldLabel htmlFor={`tier-value-${i}`}>{valueLabel}</FieldLabel>
               <Input id={`tier-value-${i}`} type="number" min={1} max={type === "percent" ? 100 : undefined} step={type === "fixed" ? "0.01" : "1"} value={t.value} onChange={(e) => setRow(i, { value: e.target.value })} />
             </Field>
-            <Button type="button" variant="ghost" size="icon" aria-label={`Remove tier ${i + 1}`} disabled={scope.tiers.length === 1} onClick={() => set({ tiers: scope.tiers.filter((_, j) => j !== i) })}>
+            <Button type="button" variant="ghost" size="icon" aria-label={`Remove level ${i + 1}`} disabled={scope.tiers.length === 1} onClick={() => set({ tiers: scope.tiers.filter((_, j) => j !== i) })}>
               <Trash2 className="size-4" aria-hidden />
             </Button>
           </div>
         ))}
         <div>
           <Button type="button" variant="outline" size="sm" disabled={scope.tiers.length >= 10} onClick={() => set({ tiers: [...scope.tiers, { threshold: "", value: "" }] })}>
-            <Plus className="size-4" aria-hidden /> Add a tier
+            <Plus className="size-4" aria-hidden /> Add a level
           </Button>
         </div>
       </div>
-      <FieldDescription>The highest tier the cart reaches applies. Each tier must start higher than the one before.</FieldDescription>
+      <FieldDescription>
+        The highest level the cart reaches applies, and each level must start higher than the one before. {scope.tierBy === "quantity" ? "Every unit counts, so three of the same product is three items. Add one level for a single offer." : ""}
+      </FieldDescription>
     </div>
   );
 }
@@ -343,12 +348,18 @@ export function DiscountScopeCard({
                   value={scope.target}
                   onChange={(v) => set({ target: v as ScopeState["target"] })}
                   options={[
+                    { value: "all", label: "All products (entire catalog)" },
                     { value: "products", label: "Specific products" },
                     { value: "collections", label: "Specific collections" },
                   ]}
                 />
+                {scope.target === "all" ? (
+                  <FieldDescription>
+                    Every product counts. This is saved as an order discount{type === "fixed" ? ", so a fixed amount comes off once per order" : ""}.
+                  </FieldDescription>
+                ) : null}
               </Field>
-              {scope.target === "products" ? (
+              {scope.target === "all" ? null : scope.target === "products" ? (
                 <Field>
                   <div className="flex items-center justify-between gap-2">
                     <FieldLabel>Products ({scope.products.length})</FieldLabel>
@@ -402,15 +413,15 @@ export function DiscountScopeCard({
           <Field orientation="horizontal">
             <Checkbox id="discount-tiers" checked={scope.tiersOn} onCheckedChange={(c) => set({ tiersOn: c === true })} />
             <FieldLabel htmlFor="discount-tiers" className="font-normal">
-              Spend more, save more (tiers instead of one value)
+              Buy more, save more, for example buy 3 and get 5% off (levels instead of one value)
             </FieldLabel>
           </Field>
           {scope.tiersOn ? <TierEditor type={type} sym={sym} scope={scope} set={set} /> : null}
-          {scope.tiersOn && kind === "products" ? (
+          {scope.tiersOn && kind === "products" && scope.target !== "all" ? (
             <Field orientation="horizontal">
               <Checkbox id="discount-tier-eligible" checked={scope.countEligibleOnly} onCheckedChange={(c) => set({ countEligibleOnly: c === true })} />
               <FieldLabel htmlFor="discount-tier-eligible" className="font-normal">
-                Count only the chosen items towards a tier
+                Count only the chosen items towards a level
               </FieldLabel>
             </Field>
           ) : null}
@@ -423,7 +434,7 @@ export function DiscountScopeCard({
             </Field>
           ) : null}
 
-          {kind === "products" && type === "fixed" ? (
+          {kind === "products" && scope.target !== "all" && type === "fixed" ? (
             <Field orientation="horizontal">
               <Checkbox id="discount-once" checked={scope.oncePerOrder} onCheckedChange={(c) => set({ oncePerOrder: c === true })} />
               <FieldLabel htmlFor="discount-once" className="font-normal">

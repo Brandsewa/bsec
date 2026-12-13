@@ -1,19 +1,15 @@
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { AuthCardSkeleton, Button, buttonVariants, Field, FieldError, FieldGroup } from "@bs/ui";
 import { FloatingPassword } from "../components/floating-input.tsx";
 import { SplitAuthShell } from "../components/split-auth-shell.tsx";
-import { fetchMe, resetPassword } from "../lib/auth.ts";
+import { resetPassword } from "../lib/auth.ts";
 
 export const Route = createFileRoute("/reset-password")({
   pendingComponent: () => <AuthCardSkeleton />,
   validateSearch: (search: Record<string, unknown>) => ({
     token: typeof search.token === "string" ? search.token : "",
   }),
-  beforeLoad: async ({ context }) => {
-    const me = await context.queryClient.fetchQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 0 }).catch(() => null);
-    if (me) throw redirect({ to: "/" });
-  },
   component: ResetPasswordPage,
 });
 

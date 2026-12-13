@@ -76,6 +76,13 @@ export function normalizeCustomHostname(raw: string): string {
 /**
  * Lists all active and configured domains for a tenant.
  */
+/** Changing which domain serves the store, or removing one, can take it offline: a role rule, not a tickable permission. */
+function assertOwnerOrAdmin(ctx: TenantContext): void {
+  if (!ctx.roles.includes("store_owner") && !ctx.roles.includes("store_admin")) {
+    throw new Error("Forbidden: only the store owner or an admin can change or remove a domain");
+  }
+}
+
 export async function listTenantDomains(
   rt: Runtime,
   ctxOrTenantId: TenantContext | string,
@@ -539,6 +546,7 @@ export async function setPrimaryDomain(
   const tenantId = typeof ctxOrTenantId === "string" ? ctxOrTenantId : ctxOrTenantId.tenantId;
   if (typeof ctxOrTenantId !== "string") {
     assertPermission(ctxOrTenantId, "domains.manage");
+    assertOwnerOrAdmin(ctxOrTenantId);
   }
 
   return setPrimaryDomainInternal(
@@ -625,6 +633,7 @@ export async function removeCustomDomain(
   const tenantId = typeof ctxOrTenantId === "string" ? ctxOrTenantId : ctxOrTenantId.tenantId;
   if (typeof ctxOrTenantId !== "string") {
     assertPermission(ctxOrTenantId, "domains.manage");
+    assertOwnerOrAdmin(ctxOrTenantId);
   }
 
   const { domain } = await removeCustomDomainInternal(rt, tenantId, domainId, providerOverride);

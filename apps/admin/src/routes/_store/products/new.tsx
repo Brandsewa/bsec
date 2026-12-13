@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Save } from "lucide-react";
 import { useState } from "react";
 import { PageActions, FormSkeleton, PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
+import { ProductKindCard } from "../../../components/product/product-kind-card.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@bs/ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@bs/ui";
@@ -59,6 +60,7 @@ export function NewProductPage({ navigate }: { navigate?: (to: string) => void }
   const [shortDescription, setShortDescription] = useState("");
   const [descriptionJson, setDescriptionJson] = useState<RichDescription | null>(null);
   const [tags, setTags] = useState("");
+  const [kind, setKind] = useState<"physical" | "digital">("physical");
   const [requiresShipping, setRequiresShipping] = useState(true);
   const [priceOnRequest, setPriceOnRequest] = useState(false);
   const [returnable, setReturnable] = useState(true);
@@ -157,9 +159,10 @@ export function NewProductPage({ navigate }: { navigate?: (to: string) => void }
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean),
-      requiresShipping,
+      kind,
+      requiresShipping: kind === "digital" ? false : requiresShipping,
       priceOnRequest,
-      returnable,
+      returnable: kind === "digital" ? false : returnable,
       isFeatured,
       primaryCategoryId: primaryCategoryId || undefined,
       extraCategoryIds: extraCategoryIds.filter((cid) => cid !== primaryCategoryId),
@@ -346,7 +349,20 @@ export function NewProductPage({ navigate }: { navigate?: (to: string) => void }
             primaryCategoryError={errors["primaryCategory"]}
           />
 
+          <ProductKindCard
+            kind={kind}
+            onChange={(k) => {
+              setKind(k);
+              setRequiresShipping(k === "physical");
+              setReturnable(k === "physical");
+            }}
+          />
+          {kind === "digital" ? (
+            <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">Save the product first, then add its files, links or licence keys on the next screen. Digital products are paid online only.</p>
+          ) : null}
+
           {/* Returns & Policy Card */}
+          {kind === "digital" ? null : (
           <Card>
             <CardHeader>
               <CardTitle className="text-base font-semibold">Returns & Policy</CardTitle>
@@ -373,7 +389,10 @@ export function NewProductPage({ navigate }: { navigate?: (to: string) => void }
             </CardContent>
           </Card>
 
+          )}
+
           {/* Shipping Card */}
+          {kind === "digital" ? null : (
           <Card>
             <CardHeader>
               <CardTitle className="text-base font-semibold">Shipping</CardTitle>
@@ -397,6 +416,7 @@ export function NewProductPage({ navigate }: { navigate?: (to: string) => void }
               </Field>
             </CardContent>
           </Card>
+          )}
         </div>
       </form>
     </PageContainer>

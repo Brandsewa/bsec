@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, Eye, MailOpen, MoreHorizontal, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, ConfirmDialog, Dialog, DialogContent, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Input, PageContainer, PageHeader, PageSection, PageSkeleton, ScrollTabs, TableSkeleton, toast } from "@bs/ui";
+import { Badge, Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Input, PageContainer, PageHeader, PageSection, PageSkeleton, ScrollTabs, Sheet, SheetContent, SheetHeader, SheetTitle, TableSkeleton, toast } from "@bs/ui";
 import { DataTable, type Column } from "../../components/data-table/data-table.tsx";
 import { Pagination } from "../../components/data-table/pagination.tsx";
 import { errorMessage } from "../../lib/errors.ts";
@@ -21,6 +21,30 @@ export const Route = createFileRoute("/_store/form-submissions")({
   ),
   component: FormSubmissionsPage,
 });
+
+/** Everything the visitor sent, one labelled row per field. */
+function SubmissionDetail({ submission: s }: { submission: Row }) {
+  const rows: Array<[string, ReactNode]> = [
+    ["Name", s.name],
+    ["Email", <a key="e" className="underline" href={`mailto:${s.email}`}>{s.email}</a>],
+    ["Phone", s.phone ? <a key="p" className="underline" href={`tel:${s.phone}`}>{s.phone}</a> : "Not given"],
+    ...(s.choice ? ([[s.choiceLabel ?? "Choice", s.choice]] as Array<[string, ReactNode]>) : []),
+    ["Message", s.message ? <span key="m" className="whitespace-pre-wrap">{s.message}</span> : "No message"],
+    ["Form", s.formName],
+    ["Received", new Date(s.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })],
+    ...(s.recipientEmail ? ([["Also sent to", s.recipientEmail]] as Array<[string, ReactNode]>) : []),
+  ];
+  return (
+    <dl className="grid gap-4 px-4 pb-6 text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="grid gap-1 border-b border-border pb-3 last:border-0">
+          <dt className="text-xs text-muted-foreground">{label}</dt>
+          <dd className="break-words text-foreground">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 function FormSubmissionsPage() {
   const queryClient = useQueryClient();
@@ -54,6 +78,7 @@ function FormSubmissionsPage() {
   };
 
   const columns: Column<Row>[] = [
+    { id: "reference", header: "ID", className: "whitespace-nowrap font-mono text-muted-foreground", cell: (r) => `#${r.reference}` },
     { id: "from", header: "From", cell: (r) => (
       <div className="grid">
         <span className="font-medium text-foreground">{r.name}</span>
@@ -107,7 +132,7 @@ function FormSubmissionsPage() {
       />
       <PageSection>
         <div className="grid gap-3">
-          <Input aria-label="Search submissions" placeholder="Search name, email or message" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} className="max-w-sm" />
+          <Input aria-label="Search submissions" placeholder="Search ID, name, email or message" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} className="max-w-sm" />
           <DataTable
             columns={columns}
             rows={list.data?.items ?? []}
@@ -129,7 +154,9 @@ function FormSubmissionsPage() {
                   <span className="font-medium text-foreground">{r.name}</span>
                   {r.status === "new" ? <Badge>New</Badge> : null}
                 </span>
-                <span className="text-muted-foreground">{r.email}</span>
+                <span className="text-muted-foreground">
+                  <span className="font-mono">#{r.reference}</span> · {r.email}
+                </span>
                 <span className="line-clamp-2 text-muted-foreground">{r.message ?? ""}</span>
               </button>
             )}
@@ -138,27 +165,14 @@ function FormSubmissionsPage() {
         </div>
       </PageSection>
 
-      <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{open?.name}</DialogTitle>
-          </DialogHeader>
-          {open ? (
-            <div className="grid gap-2 text-sm">
-              <p>
-                <a className="underline" href={`mailto:${open.email}`}>{open.email}</a>
-                {open.phone ? <> · <a className="underline" href={`tel:${open.phone}`}>{open.phone}</a></> : null}
-              </p>
-              {open.choice ? <p className="text-muted-foreground">Topic: {open.choice}</p> : null}
-              <p className="whitespace-pre-wrap rounded-md bg-muted p-3">{open.message || "No message."}</p>
-              <p className="text-xs text-muted-foreground">
-                {open.formName} · {new Date(open.createdAt).toLocaleString("en-IN")}
-                {open.recipientEmail ? ` · set to go to ${open.recipientEmail}` : ""}
-              </p>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <Sheet open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
+        <SheetContent className="w-[40vw] min-w-[360px] max-w-full overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Submission #{open?.reference}</SheetTitle>
+          </SheetHeader>
+          {open ? <SubmissionDetail submission={open} /> : null}
+        </SheetContent>
+      </Sheet>
 
       <ConfirmDialog
         open={toDelete !== null}

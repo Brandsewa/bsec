@@ -268,6 +268,55 @@ export async function deactivatePlatformQuotaTier(
   return updatePlatformQuotaTier(rt, platformStaffUserId, { code, isActive: false }, meta);
 }
 
+/** The four tiers every plan maps to (`plan-tiers.ts`): they can be turned off, never deleted. */
+const SYSTEM_QUOTA_TIERS = new Set(["XS", "S", "M", "L"]);
+
+/**
+ * Permanently deletes a custom quota tier and its limits. Refused for XS, S, M and L (plans and the lapsed-trial rule depend on
+ * them) and while any store is still on the tier. Audited with the tier's final values so it can be recreated.
+ */
+export async function deletePlatformQuotaTier(
+  rt: Runtime,
+  platformStaffUserId: string | null | undefined,
+  rawCode: string,
+  meta?: AuditMeta,
+): Promise<{ ok: boolean }> {
+  const code = rawCode.trim().toUpperCase();
+  if (SYSTEM_QUOTA_TIERS.has(code)) {
+    throw new Error(`Cannot delete tier "${code}": plans and the restricted-plan rule depend on it. Deactivate it instead.`);
+  }
+  return rt._db.db.transaction(async (tx) => {
+    const [before] = await tx.select().from(schema.quotaTiers).where(eq(schema.quotaTiers.code, code)).for("update").limit(1);
+    if (!before) throw new Error(`Quota tier "${code}" not found`);
+
+    const countRes = await tx.execute<{ count: string }>(sql`SELECT COUNT(*)::text AS count FROM tenant_size_tiers WHERE UPPER(tier) = ${code};`);
+    const inUse = parseInt(countRes.rows[0]?.count ?? "0", 10);
+    if (inUse > 0) {
+      throw new Error(`Cannot delete tier "${code}": ${inUse} store(s) are on this tier. Move them to another tier first.`);
+    }
+
+    const limits = await tx.select().from(schema.quotaTierLimits).where(eq(schema.quotaTierLimits.tierCode, code));
+    await tx.delete(schema.quotaTiers).where(eq(schema.quotaTiers.code, code)); // limits go with it (ON DELETE CASCADE)
+    await writePlatformAudit(
+      tx,
+      platformStaffUserId ?? undefined,
+      "quota_tier.deleted",
+      "quota_tier",
+      code,
+      null,
+      {
+        name: before.name,
+        priceMonthlyPaise: before.priceMonthlyPaise,
+        priceYearlyPaise: before.priceYearlyPaise,
+        isActive: before.isActive,
+        limits: limits.map((l) => ({ quotaKey: l.quotaKey, value: l.value })),
+      },
+      meta,
+    );
+    return { ok: true };
+  });
+}
+
 /**
  * Atomically updates quota limits in batch. Writes through to legacy quota_definitions.tier_xs/s/m/l.
  */

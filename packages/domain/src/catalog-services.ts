@@ -1,3 +1,4 @@
+import { untrackDigitalVariants } from "./digital/untracked.ts";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import type { CollectionRule } from "@bs/contracts";
@@ -34,6 +35,7 @@ export interface CreateProductInput {
   productType?: string | undefined;
   tags?: string[] | undefined;
   requiresShipping?: boolean | undefined;
+  kind?: "physical" | "digital" | undefined;
   isFeatured?: boolean | undefined;
   priceOnRequest?: boolean | undefined;
   returnable?: boolean | undefined;
@@ -71,6 +73,7 @@ export interface UpdateProductInput {
   productType?: string | undefined;
   tags?: string[] | undefined;
   requiresShipping?: boolean | undefined;
+  kind?: "physical" | "digital" | undefined;
   isFeatured?: boolean | undefined;
   priceOnRequest?: boolean | undefined;
   returnable?: boolean | undefined;
@@ -258,6 +261,7 @@ export async function listProducts(
           taxClassId: r.taxClassId,
           hsn: r.hsn,
           requiresShipping: r.requiresShipping,
+          kind: (r.kind === "digital" ? "digital" : "physical") as "physical" | "digital",
           isFeatured: r.isFeatured,
           priceOnRequest: Boolean(r.priceOnRequest),
           returnable: r.returnable,
@@ -308,10 +312,13 @@ export async function loadProductDetailInternal(
       .from(schema.productOptions)
       .where(eq(schema.productOptions.productId, productId));
 
+    // In the order they were set up. Without this the database may return them in any order, and callers that pair
+    // them by position (the demo catalog's opening stock) would get the wrong one.
     const variants = await tx
       .select()
       .from(schema.variants)
-      .where(eq(schema.variants.productId, productId));
+      .where(eq(schema.variants.productId, productId))
+      .orderBy(asc(schema.variants.position), asc(schema.variants.id));
 
     const mediaRows = await tx
       .select({
@@ -373,6 +380,7 @@ export async function loadProductDetailInternal(
       taxClassId: p.taxClassId,
       hsn: p.hsn,
       requiresShipping: p.requiresShipping,
+      kind: (p.kind === "digital" ? "digital" : "physical") as "physical" | "digital",
       isFeatured: p.isFeatured,
       priceOnRequest: Boolean(p.priceOnRequest),
       returnable: p.returnable,
@@ -490,10 +498,12 @@ export async function createProduct(
         brandId: input.brandId,
         productType: input.productType,
         tags: input.tags ?? [],
-        requiresShipping: input.requiresShipping ?? true,
+        // A digital product ships nothing and, by default, cannot be returned (ADR-060); staff can still change either.
+        requiresShipping: input.requiresShipping ?? input.kind !== "digital",
+        kind: input.kind ?? "physical",
         isFeatured: input.isFeatured ?? false,
         priceOnRequest: input.priceOnRequest ?? false,
-        returnable: input.returnable ?? true,
+        returnable: input.returnable ?? input.kind !== "digital",
         taxClassId: input.taxClassId ?? null,
         hsn: input.hsn ? input.hsn.trim() : null,
         seo: input.seo,
@@ -615,6 +625,7 @@ export async function createProduct(
       }
     }
 
+    await untrackDigitalVariants(tx, ctx.tenantId, product.id);
     return product.id;
   });
   await invalidateCache(rt, ctx, { type: "product_updated", productId: createdId });
@@ -681,6 +692,11 @@ export async function updateProduct(
     if (input.brandId !== undefined) updateValues.brandId = input.brandId;
     if (input.productType !== undefined) updateValues.productType = input.productType;
     if (input.tags !== undefined) updateValues.tags = input.tags;
+    if (input.kind !== undefined) {
+      updateValues.kind = input.kind;
+      if (input.kind === "digital" && input.requiresShipping === undefined) updateValues.requiresShipping = false;
+      if (input.kind === "digital" && input.returnable === undefined) updateValues.returnable = false;
+    }
     if (input.requiresShipping !== undefined) updateValues.requiresShipping = input.requiresShipping;
     if (input.isFeatured !== undefined) updateValues.isFeatured = input.isFeatured;
     if (input.priceOnRequest !== undefined) updateValues.priceOnRequest = input.priceOnRequest;
@@ -698,6 +714,7 @@ export async function updateProduct(
     if (!row) {
       throw new Error(`Product not found: "${input.id}"`);
     }
+    if (input.kind === "digital") await untrackDigitalVariants(tx, ctx.tenantId, row.id);
 
     // A renamed address keeps working: the old one redirects to the new one (ADR-051).
     if (existing.slug !== row.slug) await recordAutoRedirect(tx, ctx, `/products/${existing.slug}`, `/products/${row.slug}`);
@@ -867,6 +884,7 @@ export async function updateVariant(
     if (!row) {
       throw new Error(`Variant not found: "${input.id}"`);
     }
+    await untrackDigitalVariants(tx, ctx.tenantId, row.productId);
     if (input.price !== undefined || input.compareAtPrice !== undefined) await syncVariantMarketPrices(tx, ctx.tenantId, [row.id]);
 
     if (input.imageMediaId !== undefined) {
@@ -948,7 +966,7 @@ export async function adjustInventory(
   ctx: TenantContext,
   input: AdjustInventoryInput,
 ) {
-  assertPermission(ctx, "products.write");
+  assertPermission(ctx, "inventory.write");
   const db = rt._db.db;
 
   const result = await withTenant(db, ctx.tenantId, async (tx) => {

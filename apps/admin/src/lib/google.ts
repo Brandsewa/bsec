@@ -1,4 +1,5 @@
 import { apiBase } from "./config.ts";
+import { nativeGoogleIdToken } from "./native.ts";
 
 /** Secret-free Google sign-in settings from the platform (GET /api/public/google-signin). */
 export interface GoogleSignin {
@@ -41,6 +42,29 @@ export async function startGoogleSignIn(returnTo?: string): Promise<{ ok: false;
     return { ok: false, message: data.message || "Google sign-in is not available right now." };
   } catch {
     return { ok: false, message: "Could not reach the server. Check your connection and try again." };
+  }
+}
+
+/** Signs in with an ID token from Google. Existing accounts only. */
+async function signInWithIdToken(idToken: string): Promise<boolean> {
+  const res = await fetch(`${apiBase()}/api/auth/one-tap/callback`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ idToken }),
+  });
+  return res.ok;
+}
+
+/** In the Android app, where Google's web sign-in is not allowed. "cancelled" when the person closes the picker. */
+export async function signInWithGoogleInApp(clientId: string): Promise<"ok" | "cancelled" | { message: string }> {
+  try {
+    const idToken = await nativeGoogleIdToken(clientId);
+    if (!idToken) return "cancelled";
+    if (await signInWithIdToken(idToken)) return "ok";
+    return { message: "No account was found for that Google email. Sign in with the email you registered with, or sign up first." };
+  } catch {
+    return { message: "Google sign-in did not work. Sign in with your email and password." };
   }
 }
 

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { parseDiscountAppliesTo, parseDiscountEligibility, parseDiscountRules, type DiscountAppliesTo, type DiscountEligibility, type DiscountRules } from "@bs/contracts/discount-rules";
 import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
@@ -40,6 +40,14 @@ async function assertDiscountSetup(
       .from(schema.customers)
       .where(and(eq(schema.customers.tenantId, ctx.tenantId), inArray(schema.customers.id, ids)));
     if ((found?.n ?? 0) !== ids.length) throw new Error("Bad Request: one of the chosen customers no longer exists");
+  }
+  if (eligibility.type === "segment") {
+    const [segment] = await tx
+      .select({ id: schema.customerSegments.id })
+      .from(schema.customerSegments)
+      .where(and(eq(schema.customerSegments.tenantId, ctx.tenantId), eq(schema.customerSegments.id, eligibility.segmentId)))
+      .limit(1);
+    if (!segment) throw new Error("Bad Request: the chosen segment no longer exists");
   }
   // A tiered discount takes its value from the tier the cart reaches, so its own value is not used.
   if (type === "buy_x_get_y" || type === "bundle") {
@@ -127,12 +135,16 @@ export interface ListDiscountsInput {
   offset?: number | undefined;
 }
 
+function discountLevels(rules: DiscountRules): { by: "quantity" | "subtotal"; top: number } | null {
+  return rules.tiers?.length ? { by: rules.tierBy ?? "subtotal", top: Math.max(...rules.tiers.map((t) => t.value)) } : null;
+}
+
 export async function listAdminDiscounts(
   rt: Runtime,
   ctx: TenantContext,
   input: ListDiscountsInput = {},
 ) {
-  assertPermission(ctx, "discounts.write");
+  assertPermission(ctx, "discounts.read");
   const db = rt._db.db;
   const limit = input.limit ?? 50;
   const offset = input.offset ?? 0;
@@ -182,6 +194,7 @@ export async function listAdminDiscounts(
         type: schema.discounts.type,
         value: schema.discounts.value,
         appliesTo: schema.discounts.appliesTo,
+        rules: schema.discounts.rules,
         usesCodeList: schema.discounts.usesCodeList,
         usageLimit: schema.discounts.usageLimit,
         usedCount: schema.discounts.usedCount,
@@ -205,6 +218,7 @@ export async function listAdminDiscounts(
         type: r.type,
         value: r.value,
         appliesTo: parseDiscountAppliesTo(r.appliesTo) ?? ({ type: "all" } as DiscountAppliesTo),
+        levels: discountLevels(parseDiscountRules(r.rules)),
         usesCodeList: r.usesCodeList,
         usageLimit: r.usageLimit,
         usedCount: r.usedCount,
@@ -217,6 +231,23 @@ export async function listAdminDiscounts(
       total: countResult?.count ?? 0,
     };
   });
+}
+
+/** A code names one discount in a store. Say which one holds it, instead of failing on the unique index. */
+async function assertCodeFree(tx: Tx, ctx: TenantContext, code: string, exceptId?: string): Promise<void> {
+  const wanted = code.toUpperCase();
+  const [other] = await tx
+    .select({ id: schema.discounts.id, title: schema.discounts.title })
+    .from(schema.discounts)
+    .where(and(eq(schema.discounts.tenantId, ctx.tenantId), sql`upper(${schema.discounts.code}) = ${wanted}`, ...(exceptId ? [ne(schema.discounts.id, exceptId)] : [])))
+    .limit(1);
+  if (other) throw new Error(`Conflict: The code ${wanted} is already used by the discount "${other.title}". Choose a different code.`);
+  const [generated] = await tx
+    .select({ id: schema.discountCodes.id })
+    .from(schema.discountCodes)
+    .where(and(eq(schema.discountCodes.tenantId, ctx.tenantId), eq(schema.discountCodes.code, wanted)))
+    .limit(1);
+  if (generated) throw new Error(`Conflict: The code ${wanted} is already one of your generated codes. Choose a different code.`);
 }
 
 export async function createAdminDiscount(
@@ -248,10 +279,7 @@ export async function createAdminDiscount(
     const rules: DiscountRules = input.rules ?? {};
     const eligibility: DiscountEligibility = input.customerEligibility ?? { type: "all" };
     await assertDiscountSetup(tx, ctx, { type: input.type, value: input.value, appliesTo, rules, eligibility, hasCode: Boolean(input.code), usesCodeList: input.usesCodeList === true });
-    if (input.code) {
-      const [clash] = await tx.select({ id: schema.discountCodes.id }).from(schema.discountCodes).where(and(eq(schema.discountCodes.tenantId, ctx.tenantId), eq(schema.discountCodes.code, input.code.toUpperCase()))).limit(1);
-      if (clash) throw new Error("Bad Request: that code is already one of your generated codes");
-    }
+    if (input.code) await assertCodeFree(tx, ctx, input.code);
     const [created] = await tx
       .insert(schema.discounts)
       .values({
@@ -306,7 +334,7 @@ export async function createAdminDiscount(
 }
 
 export async function getAdminDiscount(rt: Runtime, ctx: TenantContext, input: { id: string }) {
-  assertPermission(ctx, "discounts.write");
+  assertPermission(ctx, "discounts.read");
   return await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const [d] = await tx.select().from(schema.discounts).where(and(eq(schema.discounts.tenantId, ctx.tenantId), eq(schema.discounts.id, input.id))).limit(1);
     if (!d) throw new Error(`Discount not found: ${input.id}`);
@@ -398,6 +426,7 @@ export async function updateAdminDiscount(
         usesCodeList: current.usesCodeList,
       });
     }
+    if (input.code) await assertCodeFree(tx, ctx, input.code, id);
     const [updated] = await tx
       .update(schema.discounts)
       .set({
@@ -469,7 +498,7 @@ export async function deleteAdminDiscount(
  * a use but is left out of the money so two currencies are never added together. Cancelled orders are not counted.
  */
 export async function getAdminDiscountStats(rt: Runtime, ctx: TenantContext, input: { id: string; days?: number | undefined }) {
-  assertPermission(ctx, "discounts.write");
+  assertPermission(ctx, "discounts.read");
   const days = Math.min(Math.max(input.days ?? 30, 1), 365);
   return await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const [exists] = await tx.select({ id: schema.discounts.id }).from(schema.discounts).where(and(eq(schema.discounts.tenantId, ctx.tenantId), eq(schema.discounts.id, input.id))).limit(1);

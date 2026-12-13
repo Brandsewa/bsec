@@ -116,7 +116,7 @@ const QUICK_LINKS: ReadonlyArray<{ when: (f: SettingsOverviewFacts) => boolean; 
 ];
 
 export async function getSettingsOverview(rt: Runtime, ctx: TenantContext) {
-  assertPermission(ctx, "settings.write");
+  assertPermission(ctx, "settings.read");
 
   // Reused server sources. Each opens its own transaction/connection, so they run sequentially
   // before our own withTenant read (never nested inside it).

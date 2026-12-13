@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { tenantForeignKey, tenantTable } from "../tenant-table.ts";
 import { media } from "./catalog.ts";
+import { orders } from "./orders.ts";
 
 /**
  * Double-entry ledger entries (ADR-022, docs/FINANCE-PLAN.md §3.2).
@@ -71,6 +72,8 @@ export const expenses = tenantTable(
     settlementSequence: integer("settlement_sequence").notNull().default(0),
     recurring: jsonb("recurring"),
     templateId: uuid("template_id"),
+    /** Set on a cost recorded against one order (shipping, packaging). The expense outlives the order. */
+    orderId: uuid("order_id"),
     note: text("note"),
     revision: integer("revision").notNull().default(0),
     debitAccount: text("debit_account"),
@@ -86,6 +89,7 @@ export const expenses = tenantTable(
     check("expenses_payee_length", sql`payee is null or length(payee) <= 200`),
     check("expenses_note_length", sql`note is null or length(note) <= 1000`),
     index("expenses_tenant_date_idx").on(t.tenantId, t.date),
+    index("expenses_tenant_order_idx").on(t.tenantId, t.orderId),
     index("expenses_tenant_category_date_idx").on(t.tenantId, t.category, t.date),
     uniqueIndex("expenses_tenant_template_date_uniq")
       .on(t.tenantId, t.templateId, t.date)
@@ -95,6 +99,14 @@ export const expenses = tenantTable(
       column: t.receiptMediaId,
       target: media,
       name: "expenses_receipt_media_fk",
+      onDelete: "set null",
+    }),
+    tenantForeignKey({
+      tableTenantId: t.tenantId,
+      column: t.orderId,
+      target: orders,
+      name: "expenses_order_fk",
+      // The SQL is ON DELETE SET NULL ("order_id"): only the order column is cleared (migration 0133).
       onDelete: "set null",
     }),
   ],

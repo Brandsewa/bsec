@@ -274,7 +274,9 @@ function CreateDiscountPage() {
               <p className="font-mono font-semibold text-foreground">{code || "Automatic discount"}</p>
               <p className="text-muted-foreground">
                 {kind === "products"
-                  ? scope.target === "products"
+                  ? scope.target === "all"
+                    ? "On every product"
+                    : scope.target === "products"
                     ? `On ${scope.products.length} chosen product${scope.products.length === 1 ? "" : "s"}`
                     : `On ${scope.collectionIds.length} chosen collection${scope.collectionIds.length === 1 ? "" : "s"}`
                   : kind === "order"
@@ -284,7 +286,9 @@ function CreateDiscountPage() {
                       : "Chosen in the offer"}
               </p>
               <p className="text-muted-foreground">
-                {type === "free_shipping"
+                {scope.tiersOn && (type === "percent" || type === "fixed")
+                  ? scope.tiers.map((t) => (scope.tierBy === "quantity" ? `Buy ${t.threshold || "?"}` : `Spend ${sym}${t.threshold || "?"}`) + `, get ${type === "percent" ? `${t.value || "?"}%` : `${sym}${t.value || "?"}`} off`).join(" · ")
+                  : type === "free_shipping"
                   ? "Free shipping"
                   : type === "buy_x_get_y"
                     ? "Buy X get Y"

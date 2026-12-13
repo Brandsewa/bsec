@@ -16,6 +16,9 @@ export function InfoTip({ children, className, side = "top" }: InfoTipProps) {
     <Popover>
       <PopoverTrigger
         type="button"
+        // Opens on hover, and still on click or Enter for touch and keyboard.
+        openOnHover
+        delay={100}
         className={cn(
           "inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)] rounded-sm",
           className,

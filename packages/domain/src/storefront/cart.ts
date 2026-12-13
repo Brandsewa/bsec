@@ -60,6 +60,8 @@ export interface CartDiscount {
   type: string;
   /** Goods discount in paise (0 for free shipping). */
   amount: number;
+  /** The percentage behind the amount, when it is one that can be shown ("10% off"). */
+  percent?: number | undefined;
   freeShipping: boolean;
   /** True when it applied by itself (no code typed). */
   automatic: boolean;
@@ -96,6 +98,8 @@ export interface StorefrontCart {
   discountRejections?: Array<{ code: string; reason: string }> | undefined;
   /** Set when a code that was applied is no longer valid (expired, minimum no longer met...): the shopper must remove or fix it. */
   discountNotice?: string | null | undefined;
+  /** A trade buyer's cart with goods in it: it is sent as a purchase order, not checked out (ADR-062). */
+  purchaseOrder?: boolean | undefined;
   lastActivityAt: string;
   createdAt: string;
 }
@@ -286,6 +290,7 @@ async function loadCartWithItems(
     title: a.title,
     type: a.type,
     amount: a.amount,
+    ...(a.percent !== undefined ? { percent: a.percent } : {}),
     freeShipping: a.freeShipping,
     automatic: a.automatic,
     discountClass: a.discountClass,
@@ -652,7 +657,8 @@ export async function syncAutoFreeLines(tx: CartTx, ctx: TenantContext, cartReco
     return null;
   };
 
-  const plan = own.length === 0
+  // A trade buyer gets no retail free items (their price list has its own schemes); any already in the cart come out.
+  const plan = own.length === 0 || ctx.tradeBuyer
     ? []
     : await planAutoAdds(tx as unknown as Db, ctx.tenantId, {
         codes: cartRecord.discountCodes ?? [],
@@ -731,11 +737,13 @@ export async function updateCartItemQuantity(
         .from(schema.cartItems)
         .where(and(eq(schema.cartItems.id, input.itemId), eq(schema.cartItems.cartId, cartRecord.id)))
         .limit(1);
-      const free = current?.free ?? 0;
+      // A trade buyer's number is all their own.
+      const free = ctx.tradeBuyer ? 0 : (current?.free ?? 0);
       await tx
         .update(schema.cartItems)
         .set({
           quantity: input.quantity > free ? input.quantity : input.quantity + free,
+          ...(ctx.tradeBuyer ? { autoFreeQty: 0 } : {}),
           updatedAt: sql`now()`,
         })
         .where(

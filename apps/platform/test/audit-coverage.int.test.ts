@@ -91,6 +91,11 @@ const CASES: Record<string, Case> = {
   "settings.updateLoginPanel": { role: "platform_admin", action: "platform_settings.login_panel", input: async () => ({ heading: "Hello", body: "", textColor: "#ffffff", backgroundFrom: "#111111", backgroundTo: "#333333", imageUrl: null }) },
   "settings.update": { role: "platform_owner", action: "platform_settings.update", input: async () => ({ requireStaffMfa: true }) },
   "branding.update": { role: "platform_admin", action: "platform_branding.update", input: async () => ({ logo: { dark: { full: null, icon: null }, light: { full: null, icon: null } }, favicon: null, color: { primary: "#1f6f4a", secondary: "#1c1f1d" }, button: { dark: { background: "#ffffff", text: "#1c1f1d" }, light: { background: "#1f6f4a", text: "#ffffff" } }, identity: { name: "", tagline: "" }, font: "system", logoSize: { width: null, height: null } }) },
+  "mobileApps.save": {
+    role: "platform_admin",
+    action: "platform_app_settings.update",
+    input: async () => ({ key: "merchant-android", settings: { appName: "Store Admin", versionName: "1.0.0", iconUrl: null, iconStyle: "logo", iconBackground: "#12734a", splashBackground: "#12734a", releases: [] } }),
+  },
   "branding.restore": {
     role: "platform_admin",
     action: "platform_branding.restore",
@@ -485,6 +490,18 @@ const CASES: Record<string, Case> = {
     action: "quota_tier.updated",
     input: async () => {
       const code = `TD_${++seq}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      await proc("quotas.createTier")(
+        { code, name: `Tier ${seq}` },
+        { context: ctxFor(owner.userId, owner.freshSessionAt) },
+      );
+      return { code };
+    },
+  },
+  "quotas.deleteTier": {
+    role: "platform_admin",
+    action: "quota_tier.deleted",
+    input: async () => {
+      const code = `TX_${++seq}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       await proc("quotas.createTier")(
         { code, name: `Tier ${seq}` },
         { context: ctxFor(owner.userId, owner.freshSessionAt) },

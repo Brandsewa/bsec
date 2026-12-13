@@ -2,8 +2,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { schema, withTenant, QUEUE_NAMES } from "@bs/db";
 import { SaasNotConfiguredError, saasDb, type Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
-import { cancelTenantSubscription, changeTenantPlan, reconcileCashfreeSubscription, resolveBillingProvider } from "../saas/billing.ts";
-import { loadPlatformBillingCredentials, resolveBillingGateways, type BillingProviderId } from "../platform/billing-settings.ts";
+import { cancelTenantSubscription, changeTenantPlan, reconcileCashfreeSubscription, reconcileRazorpaySubscription, resolveBillingProvider } from "../saas/billing.ts";
+import { loadGraceDays, loadPlatformBillingCredentials, resolveBillingGateways, type BillingProviderId } from "../platform/billing-settings.ts";
 import { listPublicPlans, listPublicPlanCompare } from "../saas/signup.ts";
 import { resolveEffectiveQuota, DEFAULT_TIER_TABLE, type PlanQuotaKey } from "../system/quotas.ts";
 
@@ -55,6 +55,10 @@ export interface PlanAndBillingView {
     hasSubscription: boolean;
     /** The merchant finished authorising automatic payment, so the first charge will happen by itself. */
     authorized: boolean;
+    /** An introductory offer in progress: the flat price until `endsAt`, then the plan chosen (null when none). */
+    intro: { pricePaise: number; endsAt: string; nextPlanName: string; nextPlanPricePaise: number } | null;
+    /** A free trial that ended with no plan: when the storefront pauses (`paused` once it has). Null otherwise. */
+    lapse: { pauseAt: string; paused: boolean } | null;
     /** The store has no paid plan and no trial left (created by Super Admin, or its trial ended unpaid): it should choose a plan and pay. */
     activationRequired: boolean;
     /** The owner's account already has a phone number, so the payment form need not ask for one. */
@@ -112,7 +116,7 @@ export async function getPlanAndBilling(
   rt: Runtime,
   ctx: TenantContext,
 ): Promise<PlanAndBillingView> {
-  assertPermission(ctx, "settings.read");
+  assertPermission(ctx, "billing.read");
   const isOwner = ctx.roles.includes("store_owner");
 
   const db = rt._db.db;
@@ -131,6 +135,8 @@ export async function getPlanAndBilling(
   // Cashfree is asked directly whether the merchant finished authorising and whether the first payment went through: the webhook
   // is the primary route, but the merchant is back on this page before it arrives (and a webhook can be missed).
   if (sub && (await reconcileCashfreeSubscription(rt, sub))) sub = await loadSub();
+  // Razorpay likewise: "payment is set up" must show as soon as the merchant approved it, with or without the webhook.
+  if (sub && (await reconcileRazorpaySubscription(rt, sub))) sub = await loadSub();
 
   let currentPlan: typeof schema.plans.$inferSelect | null = null;
   if (sub?.planId) {
@@ -309,6 +315,25 @@ export async function getPlanAndBilling(
   } catch {
     freePromo = undefined;
   }
+  // The introductory offer this store took, for the billing page: the flat price until `endsAt`, then the plan it chose.
+  let introView: { pricePaise: number; endsAt: string; nextPlanName: string; nextPlanPricePaise: number } | null = null;
+  if (sub?.introPricePaise && sub.introEndsAt && sub.introNextPlanCode && sub.status !== "cancelled") {
+    const [next] = await db.select({ name: schema.plans.name, price: schema.plans.priceMonthlyPaise }).from(schema.plans).where(eq(schema.plans.code, sub.introNextPlanCode)).limit(1);
+    if (next && sub.introEndsAt.getTime() > Date.now()) introView = { pricePaise: sub.introPricePaise, endsAt: sub.introEndsAt.toISOString(), nextPlanName: next.name, nextPlanPricePaise: next.price };
+  }
+  // After the trial the storefront stays online for the grace period, then pauses until a plan is paid.
+  let lapse: { pauseAt: string; paused: boolean } | null = null;
+  if (sub?.status === "past_due" && sub.paymentRequired) {
+    const since = sub.pastDueSince ?? sub.currentPeriodEnd ?? new Date();
+    let graceDays = 7;
+    try {
+      graceDays = (await loadGraceDays(saasDb(rt))) ?? 7;
+    } catch {
+      // Where the self-service role is not configured (local dev, tests) the default applies.
+    }
+    const [tenant] = await db.select({ status: schema.tenants.status }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId)).limit(1);
+    lapse = { pauseAt: new Date(since.getTime() + graceDays * 24 * 60 * 60 * 1000).toISOString(), paused: tenant?.status === "suspended" };
+  }
   return {
     plan: planView,
     usage,
@@ -326,6 +351,8 @@ export async function getPlanAndBilling(
       freePeriodEndsAt: freePromo?.endsAt.toISOString() ?? null,
       firstPaymentCoupon: await firstPaymentCoupon(rt, ctx.tenantId),
       cancelAt: sub?.cancelAt?.toISOString() ?? null,
+      intro: introView,
+      lapse,
     },
     openPlanChangeRequest,
   };
@@ -338,7 +365,7 @@ export async function listAvailablePlans(
   rt: Runtime,
   ctx: TenantContext,
 ): Promise<AvailablePlanSummary[]> {
-  assertPermission(ctx, "settings.read");
+  assertPermission(ctx, "billing.read");
   const db = rt._db.db;
 
   const [sub] = await db
@@ -373,7 +400,7 @@ export async function listAvailablePlans(
 
 /** The long comparison table for the plan screen. Same data as signup. */
 export async function getPlanCompare(rt: Runtime, ctx: TenantContext) {
-  assertPermission(ctx, "settings.read");
+  assertPermission(ctx, "billing.read");
   return listPublicPlanCompare(rt._db.db);
 }
 
@@ -635,7 +662,7 @@ const MIN_START_AHEAD_MS = 15 * 60 * 1000;
 export async function subscribeToPlan(
   rt: Runtime,
   ctx: TenantContext,
-  input: { planCode: string; interval: "monthly" | "yearly"; phone?: string | undefined; returnUrl?: string | undefined },
+  input: { planCode: string; interval: "monthly" | "yearly"; phone?: string | undefined; returnUrl?: string | undefined},
 ): Promise<{
   checkoutUrl: string | null;
   razorpayCheckout: { keyId: string; subscriptionId: string } | null;
@@ -643,7 +670,7 @@ export async function subscribeToPlan(
   firstChargeAt: string | null;
   testMode: boolean;
 }> {
-  assertPermission(ctx, "settings.read");
+  assertPermission(ctx, "billing.read");
   const userId = storeOwnerId(ctx, "subscribe to a plan");
   const db = rt._db.db;
   const [tenantRow] = await db
@@ -758,7 +785,7 @@ export async function subscribeToPlan(
 
 /** Cancels the store's paid subscription at the end of the paid period (billing B3). Owner only. */
 export async function cancelPlanSubscription(rt: Runtime, ctx: TenantContext): Promise<{ cancelAt: string | null }> {
-  assertPermission(ctx, "settings.read");
+  assertPermission(ctx, "billing.read");
   const userId = storeOwnerId(ctx, "cancel the subscription");
   const res = await cancelTenantSubscription(rt, ctx.tenantId);
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {

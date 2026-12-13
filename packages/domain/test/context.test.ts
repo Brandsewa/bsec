@@ -175,8 +175,8 @@ describe("buildTenantContext()", () => {
         storeStatus: "live",
         actor: { type: "staff", userId },
         roles: ["store_admin"],
-        // finance.* come from the store_admin system role definition (ADR-022), not from the stored array
-        permissions: ["staff.manage", "settings.write", "finance.read", "finance.write"],
+        // The stored array is authoritative: nothing is added from the role name (ADR-058)
+        permissions: ["staff.manage", "settings.write"],
         requestId: "admin-req-1",
       });
     });

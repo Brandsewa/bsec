@@ -739,6 +739,19 @@ export async function executePrivacyExport(
         .where(and(eq(schema.customerIdentities.tenantId, ctx.tenantId), eq(schema.customerIdentities.customerId, req.customerId)));
     }
 
+    const wishlist = req.customerId
+      ? {
+          items: await tx
+            .select({ productId: schema.wishlistItems.productId, variantId: schema.wishlistItems.variantId, savedAt: schema.wishlistItems.createdAt })
+            .from(schema.wishlistItems)
+            .where(and(eq(schema.wishlistItems.tenantId, ctx.tenantId), eq(schema.wishlistItems.customerId, req.customerId))),
+          history: await tx
+            .select({ productId: schema.wishlistEvents.productId, action: schema.wishlistEvents.action, at: schema.wishlistEvents.at })
+            .from(schema.wishlistEvents)
+            .where(and(eq(schema.wishlistEvents.tenantId, ctx.tenantId), eq(schema.wishlistEvents.customerId, req.customerId))),
+        }
+      : { items: [], history: [] };
+
     const exportBundle = {
       exportGeneratedAt: new Date().toISOString(),
       requesterEmail: req.requesterEmail,
@@ -748,6 +761,7 @@ export async function executePrivacyExport(
       consentEvents: consentHistory,
       reviews: reviewsData,
       linkedSignIns,
+      wishlist,
     };
 
     // Audit log

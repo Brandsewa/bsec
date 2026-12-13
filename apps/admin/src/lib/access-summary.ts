@@ -113,6 +113,8 @@ const GROUPS: GroupDef[] = [
     label: "Shipping & taxes",
     description: "Rates, zones and tax rules.",
     manage: ["shipping.manage", "taxes.manage"],
+    view: ["taxes.read"],
+    viewText: "See tax settings, but not change them",
     manageText: "Change shipping rates and tax rules",
   },
   {
@@ -166,9 +168,18 @@ export const isFullAccessRole = (roleName: string) => roleName === "store_owner"
 
 const ROLE_TEXT: Record<string, string> = {
   store_owner: "You own this store. You can do everything, including payments and who has access.",
-  store_admin: "You can run the store day to day: products, orders, customers, content, settings and the team. Payment provider settings stay with the owner.",
-  store_finance: "You can see and edit the store's financial books, and nothing else.",
 };
+
+/** What each system role is for, shown when choosing a role. The ticked permissions are what actually apply. */
+const ROLE_DESCRIPTIONS: Record<string, string> = {
+  store_owner: "Owns the business. Has everything, and cannot be changed.",
+  store_admin: "Runs the whole store for the owner. Payment providers stay with the owner.",
+  store_finance: "Looks after the books and refunds.",
+  store_staff: "Daily orders, returns, stock and customers.",
+  store_marketer: "Blog, pages, media and discounts.",
+  store_developer: "Sets up and configures the website. No customer, order or money access.",
+};
+export const roleDescription = (roleName: string) => ROLE_DESCRIPTIONS[roleName] ?? "A custom role.";
 
 const humanRole = (role: string) => role.replace(/^store_/, "").replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
 export const roleDisplayName = (role: string) => (role === "store_owner" ? "Owner" : humanRole(role));

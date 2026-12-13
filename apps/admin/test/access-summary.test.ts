@@ -46,10 +46,10 @@ describe("summarizeAccess", () => {
     expect(row(["orders.delete"], "orders")).toMatchObject({ level: "none", sensitive: false });
   });
 
-  it("follows the same legacy rule as enforcement: settings.write covers settings families but never payments or team", () => {
+  it("follows enforcement: settings.write is store details only, never shipping, payments or team (ADR-058)", () => {
     const g = ["settings.write"];
     expect(row(g, "settings").level).toBe("manage");
-    expect(row(g, "shipping").level).toBe("manage");
+    expect(row(g, "shipping").level).toBe("none");
     expect(row(g, "payments").level).toBe("none");
     expect(row(g, "team").level).toBe("none");
   });
@@ -58,13 +58,14 @@ describe("summarizeAccess", () => {
     expect(row(["settings.read"], "settings").level).toBe("view");
   });
 
-  it("matches the system roles: the admin cannot manage payments, the owner can do everything, finance only the books", () => {
+  it("matches the system roles: the admin cannot manage payments, the owner can do everything, finance the books, refunds and reads", () => {
     const admin = summarizeAccess(SYSTEM_STORE_ROLES.store_admin);
     expect(admin.find((r) => r.key === "payments")).toMatchObject({ level: "manage" }); // finance.write is still held
     expect(SYSTEM_STORE_ROLES.store_admin).not.toContain("payments.manage");
     expect(summarizeAccess(STORE_PERMISSIONS).every((r) => r.level === "manage")).toBe(true);
     const fin = summarizeAccess(SYSTEM_STORE_ROLES.store_finance);
-    expect(fin.filter((r) => r.level !== "none").map((r) => r.key)).toEqual(["payments"]);
+    expect(fin.filter((r) => r.level !== "none").map((r) => r.key)).toEqual(["orders", "refunds", "payments", "shipping", "analytics"]);
+    expect(fin.find((r) => r.key === "orders")).toMatchObject({ level: "view" });
   });
 
   it("uses the agreed access labels", () => {

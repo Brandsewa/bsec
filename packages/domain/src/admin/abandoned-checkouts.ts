@@ -60,6 +60,7 @@ export interface ListAdminAbandonedCheckoutsInput {
 export async function getAdminAbandonedCheckoutStats(
   rt: Runtime,
   ctx: TenantContext,
+  range: { dateFrom?: string | undefined; dateTo?: string | undefined } = {},
 ): Promise<AbandonedCheckoutStatsRecord> {
   assertPermission(ctx, "orders.read");
 
@@ -98,6 +99,8 @@ export async function getAdminAbandonedCheckoutStats(
           eq(carts.tenantId, ctx.tenantId),
           reachedCheckoutSql,
           isAbandonedScopeSql,
+          range.dateFrom ? sql`${carts.lastActivityAt} >= ${range.dateFrom}` : undefined,
+          range.dateTo ? sql`${carts.lastActivityAt} <= ${range.dateTo}` : undefined,
         ),
       );
 

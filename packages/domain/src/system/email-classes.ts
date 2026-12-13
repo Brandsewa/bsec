@@ -14,6 +14,8 @@ export const EMAIL_CLASS: Record<string, EmailClass> = {
   order_confirmation: "transactional",
   order_shipped: "transactional",
   order_delivered: "transactional",
+  digital_delivery: "transactional",
+  digital_updated: "transactional",
   order_rto: "transactional",
   return_requested: "transactional",
   refund_processed: "transactional",
@@ -32,6 +34,7 @@ export const EMAIL_CLASS: Record<string, EmailClass> = {
   // A reminder about the shopper's own cart: order-related, so transactional (owner decision 2026-10-05). The
   // checkout terms line tells the shopper to expect it; the store can still switch recovery off.
   abandoned_cart_recovery: "transactional",
+  wishlist_alert: "marketing",
 
   // Marketing (requires subscribed consent, includes List-Unsubscribe headers)
   newsletter: "marketing",

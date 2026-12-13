@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { QUEUE_NAMES, schema, type Db } from "@bs/db";
 import { defaultWeightUnit, type UnitSystem } from "@bs/contracts/units";
-import { hashPassword, STORE_PERMISSIONS, SYSTEM_STORE_ROLES } from "@bs/auth";
+import { hashPassword, STORE_PERMISSIONS } from "@bs/auth";
+import { ensureSystemRoles } from "../admin/create-owner.ts";
 import { saasDb, type Runtime } from "../runtime.ts";
 import { tierForPlan } from "./plan-tiers.ts";
 import { buildOwnerInviteUrl, issueOwnerInviteInTx } from "./invite-token.ts";
@@ -19,6 +20,11 @@ export interface ProvisionOwnerInput {
   phone?: string | undefined;
   /** Verified Google identity (signup with Google). The user is created email-verified with no password. */
   google?: { sub: string } | undefined;
+  /**
+   * A signed-in owner creating another store (account-first signup). The user already exists and proved it with a session, so
+   * the membership is active at once instead of "invited". `email` must be this user's email.
+   */
+  existingUserId?: string | undefined;
 }
 
 export interface ProvisionBusinessInput {
@@ -65,6 +71,8 @@ export interface ProvisionTenantInput {
    * expiry) or 'comped' (free, no expiry). Self-service signups are always trials.
    */
   subscriptionState?: "trial" | "active" | "comped" | undefined;
+  /** What the owner said they sell (signup question). Stored on store_settings; defaults to both. */
+  sells?: { physical: boolean; digital: boolean } | undefined;
   /** A promo code to redeem with this store (ADR-035). A bad code stops the whole provisioning before anything is created. */
   promoCode?: string | undefined;
   /** Test hook to verify mid-transaction rollback of created org/tenant/user/domain */
@@ -167,12 +175,16 @@ export async function provisionTenant(
     // 4. User creation or reuse (PLAN §4, §7)
     let ownerId: string;
     let isExistingUser = false;
-    const existingUser = await tx.execute<{ id: string }>(sql`
-      SELECT id FROM users WHERE LOWER(email) = ${ownerEmail} LIMIT 1;
-    `);
+    const signedInOwner = Boolean(input.owner.existingUserId);
+    const existingUser = await tx.execute<{ id: string }>(
+      input.owner.existingUserId
+        ? sql`SELECT id FROM users WHERE id = ${input.owner.existingUserId} AND LOWER(email) = ${ownerEmail} LIMIT 1;`
+        : sql`SELECT id FROM users WHERE LOWER(email) = ${ownerEmail} LIMIT 1;`,
+    );
+    if (signedInOwner && !existingUser.rows[0]) throw new Error("Not Found: owner account");
 
     if (existingUser.rows[0]) {
-      if (source === "self_service") {
+      if (source === "self_service" && !signedInOwner) {
         // A stranger must not be able to create stores owned by (or burn the trial quota of) someone else's account.
         throw new Error(
           "An account with this email already exists. Sign in to the store admin to manage your stores, or sign up with a different email.",
@@ -264,26 +276,14 @@ export async function provisionTenant(
       throw new Error("Failed to create store owner role");
     }
 
-    await tx.insert(schema.roles).values({
-      tenantId,
-      name: "store_admin",
-      isSystem: true,
-      permissions: [...SYSTEM_STORE_ROLES.store_admin],
-    });
-
-    await tx.insert(schema.roles).values({
-      tenantId,
-      name: "store_finance",
-      isSystem: true,
-      permissions: [...SYSTEM_STORE_ROLES.store_finance],
-    });
+    await ensureSystemRoles(tx, tenantId);
 
     // Membership: if existing user in self-service, mark invited until invite is accepted
     await tx.insert(schema.memberships).values({
       tenantId,
       userId: ownerId,
       roleId: ownerRole.id,
-      status: isExistingUser ? "invited" : "active",
+      status: isExistingUser && !signedInOwner ? "invited" : "active",
     });
 
     // 9. Store Settings with default COD configuration
@@ -298,7 +298,6 @@ export async function provisionTenant(
             ...(biz.pincode?.trim() ? { pincode: biz.pincode.trim() } : {}),
           }
         : null;
-    const orderPrefix = `#${slug.slice(0, 3).toUpperCase()}-`;
     const isIndia = country === "IN";
     await tx.insert(schema.storeSettings).values({
       tenantId,
@@ -311,7 +310,9 @@ export async function provisionTenant(
       weightUnit,
       supportEmail: ownerEmail,
       supportPhone: input.owner.phone ?? null,
-      orderPrefix,
+      sellsPhysical: input.sells?.physical ?? true,
+      sellsDigital: input.sells?.digital ?? true,
+      orderPrefix: "",
       checkout: {
         cod: { enabled: isIndia, feePaise: 0 },
         tax: {
@@ -456,6 +457,9 @@ export async function provisionTenant(
       tenantId,
       steps: {
         store_created: true,
+        store_named: false,
+        business_details: false,
+        plan_active: false,
         product_added: false,
         payment_configured: false,
         domain_connected: false,

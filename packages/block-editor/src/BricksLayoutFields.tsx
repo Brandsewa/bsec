@@ -2,6 +2,7 @@ import { useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import type { CustomField, Field } from "@puckeditor/core";
 import { AutoField, FieldLabel, usePuck } from "@puckeditor/core";
 import { useHost, useRenderData } from "./context.tsx";
+import { MediaPreview, PasteLink } from "./MediaField.tsx";
 import {
   BricksTabsHeader,
   BricksGroupHeader,
@@ -370,6 +371,8 @@ export const sizingField = (): CustomField<Record<string, string> | undefined> =
   render: ({ value, onChange }) => <SizingControl value={value} onChange={onChange} />,
 });
 
+const libraryButton = { border: "1px solid #e4e4e7", background: "#ffffff", borderRadius: 5, padding: "4px 8px", fontSize: 12, fontWeight: 500, color: "#18181b", cursor: "pointer", justifySelf: "start" } as const;
+
 function BackgroundControl({
   value,
   onChange,
@@ -380,11 +383,15 @@ function BackgroundControl({
   const host = useHost();
   const { media } = useRenderData();
   const v = (value as Record<string, unknown> | undefined) || {};
-  const set = (k: string, val: unknown) => {
-    const next = { ...v, [k]: val !== undefined && val !== "" ? val : undefined };
+  // Several keys change in one step: two single-key writes in a row would each start from the same old value, and the
+  // second would silently undo the first.
+  const patch = (changes: Record<string, unknown>) => {
+    const next = { ...v };
+    for (const [k, val] of Object.entries(changes)) next[k] = val !== undefined && val !== "" ? val : undefined;
     if (Object.values(next).every((x) => x === undefined)) onChange(undefined);
     else onChange(next);
   };
+  const set = (k: string, val: unknown) => patch({ [k]: val });
 
   const choosePoster = async () => {
     if (!host?.pickMedia) return;
@@ -406,8 +413,8 @@ function BackgroundControl({
       });
       if (assets && assets[0]) {
         if (kind === "image") {
-          set("mediaId", assets[0].id);
-          set("imageUrl", assets[0].url);
+          // The library id only: the URL (and the right size for each screen) is worked out when the page is drawn.
+          patch({ mediaId: assets[0].id, imageUrl: undefined });
         } else {
           set("videoUrl", assets[0].url);
         }
@@ -443,58 +450,24 @@ function BackgroundControl({
         />
       </div>
 
-      {/* Background Image with Media Library Button */}
+      {/* Background Image */}
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 4 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <span style={{ fontSize: 12, color: "#27272a", fontWeight: 500 }}>Image</span>
-          {host?.pickMedia ? (
-            <button
-              type="button"
-              onClick={() => chooseMedia("image")}
-              style={{
-                border: "1px solid #e4e4e7",
-                background: "#ffffff",
-                borderRadius: 5,
-                padding: "2px 8px",
-                fontSize: 11,
-                fontWeight: 500,
-                color: "#18181b",
-                cursor: "pointer",
-              }}
-            >
-              Media Library
-            </button>
-          ) : null}
-        </div>
-
-        {activeImageSrc ? (
-          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: 4, border: "1px solid #e4e4e7", borderRadius: 6, background: "#fafafa" }}>
-            <img src={activeImageSrc} alt="" style={{ width: 36, height: 36, objectFit: "cover", borderRadius: 4 }} />
-            <div style={{ flex: 1, minWidth: 0, fontSize: 11, color: "#71717a", overflowWrap: "anywhere", wordBreak: "break-all" }}>
-              {v.mediaId ? `ID: ${v.mediaId}` : activeImageSrc}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                set("mediaId", undefined);
-                set("imageUrl", undefined);
-              }}
-              style={{ border: 0, background: "none", color: "#dc2626", fontSize: 11, cursor: "pointer", flexShrink: 0 }}
-            >
-              Remove
-            </button>
-          </div>
+        <span style={{ fontSize: 12, color: "#27272a", fontWeight: 500 }}>Image</span>
+        {v.mediaId || v.imageUrl ? (
+          <MediaPreview url={activeImageSrc ?? undefined} onReplace={host?.pickMedia ? () => void chooseMedia("image") : undefined} onRemove={() => patch({ mediaId: undefined, imageUrl: undefined })} />
         ) : (
-          <input
-            placeholder="Or enter Image URL (https://...)"
-            value={(v.imageUrl as string) || ""}
-            onChange={(e) => set("imageUrl", e.target.value)}
-            style={{ width: "100%", padding: "4px 8px", fontSize: 12, border: "1px solid #e4e4e7", borderRadius: 6, boxSizing: "border-box" }}
-          />
+          <>
+            {host?.pickMedia ? (
+              <button type="button" onClick={() => void chooseMedia("image")} style={libraryButton}>
+                Media Library
+              </button>
+            ) : null}
+            <PasteLink label="Background image link" onCommit={(url) => set("imageUrl", url)} />
+          </>
         )}
       </div>
 
-      {activeImageSrc ? (
+      {v.mediaId || v.imageUrl ? (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
           <label style={{ display: "grid", gap: 2, fontSize: 11, color: "#52525b" }}>
             Layout / Fit
@@ -534,37 +507,23 @@ function BackgroundControl({
 
       {/* Background Video */}
       <div style={{ display: "grid", gap: 4 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <span style={{ fontSize: 12, color: "#27272a", fontWeight: 500 }}>Video</span>
-          {host?.pickMedia ? (
-            <button
-              type="button"
-              onClick={() => chooseMedia("video")}
-              style={{
-                border: "1px solid #e4e4e7",
-                background: "#ffffff",
-                borderRadius: 5,
-                padding: "2px 8px",
-                fontSize: 11,
-                fontWeight: 500,
-                color: "#18181b",
-                cursor: "pointer",
-              }}
-            >
-              Media Library
-            </button>
-          ) : null}
-        </div>
-        <input
-          placeholder="Video URL (MP4 / WebM)"
-          value={(v.videoUrl as string) || ""}
-          onChange={(e) => set("videoUrl", e.target.value)}
-          style={{ width: "100%", padding: "4px 8px", fontSize: 12, border: "1px solid #e4e4e7", borderRadius: 6, boxSizing: "border-box" }}
-        />
+        <span style={{ fontSize: 12, color: "#27272a", fontWeight: 500 }}>Video</span>
+        {v.videoUrl ? (
+          <MediaPreview url={v.videoUrl as string} kind="video" onReplace={host?.pickMedia ? () => void chooseMedia("video") : undefined} onRemove={() => set("videoUrl", undefined)} />
+        ) : (
+          <>
+            {host?.pickMedia ? (
+              <button type="button" onClick={() => void chooseMedia("video")} style={libraryButton}>
+                Media Library
+              </button>
+            ) : null}
+            <PasteLink label="Background video link (MP4 or WebM)" onCommit={(url) => set("videoUrl", url)} />
+          </>
+        )}
         {v.videoUrl ? (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: 4 }}>
             <span style={{ fontSize: 12, color: "#27272a", fontWeight: 500 }}>
-              Poster {v.videoPosterMediaId ? `(${media[v.videoPosterMediaId as string] ? "set" : "ID: " + v.videoPosterMediaId})` : "(uses background image)"}
+              Poster {v.videoPosterMediaId ? "(set)" : "(uses background image)"}
             </span>
             <span style={{ display: "flex", gap: 6 }}>
               {host?.pickMedia ? (
@@ -1191,7 +1150,10 @@ function MarkdownTextControl({
   label,
   preview = true,
   customFields = false,
+  inline = false,
 }: {
+  /** Headings: bold, italic, links and line breaks only (no lists). */
+  inline?: boolean | undefined;
   value: string | undefined;
   onChange: (v: string | undefined) => void;
   label: string;
@@ -1302,17 +1264,22 @@ function MarkdownTextControl({
           <button type="button" title="Bold" onMouseDown={keepFocus} onClick={() => toggleInline("**")} style={tool({ fontWeight: 700 })}>B</button>
           <button type="button" title="Italic" onMouseDown={keepFocus} onClick={() => toggleInline("*")} style={tool({ fontStyle: "italic", fontWeight: 600 })}>I</button>
           <button type="button" title="Link" onMouseDown={keepFocus} onClick={insertLink} style={tool()}>Link</button>
-          <button type="button" title="Bullet list" onMouseDown={keepFocus} onClick={() => toggleList("ul")} style={tool()}>• List</button>
-          <button type="button" title="Numbered list" onMouseDown={keepFocus} onClick={() => toggleList("ol")} style={tool()}>1. List</button>
+          {inline ? null : (
+            <>
+              <button type="button" title="Bullet list" onMouseDown={keepFocus} onClick={() => toggleList("ul")} style={tool()}>• List</button>
+              <button type="button" title="Numbered list" onMouseDown={keepFocus} onClick={() => toggleList("ol")} style={tool()}>1. List</button>
+            </>
+          )}
           {customFields ? <CustomFieldButton onPick={insertField} style={tool({ borderLeft: "1px solid #d4d4d8", marginLeft: 2, paddingLeft: 8 })} /> : null}
         </div>
       </div>
       <textarea
         ref={ref}
-        rows={5}
+        rows={inline ? 3 : 5}
+        aria-label={label}
         value={text}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="Write text. Enter makes a new line, a blank line a new paragraph."
+        placeholder={inline ? "Write the heading. Enter makes a new line." : "Write text. Enter makes a new line, a blank line a new paragraph."}
         style={{ width: "100%", padding: "8px", fontSize: 12, border: "1px solid #e4e4e7", borderRadius: 6, resize: "vertical", boxSizing: "border-box", fontFamily: "inherit", lineHeight: 1.4 }}
       />
       {preview && text.trim() ? (
@@ -1326,10 +1293,10 @@ function MarkdownTextControl({
 }
 
 // Textarea Field with Markdown Formatting Toolbar (Bold, Italic, Link, Bullet List, Numbered List)
-export const markdownTextField = (label: string, opts: { preview?: boolean; customFields?: boolean } = {}): CustomField<string | undefined> => ({
+export const markdownTextField = (label: string, opts: { preview?: boolean; customFields?: boolean; inline?: boolean } = {}): CustomField<string | undefined> => ({
   type: "custom",
   label,
-  render: ({ value, onChange }) => <MarkdownTextControl value={value} onChange={onChange} label={label} preview={opts.preview ?? true} customFields={opts.customFields ?? false} />,
+  render: ({ value, onChange }) => <MarkdownTextControl value={value} onChange={onChange} label={label} preview={opts.preview ?? true} customFields={opts.customFields ?? false} inline={opts.inline ?? false} />,
 });
 
 // Color swatch field for custom colors

@@ -60,6 +60,10 @@ export const SEGMENT_FIELD_SPECS: Record<string, FieldSpec> = {
   bought_collection: { ops: ["has", "has_not"], value: uuidText, valueLabel: "a collection id" },
   returned: { ops: ["has", "has_not"], value: z.null(), valueLabel: "null" },
   abandoned_checkout: { ops: ["within_days"], value: positiveDays, valueLabel: "a number of days" },
+  wishlisted_product: { ops: ["has", "has_not"], value: uuidText, valueLabel: "a product id" },
+  wishlisted_collection: { ops: ["has", "has_not"], value: uuidText, valueLabel: "a collection id" },
+  wishlist_count: { ops: ["gte", "lte"], value: int, valueLabel: "an integer" },
+  wishlisted_at: { ops: ["within_days"], value: positiveDays, valueLabel: "a number of days" },
   in_segment: { ops: ["is", "is_not"], value: uuidText, valueLabel: "a segment id" },
 };
 

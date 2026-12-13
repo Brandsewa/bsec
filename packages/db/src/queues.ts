@@ -18,6 +18,7 @@ export const QUEUES = [
   { name: "return.requested", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
   { name: "refund.processed", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
   { name: "cart.abandoned", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
+  { name: "wishlist.alert_sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 30 } },
   { name: "cart.recovery_sweep", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
   { name: "subscription.trial_expiry_sweep", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
   { name: "order.preorder_date_changed", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
@@ -50,6 +51,8 @@ export const QUEUES = [
   { name: "media.backfill_hashes", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
   // Notification manager (docs/NOTIFICATION-MANAGER-PLAN.md): one dispatch job per event
   { name: "notification.dispatch", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
+  // Mobile app (ADR-063): the "send a test alert" button; real alerts go out inside notification.dispatch.
+  { name: "notification.push_test", options: { retryLimit: 1, retryDelay: 10 } },
   { name: "notification.retention_sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
   // Blog scheduling (ADR-033)
   { name: "blog.publish_due", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
@@ -57,8 +60,17 @@ export const QUEUES = [
   { name: "domains.sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
   // SEO: tells search engines about changed pages (IndexNow), docs/SEO-GEO-AEO-PLAN.md Phase 2
   { name: "seo.indexnow_sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 30 } },
+  // Digital products (ADR-060): grant access after payment, email it, and the safety-net sweep
+  { name: "digital.grant", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
+  { name: "digital.deliver", options: { retryLimit: 5, retryBackoff: true, retryDelay: 10 } },
+  { name: "digital.sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
+  // Staff invitation email: the payload holds the link token encrypted, never in the clear
+  { name: "staff.invite_email", options: { retryLimit: 5, retryBackoff: true, retryDelay: 10 } },
   // Backup freshness check and Better Stack heartbeat (docs/BACKUP-DR-PLAN.md G4)
   { name: "backup.check", options: { retryLimit: 1, retryBackoff: true, retryDelay: 30 } },
+  // B2B buyer emails (ADR-062)
+  { name: "b2b.email", options: { retryLimit: 5, retryBackoff: true, retryDelay: 10 } },
+  { name: "b2b.reminder_sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 60 } },
 ] as const;
 
 export type QueueName = (typeof QUEUES)[number]["name"];
@@ -73,12 +85,18 @@ export const QUEUE_NAMES = {
   WEBHOOK_PROCESS: "webhook.process",
   IDEMPOTENCY_CLEANUP: "idempotency.cleanup",
   BACKUP_CHECK: "backup.check",
+  B2B_EMAIL: "b2b.email",
+  B2B_REMINDER_SWEEP: "b2b.reminder_sweep",
+  DIGITAL_GRANT: "digital.grant",
+  DIGITAL_DELIVER: "digital.deliver",
+  DIGITAL_SWEEP: "digital.sweep",
   FULFILLMENT_CREATED: "fulfillment.created",
   FULFILLMENT_DELIVERED: "fulfillment.delivered",
   FULFILLMENT_RTO: "fulfillment.rto",
   RETURN_REQUESTED: "return.requested",
   REFUND_PROCESSED: "refund.processed",
   CART_ABANDONED: "cart.abandoned",
+  WISHLIST_ALERT_SWEEP: "wishlist.alert_sweep",
   CART_RECOVERY_SWEEP: "cart.recovery_sweep",
   SUBSCRIPTION_TRIAL_EXPIRY_SWEEP: "subscription.trial_expiry_sweep",
   ORDER_PREORDER_DATE_CHANGED: "order.preorder_date_changed",
@@ -108,6 +126,8 @@ export const QUEUE_NAMES = {
   MEDIA_BACKFILL_HASHES: "media.backfill_hashes",
   DOMAINS_SWEEP: "domains.sweep",
   SEO_INDEXNOW_SWEEP: "seo.indexnow_sweep",
+  STAFF_INVITE_EMAIL: "staff.invite_email",
   NOTIFICATION_DISPATCH: "notification.dispatch",
+  NOTIFICATION_PUSH_TEST: "notification.push_test",
   NOTIFICATION_RETENTION_SWEEP: "notification.retention_sweep",
 } as const;

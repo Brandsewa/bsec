@@ -3,6 +3,7 @@ import React from "react";
 import Link from "@/components/storefront/IntentLink.tsx";
 import type { StorefrontProductSummary } from "@bs/domain";
 import { formatMoney } from "@bs/contracts/money";
+import { HeartIcon } from "@/components/wishlist/HeartIcon.tsx";
 import { CardCartButton } from "./CardCartButton.tsx";
 
 export interface ProductCardProps {
@@ -80,12 +81,16 @@ export function ProductCard({
           ) : null}
         </Link>
 
-        <div className="pointer-events-none absolute left-2.5 right-2.5 top-2.5 flex items-start justify-between gap-2">
+        <div className="bs-pcard-badges pointer-events-none absolute left-2.5 right-2.5 top-2.5 flex items-start justify-between gap-2">
           <span className="flex min-w-0 flex-col items-start gap-1">
             {!(showCategoryBadge && product.categoryName) && product.isFeatured ? <span className="rounded-md bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground shadow-xs">Featured</span> : null}
           </span>
           {showSaleBadge && savingsPercent !== null && savingsPercent > 0 ? <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white shadow-xs">Save {savingsPercent}%</span> : null}
         </div>
+
+        <button type="button" className="bs-wish bs-wish-card" data-wish={product.id} aria-pressed="false" aria-label={`Add ${product.title} to saved list`} suppressHydrationWarning>
+          <HeartIcon />
+        </button>
 
         {outOfStock ? <span className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-md bg-background/95 px-2 py-0.5 text-xs font-medium text-muted-foreground shadow-xs">Sold out</span> : null}
 

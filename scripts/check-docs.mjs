@@ -69,6 +69,8 @@ for (const f of readdirSync(join(root, "docs/changes"))) {
     if (!new RegExp(String.raw`^- \*\*${field}:\*\* \S`, "m").test(body)) fail(`docs/changes/${f}: missing header field "- **${field}:** ...".`);
   }
   for (const h of ["## Summary", "## Verification"]) if (!body.includes(h)) fail(`docs/changes/${f}: missing "${h}" section.`);
+  // Merchant-facing release note (owner decision 2026-12-06). Older records are exempt.
+  if (f.slice(0, 10) >= "2026-12-07" && !/^## Release note[ \t]*\r?\n+\S/m.test(body)) fail(`docs/changes/${f}: missing a non-empty "## Release note" section (merchant wording, or "Internal only.").`);
   const agent = f.match(NAME)?.[1];
   if (agent && !new RegExp(String.raw`^- \*\*Agent:\*\* ${agent}\b`, "mi").test(body)) fail(`docs/changes/${f}: Agent field does not match the file name (${agent}).`);
 }

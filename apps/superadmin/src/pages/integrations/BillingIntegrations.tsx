@@ -244,13 +244,13 @@ export function BillingIntegrations() {
                   </div>
                   <div className="flex flex-wrap items-end gap-3 rounded-md border border-border p-3">
                     <div className="space-y-1.5">
-                      <Label htmlFor="grace-days">Grace period after a failed payment (days)</Label>
+                      <Label htmlFor="grace-days">Grace period after a failed payment or an ended trial (days)</Label>
                       <Input id="grace-days" type="number" min={0} max={30} className="w-28" value={grace} onChange={(e) => setGrace(e.target.value)} placeholder={String(data.graceDays)} disabled={!canEdit} />
                     </div>
                     <Button size="sm" variant="outline" disabled={!canEdit || !grace} onClick={() => void saveGrace()}>
                       Save
                     </Button>
-                    <p className="text-[11px] text-muted-foreground">Currently {data.graceDays} days. After this a store is limited until it pays.</p>
+                    <p className="text-[11px] text-muted-foreground">Currently {data.graceDays} days. After this a store that never paid after its trial is paused; a late payer is limited.</p>
                   </div>
                   {data.lastTestAt ? (
                     <p className="text-[11px] text-muted-foreground">

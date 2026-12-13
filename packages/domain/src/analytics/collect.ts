@@ -3,7 +3,7 @@ import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 
 /** The closed list of traffic events. Orders and revenue are never events; those reports read the orders tables. */
-export const ANALYTICS_EVENT_TYPES = ["pageview", "add_to_cart", "begin_checkout"] as const;
+export const ANALYTICS_EVENT_TYPES = ["pageview", "add_to_cart", "begin_checkout", "add_to_wishlist"] as const;
 export type AnalyticsEventType = (typeof ANALYTICS_EVENT_TYPES)[number];
 
 export interface CollectEventInput {

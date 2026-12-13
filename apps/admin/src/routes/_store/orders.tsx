@@ -30,20 +30,22 @@ import {
   useUrlTableState,
 } from "../../components/data-table/use-table-state.ts";
 import { DateRangePicker } from "@bs/ui";
-import { StatusBadge, money } from "../../components/order-parts.tsx";
+import { PHONE_TAG, StatusBadge, money } from "../../components/order-parts.tsx";
 import { useStoreCurrency } from "../../lib/use-store-currency.ts";
+import { useIsMobile } from "../../hooks/use-mobile.ts";
 import { ScrollTabs } from "@bs/ui";
 import { SimpleSelect } from "@bs/ui";
 import { downloadCsv, toCsv } from "../../lib/csv.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { client, orpc } from "../../lib/orpc.ts";
+import { useAccess } from "../../lib/use-can.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // URL state (the source of truth for filters, sort, search and paging)
 // ---------------------------------------------------------------------------------------------------------------
 
 type SavedView = "all" | "unfulfilled" | "unpaid" | "cod_to_confirm" | "rto" | "open" | "closed" | "archived";
-type Sort = "placed_desc" | "placed_asc" | "total_desc" | "total_asc" | "number_desc" | "number_asc";
+type Sort = "placed_desc" | "placed_asc" | "total_desc" | "total_asc";
 
 const VIEWS: ReadonlyArray<{ id: SavedView; label: string }> = [
   { id: "all", label: "All orders" },
@@ -56,25 +58,11 @@ const VIEWS: ReadonlyArray<{ id: SavedView; label: string }> = [
   { id: "archived", label: "Archived" },
 ];
 
-export function isOrderEligibleForDelete(o: {
-  archivedAt?: string | null | undefined;
-  status: string;
-  paymentStatus: string;
-  fulfillmentStatus: string;
-}): boolean {
-  if (!o.archivedAt) return false;
-  if (o.status !== "cancelled" && o.status !== "draft") return false;
-  if (["captured", "paid", "partially_refunded", "refunded"].includes(o.paymentStatus)) return false;
-  if (o.fulfillmentStatus !== "unfulfilled") return false;
-  return true;
-}
 const SORTS: ReadonlyArray<{ id: Sort; label: string }> = [
   { id: "placed_desc", label: "Newest first" },
   { id: "placed_asc", label: "Oldest first" },
   { id: "total_desc", label: "Highest total" },
   { id: "total_asc", label: "Lowest total" },
-  { id: "number_desc", label: "Order # (high to low)" },
-  { id: "number_asc", label: "Order # (low to high)" },
 ];
 const PAYMENT_OPTIONS = [
   ["pending", "Pending"],
@@ -170,7 +158,7 @@ function OrderStatsStrip() {
   const stats = useQuery(orpc.admin.orders.stats.queryOptions());
   if (stats.isLoading) {
     return (
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+      <div className="hidden gap-3 sm:gap-4 md:grid md:grid-cols-2 lg:grid-cols-5">
         <MetricCardSkeleton />
         <MetricCardSkeleton />
         <MetricCardSkeleton />
@@ -181,7 +169,7 @@ function OrderStatsStrip() {
   }
   const data = stats.data ?? { totalOrders: 0, openOrders: 0, paidOrders: 0, totalRevenue: 0, avgOrderValue: 0 };
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+    <div className="hidden gap-3 sm:gap-4 md:grid md:grid-cols-2 lg:grid-cols-5">
       <MetricCard label="Total orders" value={data.totalOrders.toLocaleString("en-IN")} icon={ShoppingBag} />
       <MetricCard label="Open orders" value={data.openOrders.toLocaleString("en-IN")} icon={Clock} />
       <MetricCard label="Paid orders" value={data.paidOrders.toLocaleString("en-IN")} icon={PackageCheck} />
@@ -196,7 +184,7 @@ export const Route = createFileRoute("/_store/orders")({
     compactSearch(parseOrdersSearch(raw), { view: "all", sort: "placed_desc", page: 1, size: 25 }),
   pendingComponent: () => (
     <PageSkeleton>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+      <div className="hidden gap-3 sm:gap-4 md:grid md:grid-cols-2 lg:grid-cols-5">
         <MetricCardSkeleton />
         <MetricCardSkeleton />
         <MetricCardSkeleton />
@@ -260,9 +248,10 @@ const ASK_COPY: Record<AskKind, { title: string; description: string; confirm: s
   cancel: { title: "Cancel", description: "This stops fulfillment and releases reserved stock. It cannot be undone.", confirm: "Cancel" },
 };
 
-const EXPORT_HEADER = ["Order", "Placed at", "Customer name", "Customer email", "Phone", "Order status", "Payment", "Fulfillment", "Items", "Total", "Currency", "Base Total", "Base Currency"];
+const EXPORT_HEADER = ["Order ID", "Invoice no.", "Placed at", "Customer name", "Customer email", "Phone", "Order status", "Payment", "Fulfillment", "Items", "Total", "Currency", "Base Total", "Base Currency"];
 const exportRow = (o: OrderRow) => [
   o.number,
+  o.invoiceNumber ?? "",
   new Date(o.placedAt).toISOString(),
   o.customerName ?? "",
   o.customerEmail,
@@ -283,6 +272,8 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 // ---------------------------------------------------------------------------------------------------------------
 
 export function OrdersPage() {
+  const isMobile = useIsMobile();
+  const canCreate = useAccess().can("orders.write");
   const storeCurrency = useStoreCurrency();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -459,10 +450,16 @@ export function OrdersPage() {
   const columns: Column<OrderRow>[] = [
     {
       id: "number",
-      header: "Order",
-      sort: { asc: "number_asc", desc: "number_desc" },
+      header: "Order ID",
       className: "font-medium text-foreground",
       cell: (o) => o.number,
+    },
+    {
+      id: "invoice",
+      header: "Invoice no.",
+      optional: true,
+      className: "whitespace-nowrap text-muted-foreground",
+      cell: (o) => o.invoiceNumber ?? <span aria-label="No invoice yet">—</span>,
     },
     {
       id: "products",
@@ -491,7 +488,12 @@ export function OrdersPage() {
       sort: { asc: "placed_asc", desc: "placed_desc" },
       optional: true,
       className: "text-muted-foreground",
-      cell: (o) => new Date(o.placedAt).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" }),
+      cell: (o) => {
+        const at = new Date(o.placedAt);
+        // Back-dated orders can be from an earlier year, so say which.
+        const year = at.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const };
+        return at.toLocaleString("en-IN", { day: "2-digit", month: "short", ...year, hour: "numeric", minute: "2-digit" });
+      },
     },
     {
       id: "customer",
@@ -578,7 +580,7 @@ export function OrdersPage() {
             toast.success(`Copied ${o.number}`);
           }}
         >
-          <Copy /> Copy order number
+          <Copy /> Copy order ID
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={!ACTIONS.confirm.eligible(o) || bulk.busy} onClick={() => void runAction("confirm", [o])}>
@@ -609,7 +611,7 @@ export function OrdersPage() {
         {Boolean(o.archivedAt) && canDeleteOrders ? (
           <DropdownMenuItem
             variant="destructive"
-            disabled={!isOrderEligibleForDelete(o) || bulk.busy}
+            disabled={bulk.busy}
             onClick={() => askDelete([o])}
           >
             <Trash2 /> Delete order
@@ -634,9 +636,11 @@ export function OrdersPage() {
       <div className="grid justify-items-center gap-1">
         <p className="text-sm font-medium text-foreground">No orders yet</p>
         <p className="text-muted-foreground">Orders from your storefront will show up here.</p>
-        <Button size="sm" className="mt-2" nativeButton={false} render={<Link to="/orders/new" />}>
-          <Plus className="mr-1.5 size-3.5" aria-hidden /> Create order
-        </Button>
+        {canCreate ? (
+          <Button size="sm" className="mt-2" nativeButton={false} render={<Link to="/orders/new" />}>
+            <Plus className="mr-1.5 size-3.5" aria-hidden /> Create order
+          </Button>
+        ) : null}
       </div>
     );
 
@@ -645,22 +649,26 @@ export function OrdersPage() {
 
   return (
     <PageContainer size="full">
+      <div className="max-md:[&_h1]:text-center">
       <PageHeader
         title="Orders"
-        description="Fulfill orders, track shipments, print invoices, process returns and refunds."
+        {...(isMobile ? {} : { description: "Fulfill orders, track shipments, print invoices, process returns and refunds." })}
         aside={
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" disabled={bulk.busy || total === 0} onClick={() => void exportOrders("matching")}>
+          <div className="flex items-center gap-2 max-md:w-full">
+            <Button className="max-md:hidden" variant="outline" size="sm" disabled={bulk.busy || total === 0} onClick={() => void exportOrders("matching")}>
               <Download className="mr-1.5 size-3.5" aria-hidden />
               Export
             </Button>
-            <Button size="sm" nativeButton={false} render={<Link to="/orders/new" />}>
-              <Plus className="mr-1.5 size-3.5" aria-hidden />
-              Create order
-            </Button>
+            {canCreate ? (
+              <Button className="max-md:min-h-9 max-md:w-full max-md:text-[13px]" size="sm" nativeButton={false} render={<Link to="/orders/new" />}>
+                <Plus className="mr-1.5 size-3.5" aria-hidden />
+                Create order
+              </Button>
+            ) : null}
           </div>
         }
       />
+      </div>
 
       <OrderStatsStrip />
 
@@ -668,9 +676,10 @@ export function OrdersPage() {
 
       <PageSection>
         <div className="grid grid-cols-1 gap-3">
+          <div className="min-w-0 max-md:[&_button]:h-8 max-md:[&_button]:text-[13px]">
           <TableToolbar
             searchLabel="Search orders"
-            searchPlaceholder="Search order #, name, email, phone"
+            searchPlaceholder="Search order ID, invoice, name, email, phone"
             searchText={searchText}
             onSearchText={setSearchText}
             filters={filterControls}
@@ -685,6 +694,7 @@ export function OrdersPage() {
             onSort={(v) => setFilter({ sort: v })}
             trailing={<ColumnsMenu columns={columns} isVisible={visibility.isVisible} onToggle={visibility.toggle} onReset={visibility.reset} />}
           />
+          </div>
 
           <FilterChips chips={chips} onClear={clearFilters} />
 
@@ -729,7 +739,7 @@ export function OrdersPage() {
                 <Archive className="mr-1.5" /> Archive
               </Button>
             )}
-            {s.view === "archived" && canDeleteOrders && (sel.allResults || sel.picked.some(isOrderEligibleForDelete)) ? (
+            {s.view === "archived" && canDeleteOrders ? (
               <Button
                 variant="destructive"
                 size="sm"
@@ -775,29 +785,30 @@ export function OrdersPage() {
                   <div className="pt-0.5" onClick={(e) => e.stopPropagation()}>
                     <Checkbox aria-label={`Select ${o.number}`} checked={ctx.selected} onCheckedChange={() => ctx.toggle()} />
                   </div>
-                  <div className="grid min-w-0 flex-1 gap-1">
-                    <div className="flex items-center justify-between gap-2">
+                  <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5 text-[12px]">
+                    <div className="flex items-center justify-between gap-3">
                       <span className="font-medium text-foreground">{o.number}</span>
-                      <div className="flex flex-col items-end">
-                        <span className="font-medium text-foreground">{money(o.grandTotal, orderCurrency)}</span>
-                        {diffFromBase && o.baseGrandTotal != null && o.baseCurrency ? (
-                          <span className="text-[11px] font-normal text-muted-foreground">
-                            (~{money(o.baseGrandTotal, o.baseCurrency)})
-                          </span>
-                        ) : null}
-                      </div>
+                      <span className="flex min-w-0 flex-wrap justify-end gap-1.5">
+                        <StatusBadge status={o.paymentStatus} className={PHONE_TAG} />
+                        <StatusBadge status={o.fulfillmentStatus} className={PHONE_TAG} />
+                      </span>
                     </div>
-                    <p className="truncate text-foreground">{o.customerName ?? o.customerEmail}</p>
-                    {o.customerName ? <p className="truncate text-muted-foreground">{o.customerEmail}</p> : null}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <StatusBadge status={o.paymentStatus} />
-                      <StatusBadge status={o.fulfillmentStatus} />
-                      <span className="text-muted-foreground">
-                        {new Date(o.placedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })} · {o.itemsCount} items
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="min-w-0 truncate text-foreground">{o.customerName || o.customerEmail || o.customerPhone}</span>
+                      <span className="flex shrink-0 flex-col items-end">
+                        <span className="font-medium text-foreground tabular-nums">{money(o.grandTotal, orderCurrency)}</span>
+                        {diffFromBase && o.baseGrandTotal != null && o.baseCurrency ? (
+                          <span className="text-[11px] text-muted-foreground">(~{money(o.baseGrandTotal, o.baseCurrency)})</span>
+                        ) : null}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 text-muted-foreground">
+                      <span>{new Date(o.placedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</span>
+                      <span>
+                        {o.itemsCount} {o.itemsCount === 1 ? "item" : "items"}
                       </span>
                     </div>
                   </div>
-                  <div onClick={(e) => e.stopPropagation()}>{rowMenu(o)}</div>
                 </div>
               );
             }}
@@ -881,8 +892,8 @@ export function OrdersPage() {
             }
             description={
               singleOrder
-                ? `This permanently deletes ${singleOrder.number} and all associated records. This action cannot be undone. Type "${singleOrder.number}" below to confirm.`
-                : `This permanently deletes eligible archived orders. Any ineligible orders will be skipped. This action cannot be undone. Type "DELETE" below to confirm.`
+                ? `This permanently deletes ${singleOrder.number}${singleOrder.invoiceNumber ? ` and invoice ${singleOrder.invoiceNumber}` : ""}, with its payments, refunds, returns and shipments, and takes its sale out of your books. Costs you added stay in Expenses. It cannot be undone. Type "${singleOrder.number}" below to confirm.`
+                : `This permanently deletes ${deleteConfirm.length} orders with their invoices, payments, refunds, returns and shipments, and takes their sales out of your books. Costs you added stay in Expenses. It cannot be undone. Type "DELETE" below to confirm.`
             }
             confirmLabel={singleOrder ? "Delete order" : `Delete ${deleteConfirm.length} orders`}
             confirmDisabled={deleteTypedText.trim() !== targetText}

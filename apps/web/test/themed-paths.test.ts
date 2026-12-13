@@ -5,6 +5,7 @@ import { THEMED_PATH_SOURCE, isThemedPath } from "../src/lib/themed-paths.ts";
 describe("themed paths (storefront keeps its own look)", () => {
   it("themes only the platform sign-up page", () => {
     expect(isThemedPath("/signup")).toBe(true);
+    expect(isThemedPath("/get-started")).toBe(true);
   });
 
   it("keeps customer account, sign-in and order pages light", () => {
@@ -35,5 +36,6 @@ describe("themed paths (storefront keeps its own look)", () => {
     expect(run("/products/shirt", true).dataset.theme).toBeUndefined();
     expect(run("/account/login", true).dataset.theme).toBeUndefined();
     expect(run("/signup", true).dataset.theme).toBe("dark");
+    expect(run("/get-started", true).dataset.theme).toBe("dark");
   });
 });

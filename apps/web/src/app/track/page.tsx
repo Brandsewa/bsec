@@ -78,7 +78,7 @@ export default async function TrackOrderPage({ searchParams }: { searchParams: P
               maxLength={40}
               defaultValue={prefill}
               autoComplete="off"
-              placeholder="e.g. #ORD-00012"
+              placeholder="e.g. K7M4QX"
               className="h-11 rounded-lg border border-border bg-background px-3 text-base font-normal text-foreground"
             />
           </label>

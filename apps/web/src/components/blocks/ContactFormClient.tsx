@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { useUserInvalidAria } from "@/lib/user-invalid-aria.ts";
 import type { FormEvent } from "react";
 import type { ContactFormOptions } from "@bs/blocks";
+import { MultiSelectField } from "./MultiSelectField.tsx";
 
 // The same fields as the checkout (CheckoutForm.tsx): near-white with a soft border, the name inside the field that shrinks to the top edge
 // once there is text or focus. Text alignment follows the block's "text alignment" setting.
@@ -22,6 +23,8 @@ export function ContactFormClient({ options }: { options: ContactFormOptions }) 
   useUserInvalidAria(formRef);
   const choices = options.dropdownOptions.split(",").map((c) => c.trim()).filter(Boolean);
 
+  const [picked, setPicked] = useState<string[]>([]);
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -38,7 +41,8 @@ export function ContactFormClient({ options }: { options: ContactFormOptions }) 
           name: data.get("name"),
           email: data.get("email"),
           phone: data.get("phone") ?? undefined,
-          choice: data.get("choice") ?? undefined,
+          choice: data.getAll("choice").join(", ") || undefined,
+          choiceLabel: options.showDropdown ? options.dropdownLabel : undefined,
           message: data.get("message") ?? undefined,
           honeypot: data.get("website") ?? undefined,
         }),
@@ -48,6 +52,7 @@ export function ContactFormClient({ options }: { options: ContactFormOptions }) 
         throw new Error(body?.error ?? "Could not send your message. Please try again.");
       }
       form.reset();
+      setPicked([]);
       setState("done");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send your message. Please try again.");
@@ -85,9 +90,11 @@ export function ContactFormClient({ options }: { options: ContactFormOptions }) 
           <label htmlFor={`${uid}-phone`} className={FLOAT_LABEL}>Phone number{options.phoneRequired ? " *" : ""}</label>
         </div>
       ) : null}
-      {options.showDropdown && choices.length > 0 ? (
+      {options.showDropdown && choices.length > 0 && options.dropdownMultiple ? (
+        <MultiSelectField name="choice" label={options.dropdownLabel} choices={choices} selected={picked} onChange={setPicked} fieldClassName={FIELD} />
+      ) : options.showDropdown && choices.length > 0 ? (
         <div className="relative">
-          <select id={`${uid}-choice`} name="choice" className={`${FIELD} appearance-none pr-8`} defaultValue={choices[0]}>
+          <select id={`${uid}-choice`} name="choice" className={`${FIELD} bs-select appearance-none pr-8`} defaultValue={choices[0]}>
             {choices.map((c) => (
               <option key={c} value={c}>
                 {c}

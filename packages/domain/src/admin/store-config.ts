@@ -149,7 +149,7 @@ export async function getStoreSettings(rt: Runtime, ctx: TenantContext): Promise
       supportEmail: null,
       supportPhone: null,
       address: null,
-      orderPrefix: "#",
+      orderPrefix: "",
       autoPublishReviews: false,
       ...parseStoreConfig(null),
     };

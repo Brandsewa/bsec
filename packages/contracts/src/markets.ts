@@ -149,6 +149,11 @@ export const marketsContract = {
     .input(z.object({ id: Uuid, rules: z.array(MarketTaxRule).max(200), suggestedAsOf: z.string().max(40).optional() }))
     .output(MarketDetail),
   acknowledgeCompliance: oc.route({ method: "POST", path: "/admin/markets/{id}/acknowledge" }).input(IdInput).output(MarketDetail),
+  /** The per-product rows saved for this market; a product with no row follows the catalog mode. */
+  listProductVisibility: oc
+    .route({ method: "GET", path: "/admin/markets/{id}/catalog" })
+    .input(IdInput)
+    .output(z.object({ items: z.array(z.object({ productId: Uuid, published: z.boolean() })) })),
   setProductVisibility: oc
     .route({ method: "PUT", path: "/admin/markets/{id}/catalog" })
     .input(z.object({ id: Uuid, items: z.array(z.object({ productId: Uuid, published: z.boolean() })).min(1).max(500) }))

@@ -11,6 +11,42 @@
  * 6. True PostgreSQL Row Level Security (RLS) enforcement: direct queries across tenants
  *    return 0 rows, and queries without tenant context return 0 rows under app_rw.
  */
+import {
+  getB2bSettings,
+  saveB2bSettings,
+  listPriceLists,
+  savePriceList,
+  deletePriceList,
+  listPriceListItems,
+  savePriceListItems,
+  importPriceList,
+  listCompanies,
+  getCompany,
+  getCompanyStatement,
+  previewCompanyPrices,
+  createOrderForCompany,
+  exportTallyVouchers,
+  saveCompany,
+  deleteCompany,
+  addContact,
+  removeContact,
+  listB2bOrders,
+  archiveB2bOrders,
+  cancelB2bOrders,
+  deleteB2bOrders,
+  getCompanyOrderCatalog,
+  postB2bMessage,
+  getB2bOrder,
+  previewSalesOrder,
+  sendSalesOrder,
+  declineB2bOrder,
+  retryPlaceB2bOrder,
+  verifyB2bPayment,
+  recordB2bPayment,
+  decideB2bClaim,
+  DEFAULT_PAYMENT_TERMS,
+} from "../src/index.ts";
+import { SYSTEM_STORE_ROLES } from "@bs/auth";
 import { DEFAULT_CONSENT_SETTINGS } from "@bs/contracts";
 import fs from "node:fs";
 import os from "node:os";
@@ -52,6 +88,11 @@ import {
   listStoreInbox,
   markStoreInbox,
   listStoreActivity,
+  getPushConfig,
+  savePushSubscription,
+  saveAppPushDevice,
+  removePushSubscription,
+  requestTestPush,
   updateNotificationSettings,
   listPolicies,
   getPolicy,
@@ -170,6 +211,7 @@ import {
   setMarketTaxRules,
   acknowledgeMarketCompliance,
   setMarketProductVisibility,
+  listMarketProductVisibility,
   saveStripeCredentials,
   getStorePaymentProvider,
   clearProviderCredentials,
@@ -188,6 +230,11 @@ import {
   deletePage,
   deleteProduct,
   getAdminCustomerDetail,
+  getAdminWishlistSettings,
+  updateWishlistSettings,
+  getPopularWishlistProducts,
+  getCustomerWishlistView,
+  getCustomerWishlistCounts,
   getAdminMe,
   getPaymentsStatus,
   getAdminOrderDetail,
@@ -245,6 +292,9 @@ import {
   listAdminOrders,
   listInvitations,
   listStoreRoles,
+  updateRolePermissions,
+  resetRolePermissions,
+  setMemberStatus,
   listBrands,
   listCategories,
   listCollections,
@@ -359,6 +409,7 @@ import {
   updateOrderSettings,
   estimateAdminDraftOrder,
   getAdminOrderStats,
+  getAdminOrderProfit,
   changePreorderShipDate,
   listPreorders,
   releasePreorderNow,
@@ -435,6 +486,25 @@ import {
   getAiAuthorization,
   approveAuthorizationRequest,
   denyAuthorizationRequest,
+  getDigitalSettings,
+  updateDigitalSettings,
+  getDigitalUsage,
+  listDigitalAssets,
+  setProductDigitalTerms,
+  requestDigitalUpload,
+  finalizeDigitalUpload,
+  createDigitalAsset,
+  updateDigitalAsset,
+  deleteDigitalAsset,
+  addLicenseKeys,
+  listOrderEntitlements,
+  listDownloadLog,
+  resendDigitalEmail,
+  resetDownloads,
+  extendAccess,
+  revokeAccess,
+  restoreAccess,
+  notifyProductBuyers,
 } from "../src/index.ts";
 import { createR2Client } from "../src/media/storage.ts";
 
@@ -511,6 +581,18 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
 
   const adminProcedures = extractProcedurePaths(storeContract.admin as unknown as Record<string, unknown>);
   const platformProcedures = extractProcedurePaths(platformContract.tenants as unknown as Record<string, unknown>);
+
+  // The suite adds rows case by case and nothing analyzes them, so the planner takes every table for empty and segment
+  // counts repeat their aggregates per customer, past the preview time limit. A live database is autovacuumed.
+  async function analyzeForSegments() {
+    const client = new (await import("pg")).default.Client({ connectionString: as("app_owner", PW.owner) });
+    await client.connect();
+    try {
+      await client.query("ANALYZE customers, orders, refunds");
+    } finally {
+      await client.end();
+    }
+  }
 
   beforeAll(async () => {
     tempMediaDir = path.join(os.tmpdir(), `bsec-isolation-media-${Date.now()}`);
@@ -666,23 +748,8 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
           tenantId: tenantA,
           name: "store_admin",
           isSystem: true,
-          permissions: [
-            "staff.manage",
-            "settings.write",
-            "products.read",
-            "products.write",
-            "content.write",
-            "theme.publish",
-            "orders.read",
-            "orders.write",
-            "orders.refund",
-            "orders.delete",
-            "customers.read",
-            "customers.write",
-            "discounts.write",
-            "finance.read",
-            "finance.write",
-          ],
+          // The admin role as it ships: everything but payments (ADR-058 stores it explicitly).
+          permissions: [...SYSTEM_STORE_ROLES.store_admin],
         },
         {
           id: roleLimitedA,
@@ -881,7 +948,7 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
           tenantId: tenantB,
           name: "store_admin",
           isSystem: true,
-          permissions: ["staff.manage", "settings.write", "settings.read", "payments.manage"],
+          permissions: [...SYSTEM_STORE_ROLES.store_owner],
         },
       ]);
 
@@ -1104,6 +1171,19 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
     switch (procPath) {
       case "memberships.roles":
         return await listStoreRoles(rt, ctx);
+      case "memberships.updateRole": {
+        // Not roleLimitedA: other cases rely on it holding only analytics.read.
+        const role = (await listStoreRoles(rt, ctx)).find((r) => r.name === "store_marketer")!;
+        return await updateRolePermissions(rt, ctx, { id: role.id, permissions: role.permissions });
+      }
+      case "memberships.resetRole": {
+        const staffRole = (await listStoreRoles(rt, ctx)).find((r) => r.name === "store_staff")!;
+        return await resetRolePermissions(rt, ctx, { id: staffRole.id });
+      }
+      case "memberships.setStatus": {
+        const m = await addTeamMember(rt, ctx);
+        return await setMemberStatus(rt, ctx, { id: m.id, status: "suspended" });
+      }
       case "memberships.setRole": {
         const m = await addTeamMember(rt, ctx);
         return await setMemberRole(rt, ctx, { id: m.id, roleId: roleLimitedA });
@@ -1576,6 +1656,58 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await actOnReturn(rt, ctx, { id: req.returnId, action: "approve" });
       }
 
+      // --- Digital products (ADR-060) ---
+      case "digital.getSettings":
+        return await getDigitalSettings(rt, ctx);
+      case "digital.updateSettings":
+        return await updateDigitalSettings(rt, ctx, { defaultDownloadLimit: 5, defaultAccessDays: null, requireConsent: true, consentText: "", emailOnDelivery: true, deliveryEmail: { subject: "", body: null } });
+      case "digital.usage":
+        return await getDigitalUsage(rt, ctx);
+      case "digital.listAssets":
+        return await listDigitalAssets(rt, ctx, testProductA);
+      case "digital.setProductTerms":
+        return await setProductDigitalTerms(rt, ctx, { productId: testProductA, overrides: {} });
+      case "digital.requestUpload":
+        return await requestDigitalUpload(rt, ctx, { productId: testProductA, variantId: null, filename: "book.pdf", mime: "application/pdf", bytes: 1000 }).catch(notAvailable);
+      case "digital.finalizeUpload":
+        return await finalizeDigitalUpload(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "digital.createAsset":
+        return await createDigitalAsset(rt, ctx, { productId: testProductA, variantId: null, kind: "message", name: "Welcome", body: "Thanks" });
+      case "digital.updateAsset":
+        return await updateDigitalAsset(rt, ctx, { id: "00000000-0000-4000-8000-000000000000" }).catch(notAvailable);
+      case "digital.deleteAsset":
+        return await deleteDigitalAsset(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "digital.addLicenseKeys":
+        return await addLicenseKeys(rt, ctx, { assetId: "00000000-0000-4000-8000-000000000000", keys: ["AAA-111"] }).catch(notAvailable);
+      case "digital.orderEntitlements":
+        return await listOrderEntitlements(rt, ctx, testOrderA);
+      case "digital.downloadLog":
+        return await listDownloadLog(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "digital.resend":
+        return await resendDigitalEmail(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "digital.resetDownloads":
+        return await resetDownloads(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "digital.extend":
+        return await extendAccess(rt, ctx, { id: "00000000-0000-4000-8000-000000000000", extraDownloads: 1 }).catch(notAvailable);
+      case "digital.revoke":
+        return await revokeAccess(rt, ctx, { id: "00000000-0000-4000-8000-000000000000", reason: "test" }).catch(notAvailable);
+      case "digital.restore":
+        return await restoreAccess(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "digital.notifyBuyers":
+        return await notifyProductBuyers(rt, ctx, testProductA).catch(notAvailable);
+
+      // --- Wishlist (ADR-059) ---
+      case "wishlist.getSettings":
+        return await getAdminWishlistSettings(rt, ctx);
+      case "wishlist.updateSettings":
+        return await updateWishlistSettings(rt, ctx, { enabled: true, label: "wishlist", backInStockAlerts: false, priceDropAlerts: false, sharing: false });
+      case "wishlist.popular":
+        return await getPopularWishlistProducts(rt, ctx, { page: 1, limit: 25 });
+      case "wishlist.customer":
+        return await getCustomerWishlistView(rt, ctx, { id: testCustomerA });
+      case "wishlist.customerCounts":
+        return await getCustomerWishlistCounts(rt, ctx, [testCustomerA]);
+
       // --- M5 Customers Admin ---
       case "customers.list":
         return await listAdminCustomers(rt, ctx);
@@ -1662,6 +1794,7 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await deleteSegment(rt, ctx, { id: created.id });
       }
       case "segments.preview":
+        await analyzeForSegments();
         return await previewSegmentRules(rt, ctx, { rules: { match: "all", conditions: [{ field: "orders_count", op: "gte", value: 0 }] } });
       case "segments.members.list": {
         const created = await createSegment(rt, ctx, { name: `Iso Seg Members ${Date.now()}`, kind: "manual" });
@@ -1678,12 +1811,14 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await removeCustomersFromSegment(rt, ctx, { segmentId: created.id, customerIds: [testCustomerA] });
       }
       case "segments.refreshCount": {
+        await analyzeForSegments();
         const created = await createSegment(rt, ctx, { name: `Iso Seg Ref ${Date.now()}`, kind: "automatic", rules: { match: "all", conditions: [{ field: "orders_count", op: "gte", value: 0 }] } });
         return await refreshSegmentCount(rt, ctx, { id: created.id });
       }
       case "segments.forCustomer":
         return await getCustomerSegments(rt, ctx, { customerId: testCustomerA });
       case "segments.presets.create":
+        await analyzeForSegments();
         return await createPresetSegments(rt, ctx);
       case "segments.activity": {
         const created = await createSegment(rt, ctx, { name: `Iso Seg Act ${Date.now()}`, kind: "manual" });
@@ -2040,6 +2175,15 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         });
       case "orders.stats":
         return await getAdminOrderStats(rt, ctx);
+      case "orders.profit": {
+        const draft = await createAdminDraftOrder(rt, ctx, {
+          email: `profit-${Date.now()}@test.com`,
+          phone: "+919876543210",
+          shippingAddress: { line1: "123 MG Road", city: "Bengaluru", stateCode: "KA", pincode: "560001" },
+          items: [{ variantId: testVariantA, quantity: 1 }],
+        });
+        return await getAdminOrderProfit(rt, ctx, { id: draft.orderId });
+      }
 
       // --- Preorders ---
       case "preorders.list":
@@ -2083,6 +2227,142 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
             .where(eq(schema.orders.id, draft.orderId));
         });
         return await releasePreorderNow(rt, ctx, { id: draft.orderId });
+      }
+
+      // --- B2B (ADR-062): every procedure runs on records made in the caller's own store ---
+      case "b2b.settings.get":
+      case "b2b.settings.save":
+      case "b2b.priceLists.list":
+      case "b2b.priceLists.save":
+      case "b2b.priceLists.delete":
+      case "b2b.priceLists.items":
+      case "b2b.priceLists.saveItems":
+      case "b2b.priceLists.import":
+      case "b2b.companies.list":
+      case "b2b.companies.get":
+      case "b2b.companies.statement":
+      case "b2b.companies.prices":
+      case "b2b.companies.createOrder":
+      case "b2b.companies.tally":
+      case "b2b.companies.save":
+      case "b2b.companies.delete":
+      case "b2b.companies.addContact":
+      case "b2b.companies.removeContact":
+      case "b2b.companies.catalog":
+      case "b2b.orders.cancel":
+      case "b2b.orders.archive":
+      case "b2b.orders.delete":
+      case "b2b.orders.message":
+      case "b2b.orders.list":
+      case "b2b.orders.get":
+      case "b2b.orders.preview":
+      case "b2b.orders.send":
+      case "b2b.orders.decline":
+      case "b2b.orders.place":
+      case "b2b.orders.verifyPayment":
+      case "b2b.orders.recordPayment":
+      case "b2b.orders.decideClaim": {
+        const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        // B2B needs a plan that includes it. The store has no subscription for the rest of the suite, so this one is removed again.
+        const [growth] = await dbPlatform.db.select({ id: schema.plans.id }).from(schema.plans).where(eq(schema.plans.code, "growth"));
+        const [subscription] = await dbPlatform.db.insert(schema.subscriptions).values({ tenantId: ctx.tenantId, planId: growth!.id, status: "active" }).returning({ id: schema.subscriptions.id });
+        try {
+        const address = { fullName: "Iso Traders", phone: "+919876543210", addressLine1: "1 Road", city: "Pune", state: "Maharashtra", pincode: "411001", country: "IN" };
+        const fx = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+          const tenantId = ctx.tenantId;
+          const [list] = await tx.insert(schema.priceLists).values({ tenantId, name: `ISO ${stamp}` }).returning({ id: schema.priceLists.id });
+          const [company] = await tx.insert(schema.b2bCompanies).values({ tenantId, name: `ISO ${stamp}`, priceListId: list!.id }).returning({ id: schema.b2bCompanies.id });
+          const [customer] = await tx.insert(schema.customers).values({ tenantId, email: `b2b-${stamp}@test.com`, name: "Iso", emailVerified: true }).returning({ id: schema.customers.id });
+          const [contact] = await tx.insert(schema.b2bContacts).values({ tenantId, companyId: company!.id, customerId: customer!.id }).returning({ id: schema.b2bContacts.id });
+          const placed = procPath === "b2b.orders.decideClaim";
+          if (placed) await tx.delete(schema.b2bOrders).where(eq(schema.b2bOrders.orderId, testOrderA));
+          const sent = procPath === "b2b.orders.place" || procPath === "b2b.orders.verifyPayment" || procPath === "b2b.orders.recordPayment";
+          const [order] = await tx.insert(schema.b2bOrders).values({
+            tenantId, number: `ISO-${stamp}`, companyId: company!.id, customerId: customer!.id,
+            status: placed ? "placed" : sent ? "so_sent" : "po_submitted", orderId: placed ? testOrderA : null,
+            advancePercent: procPath === "b2b.orders.place" ? 0 : 100, grandTotal: 100000, shippingAddress: address,
+          }).returning({ id: schema.b2bOrders.id });
+          const [line] = await tx.insert(schema.b2bOrderLines).values({ tenantId, b2bOrderId: order!.id, variantId: testVariantA, productTitle: "Sample T-Shirt", requestedQty: 1, quantity: 1, listUnitPrice: 100000, unitPrice: 100000 }).returning({ id: schema.b2bOrderLines.id });
+          const [payment] = procPath === "b2b.orders.verifyPayment"
+            ? await tx.insert(schema.b2bPayments).values({ tenantId, b2bOrderId: order!.id, amount: 1000, method: "bank_transfer", status: "submitted", reference: stamp, submittedBy: "buyer" }).returning({ id: schema.b2bPayments.id })
+            : [];
+          const [claim] = placed
+            ? await tx.insert(schema.b2bClaims).values({ tenantId, b2bOrderId: order!.id, type: "damaged", lines: [], amount: 500, note: "iso" }).returning({ id: schema.b2bClaims.id })
+            : [];
+          return { listId: list!.id, companyId: company!.id, contactId: contact!.id, orderId: order!.id, lineId: line!.id, paymentId: payment?.id ?? "", claimId: claim?.id ?? "" };
+        });
+        const salesOrder = {
+          id: fx.orderId, lines: [{ id: fx.lineId, quantity: 1, unitPrice: 100000 }], shippingAmount: 0, packagingAmount: 0, otherAmount: 0, termName: "Full advance",
+          advancePercent: 100, balanceDue: "before_dispatch" as const, balanceDays: 0, allowOnline: false, allowBankTransfer: true, validDays: 7,
+        };
+        switch (procPath) {
+          case "b2b.settings.get": return await getB2bSettings(rt, ctx);
+          case "b2b.settings.save": return await saveB2bSettings(rt, ctx, { enabled: false, paymentTerms: DEFAULT_PAYMENT_TERMS, defaultTermId: "full-advance", allowOnline: false, allowBankTransfer: true, bankDetails: "", claimWindowDays: 7, validityDays: 7 });
+          case "b2b.priceLists.list": return await listPriceLists(rt, ctx);
+          case "b2b.priceLists.save": return await savePriceList(rt, ctx, { id: fx.listId, name: `ISO renamed ${stamp}`, basePriceListId: null, adjustmentBps: -100 });
+          case "b2b.priceLists.delete": {
+            const free = await savePriceList(rt, ctx, { name: `ISO free ${stamp}`, basePriceListId: null, adjustmentBps: 0 });
+            return await deletePriceList(rt, ctx, { id: free.id });
+          }
+          case "b2b.priceLists.items": return await listPriceListItems(rt, ctx, { id: fx.listId });
+          case "b2b.priceLists.saveItems": return await savePriceListItems(rt, ctx, { id: fx.listId, items: [{ variantId: testVariantA, fixedPrice: 90000, minQty: null, step: null, hidden: false, breaks: [] }] });
+          case "b2b.priceLists.import": return await importPriceList(rt, ctx, { id: fx.listId, apply: false, rows: [] });
+          case "b2b.companies.list": return await listCompanies(rt, ctx);
+          case "b2b.companies.get": return await getCompany(rt, ctx, { id: fx.companyId });
+          case "b2b.companies.tally": return await exportTallyVouchers(rt, ctx, { from: "2026-01-01", to: "2027-12-31" });
+          case "b2b.companies.createOrder": {
+            // Needs a buyer who can order: a verified contact, the feature on and a product with a known SKU.
+            await saveB2bSettings(rt, ctx, { enabled: true, paymentTerms: DEFAULT_PAYMENT_TERMS, defaultTermId: "full-advance", allowOnline: false, allowBankTransfer: true, bankDetails: "", claimWindowDays: 7, validityDays: 7 });
+            const sku = `ISO-B2B-${stamp}`;
+            await withTenant(rt._db.db, tenantA, async (tx) => {
+              await tx.update(schema.customers).set({ emailVerified: true }).where(sql`id in (select customer_id from b2b_contacts where company_id = ${fx.companyId})`);
+              await tx.update(schema.variants).set({ sku }).where(sql`id = ${testVariantA}`);
+              await tx.update(schema.products).set({ status: "active", deletedAt: null }).where(sql`id = (select product_id from variants where id = ${testVariantA})`);
+              await tx.update(schema.b2bCompanies).set({ status: "active", shippingAddress: { fullName: "ISO", addressLine1: "1 Road", city: "Pune", state: "Maharashtra", pincode: "411001" } }).where(sql`id = ${fx.companyId}`);
+            });
+            return await createOrderForCompany(rt, ctx, { id: fx.companyId, lines: [{ variantId: testVariantA, quantity: 1 }] });
+          }
+          case "b2b.companies.prices": return await previewCompanyPrices(rt, ctx, { id: fx.companyId });
+          case "b2b.companies.statement": return await getCompanyStatement(rt, ctx, { id: fx.companyId });
+          case "b2b.companies.save": return await saveCompany(rt, ctx, { id: fx.companyId, name: "Renamed", status: "active", priceListId: fx.listId, termId: null, shippingAddress: null, billingAddress: null });
+          case "b2b.companies.delete": {
+            const empty = await saveCompany(rt, ctx, { name: `ISO empty ${stamp}`, status: "active", priceListId: null, termId: null, shippingAddress: null, billingAddress: null });
+            return await deleteCompany(rt, ctx, { id: empty.id });
+          }
+          case "b2b.companies.addContact": return await addContact(rt, ctx, { companyId: fx.companyId, email: `new-${stamp}@test.com`, name: "New" });
+          case "b2b.companies.removeContact": return await removeContact(rt, ctx, { id: fx.contactId });
+          case "b2b.companies.catalog": return await getCompanyOrderCatalog(rt, ctx, { id: fx.companyId });
+          case "b2b.orders.cancel": return requireAll(await cancelB2bOrders(rt, ctx, { ids: [fx.orderId], reason: "Iso" }));
+          case "b2b.orders.archive":
+          case "b2b.orders.delete": {
+            await withTenant(rt._db.db, ctx.tenantId, (tx) => tx.update(schema.b2bOrders).set({ status: "cancelled", archivedAt: procPath === "b2b.orders.delete" ? new Date() : null }).where(sql`id = ${fx.orderId}`));
+            return requireAll(procPath === "b2b.orders.delete"
+              ? await deleteB2bOrders(rt, ctx, { ids: [fx.orderId] })
+              : await archiveB2bOrders(rt, ctx, { ids: [fx.orderId], archived: true }));
+          }
+          case "b2b.orders.message": return await postB2bMessage(rt, ctx, { id: fx.orderId, body: "Iso" });
+          case "b2b.orders.list": return await listB2bOrders(rt, ctx);
+          case "b2b.orders.get": return await getB2bOrder(rt, ctx, { id: fx.orderId });
+          case "b2b.orders.preview": return await previewSalesOrder(rt, ctx, salesOrder);
+          case "b2b.orders.send": return await sendSalesOrder(rt, ctx, salesOrder);
+          case "b2b.orders.decline": return await declineB2bOrder(rt, ctx, { id: fx.orderId, reason: "Out of stock" });
+          case "b2b.orders.place": {
+            try {
+              return await retryPlaceB2bOrder(rt, ctx, { id: fx.orderId });
+            } catch (err) {
+              // The hand-made totals do not match today's tax settings; reaching that check proves the call was allowed.
+              if (/settings changed|enough stock/.test(String(err))) return null;
+              throw err;
+            }
+          }
+          case "b2b.orders.verifyPayment": return await verifyB2bPayment(rt, ctx, { paymentId: fx.paymentId, approve: false, reason: "Not found" });
+          case "b2b.orders.recordPayment": return await recordB2bPayment(rt, ctx, { id: fx.orderId, amount: 1000, method: "cash" });
+          case "b2b.orders.decideClaim": return await decideB2bClaim(rt, ctx, { claimId: fx.claimId, decision: "rejected", note: "Checked" });
+        }
+        throw new Error(`Unhandled b2b proc: ${procPath}`);
+        } finally {
+          await dbPlatform.db.delete(schema.subscriptions).where(eq(schema.subscriptions.id, subscription!.id));
+        }
       }
 
       // --- Quotes ---
@@ -2297,6 +2577,20 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await markStoreInbox(rt, ctx, { all: true });
       case "notifications.activity":
         return await listStoreActivity(rt, ctx);
+      case "notifications.pushConfig":
+        return await getPushConfig(rt, ctx);
+      case "notifications.pushSubscribe":
+        await savePushSubscription(rt, ctx, { endpoint: "https://fcm.googleapis.com/fcm/send/iso", p256dh: "p", auth: "a" });
+        return { ok: true };
+      case "notifications.pushRegisterApp":
+        await saveAppPushDevice(rt, ctx, { token: "iso-app-token-0123456789" });
+        return { ok: true };
+      case "notifications.pushUnsubscribe":
+        await removePushSubscription(rt, ctx, "https://fcm.googleapis.com/fcm/send/iso");
+        return { ok: true };
+      case "notifications.pushTest":
+        await requestTestPush(rt, ctx);
+        return { ok: true };
       case "notificationSettings.get":
         return await getNotificationSettings(rt, ctx);
       case "notificationSettings.update":
@@ -2657,6 +2951,8 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await setMarketTaxRules(rt, ctx, await isoMarket(rt, ctx), [{ country: "US", region: "CA", taxName: "Tax", rateBps: 700 }]);
       case "markets.acknowledgeCompliance":
         return await acknowledgeMarketCompliance(rt, ctx, await isoMarket(rt, ctx));
+      case "markets.listProductVisibility":
+        return await listMarketProductVisibility(rt, ctx, await isoMarket(rt, ctx));
       case "markets.setProductVisibility": {
         const id = await isoMarket(rt, ctx);
         const v = await isoVariant(ctx);
@@ -2953,23 +3249,7 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
           expect(authCtx).not.toBeNull();
           expect(authCtx!.tenantId).toBe(tenantA);
           expect(authCtx!.actor).toEqual({ type: "staff", userId: userA });
-          expect(authCtx!.permissions).toEqual([
-            "staff.manage",
-            "settings.write",
-            "products.read",
-            "products.write",
-            "content.write",
-            "theme.publish",
-            "orders.read",
-            "orders.write",
-            "orders.refund",
-            "orders.delete",
-            "customers.read",
-            "customers.write",
-            "discounts.write",
-            "finance.read",
-            "finance.write",
-          ]);
+          expect([...authCtx!.permissions].sort()).toEqual([...SYSTEM_STORE_ROLES.store_admin].sort());
 
           // Credential writes are owner-only (ADR-020): store_admin's set lacks payments.manage, so prove the
           // denial first, then run the procedure as an owner-level context.
@@ -2987,11 +3267,11 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
           }
           const exportOnly = proc === "products.exportRows";
           if (exportOnly) {
-            await expect(executeAdminProcedure(proc, rtApp, authCtx!)).rejects.toThrow(/exports.run/);
+            await expect(executeAdminProcedure(proc, rtApp, { ...authCtx!, permissions: authCtx!.permissions.filter((p) => p !== "exports.run") })).rejects.toThrow(/exports\.run/);
           }
           const analyticsOnly = proc.startsWith("analytics.");
           if (analyticsOnly) {
-            await expect(executeAdminProcedure(proc, rtApp, authCtx!)).rejects.toThrow(/analytics\.read/);
+            await expect(executeAdminProcedure(proc, rtApp, { ...authCtx!, permissions: authCtx!.permissions.filter((p) => p !== "analytics.read") })).rejects.toThrow(/analytics\.read/);
           }
           const runCtx = analyticsOnly
             ? { ...authCtx!, permissions: [...authCtx!.permissions, "analytics.read"] }
@@ -3159,3 +3439,10 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
     });
   });
 });
+
+/** A bulk action reports failures in its result; the suite needs them thrown like any other procedure. */
+function requireAll<T extends { results: Array<{ ok: boolean; reason?: string | undefined }> }>(result: T): T {
+  const failed = result.results.find((r) => !r.ok);
+  if (failed) throw new Error(failed.reason ?? "failed");
+  return result;
+}

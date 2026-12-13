@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useSyncExternalStore } from
 import type { StorefrontProductDetail, StorefrontVariant } from "@bs/domain";
 import { formatMinor } from "@/lib/money-client.ts";
 import { useMoney, useMarket } from "@/components/market/MarketProvider.tsx";
+import { HeartIcon } from "@/components/wishlist/HeartIcon.tsx";
 import { addVariantToCart } from "./AddToCartButton.tsx";
 import dynamic from "next/dynamic";
 
@@ -11,6 +12,10 @@ import dynamic from "next/dynamic";
 const RequestQuoteDialog = dynamic(() => import("./RequestQuoteDialog.tsx").then((m) => m.RequestQuoteDialog), { ssr: false });
 import { ShareButton } from "./ShareButton.tsx";
 import { buyModel } from "@/lib/buy-model.ts";
+import { fitQuantity, quantityRule, type QuantityRule } from "@/lib/trade-quantity.ts";
+
+// Only a signed-in trade buyer sees ordering rules, so shoppers never download them.
+const TradeTerms = dynamic(() => import("./TradeTerms.tsx").then((m) => m.TradeTerms));
 
 // Only a store that picks the Cards style loads this chunk; the product page's initial JS stays under its budget.
 const VariantCards = dynamic(() => import("./VariantCards.tsx").then((m) => m.VariantCards));
@@ -32,6 +37,7 @@ interface BuyState {
   pick: (name: string, value: string) => void;
   qty: number;
   setQty: (n: number) => void;
+  rule: QuantityRule;
 }
 const BuyContext = createContext<BuyState | null>(null);
 
@@ -65,6 +71,9 @@ export function ProductBuyProvider({ product, children }: { product: StorefrontP
     });
   const selectedVariant: StorefrontVariant | undefined = pickedOptions ? (match(pickedOptions) ?? linkedVariant ?? defaultVariant) : (linkedVariant ?? defaultVariant);
 
+  const rule = quantityRule(selectedVariant?.trade);
+  const quantity = fitQuantity(qty, rule);
+
   const pick = (name: string, value: string) => {
     const updated = { ...selectedOptions, [name]: value };
     setPickedOptions(updated);
@@ -78,7 +87,7 @@ export function ProductBuyProvider({ product, children }: { product: StorefrontP
   };
 
   return (
-    <BuyContext.Provider value={{ product, options, variants, selectedVariant, selectedOptions, pick, qty, setQty: (n) => setQtyState(Math.min(10, Math.max(1, n))) }}>
+    <BuyContext.Provider value={{ product, options, variants, selectedVariant, selectedOptions, pick, qty: quantity, setQty: (n) => setQtyState(Math.min(rule.max, Math.max(rule.min, n))), rule }}>
       {children}
     </BuyContext.Provider>
   );
@@ -162,9 +171,11 @@ export function PriceBlock({ note }: { note?: string | undefined }) {
   const money = useMoney();
   const variants = product.variants ?? [];
   // The price follows the quantity as it is changed: unit price x quantity (checkout still works the real total out on the server).
-  const unitPrice = selectedVariant?.price ?? variants[0]?.price ?? 0;
+  // A trade buyer's quantity slab changes the unit price; their struck-through price is the public one.
+  const trade = (selectedVariant ?? variants[0])?.trade;
+  const unitPrice = trade?.breaks.findLast((b) => qty >= b.minQty)?.unitPrice ?? selectedVariant?.price ?? variants[0]?.price ?? 0;
   // A chosen variant without a compare-at price shows none; it must not borrow the first variant's.
-  const unitCompareAt = selectedVariant ? selectedVariant.compareAtPrice : variants[0]?.compareAtPrice;
+  const unitCompareAt = trade ? trade.publicPrice : selectedVariant ? selectedVariant.compareAtPrice : variants[0]?.compareAtPrice;
   const currentPrice = unitPrice * qty;
   const currentCompareAt = unitCompareAt !== undefined ? unitCompareAt * qty : undefined;
   const hasSavings = currentCompareAt !== undefined && currentCompareAt > currentPrice;
@@ -179,8 +190,16 @@ export function PriceBlock({ note }: { note?: string | undefined }) {
           <span className="w-fit rounded-lg bg-primary/10 px-3 py-1.5 text-sm font-semibold text-primary">Price on request</span>
         ) : (
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{money(currentPrice)}</span>
-            {hasSavings && currentCompareAt !== undefined ? <span className="text-xl font-medium text-muted-foreground line-through">{money(currentCompareAt)}</span> : null}
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">
+              {trade ? <span className="sr-only">Your price </span> : null}
+              {money(currentPrice)}
+            </span>
+            {hasSavings && currentCompareAt !== undefined ? (
+              <span className="text-xl font-medium text-muted-foreground line-through">
+                {trade ? <span className="sr-only">Public price </span> : null}
+                {money(currentCompareAt)}
+              </span>
+            ) : null}
             {hasSavings ? <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">Save {discountPercent}%</span> : null}
           </div>
         )}
@@ -192,6 +211,7 @@ export function PriceBlock({ note }: { note?: string | undefined }) {
         </p>
       ) : null}
       {note && !product.priceOnRequest ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+      {trade && !product.priceOnRequest ? <TradeTerms terms={trade} money={money} /> : null}
       {!product.priceOnRequest && !preorder && stockStatus === "low_stock" ? (
         <p className="text-sm font-medium text-amber-600" role="status">
           Only {selectedVariant?.availableQuantity ?? "a few"} left
@@ -219,7 +239,7 @@ export interface PurchaseActionsProps {
 
 /** Quantity and Add to cart on one row, Buy it now full width below, pre-order and quote variants, reassurance lines. */
 export function PurchaseActions({ addToCartLabel = "Add to cart", buyNowLabel = "Buy it now", showBuyNow = false, addToCartBg, addToCartText, buyNowBg, buyNowText, trustPoints }: PurchaseActionsProps) {
-  const { product, selectedVariant, qty, setQty } = useBuy();
+  const { product, selectedVariant, qty, setQty, rule } = useBuy();
   const { locale } = useMarket();
   const [busy, setBusy] = useState<"cart" | "buy" | null>(null);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -264,6 +284,9 @@ export function PurchaseActions({ addToCartLabel = "Add to cart", buyNowLabel = 
         >
           Request a quote
         </button>
+        <button type="button" className="bs-wish bs-wish-buy mt-2" data-wish={product.id} data-wish-variant={selectedVariant?.id} aria-pressed="false" aria-label={`Add ${product.title} to saved list`} suppressHydrationWarning>
+          <HeartIcon />
+        </button>
         <p className="mt-2 text-center text-xs text-muted-foreground">Inquire for custom volume, tailored pricing, or specialized specifications.</p>
         {quoteOpen ? <RequestQuoteDialog product={product} selectedVariant={selectedVariant} open={quoteOpen} onClose={() => setQuoteOpen(false)} /> : null}
       </div>
@@ -286,13 +309,13 @@ export function PurchaseActions({ addToCartLabel = "Add to cart", buyNowLabel = 
 
       <div id="buy-box" className="scroll-mt-24 flex items-stretch gap-3">
         <div className="inline-flex shrink-0 items-center rounded-lg border border-border">
-          <button type="button" aria-label="Decrease quantity" disabled={qty <= 1} onClick={() => setQty(qty - 1)} className="h-12 w-10 text-lg disabled:opacity-40">
+          <button type="button" aria-label="Decrease quantity" disabled={qty <= rule.min} onClick={() => setQty(qty - rule.step)} className="h-12 w-10 text-lg disabled:opacity-40">
             −
           </button>
-          <span className="w-8 text-center text-sm" aria-live="polite" aria-label={`Quantity ${qty}`}>
+          <span className="min-w-8 text-center text-sm tabular-nums" aria-live="polite" aria-label={`Quantity ${qty}`}>
             {qty}
           </span>
-          <button type="button" aria-label="Increase quantity" disabled={qty >= 10} onClick={() => setQty(qty + 1)} className="h-12 w-10 text-lg disabled:opacity-40">
+          <button type="button" aria-label="Increase quantity" disabled={qty >= rule.max} onClick={() => setQty(qty + rule.step)} className="h-12 w-10 text-lg disabled:opacity-40">
             +
           </button>
         </div>
@@ -304,6 +327,9 @@ export function PurchaseActions({ addToCartLabel = "Add to cart", buyNowLabel = 
           className={`inline-flex h-12 flex-1 items-center justify-center rounded-lg px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${addToCartBg ? "" : "border border-foreground hover:bg-muted"}`}
         >
           {busy === "cart" ? "Adding…" : label}
+        </button>
+        <button type="button" className="bs-wish bs-wish-buy" data-wish={product.id} data-wish-variant={selectedVariant?.id} aria-pressed="false" aria-label={`Add ${product.title} to saved list`} suppressHydrationWarning>
+          <HeartIcon />
         </button>
       </div>
 

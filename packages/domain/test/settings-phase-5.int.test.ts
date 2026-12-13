@@ -102,7 +102,7 @@ beforeAll(async () => {
     staffRoleId = existingRole.id;
     await platformDb.db
       .update(schema.roles)
-      .set({ permissions: ["settings.read", "settings.write", "payments.manage"] })
+      .set({ permissions: ["settings.read", "settings.write", "payments.manage", "billing.read"] })
       .where(eq(schema.roles.id, existingRole.id));
   } else {
     const [createdRole] = await platformDb.db
@@ -111,7 +111,7 @@ beforeAll(async () => {
         tenantId,
         name: "staff_manager",
         isSystem: false,
-        permissions: ["settings.read", "settings.write", "payments.manage"],
+        permissions: ["settings.read", "settings.write", "payments.manage", "billing.read"],
       })
       .returning({ id: schema.roles.id });
     staffRoleId = createdRole!.id;
@@ -155,7 +155,7 @@ beforeAll(async () => {
     tenantId,
     actor: { type: "staff", userId: ownerUserId },
     roles: ["store_owner"],
-    permissions: ["settings.read", "settings.write", "payments.manage"],
+    permissions: ["settings.read", "settings.write", "payments.manage", "billing.read"],
     storeStatus: "live",
     requestId: "test-req-owner",
   };
@@ -164,7 +164,7 @@ beforeAll(async () => {
     tenantId,
     actor: { type: "staff", userId: staffUserId },
     roles: ["store_admin"],
-    permissions: ["settings.read", "settings.write", "payments.manage"],
+    permissions: ["settings.read", "settings.write", "payments.manage", "billing.read"],
     storeStatus: "live",
     requestId: "test-req-staff",
   };

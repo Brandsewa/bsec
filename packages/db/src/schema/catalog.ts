@@ -244,6 +244,10 @@ export const products = tenantTable(
     taxClassId: uuid("tax_class_id"),
     hsn: text("hsn"),
     requiresShipping: boolean("requires_shipping").notNull().default(true),
+    /** physical | digital (ADR-060). A digital product is delivered by an entitlement, not a courier. */
+    kind: text("kind").notNull().default("physical"),
+    /** Per-product overrides of the store digital defaults: download limit, access days (ADR-060); null = store defaults. */
+    digitalSettings: jsonb("digital_settings"),
     isFeatured: boolean("is_featured").notNull().default(false),
     priceOnRequest: boolean("price_on_request").notNull().default(false),
     returnable: boolean("returnable").notNull().default(true),

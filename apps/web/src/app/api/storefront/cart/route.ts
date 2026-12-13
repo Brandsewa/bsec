@@ -8,6 +8,7 @@ import {
   checkStorefrontRateLimit,
   RateLimitExceededError,
 } from "@bs/domain";
+import { forShopper } from "@/server/trade-cart.ts";
 import { server } from "@/server/runtime.ts";
 
 export const CART_COOKIE_NAME = "bs_cart_token";
@@ -74,10 +75,11 @@ export async function GET(req: Request) {
 
     const existingToken = await getCookieValue(CART_COOKIE_NAME, req);
     const marketCtx = await getMarketContext(access.tenantId);
-    const cart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region }, existingToken, undefined, marketCtx.marketId);
+    const stored = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region, tradeBuyer: Boolean(marketCtx.trade) }, existingToken, undefined, marketCtx.marketId);
+    const { cart } = await forShopper(rt, access.tenantId, marketCtx, stored);
 
     // The store's own free-shipping amount (from its shipping settings), for the mini cart's progress bar. Null when it has none.
-    const freeShippingThresholdPaise = await getFreeShippingThresholdPaise(rt._db.db, access.tenantId).catch(() => null);
+    const freeShippingThresholdPaise = marketCtx.trade ? null : await getFreeShippingThresholdPaise(rt._db.db, access.tenantId).catch(() => null);
 
     const response = NextResponse.json({
       cart,

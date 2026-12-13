@@ -1,10 +1,11 @@
 # syntax=docker/dockerfile:1.7
 # Built in CI only (PLAN §2). Context: repo root.  docker build -f infra/docker/migrate.Dockerfile .
-ARG NODE_IMAGE=node:24.15.0-alpine
+ARG NODE_IMAGE=node:26.15.0-alpine
 
 FROM ${NODE_IMAGE} AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
-RUN corepack enable && corepack prepare pnpm@10.34.5 --activate
+# Node 25 and later no longer ship corepack, so pnpm is installed directly.
+RUN npm install --global --no-audit --no-fund pnpm@10.34.5
 
 FROM base AS prune
 WORKDIR /repo

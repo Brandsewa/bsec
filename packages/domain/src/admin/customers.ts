@@ -975,6 +975,8 @@ export async function deleteAdminCustomer(rt: Runtime, ctx: TenantContext, input
     await tx.delete(schema.customerAddresses).where(and(eq(schema.customerAddresses.tenantId, ctx.tenantId), eq(schema.customerAddresses.customerId, input.id)));
     await tx.delete(schema.customerNotes).where(and(eq(schema.customerNotes.tenantId, ctx.tenantId), eq(schema.customerNotes.customerId, input.id)));
     await tx.delete(schema.wishlistItems).where(and(eq(schema.wishlistItems.tenantId, ctx.tenantId), eq(schema.wishlistItems.customerId, input.id)));
+    await tx.delete(schema.wishlistEvents).where(and(eq(schema.wishlistEvents.tenantId, ctx.tenantId), eq(schema.wishlistEvents.customerId, input.id)));
+    await tx.delete(schema.wishlistShares).where(and(eq(schema.wishlistShares.tenantId, ctx.tenantId), eq(schema.wishlistShares.customerId, input.id)));
     await tx.delete(schema.customerSessions).where(and(eq(schema.customerSessions.tenantId, ctx.tenantId), eq(schema.customerSessions.userId, input.id)));
     // Linked Google sign-ins go too (the hard-delete path cascades through the composite foreign key).
     await tx.delete(schema.customerIdentities).where(and(eq(schema.customerIdentities.tenantId, ctx.tenantId), eq(schema.customerIdentities.customerId, input.id)));

@@ -137,46 +137,33 @@ afterAll(async () => {
 });
 
 describe("Orders Phase 1: Order Numbering and Settings (Step 0)", () => {
-  it("defaults to storeSettings orderPrefix and 5 digits when no sequence row exists", async () => {
-    const settings = await getOrderSettings(rtWeb, ctxA);
-    expect(settings.prefix).toBe("#ORD-");
-    expect(settings.padding).toBe(5);
-    expect(settings.currentNextValue).toBe(1);
+  const CODE = "[23456789ABCDEFGHJKMNPQRSTVWXYZ]{6}";
+
+  it("starts with no prefix", async () => {
+    expect((await getOrderSettings(rtWeb, ctxA)).prefix).toBe("");
   });
 
-  it("applies updated prefix, padding, and nextValue to subsequent checkout orders", async () => {
-    // Initial checkout order with defaults
+  it("gives checkout orders a short code and applies a new prefix only to later orders", async () => {
     const cart1 = await getOrCreateCart(rtWeb, ctxA, "cart-tok-init-1");
     await addToCart(rtWeb, ctxA, { token: cart1.token, variantId: variantAId, quantity: 1 });
     const order1 = await placeOrder(rtWeb, ctxA, buyer(cart1.token));
-    expect(order1.orderNumber).toBe("#ORD-00001");
+    expect(order1.orderNumber).toMatch(new RegExp(`^${CODE}$`));
 
-    // Update settings: prefix = 'PH1-', padding = 4, nextValue = 50
-    await updateOrderSettings(rtWeb, ctxA, {
-      prefix: "PH1-",
-      padding: 4,
-      nextValue: 50,
-    });
+    await updateOrderSettings(rtWeb, ctxA, { prefix: "PH1-" });
+    expect((await getOrderSettings(rtWeb, ctxA)).prefix).toBe("PH1-");
 
-    const updated = await getOrderSettings(rtWeb, ctxA);
-    expect(updated.prefix).toBe("PH1-");
-    expect(updated.padding).toBe(4);
-    expect(updated.currentNextValue).toBe(50);
-
-    // Next checkout order takes the new sequence
     const cart2 = await getOrCreateCart(rtWeb, ctxA, "cart-tok-init-2");
     await addToCart(rtWeb, ctxA, { token: cart2.token, variantId: variantAId, quantity: 1 });
     const order2 = await placeOrder(rtWeb, ctxA, buyer(cart2.token));
-    expect(order2.orderNumber).toBe("PH1-0050");
+    expect(order2.orderNumber).toMatch(new RegExp(`^PH1-${CODE}$`));
 
-    // Order 1 was not renumbered
     const [existing1] = await withTenant(rtWeb._db.db, ctxA.tenantId, async (tx) =>
       tx.select().from(schema.orders).where(eq(schema.orders.id, order1.orderId)),
     );
-    expect(existing1?.number).toBe("#ORD-00001");
+    expect(existing1?.number).toBe(order1.orderNumber);
   });
 
-  it("applies updated settings to admin draft order creation and sets source = 'admin'", async () => {
+  it("applies the prefix to admin order creation and sets source = 'admin'", async () => {
     const draft = await createAdminDraftOrder(rtWeb, ctxA, {
       email: "staff-cust@example.com",
       phone: "9876500000",
@@ -188,9 +175,7 @@ describe("Orders Phase 1: Order Numbering and Settings (Step 0)", () => {
       },
       items: [{ variantId: variantA2Id, quantity: 1 }],
     });
-
-    // Following order2 (which was 50), draft order should be 51
-    expect(draft.orderNumber).toBe("PH1-0051");
+    expect(draft.orderNumber).toMatch(new RegExp(`^PH1-${CODE}$`));
 
     const [savedDraft] = await withTenant(rtWeb._db.db, ctxA.tenantId, async (tx) =>
       tx.select().from(schema.orders).where(eq(schema.orders.id, draft.orderId)),
@@ -198,63 +183,32 @@ describe("Orders Phase 1: Order Numbering and Settings (Step 0)", () => {
     expect(savedDraft?.source).toBe("admin");
   });
 
-  it("refuses lowering the next number below the highest issued value", async () => {
-    // Current next value is 52 (after 50 and 51 were used)
-    const settings = await getOrderSettings(rtWeb, ctxA);
-    expect(settings.currentNextValue).toBe(52);
-
-    await expect(
-      updateOrderSettings(rtWeb, ctxA, {
-        prefix: "PH1-",
-        padding: 4,
-        nextValue: 30, // Lower than 52!
-      }),
-    ).rejects.toThrow(/cannot be lower than/i);
-  });
-
-  it("proves multi-tenant isolation: Tenant B sequence is untouched by Tenant A updates", async () => {
+  it("keeps one store's prefix out of another store", async () => {
     const cartB = await getOrCreateCart(rtWeb, ctxB, "cart-tok-b-1");
     await addToCart(rtWeb, ctxB, { token: cartB.token, variantId: variantBId, quantity: 1 });
     const orderB = await placeOrder(rtWeb, ctxB, buyer(cartB.token));
 
-    // Tenant B still has default prefix #ORD- (from slug orders-b) and started at 1
-    expect(orderB.orderNumber).toBe("#ORD-00001");
-
-    const settingsB = await getOrderSettings(rtWeb, ctxB);
-    expect(settingsB.prefix).toBe("#ORD-");
-    expect(settingsB.padding).toBe(5);
-    expect(settingsB.currentNextValue).toBe(2);
+    expect(orderB.orderNumber).toMatch(new RegExp(`^${CODE}$`));
+    expect((await getOrderSettings(rtWeb, ctxB)).prefix).toBe("");
   });
 
-  it("prevents duplicate numbers under concurrent allocation", async () => {
-    // Allocate 10 numbers concurrently
+  it("gives different codes under concurrent allocation", async () => {
     const allocations = await Promise.all(
       Array.from({ length: 10 }).map(() =>
         withTenant(rtWeb._db.db, ctxA.tenantId, (tx) => allocateOrderNumber(tx, ctxA.tenantId)),
       ),
     );
 
-    const formattedNumbers = allocations.map((a) => a.formatted);
-    const unique = new Set(formattedNumbers);
-    expect(unique.size).toBe(10);
-    for (const num of formattedNumbers) {
-      expect(num).toMatch(/^PH1-\d{4}$/);
-    }
+    const formatted = allocations.map((a) => a.formatted);
+    expect(new Set(formatted).size).toBe(10);
+    for (const num of formatted) expect(num).toMatch(new RegExp(`^PH1-${CODE}$`));
   });
 
   it("enforces assertPermission('settings.write') for order settings updates", async () => {
-    const readOnlyCtx: TenantContext = {
-      ...ctxA,
-      permissions: ["settings.read"],
-    };
-
-    await expect(
-      updateOrderSettings(rtWeb, readOnlyCtx, {
-        prefix: "TEST-",
-        padding: 4,
-        nextValue: 100,
-      }),
-    ).rejects.toThrow(/missing required permission/i);
+    const readOnlyCtx: TenantContext = { ...ctxA, permissions: ["settings.read"] };
+    await expect(updateOrderSettings(rtWeb, readOnlyCtx, { prefix: "TEST-" })).rejects.toThrow(
+      /missing required permission/i,
+    );
   });
 });
 

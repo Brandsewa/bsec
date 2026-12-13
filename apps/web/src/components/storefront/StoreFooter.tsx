@@ -3,9 +3,18 @@ import Link from "@/components/storefront/IntentLink.tsx";
 
 export interface StoreFooterProps {
   storeName?: string | undefined;
+  /** Policy addresses the store has not published; their links are not drawn. */
+  hidden?: readonly string[] | undefined;
 }
 
-export function StoreFooter({ storeName = "Store" }: StoreFooterProps) {
+const POLICY_LINKS = [
+  ["/policies/privacy", "Privacy Policy"],
+  ["/policies/terms", "Terms of Service"],
+  ["/policies/refund", "Refund Policy"],
+  ["/policies/shipping", "Shipping Policy"],
+] as const;
+
+export function StoreFooter({ storeName = "Store", hidden = [] }: StoreFooterProps) {
   const currentYear = new Date().getFullYear();
 
   return (
@@ -57,26 +66,13 @@ export function StoreFooter({ storeName = "Store" }: StoreFooterProps) {
               Policies
             </h4>
             <ul className="mt-3 space-y-2">
-              <li>
-                <Link href="/policies/privacy" className="hover:opacity-70 transition-opacity">
-                  Privacy Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/terms" className="hover:opacity-70 transition-opacity">
-                  Terms of Service
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/refund" className="hover:opacity-70 transition-opacity">
-                  Refund Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/shipping" className="hover:opacity-70 transition-opacity">
-                  Shipping Policy
-                </Link>
-              </li>
+              {POLICY_LINKS.filter(([href]) => !hidden.includes(href)).map(([href, label]) => (
+                <li key={href}>
+                  <Link href={href} className="hover:opacity-70 transition-opacity">
+                    {label}
+                  </Link>
+                </li>
+              ))}
               <li>
                 <Link href="/privacy-request" className="hover:opacity-70 transition-opacity">
                   Privacy Rights & Requests

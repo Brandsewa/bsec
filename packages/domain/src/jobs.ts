@@ -1,3 +1,5 @@
+import { loadEmailBrand } from "./system/email-context.ts";
+import { runB2bReminderSweep } from "./b2b/reminders.ts";
 import { PgBoss } from "pg-boss";
 import type { ImportImageJob } from "./catalog/bulk-io/import-images.ts";
 import { formatMoney } from "@bs/contracts/money";
@@ -9,6 +11,7 @@ import { processWebhookInboxItem } from "./system/webhooks.ts";
 import { cleanupExpiredIdempotencyKeys } from "./system/idempotency.ts";
 import { sendTransactionalEmail } from "./system/email.ts";
 import type { NotifyInput } from "./notifications/dispatcher.ts";
+import { sweepWishlistAlerts } from "./system/wishlist-alerts.ts";
 import { sweepAbandonedCarts } from "./system/abandoned-carts.ts";
 import { schema } from "@bs/db";
 import { eq, and, notInArray } from "drizzle-orm";
@@ -18,6 +21,7 @@ import { sweepPendingCustomDomains } from "./domains/service.ts";
 import { isMarketingAllowed } from "./system/tenant-lifecycle.ts";
 import { handleFinancePost, runFinanceReconcileSweep } from "./finance/index.ts";
 import { readTrackingConfig } from "./admin/order-settings.ts";
+import { handleStaffInviteEmailJob, type StaffInviteEmailJob } from "./admin/invite-email.ts";
 
 /**
  * Job runtime (PLAN §11). Queues are created by the migrate step (as app_owner); workers run
@@ -61,6 +65,27 @@ export async function dispatchTransactionalEmailOrThrow(
   }
 }
 
+/** A B2B email to a buyer (ADR-062): invite, sales order, payment or claim answer. Sent once per event. */
+export async function handleB2bEmailJob(
+  db: Db,
+  log: Logger,
+  data: { tenantId: string; toEmail: string; subject: string; lines: string[]; path: string; ctaLabel?: string | undefined; eventRef: string },
+): Promise<void> {
+  const [done] = await withTenant(db, data.tenantId, (tx) =>
+    tx.select({ id: schema.emailLog.id }).from(schema.emailLog).where(and(eq(schema.emailLog.tenantId, data.tenantId), eq(schema.emailLog.eventRef, data.eventRef), eq(schema.emailLog.status, "sent"))).limit(1),
+  );
+  if (done) return;
+  const brand = await loadEmailBrand(db, data.tenantId);
+  await dispatchTransactionalEmailOrThrow(db, log, {
+    tenantId: data.tenantId,
+    template: "notice",
+    toEmail: data.toEmail,
+    subject: data.subject,
+    eventRef: data.eventRef,
+    data: { heading: data.subject, lines: data.lines, ctaUrl: `${brand.baseUrl}${data.path}`, ctaLabel: data.ctaLabel ?? "View order" },
+  });
+}
+
 /** Sends the order confirmation once per order (a retried job finds the email already logged and stops). */
 export async function handleOrderCreatedJob(
   db: Db,
@@ -93,6 +118,20 @@ export async function handleOrderCreatedJob(
     });
     return;
   }
+  // Digital items are delivered the moment payment is confirmed (ADR-060). Orders without digital lines return at once.
+  try {
+    const { grantAndAnnounce } = await import("./digital/entitlements.ts");
+    await grantAndAnnounce({ _db: { db }, _jobs: undefined }, tenantId, orderId).then(async (r) => {
+      if (r.newEntitlementIds.length > 0) {
+        const { sendDigitalEmail } = await import("./digital/entitlements.ts");
+        await sendDigitalEmail(db, log, { tenantId, orderId, kind: "delivery" });
+      }
+    });
+  } catch (err) {
+    // The sweep retries the grant; never block the confirmation email on it.
+    log.warn({ err, orderId }, "Digital grant failed, the sweep will retry");
+  }
+
   const eventRef = `order_created_${orderId}`;
   const [alreadySent] = order.email
     ? await withTenant(db, tenantId, async (tx) => {
@@ -760,6 +799,18 @@ export async function startJobs(opts: {
     }
   };
 
+  await boss.work<Parameters<typeof handleB2bEmailJob>[2]>(QUEUE_NAMES.B2B_EMAIL, { localConcurrency: 2 }, async (batch) => {
+    for (const job of batch) await handleB2bEmailJob(db, opts.log, job.data);
+  });
+
+  // Trade buyers' balance reminders (ADR-062), once a day.
+  await boss.work<{ tenantId?: string }>(QUEUE_NAMES.B2B_REMINDER_SWEEP, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      const res = await runB2bReminderSweep(db, (email) => boss.send(QUEUE_NAMES.B2B_EMAIL, email), job.data?.tenantId);
+      opts.log.info({ job_id: job.id, sent: res.sent }, "b2b.reminder_sweep processed");
+    }
+  });
+
   // Handle webhook background processing (PLAN §11.4)
   await boss.work<{ inboxId: string; tenantId?: string }>(QUEUE_NAMES.WEBHOOK_PROCESS, { localConcurrency: 2 }, async (batch) => {
     for (const job of batch) {
@@ -952,6 +1003,74 @@ export async function startJobs(opts: {
     },
   );
 
+  // Wishlist alerts (ADR-059): back in stock and price drop, and the 24-month history retention.
+  await boss.work<{ tenantId?: string }>(QUEUE_NAMES.WISHLIST_ALERT_SWEEP, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      try {
+        let tenantIds: string[] = job.data?.tenantId ? [job.data.tenantId] : [];
+        if (tenantIds.length === 0) {
+          const all = await db.select({ id: schema.tenants.id, status: schema.tenants.status }).from(schema.tenants);
+          tenantIds = all.filter((t) => isMarketingAllowed(t.status)).map((t) => t.id);
+        }
+        let emails = 0;
+        for (const tenantId of tenantIds) emails += (await sweepWishlistAlerts(db, tenantId)).emailsSent;
+        opts.log.info({ job_id: job.id, emails }, "wishlist.alert_sweep processed");
+      } catch (err) {
+        opts.log.error({ err, job_id: job.id }, "wishlist.alert_sweep failed");
+        throw err;
+      }
+    }
+  });
+
+  // Digital products (ADR-060): grant after payment, email, and a safety-net sweep for anything missed.
+  await boss.work<{ tenantId: string; orderId: string }>(QUEUE_NAMES.DIGITAL_GRANT, { localConcurrency: 2 }, async (batch) => {
+    for (const job of batch) {
+      try {
+        const { grantDigitalForOrder, sendDigitalEmail } = await import("./digital/entitlements.ts");
+        const r = await grantDigitalForOrder(db, job.data.tenantId, job.data.orderId);
+        if (r.newEntitlementIds.length > 0) await sendDigitalEmail(db, opts.log, { tenantId: job.data.tenantId, orderId: job.data.orderId, kind: "delivery" });
+        opts.log.info({ job_id: job.id, granted: r.granted }, "digital.grant processed");
+      } catch (err) {
+        opts.log.error({ err, job_id: job.id }, "digital.grant failed");
+        throw err;
+      }
+    }
+  });
+  await boss.work<{ tenantId: string; orderId?: string; entitlementId?: string; kind: "delivery" | "updated"; resendNonce?: string }>(QUEUE_NAMES.DIGITAL_DELIVER, { localConcurrency: 2 }, async (batch) => {
+    for (const job of batch) {
+      try {
+        const { sendDigitalEmail } = await import("./digital/entitlements.ts");
+        await sendDigitalEmail(db, opts.log, job.data);
+      } catch (err) {
+        opts.log.error({ err, job_id: job.id }, "digital.deliver failed");
+        throw err;
+      }
+    }
+  });
+  await boss.work<{ tenantId?: string }>(QUEUE_NAMES.DIGITAL_SWEEP, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      try {
+        const { findOrdersAwaitingGrant, grantDigitalForOrder, sendDigitalEmail, topUpPendingKeys } = await import("./digital/entitlements.ts");
+        const { sweepAbandonedDigitalUploads } = await import("./digital/assets.ts");
+        const all = job.data?.tenantId ? [{ id: job.data.tenantId }] : await db.select({ id: schema.tenants.id }).from(schema.tenants);
+        let granted = 0;
+        for (const t of all) {
+          for (const orderId of await findOrdersAwaitingGrant(db, t.id)) {
+            const r = await grantDigitalForOrder(db, t.id, orderId);
+            granted += r.granted;
+            if (r.newEntitlementIds.length > 0) await sendDigitalEmail(db, opts.log, { tenantId: t.id, orderId, kind: "delivery" });
+          }
+          await topUpPendingKeys(db, t.id);
+          await sweepAbandonedDigitalUploads(db, t.id);
+        }
+        opts.log.info({ job_id: job.id, granted }, "digital.sweep processed");
+      } catch (err) {
+        opts.log.error({ err, job_id: job.id }, "digital.sweep failed");
+        throw err;
+      }
+    }
+  });
+
   // Handle cart.recovery_sweep recurring job
   await boss.work<{ tenantId?: string }>(QUEUE_NAMES.CART_RECOVERY_SWEEP, { localConcurrency: 1 }, async (batch) => {
     for (const job of batch) {
@@ -980,6 +1099,17 @@ export async function startJobs(opts: {
     }
   });
 
+  await boss.work<StaffInviteEmailJob>(QUEUE_NAMES.STAFF_INVITE_EMAIL, { localConcurrency: 2 }, async (batch) => {
+    for (const job of batch) {
+      try {
+        await handleStaffInviteEmailJob(db, opts.log, job.data);
+      } catch (err) {
+        opts.log.error({ err, job_id: job.id }, "staff.invite_email failed");
+        throw err;
+      }
+    }
+  });
+
   // Notification manager: one job per event; the dispatcher resolves rules and recipients (ADR-039)
   await boss.work<NotifyInput>(QUEUE_NAMES.NOTIFICATION_DISPATCH, { localConcurrency: 2 }, async (batch) => {
     for (const job of batch) {
@@ -991,6 +1121,15 @@ export async function startJobs(opts: {
         opts.log.error({ err, job_id: job.id }, "notification.dispatch failed");
         throw err;
       }
+    }
+  });
+
+  // "Send a test alert" from the admin app (ADR-063): providers are never called inside the request.
+  await boss.work<{ userId: string; tenantId: string }>(QUEUE_NAMES.NOTIFICATION_PUSH_TEST, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      const { sendTestPush } = await import("./notifications/push.ts");
+      const sent = await sendTestPush(db, job.data);
+      opts.log.info({ job_id: job.id, sent }, "notification.push_test processed");
     }
   });
 
@@ -1455,10 +1594,13 @@ export async function startJobs(opts: {
     await boss.schedule(QUEUE_NAMES.IDEMPOTENCY_CLEANUP, "*/15 * * * *", {});
     await boss.schedule(QUEUE_NAMES.BACKUP_CHECK, "*/30 * * * *", {});
     await boss.schedule(QUEUE_NAMES.CART_RECOVERY_SWEEP, "0 * * * *", {});
+    await boss.schedule(QUEUE_NAMES.WISHLIST_ALERT_SWEEP, "17 * * * *", {});
+    await boss.schedule(QUEUE_NAMES.DIGITAL_SWEEP, "*/5 * * * *", {});
     await boss.schedule(QUEUE_NAMES.SUBSCRIPTION_TRIAL_EXPIRY_SWEEP, "0 * * * *", {});
     await boss.schedule(QUEUE_NAMES.DOMAINS_SWEEP, "*/5 * * * *", {});
     await boss.schedule(QUEUE_NAMES.NOTIFICATION_RETENTION_SWEEP, "30 3 * * *", {});
     await boss.schedule(QUEUE_NAMES.ORDER_PREORDER_REMINDER_SWEEP, "0 6 * * *", {});
+    await boss.schedule(QUEUE_NAMES.B2B_REMINDER_SWEEP, "30 4 * * *", {});
     await boss.schedule(QUEUE_NAMES.ORDER_RETURN_PHOTO_CLEANUP, "0 3 * * *", {});
     await boss.schedule(QUEUE_NAMES.SEGMENTS_REFRESH_COUNTS, "0 */6 * * *", {});
     await boss.schedule(QUEUE_NAMES.MAINTENANCE_WATCHDOG_SWEEP, "* * * * *", {});

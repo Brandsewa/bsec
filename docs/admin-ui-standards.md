@@ -79,3 +79,10 @@ mounted while results load (`keepPreviousData`, not a page skeleton).
 ## 7. Mandatory Rule for New Screens & Components
 
 > **CRITICAL DIRECTIVE**: Anyone building or modifying any screens, dialogs, drawers, or components in `apps/admin` or `apps/superadmin` **MUST** follow this style guide and use the existing tokenized primitives from `@bs/ui`. Hand-rolled custom tables, inconsistent button shapes, arbitrary hex colors, raw borders without semantic tokens, and monolithic undivided settings layouts are strictly forbidden. All new views must support both light and dark modes with proper background/card contrast.
+
+## 8. Dates, options and action buttons (owner rules, 2026-12-08)
+
+1. **Dates:** always `DatePicker` (one day) or `DateRangePicker` from `@bs/ui`. Never `<input type="date">` in new or changed screens.
+2. **Buttons:** page-header, card-header and dialog actions are compact (`size="sm"`, as on the Orders list). One filled primary action; the others `variant="outline"` with `className="bg-card"` where they sit on the page canvas, so they are not see-through.
+3. **Option text:** checkbox and switch labels use the card's own text size (no `text-sm`). Short related options share one line and wrap on phones.
+4. **Extra notes:** explanatory text that is additional to a field goes in a soft grey box (`rounded-md bg-muted px-3 py-2 text-muted-foreground`).

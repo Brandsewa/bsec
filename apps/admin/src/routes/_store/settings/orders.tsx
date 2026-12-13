@@ -21,15 +21,13 @@ export const Route = createFileRoute("/_store/settings/orders")({
 
 interface OrderSettingsFormState {
   prefix: string;
-  padding: number;
-  nextValue: number;
   stockHoldMinutes: number;
   minimumOrderRupees: number;
   refundApprovalAbove: number;
 }
 
 const TITLE = "Order settings";
-const DESCRIPTION = "Customise order numbering and processing rules.";
+const DESCRIPTION = "Customise order IDs and processing rules.";
 
 export function OrderSettingsPage() {
   const query = useQuery(orpc.admin.orderSettings.get.queryOptions());
@@ -67,9 +65,6 @@ function OrderSettingsForm({
 }: {
   initial: {
     prefix: string;
-    padding: number;
-    nextValue: number;
-    currentNextValue: number;
     stockHoldMinutes?: number;
     minimumOrderPaise?: number;
     refundApprovalAbovePaise: number;
@@ -85,8 +80,6 @@ function OrderSettingsForm({
 
   const [form, setForm] = useState<OrderSettingsFormState>({
     prefix: initial.prefix,
-    padding: initial.padding,
-    nextValue: initial.nextValue,
     stockHoldMinutes: initialStockHold,
     minimumOrderRupees: initialMinRupees,
     refundApprovalAbove: initialApproval,
@@ -97,8 +90,6 @@ function OrderSettingsForm({
   const dirty =
     trackingDirty ||
     form.prefix !== initial.prefix ||
-    form.padding !== initial.padding ||
-    form.nextValue !== initial.nextValue ||
     form.stockHoldMinutes !== initialStockHold ||
     form.minimumOrderRupees !== initialMinRupees ||
     form.refundApprovalAbove !== initialApproval;
@@ -115,19 +106,12 @@ function OrderSettingsForm({
     }),
   );
 
-  const preview = `${form.prefix}${String(Math.max(1, form.nextValue || 1)).padStart(form.padding || 5, "0")}`;
-  const isLowerThanCurrent = form.nextValue < initial.currentNextValue;
+  const preview = `${form.prefix}K7M4QX`;
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (isLowerThanCurrent) {
-      toast.error(`Next order number cannot be lower than ${initial.currentNextValue}.`);
-      return;
-    }
     update.mutate({
       prefix: form.prefix,
-      padding: form.padding,
-      nextValue: form.nextValue,
       stockHoldMinutes: form.stockHoldMinutes,
       minimumOrderPaise: Math.round(form.minimumOrderRupees * 100),
       // Sent only when changed: only an admin may change it, and an untouched store keeps the default.
@@ -143,7 +127,7 @@ function OrderSettingsForm({
         <Button
           type="submit"
           form="settings-orders"
-          disabled={update.isPending || !dirty || isLowerThanCurrent}
+          disabled={update.isPending || !dirty}
         >
           {update.isPending ? "Saving…" : "Save changes"}
         </Button>
@@ -151,13 +135,13 @@ function OrderSettingsForm({
 
       <form id="settings-orders" onSubmit={onSubmit} className="space-y-6">
         <SettingsCard
-          title="Order numbers"
-          description="Prefix and zero-padding format applied to new orders"
+          title="Order IDs"
+          description="Every new order gets a short random code. Invoice numbers are a separate series."
         >
           <div className="grid gap-3 sm:grid-cols-3">
             <Field
               id="prefix"
-              label="Prefix"
+              label="Prefix (optional)"
               hint="0 to 10 characters (letters, numbers, #, -, _, /)."
             >
               <Input
@@ -170,52 +154,12 @@ function OrderSettingsForm({
                 }}
               />
             </Field>
-
-            <Field
-              id="digits"
-              label="Digits (padding)"
-              hint="Zero-padding length (3 to 8 digits)."
-            >
-              <Input
-                id="digits"
-                type="number"
-                min={3}
-                max={8}
-                value={form.padding}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  if (!Number.isNaN(val)) {
-                    setForm((f) => ({ ...f, padding: Math.min(8, Math.max(3, val)) }));
-                  }
-                }}
-              />
-            </Field>
-
-            <Field
-              id="nextValue"
-              label="Next order number"
-              hint={`Current next is ${initial.currentNextValue}. May only be raised.`}
-              error={isLowerThanCurrent ? `Cannot be lower than ${initial.currentNextValue}` : undefined}
-            >
-              <Input
-                id="nextValue"
-                type="number"
-                min={initial.currentNextValue}
-                value={form.nextValue}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  if (!Number.isNaN(val)) {
-                    setForm((f) => ({ ...f, nextValue: val }));
-                  }
-                }}
-              />
-            </Field>
           </div>
 
           <div className="mt-4 rounded-lg border border-border bg-muted/20 p-3.5 flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
               <Hash className="h-4 w-4" />
-              <span>Next generated order preview:</span>
+              <span>Example order ID:</span>
             </div>
             <code className="rounded bg-background px-2.5 py-1 font-mono font-semibold text-foreground text-sm border border-border">
               {preview}

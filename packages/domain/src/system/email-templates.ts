@@ -69,6 +69,11 @@ export interface EmailData {
   refundAmount?: number | undefined;
   /** Link back to the cart, for the abandoned-cart reminder. */
   cartUrl?: string | undefined;
+  /** Digital delivery (ADR-060): what the buyer can now download and where to find it. */
+  digitalItems?: Array<{ title: string; variant?: string | null | undefined }> | undefined;
+  libraryUrl?: string | undefined;
+  /** The merchant's own wording for the delivery email (already escaped and validated by the digital module). */
+  customIntro?: { html: string; text: string } | undefined;
   [key: string]: unknown;
 }
 
@@ -267,9 +272,9 @@ function orderEmail(opts: {
     const html = layout(
       brand,
       subject,
-      `${heading(opts.title)}${para(intro)}${extra ? para(extra) : ""}${after ? after.html : ""}${block ? block.html : ""}${policyHtml}${o?.orderUrl ? button(opts.cta ?? "View your order", o.orderUrl) : ""}`,
+      `${heading(opts.title)}${data.customIntro ? data.customIntro.html : para(intro)}${extra ? para(extra) : ""}${after ? after.html : ""}${block ? block.html : ""}${policyHtml}${o?.orderUrl ? button(opts.cta ?? "View your order", o.orderUrl) : ""}`,
     );
-    const text = `${opts.title}\n\n${intro}${extra ? `\n${extra}` : ""}${after ? `\n\n${after.text}` : ""}${block ? `\n\n${block.text}` : ""}${policyTextStr}${o?.orderUrl ? `\n\n${opts.cta ?? "View your order"}: ${o.orderUrl}` : ""}${footerText(brand)}`;
+    const text = `${opts.title}\n\n${data.customIntro ? data.customIntro.text : intro}${extra ? `\n${extra}` : ""}${after ? `\n\n${after.text}` : ""}${block ? `\n\n${block.text}` : ""}${policyTextStr}${o?.orderUrl ? `\n\n${opts.cta ?? "View your order"}: ${o.orderUrl}` : ""}${footerText(brand)}`;
     return { html, text };
   };
 }
@@ -292,7 +297,30 @@ function shippedParcelBlock(d: EmailData): { html: string; text: string } | null
   return { html, text };
 }
 
+/** The list of digital items and the button to the buyer's library (sign-in required). */
+function digitalItemsBlock(d: EmailData): { html: string; text: string } | null {
+  const items = d.digitalItems ?? [];
+  const link = d.libraryUrl && /^https?:\/\/\S+$/i.test(d.libraryUrl) ? d.libraryUrl : null;
+  if (items.length === 0 && !link) return null;
+  const line = (it: { title: string; variant?: string | null | undefined }) => `${it.title}${it.variant && it.variant !== "Default" ? ` (${it.variant})` : ""}`;
+  const html =
+    (items.length > 0 ? `<ul style="margin:0 0 14px;padding-left:18px;font-size:%%fs%%;line-height:1.6;color:%%text%%">${items.map((it) => `<li>${escapeHtml(line(it))}</li>`).join("")}</ul>` : "") +
+    (link ? button("Go to my downloads", link) : "");
+  const text = [items.length > 0 ? items.map((it) => `- ${line(it)}`).join("\n") : "", link ? `Your downloads (sign in required): ${link}` : ""].filter(Boolean).join("\n\n");
+  return { html, text };
+}
+
 const TEMPLATES: Record<string, Builder> = {
+  digital_delivery: orderEmail({
+    title: "Your download is ready",
+    intro: (d) => `Thank you! Your digital purchase${d.order ? ` from order ${d.order.number}` : ""} is ready. Sign in to your account to download it.`,
+    after: digitalItemsBlock,
+  }),
+  digital_updated: orderEmail({
+    title: "Your download was updated",
+    intro: () => "The files for something you bought have been updated. The new version is waiting in your account.",
+    after: digitalItemsBlock,
+  }),
   order_confirmation: orderEmail({
     title: "Thank you for your order!",
     intro: (d) => `We have received your order${d.order ? ` ${d.order.number}` : ""} and will let you know when it ships.`,
@@ -339,6 +367,13 @@ const TEMPLATES: Record<string, Builder> = {
     intro: (d) =>
       `Your pre-order${d.order ? ` ${d.order.number}` : ""} is scheduled to ship soon (expected on or after ${String(d.shipsOn ?? "")}). We will send tracking details as soon as it is dispatched.`,
   }),
+  wishlist_alert: (brand, data, subject) => {
+    const items = Array.isArray(data.items) ? (data.items as Array<{ title: string; note: string }>) : [];
+    const cta = `${brand.baseUrl}/wishlist`;
+    const html = layout(brand, subject, `${heading("News from your saved products")}${items.map((i) => para(`${i.title}: ${i.note}`)).join("")}${button("See your saved products", cta)}`);
+    const text = `News from your saved products\n\n${items.map((i) => `- ${i.title}: ${i.note}`).join("\n")}\n\nSee your saved products: ${cta}${footerText(brand)}`;
+    return { html, text };
+  },
   abandoned_cart_recovery: (brand, data, subject) => {
     const cta = data.cartUrl ?? `${brand.baseUrl}/cart`;
     const html = layout(brand, subject, `${heading("Did you leave something behind?")}${para("You added items to your cart but didn't finish checking out. They are still waiting for you.")}${button("Return to your cart", cta)}`);
@@ -353,6 +388,19 @@ const TEMPLATES: Record<string, Builder> = {
       `${heading("Reset your password")}${para("We received a request to reset your password. This link will expire in 1 hour.")}${button("Reset password", resetUrl)}${para("If you didn't ask to reset your password, you can safely ignore this email.")}`,
     );
     const text = `Reset your password\n\nWe received a request to reset your password. This link will expire in 1 hour.\n\nReset password: ${resetUrl}\n\nIf you didn't ask to reset your password, you can safely ignore this email.${footerText(brand)}`;
+    return { html, text };
+  },
+  staff_invite: (brand, data, subject) => {
+    const inviteUrl = String(data.inviteUrl ?? "");
+    const store = String(data.inviteStoreName ?? "");
+    const role = String(data.inviteRole ?? "");
+    const intro = `You have been invited to help manage ${store} as ${role}. This link is for you only and expires in 7 days.`;
+    const html = layout(
+      brand,
+      subject,
+      `${heading("You are invited")}${para(intro)}${button("Accept invitation", inviteUrl)}${para("If you were not expecting this, you can ignore this email.")}`,
+    );
+    const text = `You are invited\n\n${intro}\n\nAccept invitation: ${inviteUrl}\n\nIf you were not expecting this, you can ignore this email.${footerText(brand)}`;
     return { html, text };
   },
   password_changed: (brand, _data, subject) => {

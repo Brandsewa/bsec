@@ -216,6 +216,15 @@ export const platformBranding = pgTable("platform_branding", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
 });
 
+/** Settings of the platform's own mobile apps (ADR-064, migration 0145). Platform-level: no tenant column. */
+export const platformAppSettings = pgTable("platform_app_settings", {
+  id: text("id").primaryKey(),
+  settings: jsonb("settings").notNull().default(sql`'{}'::jsonb`),
+  version: integer("version").notNull().default(0),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
+});
+
 /** Append-only brand history (migration 0100). Platform-level: no tenant column. */
 export const platformBrandingVersions = pgTable("platform_branding_versions", {
   version: integer("version").primaryKey(),

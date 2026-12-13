@@ -1,3 +1,4 @@
+import { useAccess } from "../lib/use-can.ts";
 import { useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { formatMoney } from "@bs/contracts/money";
@@ -33,6 +34,7 @@ const localToday = () => new Date().toLocaleDateString("en-CA");
 
 /** What staff can do with an open refund (ADR-055). Each action asks for confirmation first. */
 export function RefundActions({ refund }: { refund: RefundSummary }) {
+  const { can } = useAccess();
   const queryClient = useQueryClient();
   const id = useId();
   const [step, setStep] = useState<Step | null>(null);
@@ -55,7 +57,7 @@ export function RefundActions({ refund }: { refund: RefundSummary }) {
   const approve = useMutation(orpc.admin.refunds.approve.mutationOptions({ onSuccess: done("Refund approved."), onError }));
   const busy = approve.isPending || pay.isPending || resolve.isPending || cancel.isPending || send.isPending;
 
-  if (refund.status !== "pending" && refund.status !== "processing") return null;
+  if (!can("orders.refund") || (refund.status !== "pending" && refund.status !== "processing")) return null;
   const amount = formatMoney(refund.amount, refund.currency, { alwaysShowFraction: true });
   const blocked = refund.awaitingApproval && !refund.canApprove;
   const copy: Record<Step, { title: string; description: string; confirm: string }> = {

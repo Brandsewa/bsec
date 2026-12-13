@@ -23,7 +23,7 @@ import {
 import { server } from "@/server/runtime.ts";
 import { getCachedStoreName, getCachedOfferExtras, getCachedProductCustomFields,getCachedStorefrontCoupons, getCachedProductOffers, getCachedRelatedShowcaseData, getCachedStorefrontHomePage, getCachedStorefrontProduct, getCachedThemePage } from "@/server/cached-storefront.ts";
 import { BlockRenderer } from "@/components/blocks/BlockRenderer.tsx";
-import { ProductDetailSection } from "@/components/product/ProductDetailSection.tsx";
+import { DEFAULT_PRODUCT_DETAIL_OPTIONS, ProductDetailSection } from "@/components/product/ProductDetailSection.tsx";
 import { LONG_DESCRIPTION_KEY, longDescriptionBody } from "@/components/product/long-description.tsx";
 import { ShopEvent } from "@/components/analytics/ShopEvent.tsx";
 
@@ -158,11 +158,16 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
 
   const productCacheTag = tenantTag(tenantId, "product", product.id);
 
+  // A trade buyer orders physical goods by purchase order: no retail coupons, offers or "Buy it now" for them (ADR-062).
+  const tradeGoods = Boolean(marketCtx?.trade) && product.kind !== "digital";
+
   const storeUrl = `https://${host}`;
   const storeName = await getCachedStoreName(tenantId).catch(() => undefined);
   // Return policy, shipping options and reviews from the store's own settings; a failure only drops these extras.
   const offerExtras = await getCachedOfferExtras(tenantId, product.id, marketCtx?.market ? { id: marketCtx.market.id, isBase: marketCtx.market.isBase } : null).catch(() => undefined);
-  const productJsonLd = generateProductJsonLd(product, storeUrl, marketCtx?.currency, { storeName, urlPrefix: marketCtx?.prefix, extras: offerExtras });
+  // Structured data and analytics always carry the public price, also on a page a trade buyer is reading (ADR-062).
+  const publicProduct = tradeGoods ? ((await getCachedStorefrontProduct(tenantId, slug, marketCtx?.marketId).catch(() => null)) ?? null) : product;
+  const productJsonLd = publicProduct ? generateProductJsonLd(publicProduct, storeUrl, marketCtx?.currency, { storeName, urlPrefix: marketCtx?.prefix, extras: offerExtras }) : null;
   // There is no /products index page (it is a 404), so a "Products" crumb would point crawlers at a dead URL.
   const breadcrumbsJsonLd = generateBreadcrumbJsonLd([
     { name: "Home", url: storeUrl },
@@ -193,7 +198,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   const relatedData = template ? await getCachedRelatedShowcaseData(tenantId, product.id, adaptedBlocks, marketId).catch(() => ({})) : {};
   const renderData = template ? { ...template.renderData, data: { ...template.renderData.data, ...relatedData } } : undefined;
   const detail = (options?: Parameters<typeof ProductDetailSection>[0]["options"]) => (
-    <ProductDetailSection product={product} options={options} customFields={customFields} coupons={coupons} offers={offers} paymentImageUrl={options?.paymentImageMediaId ? media[options.paymentImageMediaId] : undefined} currency={marketCurrency} locale={marketLocale} />
+    <ProductDetailSection product={product} options={tradeGoods ? { ...DEFAULT_PRODUCT_DETAIL_OPTIONS, ...options, showBuyNow: false } : options} customFields={customFields} coupons={coupons} offers={offers} paymentImageUrl={options?.paymentImageMediaId ? media[options.paymentImageMediaId] : undefined} currency={marketCurrency} locale={marketLocale} />
   );
   // Custom fields (ADR-034): loaded once for the product and handed to the theme's "Custom field" blocks.
   const customFields = await getCachedProductCustomFields(tenantId, product.id).catch(() => []);
@@ -211,9 +216,9 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     return <ProductCustomField field={field} showLabel={o.showLabel} label={o.label} locale={marketLocale} />;
   };
   // Coupon cards: the discounts the store chose to show (Discount > Show on the storefront).
-  const coupons = await getCachedStorefrontCoupons(tenantId, product.id).catch(() => []);
+  const coupons = tradeGoods ? [] : await getCachedStorefrontCoupons(tenantId, product.id).catch(() => []);
   // The promotion bar under Add to cart ("Buy 2 Get 1 Free").
-  const offers = await getCachedProductOffers(tenantId, product.id).catch(() => []);
+  const offers = tradeGoods ? [] : await getCachedProductOffers(tenantId, product.id).catch(() => []);
   const couponCards = (o: ProductCouponsOptions) => (
     <CouponCards coupons={coupons} title={o.title} showCount={o.showCount} showViewAll={o.showViewAll} viewAllLabel={o.viewAllLabel} />
   );
@@ -230,7 +235,7 @@ const templateContext = {
     },
     renderProductCoupons: couponCards,
     renderProductReviews: () => (
-      <div className="bs-site-w mx-auto px-4 pb-10">
+      <div className="bs-site-w mx-auto w-full px-4 pb-10">
         <ProductReviewsSection productId={product.id} productTitle={product.title} />
       </div>
     ),
@@ -252,16 +257,16 @@ const templateContext = {
   return (
     <div data-cache-tag={productCacheTag} className="bs-skin">
       {/* Schema.org Structured Data */}
-      <JsonLd data={productJsonLd} />
+      {productJsonLd ? <JsonLd data={productJsonLd} /> : null}
       <JsonLd data={breadcrumbsJsonLd} />
-      <ShopEvent tenantId={tenantId} build={() => buildViewItemEvent(product, marketCtx?.currency ?? "INR")} />
+      {publicProduct ? <ShopEvent tenantId={tenantId} build={() => buildViewItemEvent(publicProduct, marketCtx?.currency ?? "INR")} /> : null}
       {template ? (
         <>
           <BlockRenderer blocks={beforeReviews} renderData={renderData} context={templateContext} />
           {hasReviewsBlock ? null : (
             <>
               {/* No Reviews block in the theme: reviews follow the product's own blocks; recommendations and anything else come after them. */}
-              <div className="bs-site-w mx-auto px-4 pb-10">
+              <div className="bs-site-w mx-auto w-full px-4 pb-10">
                 <ProductReviewsSection productId={product.id} productTitle={product.title} />
               </div>
               <BlockRenderer blocks={afterReviews} renderData={renderData} context={templateContext} />
@@ -274,7 +279,7 @@ const templateContext = {
         </>
       )}
       {template ? null : (
-        <div className="bs-site-w mx-auto px-4 pb-10">
+        <div className="bs-site-w mx-auto w-full px-4 pb-10">
           <ProductReviewsSection productId={product.id} productTitle={product.title} />
         </div>
       )}

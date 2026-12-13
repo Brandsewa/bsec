@@ -16,6 +16,7 @@ import {
 } from "@bs/ui";
 import { formatMoney } from "@bs/contracts/money";
 import { client } from "../lib/orpc.ts";
+import { apiBase } from "../lib/config.ts";
 import { useDebounced } from "@bs/ui/command";
 import { SearchBox } from "../components/search-box.tsx";
 import { useParam, useSearchText } from "../lib/url-intents.ts";
@@ -40,21 +41,46 @@ const PROVIDER_OPTIONS = [
 
 const tone = (status: string): "success" | "destructive" | "neutral" => (["paid", "captured"].includes(status) ? "success" : ["failed", "void"].includes(status) ? "destructive" : "neutral");
 
+const INVOICE_STATUS_OPTIONS = [
+  { value: "", label: "Any status" },
+  { value: "paid", label: "Paid" },
+  { value: "trial", label: "Trial (no charge)" },
+  { value: "issued", label: "Issued, unpaid" },
+  { value: "void", label: "Void" },
+];
+
+/** The invoice PDF from the platform API: `view` opens it in the browser, otherwise it is saved. */
+const invoicePdfUrl = (id: string, download: boolean) => `${apiBase()}/api/platform/invoices/${encodeURIComponent(id)}/pdf${download ? "?download=1" : ""}`;
+
 function PlatformInvoices() {
   const [search, setSearch] = useSearchText();
   const q = useDebounced(search.trim(), 250);
-  const { data, isLoading } = useQuery({
+  const [status, setStatus] = useState("");
+  const { data: all, isLoading } = useQuery({
     queryKey: ["platform", "invoices", q],
     queryFn: () => client.plans.invoices({ limit: 100, ...(q ? { search: q } : {}) }),
     placeholderData: keepPreviousData,
   });
   if (isLoading) return <PageSkeleton />;
-  const box = <SearchBox value={search} onChange={setSearch} label="Search invoices" placeholder="Invoice number or store name" />;
-  if (!data || data.length === 0) {
+  const data = (all ?? []).filter((inv) => !status || inv.status === status);
+  // Billed totals per currency for what is on screen: paid invoices only (trial statements are 0 and unpaid ones are not revenue yet).
+  const totals = new Map<string, number>();
+  for (const inv of data) if (inv.status === "paid") totals.set(inv.currency ?? "INR", (totals.get(inv.currency ?? "INR") ?? 0) + inv.amountPaise);
+  const box = (
+    <div className="flex flex-wrap items-center gap-2">
+      <SearchBox value={search} onChange={setSearch} label="Search invoices" placeholder="Invoice number or store name" />
+      <SimpleSelect value={status} onChange={setStatus} options={INVOICE_STATUS_OPTIONS} ariaLabel="Invoice status" className="w-44" />
+      <p className="ml-auto text-xs text-muted-foreground">
+        {data.length} invoice{data.length === 1 ? "" : "s"}
+        {totals.size > 0 ? ` · paid ${[...totals].map(([cur, amt]) => formatMoney(amt, cur)).join(" + ")}` : ""}
+      </p>
+    </div>
+  );
+  if (data.length === 0) {
     return (
       <div className="space-y-3">
         {box}
-        <div className="rounded-xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">{q ? "No invoices match your search." : "No platform invoices issued yet."}</div>
+        <div className="rounded-xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">{q || status ? "No invoices match your filters." : "No platform invoices issued yet."}</div>
       </div>
     );
   }
@@ -71,7 +97,8 @@ function PlatformInvoices() {
             <TableHead>GST</TableHead>
             <TableHead>Total</TableHead>
             <TableHead>Status</TableHead>
-            <TableHead className="px-4 text-right">Issued</TableHead>
+            <TableHead>Issued</TableHead>
+            <TableHead className="px-4 text-right">Invoice</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -84,9 +111,19 @@ function PlatformInvoices() {
               <TableCell className="text-xs text-muted-foreground">{formatMoney(inv.taxPaise, inv.currency ?? "INR")}</TableCell>
               <TableCell className="text-xs font-semibold">{formatMoney(inv.amountPaise, inv.currency ?? "INR")}</TableCell>
               <TableCell>
-                <StatusBadge tone={tone(inv.status)} label={inv.status} />
+                <StatusBadge tone={tone(inv.status)} label={inv.status === "trial" ? "Trial" : inv.status} />
               </TableCell>
-              <TableCell className="px-4 text-right text-xs text-muted-foreground">{new Date(inv.issuedAt).toLocaleDateString()}</TableCell>
+              <TableCell className="text-xs text-muted-foreground">{new Date(inv.issuedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</TableCell>
+              <TableCell className="px-4 text-right">
+                <span className="inline-flex gap-3 text-xs font-medium">
+                  <a href={invoicePdfUrl(inv.id, false)} target="_blank" rel="noopener" className="text-primary hover:underline" aria-label={`View invoice ${inv.number} in a new tab`}>
+                    View
+                  </a>
+                  <a href={invoicePdfUrl(inv.id, true)} className="text-primary hover:underline" aria-label={`Download invoice ${inv.number}`}>
+                    Download
+                  </a>
+                </span>
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

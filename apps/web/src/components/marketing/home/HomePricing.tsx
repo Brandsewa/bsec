@@ -45,7 +45,7 @@ export function HomePricing({ plans, bare = false, heading = "Plans you can read
                 <p className="bill">
                   {interval === "yearly" ? `Billed ${inr(p.yearlyPaise)} a year${saving > 0 ? ` · you save ${inr(saving)}` : ""}` : "Billed monthly"}
                 </p>
-                <Link className={`btn wide ${hot ? "pri" : ""}`} href={`/signup?plan=${p.code}&interval=${interval}`}>Start free trial</Link>
+                <Link className={`btn wide ${hot ? "pri" : ""}`} href={`/get-started?plan=${p.code}&interval=${interval}`}>Start free trial</Link>
                 <ul className="checks">
                   {(p.bullets && p.bullets.length > 0 ? p.bullets : planBullets(p.limits)).map((b) => (
                     <li key={b}><CheckIcon size={15} />{b}</li>

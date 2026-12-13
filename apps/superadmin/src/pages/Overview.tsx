@@ -82,7 +82,7 @@ export function Overview() {
         <MetricCard
           label="Monthly Recurring Revenue"
           value={formatRupees(metrics.mrrPaise)}
-          description="Active subscription revenue"
+          description={metrics.mrrUsdCents ? `Active subscriptions, yearly plans as 1/12 · plus ${formatRupees(metrics.mrrUsdCents, "USD")} from stores billed in USD` : "Active subscriptions, yearly plans as 1/12"}
           icon={CreditCard}
         />
         <MetricCard

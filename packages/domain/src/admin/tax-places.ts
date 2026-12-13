@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
-import { assertPermission, type TenantContext } from "../context.ts";
+import { assertAnyPermission, assertPermission, type TenantContext } from "../context.ts";
 import { regionsFor } from "../markets/addresses.ts";
 import { loadCheckoutMarket } from "../markets/lookup.ts";
 import { computeTax, taxRegime } from "../markets/rules.ts";
@@ -11,7 +11,7 @@ import { resolveTaxClass } from "./tax-settings.ts";
 const WITH_REGIONS = ["US", "CA"];
 
 export async function getTaxPlaces(rt: Runtime, ctx: TenantContext) {
-  assertPermission(ctx, "settings.read");
+  assertAnyPermission(ctx, ["taxes.read", "settings.read"]);
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const [tenant] = await tx.select({ country: schema.tenants.country }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId)).limit(1);
     const rows = await tx.select().from(schema.taxRegistrations).where(eq(schema.taxRegistrations.tenantId, ctx.tenantId));
@@ -54,7 +54,7 @@ export async function setTaxRegistrations(rt: Runtime, ctx: TenantContext, input
 
 /** What a product of this class, delivered to this place, would be taxed. Reads the same settings as checkout. */
 export async function testTaxPlace(rt: Runtime, ctx: TenantContext, input: { country: string; region: string; taxClassId: string; amount: number }) {
-  assertPermission(ctx, "settings.read");
+  assertAnyPermission(ctx, ["taxes.read", "settings.read"]);
   const country = input.country.toUpperCase();
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const markets = await tx.select().from(schema.markets).where(eq(schema.markets.tenantId, ctx.tenantId));

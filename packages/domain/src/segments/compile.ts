@@ -158,6 +158,23 @@ function conditionSql(
           AND c.status = 'abandoned' AND c.created_at >= now() - make_interval(days => ${v})
       )`;
 
+    // Wishlist (ADR-059): what the shopper has saved now.
+    case "wishlisted_product":
+    case "wishlisted_collection": {
+      const match =
+        c.field === "wishlisted_product"
+          ? sql`w.product_id = ${v}`
+          : sql`EXISTS (SELECT 1 FROM ${schema.collectionProducts} cp WHERE cp.tenant_id = ${tenantId} AND cp.product_id = w.product_id AND cp.collection_id = ${v})`;
+      const exists = sql`EXISTS (SELECT 1 FROM ${schema.wishlistItems} w WHERE w.tenant_id = ${tenantId} AND w.customer_id = ${schema.customers.id} AND ${match})`;
+      return c.op === "has" ? exists : sql`NOT ${exists}`;
+    }
+    case "wishlist_count": {
+      const n = sql`(SELECT count(*) FROM ${schema.wishlistItems} w WHERE w.tenant_id = ${tenantId} AND w.customer_id = ${schema.customers.id})`;
+      return c.op === "gte" ? sql`${n} >= ${v}` : sql`${n} <= ${v}`;
+    }
+    case "wishlisted_at":
+      return sql`EXISTS (SELECT 1 FROM ${schema.wishlistItems} w WHERE w.tenant_id = ${tenantId} AND w.customer_id = ${schema.customers.id} AND w.created_at >= now() - make_interval(days => ${v}))`;
+
     // Returns (same matching as the metrics fragment).
     case "returned": {
       const exists = sql`EXISTS (

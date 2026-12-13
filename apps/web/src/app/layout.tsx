@@ -3,18 +3,22 @@ import type { ReactNode } from "react";
 import { storefrontSpeculationRulesJson } from "@/lib/speculation-rules.ts";
 import { getNonce } from "@/lib/nonce.ts";
 import { RuttlWidget } from "@/components/RuttlWidget.tsx";
+import { PreviewListener } from "@/components/PreviewListener.tsx";
 import { cookies, headers } from "next/headers";
 import { cacheTag } from "next/cache";
-import { evaluateStorefrontAccess, brandLogoPair, getPublicPlatformBrand, platformSiteHeaderLinks, tenantTag, type getBrandSettings } from "@bs/domain";
+import { withoutLinksTo, evaluateStorefrontAccess, brandLogoPair, getPublicPlatformBrand, platformSiteHeaderLinks, tenantTag, type getBrandSettings } from "@bs/domain";
 import { server } from "@/server/runtime.ts";
 import { SiteNavProvider } from "@/components/marketing/home/site-nav.tsx";
 import { isPlatformMarketingHost } from "@/server/hosts.ts";
 import { siteChrome, siteStatus } from "@/server/site-settings.ts";
-import { getCachedBrandAssets, getCachedBrandSettings, getCachedConsentConfig, getCachedDefaultPages, getCachedStoreName, getCachedThemePage, getCachedThemeTokens } from "@/server/cached-storefront.ts";
+import { getCachedBrandAssets, getCachedBrandSettings, getCachedConsentConfig, getCachedDefaultPages, getCachedWishlistSettings,
+  getCachedStoreName, getCachedThemePage, getCachedThemeTokens, getCachedUnpublishedPolicyPaths } from "@/server/cached-storefront.ts";
 import { MiniCartConfigProvider, type MiniCartCopy } from "@/components/storefront/MiniCartConfig.tsx";
 import { StoreHeader } from "@/components/storefront/StoreHeader.tsx";
 import { StoreFooter } from "@/components/storefront/StoreFooter.tsx";
 import { ThemeChrome } from "@/components/storefront/ThemeChrome.tsx";
+import { WishlistHost } from "@/components/wishlist/WishlistHost.tsx";
+import { CUSTOMER_COOKIE_NAME } from "@/server/customer-session.ts";
 import { CartBadge } from "@/components/storefront/CartBadge.tsx";
 import { SearchModal } from "@/components/storefront/SearchModal.tsx";
 import { MobileBottomNav } from "@/components/storefront/MobileBottomNav.tsx";
@@ -153,6 +157,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <WebThemeProvider always>
             <SiteNavProvider links={navLinks} header={chrome.header} announcement={announcement} brandLogo={brand?.explicit ? brandLogoPair(brand.tokens) : null}>{children}</SiteNavProvider>
           </WebThemeProvider>
+          <PreviewListener />
           <RuttlWidget host={marketingHost} nonce={nonce} />
         </body>
       </html>
@@ -168,6 +173,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   let miniCartCopy: MiniCartCopy | undefined;
   let themeHeader: Awaited<ReturnType<typeof getCachedThemePage>> = null;
   let themeFooter: Awaited<ReturnType<typeof getCachedThemePage>> = null;
+  let deadPolicyLinks: string[] = [];
   let marketCtx: MarketContext | null = null;
   let requestPath = "/";
   let requestHost = "localhost";
@@ -213,6 +219,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           getCachedThemePage(access.tenantId, "header"),
           getCachedThemePage(access.tenantId, "footer"),
         ]);
+        // A footer or header never offers a policy the store has not published: that address answers "not found".
+        deadPolicyLinks = await getCachedUnpublishedPolicyPaths(access.tenantId).catch(() => []);
+        if (themeHeader) themeHeader = withoutLinksTo(themeHeader, deadPolicyLinks);
+        if (themeFooter) themeFooter = withoutLinksTo(themeFooter, deadPolicyLinks);
       } catch {
         // Built-in header, footer and Branding colours apply
       }
@@ -272,6 +282,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // The Branding logo for the theme's header (the same one the page head uses).
   const brandLogoUrl = access.tenantId ? await getCachedBrandAssets(access.tenantId).then((a) => a.logoUrl, () => null) : null;
 
+  // Hearts are always in the markup and shown by this attribute (ADR-059); "member" tells the one listener to use the account.
+  const wishlist = access.tenantId ? await getCachedWishlistSettings(access.tenantId).catch(() => null) : null;
+  const wishlistState = wishlist?.enabled ? ((await cookies()).has(CUSTOMER_COOKIE_NAME) ? "member" : "guest") : undefined;
+
   return (
     <html lang="en" suppressHydrationWarning className={`${fontSans.variable} ${fontMono.variable}`} style={themeVars as React.CSSProperties}>
       <head>
@@ -304,7 +318,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             ]
           : null}
       </head>
-      <body className="flex min-h-dvh flex-col antialiased">
+      <body className="flex min-h-dvh flex-col antialiased" data-wishlist={wishlistState}>
         <WebThemeProvider>
           <MarketProvider value={{ currency: marketCtx?.currency ?? "INR", locale: marketCtx?.locale ?? "en-IN", prefix: marketCtx?.prefix ?? "", ...(marketCtx && marketCtx.markets.length > 1 && marketCtx.market ? { markets: marketCtx.markets.map((m) => ({ handle: m.handle, name: m.name, currency: m.currency, countries: m.countries.map((code) => ({ code, name: countryName(code) })) })), currentHandle: marketCtx.market.handle, path: requestPath } : {}) }}>
           <MiniCartConfigProvider copy={miniCartCopy}>
@@ -319,14 +333,16 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           {themeFooter ? (
             <ThemeChrome blocks={themeFooter.blocks} renderData={themeFooter.renderData} storeName={storeName} currency={marketCtx?.currency ?? "INR"} locale={marketCtx?.locale ?? "en-IN"} />
           ) : (
-            <StoreFooter storeName={storeName} />
+            <StoreFooter storeName={storeName} hidden={deadPolicyLinks} />
           )}
           <SearchModal />
           <CartBadge dock />
+          {wishlistState ? <WishlistHost /> : null}
           {themeHeader ? <MobileBottomNav /> : null}
           </MiniCartConfigProvider>
           </MarketProvider>
         </WebThemeProvider>
+        <PreviewListener />
         <RuttlWidget host={requestHost} nonce={nonce} />
       </body>
     </html>

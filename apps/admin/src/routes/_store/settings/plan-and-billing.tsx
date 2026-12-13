@@ -1,6 +1,6 @@
-import { createFileRoute, useRouteContext } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import { EmptyState, FormSkeleton, PageSkeleton, toast } from "@bs/ui";
 import { Badge } from "@bs/ui";
@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@bs/ui";
 import { Field } from "@bs/ui";
 import { SimpleSelect } from "@bs/ui";
 import { formatMoney } from "@bs/contracts/money";
+import type { PlanAndBillingView } from "@bs/contracts";
 import { SettingsCard, SettingsPageFrame } from "../../../components/settings/settings-page.tsx";
 import { orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
@@ -179,6 +180,12 @@ export function PlanAndBillingPage() {
 
         {/* Tab 1: Plan & Usage */}
         <TabsContent value="plan" className="space-y-6 pt-4">
+          <BillingStatus
+            plan={plan}
+            billing={billing}
+            planPricePaise={availablePlans.find((p) => p.code === plan?.code)?.priceMonthlyPaise ?? null}
+            isOwner={isOwner}
+          />
           <SettingsCard
             title="Current plan"
             description="Active subscription tier and billing schedule"
@@ -426,7 +433,7 @@ export function PlanAndBillingPage() {
                         </td>
                         <td className="p-3">
                           <Badge variant={inv.status === "paid" ? "outline" : "secondary"}>
-                            {inv.status}
+                            {inv.status === "trial" ? "Free trial" : inv.status}
                           </Badge>
                         </td>
                         <td className="p-3 text-right">
@@ -592,5 +599,102 @@ export function PlanAndBillingPage() {
         </DialogContent>
       </Dialog>
 </SettingsPageFrame>
+  );
+}
+
+
+type BillingData = PlanAndBillingView;
+
+const fullDate = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+/**
+ * Where the store stands, in plain words, at the top of the page: free trial (with or without payment set up), an introductory offer in
+ * progress, a normal paid plan, a payment that failed, or an ended subscription. The detailed controls are in the cards below.
+ */
+export function BillingStatus({
+  plan,
+  billing,
+  planPricePaise,
+  isOwner,
+}: {
+  plan: BillingData["plan"];
+  billing: BillingData["billing"];
+  planPricePaise: number | null;
+  isOwner: boolean;
+}) {
+  if (!plan) return null;
+  const money = (minor: number) => formatMoney(minor, billing.currency ?? "INR");
+  const intro = billing.intro;
+  const trialEnd = billing.firstChargeAt;
+  type Tone = "info" | "good" | "warn";
+  let tone: Tone;
+  let title: string;
+  let lines: string[];
+  let action: ReactNode = null;
+
+  if (plan.status === "trialing") {
+    const days = plan.daysLeftInTrial ?? 0;
+    const left = days > 0 ? `${days} ${days === 1 ? "day" : "days"} left` : "ends today";
+    if (billing.authorized) {
+      tone = "good";
+      title = `Free trial (${left}) · payment is set up`;
+      lines = intro
+        ? [
+            `Until ${trialEnd ? fullDate(trialEnd) : "the end of the trial"}: free. Nothing is charged for the plan yet.`,
+            `${trialEnd ? fullDate(trialEnd) : "After the trial"} to ${fullDate(intro.endsAt)}: ${money(intro.pricePaise)} a month (introductory price, any plan).`,
+            `From ${fullDate(intro.endsAt)}: ${intro.nextPlanName} at ${money(intro.nextPlanPricePaise)} a month, charged automatically.`,
+            "Cancel any time below. Each approval took a small refundable check charge, returned by the payment provider.",
+          ]
+        : [`Your ${plan.name} plan starts${trialEnd ? ` on ${fullDate(trialEnd)}` : " when the trial ends"}${planPricePaise ? ` at ${money(planPricePaise)} a month` : ""}, charged automatically. You keep full access until then.`];
+    } else {
+      tone = "warn";
+      title = `Free trial (${left}) · payment not set up yet`;
+      lines = [
+        `Your store keeps running during the trial${trialEnd ? `, which ends on ${fullDate(trialEnd)}` : ""}.`,
+        "Choose a plan before then. If you do not, your storefront stays online for a short grace period and is then paused until you pick one.",
+      ];
+      if (isOwner) action = <Button size="sm" nativeButton={false} render={<Link to="/choose-plan" />}>Choose a plan</Button>;
+    }
+  } else if (plan.status === "active") {
+    tone = "good";
+    if (billing.cancelAt) {
+      tone = "warn";
+      title = `Subscribed to ${plan.name} · ends ${fullDate(billing.cancelAt)}`;
+      lines = ["Automatic renewal is off. You keep your plan until that date."];
+    } else if (intro) {
+      title = `Subscribed to ${plan.name} · introductory price`;
+      lines = [
+        `${money(intro.pricePaise)} a month until ${fullDate(intro.endsAt)}.`,
+        `From ${fullDate(intro.endsAt)}: ${intro.nextPlanName} at ${money(intro.nextPlanPricePaise)} a month, charged automatically.`,
+      ];
+    } else {
+      title = `Subscribed to ${plan.name}`;
+      lines = [plan.currentPeriodEnd ? `Renews automatically on ${fullDate(plan.currentPeriodEnd)}${planPricePaise ? ` at ${money(planPricePaise)} a month` : ""}.` : "Renews automatically."];
+    }
+  } else if (plan.status === "past_due" && billing.lapse) {
+    tone = "warn";
+    title = billing.lapse.paused ? "Your store is paused" : "Your free trial has ended";
+    lines = [billing.lapse.paused ? "Choose a plan and your store opens again. Your data is safe." : `Choose a plan to keep your store active. Your storefront stays online until ${fullDate(billing.lapse.pauseAt)}.`];
+  } else if (plan.status === "past_due") {
+    tone = "warn";
+    title = "Your last payment did not go through";
+    lines = ["Update your payment method below. The payment provider retries for a few days; after that your store moves to the restricted plan."];
+  } else {
+    tone = "warn";
+    title = plan.status === "cancelled" ? "Your subscription has ended" : "Your plan is paused";
+    lines = ["Choose a plan below to unlock everything again."];
+  }
+
+  const toneClass = tone === "good" ? "border-emerald-500/30 bg-emerald-500/5" : tone === "warn" ? "border-amber-500/40 bg-amber-500/5" : "border-border bg-muted/30";
+  return (
+    <div className={`flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-start sm:justify-between ${toneClass}`} role="status" data-testid="billing-status">
+      <div className="space-y-1.5">
+        <p className="text-sm font-semibold text-foreground">{title}</p>
+        {lines.map((line) => (
+          <p key={line} className="text-xs leading-relaxed text-muted-foreground">{line}</p>
+        ))}
+      </div>
+      {action}
+    </div>
   );
 }

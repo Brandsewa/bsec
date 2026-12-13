@@ -10,22 +10,13 @@ import { HeaderActions, SettingsCard, SettingsPageFrame, useUnsavedGuard } from 
 import type { BrandSettings } from "@bs/contracts";
 import { orpc } from "../../../lib/orpc.ts";
 import { MediaField } from "@bs/content-admin/media/media-field.tsx";
+import { contrast, resolveAdminColors } from "../../../lib/admin-theme-tokens.ts";
 
 const HEX6 = /^#[0-9a-fA-F]{6}$/;
 
-/** WCAG contrast ratio of two #rrggbb colours (1 to 21). */
-function contrast(a: string, b: string): number {
-  const lum = (hex: string) => {
-    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * (c[0] ?? 0) + 0.7152 * (c[1] ?? 0) + 0.0722 * (c[2] ?? 0);
-  };
-  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-  return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
-}
-
 const ADMIN_MODES = [
-  { mode: "light", title: "Light mode", sidebar: "adminLightSidebar", text: "adminLightText", hover: "adminLightHover", hoverText: "adminLightHoverText", defaultSidebar: "#ffffff", defaultText: "#0f172a" },
-  { mode: "dark", title: "Dark mode", sidebar: "adminDarkSidebar", text: "adminDarkText", hover: "adminDarkHover", hoverText: "adminDarkHoverText", defaultSidebar: "#0a0a0a", defaultText: "#fafafa" },
+  { mode: "light", title: "Light mode", sidebar: "adminLightSidebar", text: "adminLightText", hover: "adminLightHover", hoverText: "adminLightHoverText" },
+  { mode: "dark", title: "Dark mode", sidebar: "adminDarkSidebar", text: "adminDarkText", hover: "adminDarkHover", hoverText: "adminDarkHoverText" },
 ] as const;
 
 const IMAGE_SLOTS = [
@@ -151,13 +142,11 @@ function BrandingEditor({ brand, storeName }: { brand: BrandSettings; storeName:
   const validate = (): string | null => {
     if (!form.storeName.trim()) return "Store name is required";
     for (const m of ADMIN_MODES) {
-      const bg = form[m.sidebar];
-      const fg = form[m.text];
-      const hv = form[m.hover];
-      const hvt = form[m.hoverText];
-      if ([bg, fg, hv, hvt].some((v) => v && !HEX6.test(v))) return `Admin ${m.title.toLowerCase()} colours must be 6-digit hex values like #1a2b3c`;
-      if (hv && contrast(hv, hvt || fg || m.defaultText) < 3) return `Admin ${m.title.toLowerCase()}: the hover text is too hard to read on the hover colour.`;
-      if (contrast(bg || m.defaultSidebar, fg || m.defaultText) < 3) return `Admin ${m.title.toLowerCase()}: the text is too hard to read on that sidebar colour. Pick more contrasting colours.`;
+      const chosen = { sidebar: form[m.sidebar], sidebarText: form[m.text], hover: form[m.hover], hoverText: form[m.hoverText] };
+      if (Object.values(chosen).some((v) => v && !HEX6.test(v))) return `Admin ${m.title.toLowerCase()} colours must be 6-digit hex values like #1a2b3c`;
+      const c = resolveAdminColors(chosen);
+      if (chosen.hover && contrast(c.hover, c.hoverText) < 3) return `Admin ${m.title.toLowerCase()}: the hover text is too hard to read on the hover colour.`;
+      if (contrast(c.sidebar, c.text) < 3) return `Admin ${m.title.toLowerCase()}: the text is too hard to read on that sidebar colour. Pick more contrasting colours.`;
     }
     if (!Number.isInteger(form.logoWidth) || form.logoWidth < 20 || form.logoWidth > 1000) return "Logo width must be between 20 and 1000 px";
     return null;
@@ -270,14 +259,16 @@ function BrandingEditor({ brand, storeName }: { brand: BrandSettings; storeName:
             <div className="grid gap-4">
               <p className="text-xs text-muted-foreground">Set separately for light and dark mode. Leave a field empty to keep the default; an empty hover colour is worked out from your sidebar colours.</p>
               <div className="grid gap-4 sm:grid-cols-2">
-                {ADMIN_MODES.map((m) => (
+                {ADMIN_MODES.map((m) => {
+                  const shown = resolveAdminColors({ sidebar: form[m.sidebar], sidebarText: form[m.text], hover: form[m.hover], hoverText: form[m.hoverText] });
+                  return (
                   <div key={m.mode} className="grid gap-3 rounded-lg border border-border p-3">
                     <p className="text-xs font-semibold text-foreground">{m.title}</p>
                     {([
-                      { key: m.sidebar, label: "Sidebar colour", fallback: m.defaultSidebar },
-                      { key: m.text, label: "Sidebar text colour", fallback: m.defaultText },
-                      { key: m.hover, label: "Hover colour", fallback: m.defaultSidebar },
-                      { key: m.hoverText, label: "Hover text colour", fallback: m.defaultText },
+                      { key: m.sidebar, label: "Sidebar colour", fallback: shown.sidebar },
+                      { key: m.text, label: "Sidebar text colour", fallback: shown.text },
+                      { key: m.hover, label: "Hover colour", fallback: shown.hover },
+                      { key: m.hoverText, label: "Hover text colour", fallback: shown.hoverText },
                     ] as const).map((f) => {
                       const value = form[f.key];
                       const valid = value === "" || HEX6.test(value);
@@ -303,21 +294,16 @@ function BrandingEditor({ brand, storeName }: { brand: BrandSettings; storeName:
                         </div>
                       );
                     })}
-                    <div className="grid gap-1 rounded-md p-1.5 text-xs" style={{ background: HEX6.test(form[m.sidebar]) ? form[m.sidebar] : m.defaultSidebar, color: HEX6.test(form[m.text]) ? form[m.text] : m.defaultText }}>
+                    <div className="grid gap-1 rounded-md p-1.5 text-xs" style={{ background: shown.sidebar, color: shown.text }}>
                       <div className="rounded px-2 py-1.5">Orders</div>
-                      <div
-                        className="rounded px-2 py-1.5"
-                        style={{
-                          background: HEX6.test(form[m.hover]) ? form[m.hover] : `color-mix(in srgb, ${HEX6.test(form[m.text]) ? form[m.text] : m.defaultText} 14%, ${HEX6.test(form[m.sidebar]) ? form[m.sidebar] : m.defaultSidebar})`,
-                          color: HEX6.test(form[m.hoverText]) ? form[m.hoverText] : HEX6.test(form[m.text]) ? form[m.text] : m.defaultText,
-                        }}
-                      >
+                      <div className="rounded px-2 py-1.5" style={{ background: shown.hover, color: shown.hoverText }}>
                         Products (hovered or current)
                       </div>
                       <div className="rounded px-2 py-1.5">Settings</div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </SettingsCard>

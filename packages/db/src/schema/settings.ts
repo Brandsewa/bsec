@@ -32,14 +32,24 @@ export const storeSettings = tenantTable(
     weightUnit: text("weight_unit").notNull().default("kg"),
     /** "metric" | "imperial" (ADR-040). Weight is always stored in grams; this only changes how it is entered and shown. */
     unitSystem: text("unit_system").notNull().default("metric"),
-    orderPrefix: text("order_prefix").notNull().default("#"),
+    orderPrefix: text("order_prefix").notNull().default(""),
     social: jsonb("social"),
     checkout: jsonb("checkout"),
     orderSettings: jsonb("order_settings"),
     notifications: jsonb("notifications"),
     returnSettings: jsonb("return_settings"),
+    /** Wishlist switches (ADR-059); null = off. Validated by `wishlistSettingsSchema` in @bs/contracts. */
+    wishlistSettings: jsonb("wishlist_settings"),
+    /** Digital product defaults (ADR-060): download limit, access days, consent; null = defaults. */
+    digitalSettings: jsonb("digital_settings"),
     // Blog switches (ADR-033): { enabled, title, description, postsPerPage }; null = defaults.
     blogSettings: jsonb("blog_settings"),
+    /**
+     * What the owner said they sell at signup (docs/SIGNUP-FLOW-PLAN.md section 6). Stored now, enforced later: both default to
+     * true so every existing store keeps all of its features. The admin can hide shipping or digital features from these.
+     */
+    sellsPhysical: boolean("sells_physical").notNull().default(true),
+    sellsDigital: boolean("sells_digital").notNull().default(true),
     autoPublishReviews: boolean("auto_publish_reviews").notNull().default(false),
     standingConsentForSupport: boolean("standing_consent_for_support").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),

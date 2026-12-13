@@ -24,7 +24,7 @@ function FootCol({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** The built-in footer. The signup page is a client component, so it uses this one directly. */
+/** The built-in footer, used until one is published under Storefront > Pages > Footer. */
 export function BuiltInFooter() {
   const nav = useContext(SiteNavContext);
   return (
@@ -44,7 +44,7 @@ export function BuiltInFooter() {
             <Link href="/#ready">Features</Link>
             <Link href="/#ai">AI shopping</Link>
             <Link href="/pricing">Pricing</Link>
-            <Link href="/signup">Start free trial</Link>
+            <Link href="/get-started">Start free trial</Link>
             <a href="https://admin.bcom.si">Log in</a>
           </FootCol>
           <FootCol title="Company">

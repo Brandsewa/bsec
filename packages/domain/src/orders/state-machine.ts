@@ -1,4 +1,5 @@
 import { eq, and, sql, inArray } from "drizzle-orm";
+import { revokeDigitalForOrder } from "../digital/revoke.ts";
 import {
   orders,
   orderEvents,
@@ -316,6 +317,8 @@ export async function transitionOrder(
       // A cancelled order must give its reserved stock back, otherwise it keeps blocking real sales.
       if (targetStatus === "cancelled") {
         await releaseReservation(db, ctx.tenantId, { orderId, reason: "cancelled" });
+        // Cancelling closes digital access too (ADR-060).
+        await revokeDigitalForOrder(db as never, ctx.tenantId, orderId, "cancelled");
 
         // Stock that was already taken (COD confirmed, or paid) is still on the shelf: put it back, and let the
         // books return the cost of those goods (finance.post, plan section 3.4). Nothing shipped, by the guard above.
@@ -540,6 +543,7 @@ export async function transitionOrder(
           kind: "order",
           id: orderId,
         });
+        if (orderPaymentStatus === "paid") await rt._jobs.send(QUEUE_NAMES.DIGITAL_GRANT, { tenantId: ctx.tenantId, orderId });
       }
     }
 

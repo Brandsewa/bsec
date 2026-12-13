@@ -136,7 +136,7 @@ async function touchCount(rt: Runtime, ctx: TenantContext, segmentId: string): P
 }
 
 export async function listSegments(rt: Runtime, ctx: TenantContext, input: { kind?: "manual" | "automatic" | undefined; limit?: number | undefined; offset?: number | undefined } = {}) {
-  assertPermission(ctx, "customers.read");
+  assertPermission(ctx, "leads.read");
   const db = rt._db.db;
   const limit = input.limit ?? 100;
   const offset = input.offset ?? 0;
@@ -159,7 +159,7 @@ export async function listSegments(rt: Runtime, ctx: TenantContext, input: { kin
 }
 
 export async function getSegment(rt: Runtime, ctx: TenantContext, input: { id: string }) {
-  assertPermission(ctx, "customers.read");
+  assertPermission(ctx, "leads.read");
   const db = rt._db.db;
 
   return await withTenant(db, ctx.tenantId, async (tx) => {

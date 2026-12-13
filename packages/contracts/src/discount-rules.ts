@@ -92,6 +92,7 @@ export const DiscountEligibility = z.discriminatedUnion("type", [
   z.object({ type: z.literal("new_customers") }),
   z.object({ type: z.literal("tags"), tags: z.array(z.string().trim().min(1).max(60)).min(1).max(20) }),
   z.object({ type: z.literal("customers"), customerIds: z.array(z.string().uuid()).min(1).max(500) }),
+  z.object({ type: z.literal("segment"), segmentId: z.string().uuid() }),
 ]);
 export type DiscountEligibility = z.infer<typeof DiscountEligibility>;
 

@@ -234,6 +234,8 @@ export async function sendTransactionalEmail(
       }
 
       const emailData: EmailData = { ...data, cartUrl: `${brand.baseUrl}/cart` };
+      // Digital delivery emails point at the signed-in library; the address is built here, never taken from the job data.
+      if (template.startsWith("digital_")) emailData.libraryUrl = `${brand.baseUrl}/account/downloads`;
       const orderId = typeof data.orderId === "string" ? data.orderId : undefined;
       if (orderId) {
         const order = await loadEmailOrder(tx, tenantId, orderId);

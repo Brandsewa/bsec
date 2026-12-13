@@ -1,8 +1,11 @@
+import { useAccess } from "../../lib/use-can.ts";
 import { createFileRoute, Link, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Archive, ArchiveRestore, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle } from "lucide-react";
+import { Archive, ArchiveRestore, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle, ExternalLink, Image as ImageIcon } from "lucide-react";
+import { format, formatDistanceToNowStrict } from "date-fns";
+import { useIsMobile } from "../../hooks/use-mobile.ts";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
+import { Badge, ConfirmDialog, CopyableId, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, PageContainer, PageHeader, PageSkeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast } from "@bs/ui";
 import { Alert } from "@bs/ui";
 import { Button } from "@bs/ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@bs/ui";
@@ -12,10 +15,13 @@ import { Input } from "@bs/ui";
 import { Skeleton } from "@bs/ui";
 import { orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
-import { downloadOrderInvoicePdf } from "../../lib/invoice-download.ts";
+import { downloadOrderInvoicePdf, viewOrderInvoicePdf } from "../../lib/invoice-download.ts";
 import { StatusBadge, money } from "../../components/order-parts.tsx";
+import { DigitalDeliveryCard } from "../../components/order/digital-delivery-card.tsx";
 import { REFUND_STATUS_LABELS, RefundActions } from "../../components/refund-actions.tsx";
 import { REFUND_REASON_LABELS, refundCode } from "../../lib/refund-labels.ts";
+import { OrderAdditionalCosts } from "../../components/order-costs.tsx";
+import { OrderProfitCard } from "../../components/order-profit-card.tsx";
 
 export const Route = createFileRoute("/_store/orders_/$orderId")({
   pendingComponent: () => <PageSkeleton />,
@@ -27,12 +33,14 @@ const OTHER_CARRIER = "Other";
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-4">
+    <div className="flex items-center justify-between gap-4 max-md:text-[12px]">
       <span className="text-muted-foreground">{label}</span>
-      <span className={strong ? "text-sm font-semibold text-foreground" : "text-foreground"}>{value}</span>
+      <span className={strong ? "text-sm font-semibold text-foreground max-md:text-[12px]" : "text-foreground"}>{value}</span>
     </div>
   );
 }
+
+const invoiceDetails = (inv: { type: string; fy: string; issuedAt: string }) => `${inv.type.replace(/_/g, " ")} · FY ${inv.fy} · ${new Date(inv.issuedAt).toLocaleDateString()}`;
 
 const ADDRESS_ORDER = ["fullName", "name", "addressLine1", "addressLine2", "city", "state", "pincode", "country"] as const;
 
@@ -63,6 +71,7 @@ function billingDiffers(billing: unknown, shipping: unknown): boolean {
 }
 
 function OrderDetailPage() {
+  const isMobile = useIsMobile();
   const { orderId } = Route.useParams();
   const navigate = useNavigate();
   const routeContext = useRouteContext({ strict: false }) as
@@ -81,6 +90,7 @@ function OrderDetailPage() {
   const [trackingUrl, setTrackingUrl] = useState("");
   const [notify, setNotify] = useState(false);
   const [pick, setPick] = useState<Record<string, { on: boolean; qty: number }>>({});
+  const { can } = useAccess();
   const [refundOpen, setRefundOpen] = useState(false);
   const [refundRupees, setRefundRupees] = useState("");
   const [refundReason, setRefundReason] = useState("");
@@ -100,6 +110,7 @@ function OrderDetailPage() {
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.list.key() });
     void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.get.key({ input: { id: orderId } }) });
+    void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.profit.key({ input: { id: orderId } }) });
   };
   const onError = (e: unknown) => toast.error(errorMessage(e));
 
@@ -199,6 +210,10 @@ function OrderDetailPage() {
     mutationFn: (inv: { id: string; number: string }) => downloadOrderInvoicePdf(inv.id, inv.number),
     onError,
   });
+  const view = useMutation({
+    mutationFn: (inv: { id: string; number: string }) => viewOrderInvoicePdf(inv.id, inv.number),
+    onError,
+  });
   const revert = useMutation(
     orpc.admin.orders.revertStatus.mutationOptions({
       onSuccess: () => { toast.success("Order status changed back."); setRevertTo(null); refresh(); },
@@ -254,7 +269,6 @@ function OrderDetailPage() {
 
   const { order, items, fulfillments, invoices, events, notes, discounts } = detail.data;
   const cancelled = order.status === "cancelled";
-  const isEligibleForDelete = Boolean(order.archivedAt) && (order.status === "cancelled" || order.status === "draft") && !["captured", "paid", "partially_refunded", "refunded"].includes(order.paymentStatus) && order.fulfillmentStatus === "unfulfilled";
   const today = new Date().toISOString().slice(0, 10);
   const isPreorderHold = Boolean(order.shipsOn && order.shipsOn > today && !order.preorderReleasedAt);
   const remaining = items.filter((it) => it.quantity - it.fulfilledQty > 0);
@@ -290,24 +304,102 @@ function OrderDetailPage() {
         ? "In progress"
         : "Unfulfilled";
 
+  const customerAndShipments = (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>Customer</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          <div>
+            {customerName ? <p className="font-medium text-foreground">{customerName}</p> : null}
+            <p className="flex items-center gap-1 text-foreground">
+              <span className="min-w-0 break-all">{order.email}</span>
+              {order.email ? <CopyableId value={order.email} label="Copy email" iconOnly /> : null}
+            </p>
+            <p className="flex items-center gap-1 text-muted-foreground">
+              {order.phone}
+              {order.phone ? <CopyableId value={order.phone} label="Copy phone number" iconOnly /> : null}
+            </p>
+          </div>
+          <hr className="border-border" />
+          <div>
+            <p className="mb-1 text-[0.625rem] font-semibold tracking-wider text-muted-foreground uppercase">Shipping address</p>
+            <AddressLines address={order.shippingAddress} />
+          </div>
+          <hr className="border-border" />
+          <div>
+            <p className="mb-1 text-[0.625rem] font-semibold tracking-wider text-muted-foreground uppercase">Billing address</p>
+            {billingDiffers(order.billingAddress, order.shippingAddress) ? (
+              <AddressLines address={order.billingAddress} />
+            ) : (
+              <p className="text-muted-foreground">Same as shipping address</p>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {fulfillments.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Shipments</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            {fulfillments.map((f) => (
+              <div key={f.id} className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-medium text-foreground">{f.carrier ?? "Carrier pending"}{f.awb ? ` · ${f.awb}` : ""}</p>
+                  {f.deliveredAt ? (
+                    <p className="text-muted-foreground">Delivered {new Date(f.deliveredAt).toLocaleString()}</p>
+                  ) : f.shippedAt ? (
+                    <p className="text-muted-foreground">Shipped {new Date(f.shippedAt).toLocaleString()}</p>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={f.status} className="max-md:h-auto max-md:px-1 max-md:py-px max-md:text-[9px]" />
+                  {f.trackingUrl ? (
+                    <Button variant="outline" size="sm" nativeButton={false} render={<a href={f.trackingUrl} target="_blank" rel="noreferrer" />}>
+                      Track
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
+    </>
+  );
+
   return (
-    <PageContainer>
+    <PageContainer className="max-md:pt-3">
+      <div className="max-md:[&_h1]:text-[16px] max-md:[&_header>div:first-child>a]:mb-3 max-md:[&_header>div:first-child>a]:text-[10px]">
       <PageHeader
         back={{ href: "/orders", label: "Orders" }}
         title={
           <span className="flex flex-wrap items-center gap-2">
-            {order.number}
-            <StatusBadge status={order.paymentStatus} />
-            <StatusBadge status={order.fulfillmentStatus} />
-            {cancelled ? <StatusBadge status="cancelled" /> : null}
+            <span className="flex items-center justify-between gap-2 max-md:w-full">
+              <span className="flex items-center gap-1">
+                Order ID: {order.number}
+                <CopyableId value={order.number} label="Copy order ID" iconOnly />
+              </span>
+              {isMobile ? (
+                <time dateTime={new Date(order.placedAt).toISOString()} className="text-[12px] font-normal tracking-normal text-muted-foreground">
+                  {format(new Date(order.placedAt), new Date(order.placedAt).getFullYear() === new Date().getFullYear() ? "d MMM" : "d MMM yyyy")}, {formatDistanceToNowStrict(new Date(order.placedAt), { addSuffix: true })}
+                </time>
+              ) : null}
+            </span>
+            <StatusBadge status={order.paymentStatus} className="max-md:h-auto max-md:px-1 max-md:py-px max-md:text-[9px]" />
+            <StatusBadge status={order.fulfillmentStatus} className="max-md:h-auto max-md:px-1 max-md:py-px max-md:text-[9px]" />
+            {cancelled ? <StatusBadge status="cancelled" className="max-md:h-auto max-md:px-1 max-md:py-px max-md:text-[9px]" /> : null}
             {order.archivedAt ? <Badge variant="secondary">Archived</Badge> : null}
           </span>
         }
-        description={`Placed on ${new Date(order.placedAt).toLocaleString()}`}
+        {...(isMobile ? {} : { description: `Placed on ${new Date(order.placedAt).toLocaleString()}` })}
         aside={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-md:w-full">
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" disabled={cancelled || order.status === "returned" || fulfilmentBusy} />}>
+              <DropdownMenuTrigger render={<Button className="max-md:min-h-9 max-md:flex-1" size="sm" disabled={!can("orders.write") || cancelled || order.status === "returned" || fulfilmentBusy} />}>
                 {fulfilmentLabel}
                 <ChevronDown className="ml-1.5 size-4" />
               </DropdownMenuTrigger>
@@ -344,8 +436,11 @@ function OrderDetailPage() {
                 ) : null}
               </DropdownMenuContent>
             </DropdownMenu>
+            {can("orders.refund") ? (
             <Button
               variant="outline"
+              size="sm"
+              className="bg-card max-md:min-h-9 max-md:flex-1"
               disabled={!canRefund}
               title={canRefund ? undefined : "Nothing has been paid on this order yet."}
               onClick={() => {
@@ -355,8 +450,9 @@ function OrderDetailPage() {
             >
               <Undo2 className="mr-1.5 size-4" /> Refund
             </Button>
+            ) : null}
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
+              <DropdownMenuTrigger render={<Button variant="outline" size="icon" className="bg-card max-md:size-9" aria-label="More actions" />}>
                 <MoreHorizontal className="size-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-48">
@@ -365,26 +461,28 @@ function OrderDetailPage() {
                     <Download className="mr-2 size-4" /> Download invoice
                   </DropdownMenuItem>
                 ) : (
-                  <DropdownMenuItem disabled={invoice.isPending} onClick={() => invoice.mutate({ id: orderId })}>
+                  <DropdownMenuItem disabled={invoice.isPending || !can("orders.write")} onClick={() => invoice.mutate({ id: orderId })}>
                     <FileText className="mr-2 size-4" /> Create invoice
                   </DropdownMenuItem>
                 )}
                 {order.archivedAt ? (
-                  <DropdownMenuItem disabled={unarchive.isPending} onClick={() => unarchive.mutate({ ids: [orderId] })}>
+                  <DropdownMenuItem disabled={unarchive.isPending || !can("orders.write")} onClick={() => unarchive.mutate({ ids: [orderId] })}>
                     <ArchiveRestore className="mr-2 size-4" /> Unarchive order
                   </DropdownMenuItem>
                 ) : (
-                  <DropdownMenuItem disabled={archive.isPending} onClick={() => archive.mutate({ ids: [orderId] })}>
+                  <DropdownMenuItem disabled={archive.isPending || !can("orders.write")} onClick={() => archive.mutate({ ids: [orderId] })}>
                     <Archive className="mr-2 size-4" /> Archive order
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem variant="destructive" disabled={cancelled} onClick={() => setCancelOpen(true)}>
-                  <XCircle className="mr-2 size-4" /> Cancel order
-                </DropdownMenuItem>
+                {can("orders.cancel") ? (
+                  <DropdownMenuItem variant="destructive" disabled={cancelled} onClick={() => setCancelOpen(true)}>
+                    <XCircle className="mr-2 size-4" /> Cancel order
+                  </DropdownMenuItem>
+                ) : null}
                 {Boolean(order.archivedAt) && canDeleteOrders ? (
                   <DropdownMenuItem
                     variant="destructive"
-                    disabled={!isEligibleForDelete || deleteOrder.isPending}
+                    disabled={deleteOrder.isPending}
                     onClick={() => {
                       setDeleteTypedText("");
                       setDeleteOpen(true);
@@ -398,6 +496,7 @@ function OrderDetailPage() {
           </div>
         }
       />
+      </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid gap-4">
@@ -432,56 +531,51 @@ function OrderDetailPage() {
             </div>
           ) : null}
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Items</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-0 divide-y divide-border">
-              {items.map((it) => (
-                <div key={it.id} className="grid gap-0.5 py-2.5 first:pt-0 last:pb-0">
-                  <div className="flex items-baseline justify-between gap-4">
-                    <p className="min-w-0 truncate font-medium text-foreground">{it.productTitle}</p>
-                    <p className="shrink-0 text-foreground">
-                      <span className="text-muted-foreground">
-                        {money(it.unitPrice, order.currency ?? "INR")} × {it.quantity}
-                      </span>
-                      <span className="ml-3 font-medium">{money(it.total, order.currency ?? "INR")}</span>
-                    </p>
-                  </div>
-                  <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    <span>{[it.variantTitle, it.sku].filter(Boolean).join(" · ") || "Default"}</span>
-                    {it.shipsOn ? <span className="rounded bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">Pre-order</span> : null}
-                    {it.fulfilledQty > 0 ? <span>{it.fulfilledQty} of {it.quantity} fulfilled</span> : null}
-                    {it.returnedQty > 0 ? <span>{it.returnedQty} returned</span> : null}
-                  </p>
-                </div>
-              ))}
+          <Card className="max-md:overflow-visible max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:py-0 max-md:shadow-none max-md:ring-0">
+            <CardContent className="max-md:px-0">
+              <Table aria-label="Items" className="max-md:text-[12px]">
+                <TableHeader className="[&_tr]:border-0">
+                  <TableRow>
+                    <TableHead className="hidden w-8 rounded-l-md sm:table-cell">#</TableHead>
+                    <TableHead className="max-sm:rounded-l-md">Item</TableHead>
+                    <TableHead className="hidden text-right sm:table-cell">Rate</TableHead>
+                    <TableHead className="hidden text-right sm:table-cell">Qty</TableHead>
+                    <TableHead className="rounded-r-md text-right">Price</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((it, index) => (
+                    <TableRow key={it.id}>
+                      <TableCell className="hidden px-3 text-muted-foreground tabular-nums sm:table-cell">{index + 1}</TableCell>
+                      <TableCell className="w-full px-3 whitespace-normal">
+                        <div className="flex items-center gap-3">
+                          <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md border border-border bg-muted">
+                            {it.imageUrl ? <img src={it.imageUrl} alt="" loading="lazy" className="size-full object-cover" /> : <ImageIcon className="size-4 text-muted-foreground" aria-hidden />}
+                          </div>
+                          <div className="grid min-w-0 gap-0.5">
+                            <p className="font-medium text-foreground">{it.productTitle}</p>
+                            {/* On a phone the Rate and Qty columns are folded in here, so the line total stays on screen. */}
+                            <p className="text-muted-foreground tabular-nums sm:hidden">{it.quantity} × {money(it.unitPrice, order.currency ?? "INR")}</p>
+                            <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
+                              <span>{[it.variantTitle, it.sku].filter(Boolean).join(" · ") || "Default"}</span>
+                              {it.shipsOn ? <span className="rounded bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">Pre-order</span> : null}
+                              {it.fulfilledQty > 0 ? <span>{it.fulfilledQty} of {it.quantity} fulfilled</span> : null}
+                              {it.returnedQty > 0 ? <span>{it.returnedQty} returned</span> : null}
+                            </p>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden px-3 text-right tabular-nums sm:table-cell">{money(it.unitPrice, order.currency ?? "INR")}</TableCell>
+                      <TableCell className="hidden px-3 text-right tabular-nums sm:table-cell">{it.quantity}</TableCell>
+                      <TableCell className="px-3 text-right font-medium tabular-nums">{money(it.total, order.currency ?? "INR")}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </CardContent>
           </Card>
 
-          {invoices.length > 0 ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Invoices</CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-2">
-                {invoices.map((inv) => (
-                  <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="flex items-center gap-2">
-                      <span className="font-medium text-foreground">{inv.number}</span>
-                      {inv.duplicateOf ? <Badge variant="secondary">Duplicate of {inv.duplicateOf}</Badge> : null}
-                    </span>
-                    <span className="flex items-center gap-2 text-muted-foreground">
-                      {inv.type.replace(/_/g, " ")} · FY {inv.fy} · {new Date(inv.issuedAt).toLocaleDateString()}
-                      <Button variant="outline" size="sm" aria-label={`Download ${inv.number} as PDF`} disabled={download.isPending} onClick={() => download.mutate(inv)}>
-                        <Download className="mr-1.5 size-4" /> Download
-                      </Button>
-                    </span>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          ) : null}
+          <DigitalDeliveryCard orderId={orderId} canWrite={can("orders.write")} />
 
           {refundLog.data?.items.length ? (
             <Card>
@@ -523,6 +617,40 @@ function OrderDetailPage() {
             </CardContent>
           </Card>
 
+          {/* Phones (owner, 2026-12-12): who and where comes straight after the totals. */}
+          {isMobile ? customerAndShipments : null}
+
+          {invoices.length > 0 ? (
+            <Card>
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+                <CardTitle>Invoices</CardTitle>
+                {invoices.length === 1 ? invoices.map((inv) => <span key={inv.id} className="text-muted-foreground">FY {inv.fy}</span>) : null}
+              </CardHeader>
+              <CardContent className="grid gap-2">
+                {invoices.map((inv) => (
+                  <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-foreground">{inv.number}</span>
+                      {inv.duplicateOf ? <Badge variant="secondary">Duplicate of {inv.duplicateOf}</Badge> : null}
+                      {/* With several documents each row says which one it is. */}
+                      {invoices.length > 1 ? <span className="text-muted-foreground">{invoiceDetails(inv)}</span> : null}
+                    </span>
+                    <span className="flex items-center gap-2 max-md:w-full">
+                      <Button className="max-md:min-h-9 max-md:flex-1" variant="outline" size="sm" aria-label={`Open link to ${inv.number} in a new tab`} disabled={view.isPending} onClick={() => view.mutate(inv)}>
+                        <ExternalLink className="mr-1.5 size-4" /> Open link
+                      </Button>
+                      <Button className="max-md:min-h-9 max-md:flex-1" variant="outline" size="sm" aria-label={`Download ${inv.number} as PDF`} disabled={download.isPending} onClick={() => download.mutate(inv)}>
+                        <Download className="mr-1.5 size-4" /> Download
+                      </Button>
+                    </span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {can("finance.read") ? <OrderAdditionalCosts orderId={orderId} orderDate={order.placedAt} canEdit={can("finance.write")} /> : null}
+
           <Card>
             <CardHeader>
               <CardTitle>Timeline</CardTitle>
@@ -536,7 +664,7 @@ function OrderDetailPage() {
                 }}
               >
                 <Input aria-label="Add a note" placeholder="Add a note (visible to staff only)" value={note} onChange={(e) => setNote(e.target.value)} />
-                <Button type="submit" variant="outline" disabled={!note.trim() || addNote.isPending}>
+                <Button type="submit" variant="outline" size="sm" disabled={!note.trim() || addNote.isPending}>
                   Add note
                 </Button>
               </form>
@@ -552,7 +680,7 @@ function OrderDetailPage() {
                     <div key={ev.id}>
                       <p className="font-medium text-foreground">{ev.message}</p>
                       <p className="text-muted-foreground">
-                        {new Date(ev.createdAt).toLocaleString()} · {ev.actorType}
+                        {new Date(ev.createdAt).toLocaleString()} · {ev.actorName ?? ev.actorType}
                       </p>
                     </div>
                   ))
@@ -568,63 +696,8 @@ function OrderDetailPage() {
         </div>
 
         <div className="grid gap-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Customer</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-3">
-              <div>
-                {customerName ? <p className="font-medium text-foreground">{customerName}</p> : null}
-                <p className="text-foreground">{order.email}</p>
-                <p className="text-muted-foreground">{order.phone}</p>
-              </div>
-              <hr className="border-border" />
-              <div>
-                <p className="mb-1 text-[0.625rem] font-semibold tracking-wider text-muted-foreground uppercase">Shipping address</p>
-                <AddressLines address={order.shippingAddress} />
-              </div>
-              <hr className="border-border" />
-              <div>
-                <p className="mb-1 text-[0.625rem] font-semibold tracking-wider text-muted-foreground uppercase">Billing address</p>
-                {billingDiffers(order.billingAddress, order.shippingAddress) ? (
-                  <AddressLines address={order.billingAddress} />
-                ) : (
-                  <p className="text-muted-foreground">Same as shipping address</p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          {fulfillments.length > 0 ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Shipments</CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-3">
-                {fulfillments.map((f) => (
-                  <div key={f.id} className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-medium text-foreground">{f.carrier ?? "Carrier pending"}{f.awb ? ` · ${f.awb}` : ""}</p>
-                      {f.deliveredAt ? (
-                        <p className="text-muted-foreground">Delivered {new Date(f.deliveredAt).toLocaleString()}</p>
-                      ) : f.shippedAt ? (
-                        <p className="text-muted-foreground">Shipped {new Date(f.shippedAt).toLocaleString()}</p>
-                      ) : null}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <StatusBadge status={f.status} />
-                      {f.trackingUrl ? (
-                        <Button variant="outline" size="sm" nativeButton={false} render={<a href={f.trackingUrl} target="_blank" rel="noreferrer" />}>
-                          Track
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          ) : null}
-
+          {isMobile ? null : customerAndShipments}
+          {can("finance.read") ? <OrderProfitCard orderId={orderId} /> : null}
         </div>
       </div>
 
@@ -811,7 +884,7 @@ function OrderDetailPage() {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={`Delete order ${order.number}?`}
-        description={`This permanently deletes ${order.number} and all associated records. This action cannot be undone. Type "${order.number}" to confirm.`}
+        description={`This permanently deletes ${order.number}${invoices.length ? `, including ${invoices.map((i) => i.number).join(", ")}` : ""}, with its payments, refunds, returns and shipments, and takes its sale out of your books. Costs you added stay in Expenses. It cannot be undone. Type "${order.number}" to confirm.`}
         confirmLabel="Delete order"
         confirmDisabled={deleteTypedText.trim() !== order.number}
         pending={deleteOrder.isPending}

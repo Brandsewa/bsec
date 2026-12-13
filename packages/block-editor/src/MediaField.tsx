@@ -4,6 +4,79 @@ import { useHost, useRenderData, type MediaAsset, type MediaKind } from "./conte
 
 const box = { border: "1px solid #ddd", borderRadius: 6, padding: 8, fontSize: 13 } as const;
 
+const action = { textDecoration: "underline", background: "none", border: 0, padding: 0, cursor: "pointer", fontSize: 13, color: "#0b6b42" } as const;
+
+/** What a chosen file looks like in a settings field: the picture itself (never its link or id), Replace and Remove. */
+export function MediaPreview({ url, kind = "image", busy, onReplace, onRemove }: { url: string | undefined; kind?: MediaKind | undefined; busy?: boolean | undefined; onReplace?: (() => void) | undefined; onRemove: () => void }) {
+  const media = { width: "100%", maxHeight: 140, borderRadius: 4, marginBottom: 8, display: "block", background: "#f4f4f5" } as const;
+  return (
+    <>
+      {!url ? (
+        <p style={{ margin: "0 0 8px", color: "#666" }}>Loading preview…</p>
+      ) : kind === "video" ? (
+        <video src={url} controls preload="metadata" style={media} />
+      ) : kind === "document" ? (
+        <p style={{ margin: "0 0 8px" }}>📄 Document selected</p>
+      ) : (
+        <img src={url} alt="Selected picture" style={{ ...media, objectFit: "contain" }} />
+      )}
+      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+        {onReplace ? (
+          <button type="button" onClick={onReplace} disabled={busy} style={{ ...action, cursor: busy ? "wait" : "pointer" }}>
+            {busy ? "Opening…" : "Replace"}
+          </button>
+        ) : null}
+        <button type="button" onClick={onRemove} style={{ ...action, color: "#b00020" }}>
+          Remove
+        </button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * "Paste a link instead" for a picture or video that is not in the library. The value is saved when the box is left or
+ * Enter is pressed, never per keystroke: a half-typed link is not valid and would swap the box for a broken preview.
+ */
+export function PasteLink({ label, onCommit }: { label: string; onCommit: (url: string) => void }) {
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const commit = () => {
+    const url = draft.trim();
+    if (!url) return setError("");
+    if (!/^https:\/\/\S+\.\S+$/i.test(url)) return setError("Use a full link starting with https://");
+    setError("");
+    setDraft("");
+    onCommit(url);
+  };
+  return (
+    <div style={{ marginTop: 6 }}>
+      <input
+        type="url"
+        inputMode="url"
+        aria-label={label}
+        aria-invalid={error ? true : undefined}
+        placeholder="Or paste a link (https://…)"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            commit();
+          }
+        }}
+        style={{ width: "100%", boxSizing: "border-box", padding: "4px 8px", fontSize: 12, border: "1px solid #e4e4e7", borderRadius: 6 }}
+      />
+      {error ? (
+        <p role="alert" style={{ color: "#b00020", fontSize: 12, margin: "4px 0 0" }}>
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export interface PickerProps {
   value: string | undefined;
   onChange: (v: string | undefined) => void;
@@ -83,84 +156,34 @@ export function Picker({
   };
 
   const currentUrl = value ? (media[value] ?? legacyAssets?.find((a) => a.id === value)?.url) : undefined;
-  const isVideoKind = accept.length === 1 && accept[0] === "video";
-  const isDocKind = accept.length === 1 && accept[0] === "document";
+  const kind: MediaKind = (accept.length === 1 ? accept[0] : undefined) ?? "image";
 
   return (
     <div>
       <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>{label}</div>
       <div style={box}>
-        {currentUrl ? (
-          isVideoKind ? (
-            <video
-              src={currentUrl}
-              controls
-              preload="none"
-              style={{ width: "100%", maxHeight: 120, objectFit: "cover", borderRadius: 4, marginBottom: 8 }}
-            />
-          ) : isDocKind ? (
-            <div style={{ padding: "6px 0", fontSize: 13, color: "#111", marginBottom: 6 }}>
-              📄 Document selected
-            </div>
-          ) : (
-            <img
-              src={currentUrl}
-              alt=""
-              style={{ width: "100%", maxHeight: 120, objectFit: "cover", borderRadius: 4, marginBottom: 8 }}
-            />
-          )
+        {value ? (
+          <MediaPreview url={currentUrl} kind={kind} busy={busy} onReplace={choose} onRemove={() => onChange(undefined)} />
         ) : (
-          <p style={{ margin: "0 0 8px", color: "#666" }}>
-            {value ? "File selected" : `No ${accept.join("/")} selected`}
-          </p>
-        )}
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <button
-            type="button"
-            onClick={choose}
-            disabled={busy}
-            style={{
-              textDecoration: "underline",
-              background: "none",
-              border: 0,
-              padding: 0,
-              cursor: busy ? "not-allowed" : "pointer",
-              fontSize: 13,
-              color: "#0b6b42",
-            }}
-          >
-            {busy ? "Opening…" : value ? "Change" : `Choose ${accept[0] ?? "file"}`}
-          </button>
-          {!host?.pickMedia && host?.uploadMedia ? (
-            <label style={{ textDecoration: "underline", cursor: "pointer", color: "#0b6b42" }}>
-              {busy ? "Uploading…" : "Upload"}
-              <input
-                type="file"
-                accept={accept.map((k) => (k === "image" ? "image/*" : k === "video" ? "video/*" : "*/*")).join(",")}
-                hidden
-                disabled={busy}
-                onChange={(e) => e.target.files?.[0] && void uploadLegacy(e.target.files[0])}
-              />
-            </label>
-          ) : null}
-          {value ? (
-            <button
-              type="button"
-              onClick={() => onChange(undefined)}
-              style={{
-                textDecoration: "underline",
-                background: "none",
-                border: 0,
-                padding: 0,
-                cursor: "pointer",
-                fontSize: 13,
-                color: "#b00020",
-              }}
-            >
-              Remove
+          <>
+            <p style={{ margin: "0 0 8px", color: "#666" }}>{`No ${accept.join("/")} selected`}</p>
+            <button type="button" onClick={choose} disabled={busy} style={{ ...action, cursor: busy ? "wait" : "pointer" }}>
+              {busy ? "Opening…" : `Choose ${accept[0] ?? "file"}`}
             </button>
-          ) : null}
-        </div>
+          </>
+        )}
+        {!host?.pickMedia && host?.uploadMedia ? (
+          <label style={{ display: "inline-block", marginTop: 6, textDecoration: "underline", cursor: "pointer", color: "#0b6b42" }}>
+            {busy ? "Uploading…" : "Upload"}
+            <input
+              type="file"
+              accept={accept.map((k) => (k === "image" ? "image/*" : k === "video" ? "video/*" : "*/*")).join(",")}
+              hidden
+              disabled={busy}
+              onChange={(e) => e.target.files?.[0] && void uploadLegacy(e.target.files[0])}
+            />
+          </label>
+        ) : null}
         {error ? (
           <p role="alert" style={{ color: "#b00020", margin: "6px 0 0" }}>
             {error}
@@ -303,6 +326,24 @@ export function GalleryPicker({
     </div>
   );
 }
+
+/** The Image widget's "picture from a link": a box to paste into, then the picture with Remove (the link itself is not shown). */
+export const imageLinkField = (label = "Image link"): CustomField<string | undefined> => ({
+  type: "custom",
+  label,
+  render: ({ value, onChange }) => (
+    <div>
+      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>{label}</div>
+      {value ? (
+        <div style={box}>
+          <MediaPreview url={value} onRemove={() => onChange("")} />
+        </div>
+      ) : (
+        <PasteLink label={label} onCommit={onChange} />
+      )}
+    </div>
+  ),
+});
 
 /** Puck custom field that stores a media id (never a URL: URLs are resolved at render time). */
 export const mediaField = (label: string): CustomField<string | undefined> => ({

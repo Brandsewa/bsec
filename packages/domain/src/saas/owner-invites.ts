@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { schema } from "@bs/db";
-import { hashPassword, STORE_PERMISSIONS, verifyPassword } from "@bs/auth";
+import { hashPassword, verifyPassword } from "@bs/auth";
+import { ensureSystemRoles } from "../admin/create-owner.ts";
 import { saasDb, type Runtime } from "../runtime.ts";
 import { provisionTenant, type ProvisionTenantResult } from "./provisioning.ts";
 import { buildOwnerInviteUrl, issueOwnerInviteInTx } from "./invite-token.ts";
@@ -198,30 +199,14 @@ export async function acceptTenantOwnerInvite(
     // 5. Ensure Owner role and membership
     await tx.execute(sql`select set_config('app.tenant_id', ${tenantId}, true)`);
 
-    let ownerRoleId: string;
-    const [existingRole] = await tx
+    await ensureSystemRoles(tx, tenantId);
+    const [ownerRole] = await tx
       .select({ id: schema.roles.id })
       .from(schema.roles)
       .where(and(eq(schema.roles.tenantId, tenantId), eq(schema.roles.name, "store_owner")))
       .limit(1);
-
-    if (existingRole) {
-      ownerRoleId = existingRole.id;
-    } else {
-      const [newRole] = await tx
-        .insert(schema.roles)
-        .values({
-          tenantId,
-          name: "store_owner",
-          isSystem: true,
-          permissions: [...STORE_PERMISSIONS],
-        })
-        .returning({ id: schema.roles.id });
-      if (!newRole) {
-        throw new Error("Failed to create owner role record");
-      }
-      ownerRoleId = newRole.id;
-    }
+    if (!ownerRole) throw new Error("Failed to create owner role record");
+    const ownerRoleId = ownerRole.id;
 
     // Upsert membership
     await tx

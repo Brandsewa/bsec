@@ -32,5 +32,9 @@ BEGIN
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${APP_SAAS_WRITABLE_TABLES.map((t) => `"${t}"`).join(", ")} TO app_saas;
     -- The platform's billing credentials (ADR-036): read-only, for the billing webhook and subscribe paths.
     GRANT SELECT ON TABLE "platform_billing_settings", "platform_razorpay_plans" TO app_saas;
+    -- Added in 0136: a test that migrates only part-way has no such table yet.
+    IF to_regclass('public.platform_intro_plans') IS NOT NULL THEN
+      GRANT SELECT ON TABLE "platform_intro_plans" TO app_saas;
+    END IF;
   END IF;
 END $$;`;

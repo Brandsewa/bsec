@@ -1,0 +1,81 @@
+/**
+ * Colours of the admin sidebar (Settings > Branding). One resolver for the live sidebar and the settings preview, so what a
+ * merchant sees while picking is what the team gets. With nothing set, both colour modes use a dark sidebar.
+ */
+
+export interface AdminModeColors {
+  sidebar?: string | null | undefined;
+  sidebarText?: string | null | undefined;
+  hover?: string | null | undefined;
+  hoverText?: string | null | undefined;
+}
+
+export const DEFAULT_SIDEBAR = "#18181b";
+export const DEFAULT_SIDEBAR_TEXT = "#fafafa";
+
+/** Share of the text colour mixed into the sidebar for hovered rows and dividers: visible, never a bright line. */
+const TINT = 0.14;
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+function channels(hex: string): [number, number, number] {
+  return [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = channels(hex).map((n) => {
+    const v = n / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+/** True when dark text reads better on this colour than white text. */
+export function isLightColor(hex: string): boolean {
+  return contrast(hex, DEFAULT_SIDEBAR) > contrast(hex, "#ffffff");
+}
+
+function mix(top: string, base: string, share: number): string {
+  const [t, b] = [channels(top), channels(base)];
+  return `#${t.map((v, i) => Math.round(v * share + (b[i] ?? 0) * (1 - share)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+const pick = (v: string | null | undefined): string | undefined => (v && HEX.test(v) ? v.toLowerCase() : undefined);
+
+export function resolveAdminColors(chosen?: AdminModeColors) {
+  const chosenSidebar = pick(chosen?.sidebar);
+  const chosenText = pick(chosen?.sidebarText);
+  // Only one of the pair chosen: the other one follows it, so a white sidebar never gets the white default text.
+  const sidebar = chosenSidebar ?? (chosenText && !isLightColor(chosenText) ? "#ffffff" : DEFAULT_SIDEBAR);
+  const text = chosenText ?? (isLightColor(sidebar) ? DEFAULT_SIDEBAR : DEFAULT_SIDEBAR_TEXT);
+  const tint = mix(text, sidebar, TINT);
+  return {
+    sidebar,
+    text,
+    hover: pick(chosen?.hover) ?? tint,
+    hoverText: pick(chosen?.hoverText) ?? text,
+    border: tint,
+    /** The sidebar is a light surface: it takes the logo drawn for light backgrounds. */
+    light: isLightColor(sidebar),
+  };
+}
+
+/** The CSS for one colour mode, for the `<style>` the shell adds. */
+export function adminColorRule(selector: string, chosen?: AdminModeColors): string {
+  const c = resolveAdminColors(chosen);
+  return `${selector}{${[
+    `--sidebar:${c.sidebar}`,
+    `--sidebar-foreground:${c.text}`,
+    `--sidebar-accent:${c.hover}`,
+    `--sidebar-accent-foreground:${c.hoverText}`,
+    `--sidebar-border:${c.border}`,
+    `--sidebar-destructive:${c.light ? "#b42318" : "#f87171"}`,
+    `--sidebar-scheme:${c.light ? "light" : "dark"}`,
+    `--sidebar-logo-on-light:${c.light ? "block" : "none"}`,
+    `--sidebar-logo-on-dark:${c.light ? "none" : "block"}`,
+  ].join(";")}}`;
+}

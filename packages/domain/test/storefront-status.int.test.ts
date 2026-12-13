@@ -27,7 +27,7 @@ const invalidatedTags: string[][] = [];
 
 const errorOf = async (p: Promise<unknown>) => (await p.then(() => null, (e: Error) => e))?.message ?? null;
 
-const ctxFor = (s: { tenantId: string; ownerId: string }, permissions = ["settings.write"]): TenantContext => ({
+const ctxFor = (s: { tenantId: string; ownerId: string }, permissions = ["settings.write", "settings.read", "storefront.manage"]): TenantContext => ({
   tenantId: s.tenantId,
   storeStatus: "live",
   actor: { type: "staff", userId: s.ownerId },

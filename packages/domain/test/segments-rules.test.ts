@@ -62,6 +62,10 @@ describe("segment rule schema (PLAN §3 whitelist)", () => {
       "bought_collection",
       "returned",
       "abandoned_checkout",
+      "wishlisted_product",
+      "wishlisted_collection",
+      "wishlist_count",
+      "wishlisted_at",
       "in_segment",
     ]);
   });

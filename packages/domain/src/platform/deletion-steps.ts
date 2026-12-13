@@ -26,11 +26,14 @@ export interface DeletionDeps {
  * else in the public media bucket, so a deleted store's objects have to be removed from both. When no
  * private bucket is configured every key is deleted from the public bucket, as before.
  */
+/** Return photos and digital product files (ADR-060) live in the private bucket. */
+const isPrivateKey = (k: string) => k.includes("/returns/") || k.startsWith("digital/");
+
 export function splitMediaKeysByBucket(keys: string[], privateBucketConfigured: boolean): { publicKeys: string[]; privateKeys: string[] } {
   if (!privateBucketConfigured) return { publicKeys: keys, privateKeys: [] };
   return {
-    publicKeys: keys.filter((k) => !k.includes("/returns/")),
-    privateKeys: keys.filter((k) => k.includes("/returns/")),
+    publicKeys: keys.filter((k) => !isPrivateKey(k)),
+    privateKeys: keys.filter(isPrivateKey),
   };
 }
 
@@ -123,7 +126,8 @@ export async function stepDisconnectDomains(rt: Runtime, d: DeletionRow, deps: D
 export async function stepScheduleMedia(rt: Runtime, d: DeletionRow, deps: DeletionDeps): Promise<void> {
   const db = rt._db.db;
   const media = await db.select({ key: schema.media.storageKey }).from(schema.media).where(eq(schema.media.tenantId, d.tenantId));
-  const keys = media.map((m) => m.key);
+  const digital = await db.select({ key: schema.digitalAssets.storageKey }).from(schema.digitalAssets).where(eq(schema.digitalAssets.tenantId, d.tenantId));
+  const keys = [...media.map((m) => m.key), ...digital.map((a) => a.key).filter((k): k is string => Boolean(k))];
   const cfg = getR2Config();
   const configured = Boolean(deps.deleteMediaObjects) || Boolean(cfg.accessKeyId && cfg.secretAccessKey);
   let deleted = 0;

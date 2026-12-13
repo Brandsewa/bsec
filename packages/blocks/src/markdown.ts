@@ -82,3 +82,20 @@ export function parseMarkdownToHtml(markdown: string): string {
 
   return sanitizeRichText(htmlBlocks.join(""));
 }
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/**
+ * Formatting for one run of text such as a heading: line breaks, **bold**, *italic* and [links](/path), nothing else.
+ * Anything typed as HTML stays text, and underscores are left alone (they appear in real titles). `links: false` keeps
+ * only the words, for a heading that is itself a link.
+ */
+export function parseInlineMarkdownToHtml(text: string, options: { links?: boolean } = {}): string {
+  if (!text) return "";
+  const html = escapeHtml(text.replace(/\r\n/g, "\n").trim())
+    .replace(/\*\*(?!\s)([^\n]+?)(?<!\s)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*(?![\s*])([^*\n]+?)(?<![\s*])\*(?!\*)/g, "$1<em>$2</em>")
+    .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) => (options.links === false ? label : `<a href="${href}">${label}</a>`))
+    .replace(/\n/g, "<br />");
+  return sanitizeRichText(html);
+}

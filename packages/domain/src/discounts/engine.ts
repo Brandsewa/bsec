@@ -54,6 +54,8 @@ export interface EngineCustomer {
    * False while browsing, when a guest might still be someone the audience includes: the code is not refused yet.
    */
   strict: boolean;
+  /** Segments (among those the discounts in play name) this shopper belongs to. */
+  segmentIds?: string[];
 }
 
 export const ANONYMOUS: EngineCustomer = { id: null, isNew: true, tags: [], strict: false };
@@ -118,6 +120,8 @@ export interface EngineApplication {
   discountClass: DiscountClass;
   /** Goods discount in total (0 for free shipping). */
   amount: number;
+  /** For a percentage that was not cut short by its maximum: the percentage this cart got (the reached tier's when tiered). */
+  percent?: number | undefined;
   /** For a product discount: how much it takes off each cart line (line id to amount). */
   lineAmounts?: Record<string, number> | undefined;
   freeShipping: boolean;
@@ -194,6 +198,7 @@ export function ineligibleReason(d: EngineDiscount, i: Pick<EngineInput, "cart" 
     if (!viaCode) return "This offer needs a code";
     if (audience.type === "new_customers" && !customer.isNew) return "This code is only for new customers";
     if (audience.type === "tags" && (customer.id === null ? customer.strict : !customer.tags.some((t) => audience.tags.includes(t)))) return "This code isn't available for your account";
+    if (audience.type === "segment" && (customer.id === null ? customer.strict : !customer.segmentIds?.includes(audience.segmentId))) return "This code isn't available for your account";
     if (audience.type === "customers" && (customer.id === null ? customer.strict : !audience.customerIds.includes(customer.id))) return "This code isn't available for your account";
   }
 
@@ -272,8 +277,17 @@ export function computeAmount(d: EngineDiscount, lines: EngineLine[], remaining:
   return { amount: total, lineAmounts };
 }
 
+/** The percentage to name beside the amount, or undefined when naming one would mislead (not a percentage, or capped). */
+function shownPercent(d: EngineDiscount, lines: EngineLine[], amount: number): number | undefined {
+  if (d.type !== "percent") return undefined;
+  const rules = parseDiscountRules(d.rules);
+  if (rules.maxDiscount !== undefined && amount >= rules.maxDiscount) return undefined;
+  return activeValue(d, rules, lines, eligibleLines(parseDiscountAppliesTo(d.appliesTo) ?? { type: "all" }, rules, lines)) ?? undefined;
+}
+
 function toApplication(d: EngineDiscount, cart: EngineCart, automatic: boolean, typedCode?: string, bulkCodeId?: string): EngineApplication {
   const { amount, lineAmounts } = computeAmount(d, cart.lines, new Map());
+  const percent = shownPercent(d, cart.lines, amount);
   return {
     discountId: d.id,
     code: typedCode ?? d.code,
@@ -282,6 +296,7 @@ function toApplication(d: EngineDiscount, cart: EngineCart, automatic: boolean, 
     type: d.type,
     discountClass: discountClassOf(d),
     amount,
+    ...(percent !== undefined ? { percent } : {}),
     ...(lineAmounts ? { lineAmounts } : {}),
     freeShipping: d.type === "free_shipping",
     ...(d.type === "free_shipping" ? { maxShipping: parseDiscountRules(d.rules).maxShipping ?? null } : {}),

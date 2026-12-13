@@ -27,7 +27,7 @@ export interface ListFormSubmissionsInput {
 }
 
 export async function listAdminFormSubmissions(rt: Runtime, ctx: TenantContext, input: ListFormSubmissionsInput = {}) {
-  assertPermission(ctx, "customers.read");
+  assertPermission(ctx, "leads.read");
   const limit = Math.min(100, Math.max(1, input.limit ?? 25));
   const offset = Math.max(0, input.offset ?? 0);
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
@@ -35,7 +35,7 @@ export async function listAdminFormSubmissions(rt: Runtime, ctx: TenantContext, 
       eq(schema.formSubmissions.tenantId, ctx.tenantId),
       input.status ? eq(schema.formSubmissions.status, input.status) : sql`${schema.formSubmissions.status} <> 'archived'`,
       input.search?.trim()
-        ? sql`(${schema.formSubmissions.name} ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.email}::text ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.message} ILIKE ${`%${input.search.trim()}%`})`
+        ? sql`(${schema.formSubmissions.name} ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.email}::text ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.message} ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.reference} ILIKE ${`%${input.search.trim().replace(/^#/, "")}%`})`
         : undefined,
     );
     const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.formSubmissions).where(where);
@@ -47,11 +47,13 @@ export async function listAdminFormSubmissions(rt: Runtime, ctx: TenantContext, 
     return {
       items: rows.map((r) => ({
         id: r.id,
+        reference: r.reference,
         formName: r.formName,
         name: r.name,
         email: r.email as string,
         phone: r.phone,
         choice: r.choice,
+        choiceLabel: r.choiceLabel,
         message: r.message,
         recipientEmail: r.recipientEmail,
         status: r.status as "new" | "read" | "archived",
@@ -100,7 +102,7 @@ export interface ListLeadsInput {
 
 /** Newsletter signups from the footer and blog forms, with their source and consent date. Not customers until they order. */
 export async function listAdminLeads(rt: Runtime, ctx: TenantContext, input: ListLeadsInput = {}) {
-  assertPermission(ctx, "customers.read");
+  assertPermission(ctx, "leads.read");
   const limit = Math.min(100, Math.max(1, input.limit ?? 25));
   const offset = Math.max(0, input.offset ?? 0);
   const t = schema.newsletterSubscribers;

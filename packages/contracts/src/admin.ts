@@ -1,3 +1,4 @@
+import { b2bAdminContract } from "./b2b.ts";
 import { oc } from "@orpc/contract";
 import { marketsContract } from "./markets.ts";
 import { appsContract } from "./apps.ts";
@@ -8,6 +9,8 @@ import { financeContract } from "./finance.ts";
 import { analyticsContract } from "./analytics.ts";
 import { ConsentSettings } from "./consent.ts";
 import { blogContract } from "./blog.ts";
+import { adminWishlistContract } from "./wishlist.ts";
+import { adminDigitalContract } from "./digital.ts";
 import { adminSearchContract } from "./search.ts";
 import { storeNotificationsContract } from "./notifications.ts";
 import { UNIT_SYSTEMS, WEIGHT_UNITS } from "./units.ts";
@@ -34,8 +37,20 @@ export const StaffInvitation = z.object({
   /** Only present on the response to creating an invitation: the raw token is shown once and never stored. */
   token: z.string().optional(),
   acceptedAt: z.string().nullable().optional(),
+  /** Only on creation: true when the invitation email was queued for sending. */
+  emailQueued: z.boolean().optional(),
 });
 export type StaffInvitation = z.infer<typeof StaffInvitation>;
+
+export const StoreRole = z.object({
+  id: z.string(),
+  name: z.string(),
+  permissions: z.array(z.string()),
+  memberCount: z.number(),
+  editable: z.boolean(),
+  assignable: z.boolean(),
+});
+export type StoreRole = z.infer<typeof StoreRole>;
 
 /** Segment rules (Customers Segments PLAN §3): validated strictly again in the domain service. */
 export const SegmentRulesInput = z.object({
@@ -293,11 +308,30 @@ export const TrackingSettings = z.object({
 });
 export type TrackingSettings = z.infer<typeof TrackingSettings>;
 
+/** The profit card of one order, in the store's currency (minor units). */
+export const OrderProfit = z.object({
+  currency: z.string(),
+  /** What the store keeps: total less tax and refunds. */
+  revenue: z.number(),
+  productCost: z.number(),
+  /** Shipping charged on the order, counted as what it costs to ship. */
+  shippingCost: z.number(),
+  extraCosts: z.number(),
+  profit: z.number(),
+  /** null when there is no revenue to compare against. */
+  marginPercent: z.number().nullable(),
+  /** The money has not arrived yet. */
+  projected: z.boolean(),
+  /** Lines with no cost price anywhere, so profit is overstated. */
+  missingCostItems: z.number(),
+  /** Lines costed at the product's current cost because none was saved with the order. */
+  estimatedCostItems: z.number(),
+  costs: z.array(z.object({ id: z.string().uuid(), category: z.string(), label: z.string().nullable(), amount: z.number() })),
+});
+export type OrderProfit = z.infer<typeof OrderProfit>;
+
 export const OrderSettings = z.object({
   prefix: z.string().max(10).regex(/^[A-Za-z0-9#\-_/]*$/, "Prefix can only contain letters, numbers, and # - _ /"),
-  padding: z.number().int().min(3).max(8),
-  nextValue: z.number().int().min(1),
-  currentNextValue: z.number().int().min(1),
   stockHoldMinutes: z.number().int().min(5).max(120).default(30),
   minimumOrderPaise: z.number().int().min(0).max(10_000_00).default(0),
   refundApprovalAbovePaise: z.number().int().min(0),
@@ -307,8 +341,6 @@ export type OrderSettings = z.infer<typeof OrderSettings>;
 
 export const UpdateOrderSettingsInput = z.object({
   prefix: z.string().max(10).regex(/^[A-Za-z0-9#\-_/]*$/, "Prefix can only contain letters, numbers, and # - _ /").optional(),
-  padding: z.number().int().min(3).max(8).optional(),
-  nextValue: z.number().int().min(1).optional(),
   stockHoldMinutes: z.number().int().min(5).max(120).optional(),
   minimumOrderPaise: z.number().int().min(0).max(10_000_00).optional(),
   refundApprovalAbovePaise: z.number().int().min(0).max(100_000_000_00).optional(),
@@ -533,6 +565,7 @@ export const Product = z.object({
   taxClassId: z.string().uuid().nullable().optional(),
   hsn: z.string().nullable().optional(),
   requiresShipping: z.boolean(),
+  kind: z.enum(["physical", "digital"]).default("physical"),
   isFeatured: z.boolean(),
   publishedAt: z.string().nullable().optional(),
   priceOnRequest: z.boolean().default(false),
@@ -925,6 +958,8 @@ export const SeoHealthView = z.object({
   /** Pages listed in the store's sitemap right now. */
   indexablePageCount: z.number().int().nonnegative(),
   checks: z.array(SeoHealthCheck),
+  /** The store's Google product feed. `url` is null while the store is not live or is hidden from search engines. */
+  productFeed: z.object({ url: z.string().nullable() }),
   /** Pages kept out of search results, and why (the storefront decides this by rule; see `noindexReason`). Capped; `total` is the full count. */
   noindexed: z
     .object({
@@ -1422,6 +1457,7 @@ export const BulkProductPatch = z.object({
   productType: z.string().max(100).optional(),
   tags: z.array(z.string().max(60)).max(100).optional(),
   requiresShipping: z.boolean().optional(),
+  kind: z.enum(["physical", "digital"]).optional(),
   isFeatured: z.boolean().optional(),
   priceOnRequest: z.boolean().optional(),
   returnable: z.boolean().optional(),
@@ -1948,7 +1984,7 @@ export const PlanAndBillingInvoiceItem = z.object({
   taxPaise: z.number().int(),
   /** Currency of the amounts (minor units): INR, or USD for stores outside India. Absent on old responses means INR. */
   currency: z.string().optional(),
-  status: z.enum(["issued", "paid", "void"]),
+  status: z.enum(["issued", "paid", "void", "trial"]),
   downloadable: z.boolean(),
 });
 export type PlanAndBillingInvoiceItem = z.infer<typeof PlanAndBillingInvoiceItem>;
@@ -1975,6 +2011,8 @@ export const PlanAndBillingView = z.object({
     currency: z.string().optional(),
     hasSubscription: z.boolean(),
     authorized: z.boolean(),
+    intro: z.object({ pricePaise: z.number().int(), endsAt: z.string(), nextPlanName: z.string(), nextPlanPricePaise: z.number().int() }).nullable(),
+    lapse: z.object({ pauseAt: z.string(), paused: z.boolean() }).nullable(),
     activationRequired: z.boolean(),
     phoneOnFile: z.boolean(),
     firstChargeAt: z.string().nullable(),
@@ -2439,6 +2477,8 @@ const ProductImportRunSchema = z.object({
 });
 
 export const adminContract = {
+  // B2B ordering (ADR-062)
+  b2b: b2bAdminContract,
   search: adminSearchContract,
 
   markets: marketsContract,
@@ -2561,7 +2601,19 @@ export const adminContract = {
       .output(z.array(Membership)),
     roles: oc
       .route({ method: "GET", path: "/admin/memberships/roles" })
-      .output(z.array(z.object({ id: z.string(), name: z.string() }))),
+      .output(z.array(StoreRole)),
+    updateRole: oc
+      .route({ method: "PUT", path: "/admin/memberships/roles/{id}" })
+      .input(z.object({ id: z.string().uuid(), permissions: z.array(z.string().max(60)).max(100) }))
+      .output(StoreRole),
+    resetRole: oc
+      .route({ method: "POST", path: "/admin/memberships/roles/{id}/reset" })
+      .input(z.object({ id: z.string().uuid() }))
+      .output(StoreRole),
+    setStatus: oc
+      .route({ method: "POST", path: "/admin/memberships/{id}/status" })
+      .input(z.object({ id: z.string().uuid(), status: z.enum(["active", "suspended"]) }))
+      .output(z.object({ ok: z.literal(true) })),
     setRole: oc
       .route({ method: "PATCH", path: "/admin/memberships/{id}" })
       .input(z.object({ id: z.string().uuid(), roleId: z.string().uuid() }))
@@ -2908,6 +2960,7 @@ export const adminContract = {
           productType: z.string().optional(),
           tags: z.array(z.string()).default([]),
           requiresShipping: z.boolean().default(true),
+          kind: z.enum(["physical", "digital"]).default("physical"),
           isFeatured: z.boolean().default(false),
           priceOnRequest: z.boolean().default(false),
           returnable: z.boolean().default(true),
@@ -2960,6 +3013,7 @@ export const adminContract = {
           productType: z.string().optional(),
           tags: z.array(z.string()).optional(),
           requiresShipping: z.boolean().optional(),
+          kind: z.enum(["physical", "digital"]).optional(),
           isFeatured: z.boolean().optional(),
           priceOnRequest: z.boolean().optional(),
           returnable: z.boolean().optional(),
@@ -3391,11 +3445,13 @@ export const adminContract = {
           items: z.array(
             z.object({
               id: z.string().uuid(),
+              reference: z.string(),
               formName: z.string(),
               name: z.string(),
               email: z.string(),
               phone: z.string().nullable(),
               choice: z.string().nullable(),
+              choiceLabel: z.string().nullable(),
               message: z.string().nullable(),
               recipientEmail: z.string().nullable(),
               status: z.enum(["new", "read", "archived"]),
@@ -3976,6 +4032,7 @@ export const adminContract = {
               itemsCount: z.number(),
               firstItemTitle: z.string().nullable().optional(),
               archivedAt: z.string().nullable().optional(),
+              invoiceNumber: z.string().nullable().optional(),
             }),
           ),
           total: z.number(),
@@ -3984,6 +4041,10 @@ export const adminContract = {
     stats: oc
       .route({ method: "GET", path: "/admin/orders/stats" })
       .output(OrderStats),
+    profit: oc
+      .route({ method: "GET", path: "/admin/orders/{id}/profit" })
+      .input(z.object({ id: z.string().uuid() }))
+      .output(OrderProfit),
     get: oc
       .route({ method: "GET", path: "/admin/orders/{id}" })
       .input(z.object({ id: z.string().uuid() }))
@@ -4033,6 +4094,7 @@ export const adminContract = {
           items: z.array(
             z.object({
               id: z.string().uuid(),
+              imageUrl: z.string().nullable().optional(),
               productTitle: z.string(),
               variantTitle: z.string().nullable().optional(),
               sku: z.string().nullable().optional(),
@@ -4072,6 +4134,7 @@ export const adminContract = {
               type: z.string(),
               message: z.string(),
               actorType: z.string(),
+              actorName: z.string().nullable().optional(),
               createdAt: z.string(),
             }),
           ),
@@ -4178,6 +4241,10 @@ export const adminContract = {
           notes: z.string().optional(),
           tags: z.array(z.string()).optional(),
           quoteId: z.string().uuid().optional(),
+          // Back-dating: a past order date (YYYY-MM-DD). The two switches below only apply with it.
+          orderDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          deductStock: z.boolean().optional(),
+          alreadyDelivered: z.boolean().optional(),
         }),
       )
       .output(
@@ -5176,6 +5243,8 @@ export const adminContract = {
               value: z.number(),
               /** What it applies to: the whole order, or chosen products / collections. */
               appliesTo: DiscountAppliesTo.default({ type: "all" }),
+              /** For a discount with levels: what they count and the biggest value among them. */
+              levels: z.object({ by: z.enum(["quantity", "subtotal"]), top: z.number() }).nullable().default(null),
               /** Redeemed through a generated list of single-use codes. */
               usesCodeList: z.boolean().default(false),
               usageLimit: z.number().nullable(),
@@ -5677,6 +5746,8 @@ export const adminContract = {
   abandonedCheckouts: {
     stats: oc
       .route({ method: "GET", path: "/admin/abandoned-checkouts/stats" })
+      // Optional range on the cart's last activity, as on the list; without it the figures cover all time.
+      .input(z.object({ dateFrom: z.string().datetime().optional(), dateTo: z.string().datetime().optional() }).optional())
       .output(AbandonedCheckoutStats),
     list: oc
       .route({ method: "GET", path: "/admin/abandoned-checkouts" })
@@ -5700,5 +5771,7 @@ export const adminContract = {
   finance: financeContract,
   analytics: analyticsContract,
   blog: blogContract,
+  wishlist: adminWishlistContract,
+  digital: adminDigitalContract,
   notifications: storeNotificationsContract,
 };

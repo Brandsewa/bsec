@@ -5,7 +5,7 @@
  */
 import { and, eq, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
-import { systemRoleDefinedPermissions, systemRoleFinancePermissions } from "@bs/auth";
+import { systemRoleDefinedPermissions } from "@bs/auth";
 import type { Runtime } from "../runtime.ts";
 import type { StoreStatus, TenantContext } from "../context.ts";
 import { isAdminAccessAllowed, isAdminReadOnly } from "../system/tenant-lifecycle.ts";
@@ -101,8 +101,6 @@ export async function authenticateAgent(rt: Runtime, rawToken: string, requestId
   const { conn, settings, member, store } = loaded;
 
   let permissions: string[] = [...(member.permissions ?? [])];
-  const finance = systemRoleFinancePermissions(member.roleName);
-  if (finance.length > 0) permissions = [...new Set([...permissions, ...finance])];
   const defined = systemRoleDefinedPermissions(member.roleName);
   if (defined.length > 0) permissions = [...new Set([...permissions, ...defined])];
   if (isAdminReadOnly(member.tenantStatus)) permissions = permissions.filter((p) => p.endsWith(".read"));

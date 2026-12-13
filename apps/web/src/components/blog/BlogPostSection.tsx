@@ -147,7 +147,7 @@ function MagazinePost({ post, options, postUrl, blogTitle, blogDescription, side
                 </section>
               ) : null}
               {related.length > 0 ? (
-                <section className="bsb-bp-featured" aria-label="Related posts">
+                <section className="bsb-bp-featured bsb-bp-featured-clamp" aria-label="Related posts">
                   <h2>Related posts</h2>
                   <ul>
                     {related.map((r) => (
@@ -161,7 +161,6 @@ function MagazinePost({ post, options, postUrl, blogTitle, blogDescription, side
                           )}
                           <span>
                             <strong>{r.title}</strong>
-                            <small>{formatBlogDate(r.publishedAt)}</small>
                           </span>
                         </Link>
                       </li>

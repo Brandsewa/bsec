@@ -69,6 +69,8 @@ export const orders = tenantTable(
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     archivedBy: uuid("archived_by"),
     placedAt: timestamp("placed_at", { withTimezone: true }).notNull().default(sql`now()`),
+    /** Back-dated orders only: when the money actually arrived, so the books use that date and not the day it was typed in. */
+    paidOn: timestamp("paid_on", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },

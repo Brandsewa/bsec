@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
-import { hashPassword, SYSTEM_STORE_ROLES } from "@bs/auth";
+import { hashPassword, STORE_ROLE_NAMES, SYSTEM_STORE_ROLES } from "@bs/auth";
 
 export interface CreateOwnerInput {
   email: string;
@@ -17,24 +17,19 @@ export interface CreateOwnerResult {
   createdUser: boolean;
 }
 
-const SYSTEM_ROLES: Array<{ name: string; permissions: readonly string[] }> = [
-  { name: "store_owner", permissions: SYSTEM_STORE_ROLES.store_owner },
-  { name: "store_admin", permissions: SYSTEM_STORE_ROLES.store_admin },
-  { name: "store_finance", permissions: SYSTEM_STORE_ROLES.store_finance },
-];
+/** Creates any missing system role with its default permissions. Never overwrites an existing one. */
+export async function ensureSystemRoles(tx: Db, tenantId: string): Promise<void> {
+  await tx
+    .insert(schema.roles)
+    .values(STORE_ROLE_NAMES.map((name) => ({ tenantId, name, isSystem: true, permissions: [...SYSTEM_STORE_ROLES[name]] })))
+    .onConflictDoNothing();
+}
 
 /** Makes sure the store has its system roles and gives the user an active owner membership. Idempotent. */
 export async function grantStoreOwner(db: Db, tenantId: string, userId: string): Promise<void> {
   await withTenant(db, tenantId, async (tx) => {
-    for (const role of SYSTEM_ROLES) {
-      await tx
-        .insert(schema.roles)
-        .values({ tenantId, name: role.name, isSystem: true, permissions: [...role.permissions] })
-        .onConflictDoUpdate({
-          target: [schema.roles.tenantId, schema.roles.name],
-          set: { permissions: [...role.permissions], isSystem: true, updatedAt: sql`now()` },
-        });
-    }
+    // Existing rows are left as they are: the store may have edited them (ADR-058). The owner holds everything regardless.
+    await ensureSystemRoles(tx, tenantId);
     const [ownerRole] = await tx
       .select({ id: schema.roles.id })
       .from(schema.roles)

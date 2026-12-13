@@ -1,0 +1,73 @@
+# Builds the Android test app (apps/mobile, ADR-064). It is downloaded and installed by hand; nothing is published to a store.
+name: android
+
+on:
+  pull_request:
+    paths: [apps/mobile/**, .github/workflows/android.yml]
+  push:
+    branches: [main]
+    paths: [apps/mobile/**, .github/workflows/android.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: android test app
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - run: pnpm install --frozen-lockfile --filter @bs/mobile
+
+      # Both secrets are optional. Without google-services.json the app has no alerts; without the fixed keystore every
+      # build is signed with a new key, so Google sign-in cannot be registered for it and an update cannot install over it.
+      - name: Add the Firebase file and signing key
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ANDROID_DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > apps/mobile/android/app/google-services.json
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON is not set: this build has no alerts."
+          fi
+          if [ -n "$ANDROID_DEBUG_KEYSTORE" ]; then
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+          else
+            echo "::warning::ANDROID_DEBUG_KEYSTORE is not set: Google sign-in will not work in this build."
+          fi
+
+      - name: Apply the app settings from Super Admin
+        run: |
+          node apps/mobile/scripts/apply-settings.mjs
+          echo "ORG_GRADLE_PROJECT_appVersionCode=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - run: pnpm --filter @bs/mobile exec cap sync android
+      - name: Build the APK
+        working-directory: apps/mobile/android
+        run: bash ./gradlew assembleDebug --no-daemon
+
+      - name: Show the signing fingerprint (register it in Google Cloud)
+        run: keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android | grep -E "SHA1:"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: store-admin-android
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

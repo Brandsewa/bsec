@@ -6,7 +6,8 @@ import type { TenantContext } from "../context.ts";
 import { isFeatureEnabled } from "../features.ts";
 import { publicMediaUrl } from "../media/storage.ts";
 import type { RichDescriptionValue } from "../rich-description.ts";
-import { getScopedMarketId, getScopedPriceRegion, withMarketScope } from "../markets/scope.ts";
+import { schemeText, loadPriceBook } from "../b2b/pricing.ts";
+import { getScopedMarketId, getScopedPriceList, getScopedPriceRegion, withMarketScope } from "../markets/scope.ts";
 import { loadStatePriceMap } from "../apps/state-pricing.ts";
 import { isNonBaseMarket, loadMarketPriceMap } from "../markets/lookup.ts";
 
@@ -14,6 +15,16 @@ export interface CollectionRule {
   field: "tag" | "product_type" | "brand" | "category" | "price" | "in_stock" | "title" | string;
   operator: "equals" | "not_equals" | "contains" | "not_contains" | "greater_than" | "less_than" | "is_set" | "is_not_set" | string;
   value: unknown;
+}
+
+/** What a shopper is told about a variant's stock. Shared with the product feed, so the two never disagree. */
+export function variantStockStatus(
+  variant: { trackInventory: boolean; allowBackorder: boolean; preorderEnabled: boolean },
+  inventory: { available: number; lowStock: boolean } | undefined,
+): "in_stock" | "low_stock" | "out_of_stock" {
+  if (!variant.trackInventory || variant.allowBackorder || variant.preorderEnabled) return "in_stock";
+  if (!inventory || inventory.available <= 0) return "out_of_stock";
+  return inventory.lowStock ? "low_stock" : "in_stock";
 }
 
 export function parseCollectionRules(rules: unknown): CollectionRule[] {
@@ -148,6 +159,20 @@ export interface StorefrontVariant {
   availableQuantity?: number | undefined;
   createdAt: string;
   updatedAt: string;
+  trade?: StorefrontTradeTerms | undefined;
+}
+
+/** What a trade buyer is told about one variant. Present only under a trade price list's own cache key (ADR-062). */
+export interface StorefrontTradeTerms {
+  /** What a shopper without a trade account pays, shown struck through. */
+  publicPrice: number;
+  minQty: number;
+  /** Case size: quantities go up from the minimum in this step. */
+  step: number;
+  /** Quantity slabs: from `minQty` units, each costs `unitPrice`. */
+  breaks: Array<{ minQty: number; unitPrice: number }>;
+  /** A free-goods scheme in words, or null. */
+  scheme: string | null;
 }
 
 export interface StorefrontProductDetail {
@@ -163,6 +188,8 @@ export interface StorefrontProductDetail {
   tags: string[];
   seo: unknown;
   requiresShipping: boolean;
+  /** 'digital' products are delivered from the buyer's account (ADR-060). */
+  kind?: "physical" | "digital";
   isFeatured: boolean;
   priceOnRequest: boolean;
   ratingAvg: string;
@@ -418,35 +445,33 @@ export async function getStorefrontProduct(
     const scopedMarketId = await getScopedMarketId(tx);
     const marketPriced = await isNonBaseMarket(tx, ctx.tenantId, scopedMarketId);
     const marketPrices = marketPriced ? await loadMarketPriceMap(tx, ctx.tenantId, scopedMarketId, variantRows.map((v) => v.id)) : new Map<string, { price: number; compareAtPrice: number | null }>();
-    const sellableRows = marketPriced ? variantRows.filter((v) => marketPrices.has(v.id)) : variantRows;
-    if (marketPriced && sellableRows.length === 0) return null;
+    // Trade pricing is for physical goods; digital products sell at retail to everyone (ADR-062).
+    const priceList = marketPriced || p.kind === "digital" ? null : await getScopedPriceList(tx);
+    const tradeBook = priceList ? await loadPriceBook(tx, ctx.tenantId, priceList, variantRows.map((v) => v.id)) : null;
+    const trade = (v: (typeof variantRows)[number]) => tradeBook?.price(v.id, Number(v.price), 1) ?? null;
+    const sellableRows = marketPriced ? variantRows.filter((v) => marketPrices.has(v.id)) : variantRows.filter((v) => !trade(v)?.hidden);
+    if ((marketPriced || tradeBook) && variantRows.length > 0 && sellableRows.length === 0) return null;
     // State Pricing app (ADR-044): the region is only set for stores where the app is active; base market only.
     const priceRegion = marketPriced ? null : await getScopedPriceRegion(tx);
     const statePrices = priceRegion ? await loadStatePriceMap(tx, ctx.tenantId, priceRegion, sellableRows.map((v) => v.id)) : new Map<string, { price: number; compareAtPrice: number | null }>();
 
     const variants: StorefrontVariant[] = sellableRows.map((v) => {
       const inv = inventoryByVariant[v.id];
-      let stockStatus: "in_stock" | "low_stock" | "out_of_stock" = "in_stock";
+      const stockStatus = variantStockStatus(v, inv);
 
-      if (!v.trackInventory) {
-        stockStatus = "in_stock";
-      } else if (v.allowBackorder || v.preorderEnabled) {
-        stockStatus = "in_stock";
-      } else if (!inv || inv.available <= 0) {
-        stockStatus = "out_of_stock";
-      } else if (inv.lowStock) {
-        stockStatus = "low_stock";
-      }
-
+      const terms = trade(v);
       return {
+        ...(terms ? { trade: { publicPrice: Number(v.price), minQty: terms.minQty, step: terms.step, breaks: terms.breaks, scheme: schemeText(terms.scheme) } } : {}),
         id: v.id,
         productId: v.productId,
         sku: v.sku,
         barcode: v.barcode,
         title: v.title,
         optionValues: v.optionValues as Record<string, string> | null,
-        price: marketPriced ? (marketPrices.get(v.id)?.price ?? Number(v.price)) : (statePrices.get(v.id)?.price ?? Number(v.price)),
-        compareAtPrice: marketPriced
+        price: marketPriced ? (marketPrices.get(v.id)?.price ?? Number(v.price)) : (trade(v)?.unitPrice ?? statePrices.get(v.id)?.price ?? Number(v.price)),
+        compareAtPrice: tradeBook
+          ? undefined
+          : marketPriced
           ? (marketPrices.get(v.id)?.compareAtPrice ?? undefined)
           : statePrices.has(v.id)
             ? (statePrices.get(v.id)?.compareAtPrice ?? undefined)
@@ -516,6 +541,7 @@ export async function getStorefrontProduct(
       tags: p.tags,
       seo: p.seo,
       requiresShipping: p.requiresShipping,
+      kind: p.kind === "digital" ? "digital" : "physical",
       isFeatured: p.isFeatured,
       priceOnRequest: Boolean(p.priceOnRequest),
       ratingAvg: p.ratingAvg,
@@ -624,6 +650,42 @@ export async function getStorefrontCollection(
 }
 
 type ListingTx = Parameters<Parameters<typeof withTenant>[2]>[0];
+
+/** A trade buyer's unit prices per listed product, one per variant they can buy. Null for everyone else. */
+type TradePrices = Map<string, number[]> | null;
+
+/**
+ * The price filter, price slider and price sort must go by what this buyer pays, and a price list cannot be expressed in
+ * the listing query, so its prices are worked out here (at quantity 1, as on the cards) and handed to the query. Only runs
+ * for a signed-in trade buyer, and only under their price list's own cache key (ADR-062).
+ */
+async function loadTradePrices(tx: ListingTx, tenantId: string): Promise<TradePrices> {
+  const priceList = await getScopedPriceList(tx);
+  if (!priceList) return null;
+  const rows = await tx
+    .select({ id: schema.variants.id, productId: schema.variants.productId, price: schema.variants.price, kind: schema.products.kind })
+    .from(schema.variants)
+    .innerJoin(schema.products, and(eq(schema.products.tenantId, schema.variants.tenantId), eq(schema.products.id, schema.variants.productId)))
+    .where(and(eq(schema.variants.tenantId, tenantId), inArray(schema.products.status, [...LISTED_PRODUCT_STATUSES]), isNull(schema.products.deletedAt)));
+  const book = await loadPriceBook(tx, tenantId, priceList, rows.filter((r) => r.kind !== "digital").map((r) => r.id));
+  const prices = new Map<string, number[]>();
+  for (const r of rows) {
+    // Digital goods keep their retail price for a trade buyer.
+    const trade = r.kind === "digital" ? null : book.price(r.id, Number(r.price), 1);
+    if (trade?.hidden) continue;
+    prices.set(r.productId, [...(prices.get(r.productId) ?? []), trade?.unitPrice ?? Number(r.price)]);
+  }
+  return prices;
+}
+
+const isPriceSort = (sort: string | null | undefined) => sort === "price_asc" || sort === "price_desc";
+
+/** Orders products by the lowest price each has for this buyer. */
+function tradePriceOrder(prices: NonNullable<TradePrices>, direction: "asc" | "desc"): SQL {
+  const ranked = [...prices].map(([id, list]) => ({ id, lowest: Math.min(...list) })).sort((a, b) => a.lowest - b.lowest).map((p) => p.id);
+  const position = sql`array_position(${sql.param(ranked)}::uuid[], ${schema.products.id})`;
+  return direction === "asc" ? sql`${position} asc` : sql`${position} desc nulls last`;
+}
 /** What the product listing needs from a collection, or from a category dressed as one (see getStorefrontCategory). */
 type ListingSource = Pick<typeof schema.collections.$inferSelect, "id" | "type" | "rules" | "match" | "sortOrder">;
 
@@ -706,6 +768,10 @@ async function listCollectionProducts(
       }
     }
 
+    // Worked out only when a price filter, price sort or price slider is in play.
+    const usesPrice = priceMin !== undefined || priceMax !== undefined || isPriceSort(opts?.sort ?? col.sortOrder) || facetDefs.some((f) => f.filter.kind === "price");
+    const tradePrices = usesPrice ? await loadTradePrices(tx, ctx.tenantId) : null;
+
     // Build parameterized filter conditions
     const filterConditions: SQL[] = [];
     if (parsedInStock) {
@@ -713,7 +779,10 @@ async function listCollectionProducts(
         sql`exists (select 1 from variants v join inventory_levels il on il.tenant_id = v.tenant_id and il.variant_id = v.id where v.tenant_id = ${schema.products.tenantId} and v.product_id = ${schema.products.id} and (il.on_hand - il.reserved) > 0)`
       );
     }
-    if (priceMin !== undefined && priceMax !== undefined) {
+    if (tradePrices && (priceMin !== undefined || priceMax !== undefined)) {
+      const matching = [...tradePrices].filter(([, list]) => list.some((p) => p >= (priceMin ?? 0) && p <= (priceMax ?? Number.MAX_SAFE_INTEGER))).map(([id]) => id);
+      filterConditions.push(matching.length > 0 ? inArray(schema.products.id, matching) : sql`false`);
+    } else if (priceMin !== undefined && priceMax !== undefined) {
       filterConditions.push(
         sql`exists (select 1 from variants v where v.tenant_id = ${schema.products.tenantId} and v.product_id = ${schema.products.id} and market_variant_price(v.tenant_id, v.id, v.price) >= ${priceMin} and market_variant_price(v.tenant_id, v.id, v.price) <= ${priceMax})`
       );
@@ -758,9 +827,9 @@ async function listCollectionProducts(
     const effectiveSort = opts?.sort ?? col.sortOrder;
     let orderClause = asc(schema.products.createdAt);
     if (effectiveSort === "price_asc") {
-      orderClause = asc(minPriceSql);
+      orderClause = tradePrices ? tradePriceOrder(tradePrices, "asc") : asc(minPriceSql);
     } else if (effectiveSort === "price_desc") {
-      orderClause = desc(minPriceSql);
+      orderClause = tradePrices ? tradePriceOrder(tradePrices, "desc") : desc(minPriceSql);
     } else if (effectiveSort === "newest" || effectiveSort === "created_desc") {
       orderClause = desc(schema.products.createdAt);
     } else if (effectiveSort === "oldest" || effectiveSort === "created_asc") {
@@ -915,7 +984,18 @@ async function listCollectionProducts(
           let minPrice: number;
           let maxPrice: number;
 
-          if (isAutomated) {
+          if (tradePrices) {
+            const listed = isAutomated
+              ? await tx.select({ id: schema.products.id }).from(schema.products).where(autoBaseWhere)
+              : await tx
+                  .select({ id: schema.products.id })
+                  .from(schema.collectionProducts)
+                  .innerJoin(schema.products, and(eq(schema.products.tenantId, schema.collectionProducts.tenantId), eq(schema.products.id, schema.collectionProducts.productId)))
+                  .where(manualBaseWhere);
+            const all = listed.flatMap((p) => tradePrices.get(p.id) ?? []);
+            minPrice = all.reduce((a, b) => Math.min(a, b), all[0] ?? 0);
+            maxPrice = all.reduce((a, b) => Math.max(a, b), 0);
+          } else if (isAutomated) {
             const [priceRow] = await tx
               .select({
                 minPrice: sql<number>`coalesce(min(market_variant_price(${schema.variants.tenantId}, ${schema.variants.id}, ${schema.variants.price})), 0)::int`,
@@ -1353,11 +1433,12 @@ export async function getStorefrontCategory(
     const minPriceSql = sql`(select min(market_variant_price(v.tenant_id, v.id, v.price)) from variants v where v.tenant_id = ${schema.products.tenantId} and v.product_id = ${schema.products.id})`;
     // The shopper's choice wins; otherwise the category's own default order (like a collection's).
     const effectiveSort = opts?.sort ?? cat.sortOrder;
+    const tradePrices = isPriceSort(effectiveSort) ? await loadTradePrices(tx, ctx.tenantId) : null;
     let orderClause: SQL = asc(schema.productCategories.position);
     if (effectiveSort === "price_asc") {
-      orderClause = asc(minPriceSql);
+      orderClause = tradePrices ? tradePriceOrder(tradePrices, "asc") : asc(minPriceSql);
     } else if (effectiveSort === "price_desc") {
-      orderClause = desc(minPriceSql);
+      orderClause = tradePrices ? tradePriceOrder(tradePrices, "desc") : desc(minPriceSql);
     } else if (effectiveSort === "newest" || effectiveSort === "created_desc") {
       orderClause = desc(schema.products.createdAt);
     } else if (effectiveSort === "oldest" || effectiveSort === "created_asc") {
@@ -1643,8 +1724,14 @@ export async function buildProductSummaries(
   // State Pricing app (ADR-044): cards show the same state price as the product page; base market only.
   const priceRegion = summaryMarketPriced ? null : await getScopedPriceRegion(tx);
   const statePrices = priceRegion ? await loadStatePriceMap(tx, tenantIdOf(products), priceRegion, variantRows.map((v) => v.id)) : new Map<string, { price: number; compareAtPrice: number | null }>();
-  /** A variant's price outside another market: the state's price when it has one (with that row's compare-at), else its own. */
+  const summaryPriceList = summaryMarketPriced ? null : await getScopedPriceList(tx);
+  const tradeBook = summaryPriceList ? await loadPriceBook(tx, tenantIdOf(products), summaryPriceList, variantRows.map((v) => v.id)) : null;
+  const digitalIds = new Set(products.filter((p) => p.kind === "digital").map((p) => p.id));
+  const tradePrice = (v: (typeof variantRows)[number]) => (digitalIds.has(v.productId) ? undefined : tradeBook?.price(v.id, Number(v.price), 1));
+  /** A variant's price outside another market: the trade buyer's, else the state's (with that row's compare-at), else its own. */
   const regionalPrice = (v: (typeof variantRows)[number]): { price: number; compareAt: number | undefined } => {
+    const own = tradePrice(v);
+    if (own) return { price: own.unitPrice, compareAt: undefined };
     const state = statePrices.get(v.id);
     if (state) return { price: state.price, compareAt: state.compareAtPrice ?? undefined };
     return { price: Number(v.price), compareAt: v.compareAtPrice ? Number(v.compareAtPrice) : undefined };
@@ -1653,6 +1740,7 @@ export async function buildProductSummaries(
   for (const v of variantRows) {
     const pId = v.productId;
     if (summaryMarketPriced && !summaryPrices.has(v.id)) continue;
+    if (tradePrice(v)?.hidden) continue;
     const own = regionalPrice(v);
     const price = summaryMarketPriced ? (summaryPrices.get(v.id)?.price ?? Number(v.price)) : own.price;
     const compareAt = summaryMarketPriced ? (summaryPrices.get(v.id)?.compareAtPrice ?? undefined) : own.compareAt;

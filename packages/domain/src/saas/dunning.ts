@@ -37,7 +37,7 @@ export function renderDunningEmail(kind: DunningKind, d: DunningEmailInput): { s
     failed: {
       subject: `Payment failed for ${d.storeName}`,
       lines: [
-        `We could not charge your plan payment for ${d.storeName}. Razorpay will retry automatically.`,
+        `We could not charge your plan payment for ${d.storeName}. Your payment provider may retry automatically, but the quickest fix is to check your payment method.`,
         `To keep every feature, make sure your card or UPI AutoPay mandate is valid and has funds. If it is still unpaid on ${date}, your store moves to the restricted plan (the storefront and checkout keep working).`,
       ],
     },
@@ -103,7 +103,7 @@ export async function runBillingDunningSweep(rt: Runtime, now: Date = new Date()
   const subs = await db
     .select()
     .from(schema.subscriptions)
-    .where(and(eq(schema.subscriptions.status, "past_due"), isNotNull(schema.subscriptions.pastDueSince), isNotNull(schema.subscriptions.providerSubscriptionId), lt(schema.subscriptions.dunningStage, 3)))
+    .where(and(eq(schema.subscriptions.status, "past_due"), eq(schema.subscriptions.paymentRequired, false), isNotNull(schema.subscriptions.pastDueSince), isNotNull(schema.subscriptions.providerSubscriptionId), lt(schema.subscriptions.dunningStage, 3)))
     .limit(limit);
 
   const result: DunningSweepResult = { notified: 0, reminded: 0, limited: 0 };

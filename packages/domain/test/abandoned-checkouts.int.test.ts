@@ -223,6 +223,14 @@ beforeAll(async () => {
 }, 180_000);
 
 describe("Abandoned Checkouts Domain Integration Suite", () => {
+  it("limits the figures to carts last active inside the given dates", async () => {
+    const allTime = await getAdminAbandonedCheckoutStats(rtWeb, ctxA);
+    const wide = await getAdminAbandonedCheckoutStats(rtWeb, ctxA, { dateFrom: "2000-01-01T00:00:00.000Z", dateTo: "2999-01-01T00:00:00.000Z" });
+    const before = await getAdminAbandonedCheckoutStats(rtWeb, ctxA, { dateTo: "2000-01-01T00:00:00.000Z" });
+    expect(wide).toEqual(allTime);
+    expect(before).toEqual({ abandoned: 0, open: 0, recovered: 0, emailsSent: 0, potentialRevenue: 0 });
+  });
+
   it("computes all 5 KPI cards accurately matching the seeded set", async () => {
     const stats = await getAdminAbandonedCheckoutStats(rtWeb, ctxA);
 

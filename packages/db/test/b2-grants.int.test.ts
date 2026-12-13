@@ -199,6 +199,7 @@ const NON_RLS_TABLES_WRITABLE_BY_APP_RW: string[] = [
   "staff_two_factors", // store-staff authenticator (migration 0118); the platform's two_factors stays invisible to app_rw
   "tenant_active_jobs",
   "user_notification_mutes",
+  "push_subscriptions",
   "users",
   "verifications",
   "webhook_inbox",

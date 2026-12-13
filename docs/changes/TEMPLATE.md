@@ -10,6 +10,9 @@
 ## Summary
 Two to five sentences: what is different now, and why it was needed (user problem, bug, decision).
 
+## Release note
+For merchants, in plain language, no code names, PR numbers or jargon. Two to four lines: what they can now do or what stopped going wrong, and where to find it in the admin. Add the same entry to the Notion **Release Notes** database (Status: Draft; the owner publishes). If merchants would not notice or care (CI, refactor, dependency bump, docs, Super Admin only), write exactly `Internal only.` and why in a few words.
+
 ## What changed
 - Behaviour a user or another developer will notice.
 - New or changed files that matter, as paths (`packages/domain/src/...`), not a file dump.

@@ -9,7 +9,8 @@ const Body = z.object({
   name: z.string().min(1).max(120),
   email: z.string().min(3).max(254),
   phone: z.string().max(40).nullish(),
-  choice: z.string().max(120).nullish(),
+  choice: z.string().max(600).nullish(),
+  choiceLabel: z.string().max(60).nullish(),
   message: z.string().max(4000).nullish(),
   honeypot: z.string().max(200).nullish(),
 });
@@ -32,6 +33,7 @@ export async function POST(req: Request) {
       email: d.email,
       phone: d.phone ?? undefined,
       choice: d.choice ?? undefined,
+      choiceLabel: d.choiceLabel ?? undefined,
       message: d.message ?? undefined,
       honeypot: d.honeypot ?? undefined,
       ip: getClientIp(req.headers),

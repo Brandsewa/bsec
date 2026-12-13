@@ -1,10 +1,11 @@
 # syntax=docker/dockerfile:1.7
 # Built in CI only (PLAN §2). Context: repo root.  docker build -f infra/docker/platform.Dockerfile .
-ARG NODE_IMAGE=node:24.15.0-alpine
+ARG NODE_IMAGE=node:26.15.0-alpine
 
 FROM ${NODE_IMAGE} AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
-RUN corepack enable && corepack prepare pnpm@10.34.5 --activate
+# Node 25 and later no longer ship corepack, so pnpm is installed directly.
+RUN npm install --global --no-audit --no-fund pnpm@10.34.5
 
 FROM base AS prune
 WORKDIR /repo
@@ -30,5 +31,7 @@ RUN npm install --no-save --no-audit --no-fund --omit=dev --ignore-scripts=false
 COPY --from=build --chown=node:node /repo/apps/platform/dist ./dist
 USER node
 EXPOSE 4000
-HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3   CMD wget -qO- http://127.0.0.1:4000/health >/dev/null || exit 1
+# Traefik sends no traffic until the first probe passes, and Coolify drops the old container a few seconds after
+# starting the new one, so probe every second while starting.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --start-interval=1s --retries=3   CMD wget -qO- http://127.0.0.1:4000/health >/dev/null || exit 1
 CMD ["node", "--enable-source-maps", "dist/main.js"]

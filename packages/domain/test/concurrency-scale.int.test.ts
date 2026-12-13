@@ -184,14 +184,10 @@ describe("PLAN §15 Concurrency Proofs at Scale (Milestone M7 Hardening)", () =>
       expect(fail.reason).toBeInstanceOf(InsufficientInventoryError);
     }
 
-    // Verify all 50 order numbers are unique and strictly sequential with no gaps
-    const orderNumbers = successful.map((s) => s.value.orderNumber).sort();
-    const uniqueOrderNumbers = new Set(orderNumbers);
-    expect(uniqueOrderNumbers.size).toBe(50);
-
-    // Verify order sequence is contiguous: ORD-00001 to ORD-00050
-    expect(orderNumbers[0]).toBe("ORD-00001");
-    expect(orderNumbers[49]).toBe("ORD-00050");
+    // Verify all 50 order numbers are unique short codes
+    const orderNumbers = successful.map((s) => s.value.orderNumber);
+    expect(new Set(orderNumbers).size).toBe(50);
+    for (const n of orderNumbers) expect(n).toMatch(/^(ORD-)?[23456789A-Z]{6}$/);
 
     // Verify DB inventory level: on_hand=50, reserved=50, available=0
     await withTenant(rwDb.db, tenantId, async (tx) => {

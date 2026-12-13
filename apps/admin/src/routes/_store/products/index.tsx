@@ -28,7 +28,7 @@ import {
   useUrlTableState,
 } from "../../../components/data-table/use-table-state.ts";
 import { DateRangePicker } from "@bs/ui";
-import { StatusBadge } from "../../../components/order-parts.tsx";
+import { PHONE_TAG, StatusBadge } from "../../../components/order-parts.tsx";
 import { ScrollTabs } from "@bs/ui";
 import { SimpleSelect } from "@bs/ui";
 import { ProductExportDialog } from "../../../components/product/bulk/product-export-dialog.tsx";
@@ -347,28 +347,30 @@ export function ProductsPage() {
 
   return (
     <PageContainer size="full">
+      <div className="max-md:[&_header_p]:text-[12px] max-md:[&_h1]:text-center max-md:[&_header_p]:text-center">
       <PageHeader
         title="Products"
         description="Manage your product catalog, prices, variants, and categories."
         aside={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" disabled={bulk.busy} onClick={() => setExportOpen(true)}>
+          <div className="flex flex-wrap items-center gap-2 max-md:w-full">
+            <Button className="max-md:hidden" variant="outline" size="sm" disabled={bulk.busy} onClick={() => setExportOpen(true)}>
               <Download className="mr-1.5 size-3.5" aria-hidden />
               Export
             </Button>
-            <Button variant="outline" size="sm" disabled={bulk.busy} onClick={() => setImportOpen(true)}>
+            <Button className="max-md:hidden" variant="outline" size="sm" disabled={bulk.busy} onClick={() => setImportOpen(true)}>
               <Upload className="mr-1.5 size-3.5" aria-hidden />
               Import
             </Button>
-            <Button size="sm" nativeButton={false} render={<Link to="/products/new" />}>
+            <Button className="max-md:min-h-9 max-md:w-full max-md:text-[13px]" size="sm" nativeButton={false} render={<Link to="/products/new" />}>
               <Plus className="mr-1.5 size-3.5" aria-hidden />
               Add product
             </Button>
           </div>
         }
       />
+      </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+      <div className="hidden gap-3 sm:gap-4 md:grid md:grid-cols-2 lg:grid-cols-3">
         {metric("Total Products", allCount, Package)}
         {metric("Active", activeCount)}
         {metric("Draft", draftCount)}
@@ -377,7 +379,8 @@ export function ProductsPage() {
       <ScrollTabs value={s.status} onChange={(v) => setFilter({ status: v === "all" ? undefined : v })} tabs={STATUS_TABS} />
 
       <PageSection>
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
+          <div className="min-w-0 max-md:[&_button]:h-8 max-md:[&_button]:text-[13px]">
           <TableToolbar
             searchLabel="Search products"
             searchPlaceholder="Search products by title"
@@ -395,6 +398,7 @@ export function ProductsPage() {
             onSort={(v) => setFilter({ sort: v })}
             trailing={<ColumnsMenu columns={columns} isVisible={visibility.isVisible} onToggle={visibility.toggle} onReset={visibility.reset} />}
           />
+          </div>
 
           <FilterChips chips={chips} onClear={clearFilters} />
 
@@ -455,18 +459,19 @@ export function ProductsPage() {
                 <div className="pt-0.5" onClick={(e) => e.stopPropagation()}>
                   <Checkbox aria-label={`Select ${p.title}`} checked={ctx.selected} onCheckedChange={() => ctx.toggle()} />
                 </div>
-                <div className="grid min-w-0 flex-1 gap-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-medium text-foreground">{p.title}</span>
-                    <StatusBadge status={p.status} />
+                <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5 text-[12px]">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="min-w-0 truncate font-medium text-foreground">{p.title}</span>
+                    <StatusBadge status={p.status} className={PHONE_TAG} />
                   </div>
-                  <p className="text-foreground">{formatPriceRange(p.priceMin, p.priceMax)}</p>
-                  <p className={(p.stock ?? 0) <= 0 ? "text-destructive" : "text-muted-foreground"}>
-                    {(p.stock ?? 0) <= 0 ? "Out of stock" : `${p.stock} in stock`}
-                    {(p.variantCount ?? 0) > 1 ? ` · ${p.variantCount} variants` : ""}
-                  </p>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-foreground tabular-nums">{formatPriceRange(p.priceMin, p.priceMax)}</span>
+                    <span className={(p.stock ?? 0) <= 0 ? "text-destructive" : "text-muted-foreground"}>
+                      {(p.stock ?? 0) <= 0 ? "Out of stock" : `${p.stock} in stock`}
+                      {(p.variantCount ?? 0) > 1 ? ` · ${p.variantCount} variants` : ""}
+                    </span>
+                  </div>
                 </div>
-                <div onClick={(e) => e.stopPropagation()}>{rowMenu(p)}</div>
               </div>
             )}
           />

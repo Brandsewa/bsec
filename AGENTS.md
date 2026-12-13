@@ -20,7 +20,7 @@ bsec is a multi-tenant commerce SaaS for Indian D2C stores (pnpm + Turborepo mon
 1. This file.
 2. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): what the system is and where everything lives. Use it to find files instead of grepping blindly.
 3. [`docs/changes/`](docs/changes/README.md): the most recent change records (newest file names sort last). Another agent may have touched your area, or be mid-change on another branch.
-4. [`progress.md`](progress.md): milestone status, known gaps, the "In flight" list.
+4. [`progress.md`](progress.md): milestone status, known gaps, the "In flight" list. [`CHANGELOG.md`](CHANGELOG.md): the whole product's history by month, in one read.
 5. The ADR(s) for your area ([`docs/adr/`](docs/adr/README.md)). If your work contradicts an ADR, stop and write a new ADR first.
 6. The framework docs for what you are touching. **Next.js, Turborepo and other tools here are newer than your training data** (see the managed blocks in this file and `apps/web/AGENTS.md`): read `node_modules/next/dist/docs/` before writing Next code.
 7. **Building or changing UI, CSS or browser JavaScript?** Follow the Modern Web Guidance workflow in section 3a before you write the first line, and read [`docs/MODERN-WEB-PLAN.md`](docs/MODERN-WEB-PLAN.md) for the patterns already in the codebase.
@@ -161,6 +161,7 @@ Several agents and the owner work on this repo at the same time, in different wo
 5. **Hand-offs** (one agent plans, another builds, another verifies) go in a plan doc under `docs/` with explicit acceptance criteria, as `docs/AUTH-OVERHAUL-PLAN.md` does. The verifier checks each criterion against the code and runs the gate; "done" means verified, not written.
 6. **Unknowns:** if a decision is the owner's (pricing, legal, providers, deleting data), ask in the session; do not guess and bury it in code.
 7. **Keep the BCOM Platform OS in Notion current.** It is the coordination layer (roadmap, feature status, work items, change log index, decisions index, risks) on top of this repo; GitHub stays the source of truth for code, rules, ADRs and change records. Follow its "Session protocol" page at the start and the end of every session: claim your Work Item, then at the end add the Change Log row, update the Feature, Work Item and any Decision, Risk or Docs Library row, and list the Notion rows you touched in your final message. Notion has no automation here, so a session is not done until Notion matches GitHub (or you say what you could not update and why). Never put secrets, server IPs, personal data or customer data in Notion, and never copy a technical spec there: link the GitHub file. If you cannot reach Notion, say so; do not claim it was updated.
+8. **Write release notes for merchants.** Every change record has a `## Release note` section (`docs/changes/TEMPLATE.md`): plain language for store owners, or `Internal only.` A merchant-visible change also gets a row in the Notion **Release Notes** database (Status: Draft; the owner publishes). `pnpm docs:check` enforces the section for records dated 2026-12-07 or later. When the note is merchant-visible, also add one line to [`CHANGELOG.md`](CHANGELOG.md) under the current month.
 
 ### Per-agent notes
 
@@ -205,6 +206,7 @@ A change is done only when **all** apply. Copy this list into your change record
 - [ ] ADR written or updated if you made or changed an architectural decision.
 - [ ] `DEPLOYMENT.md` / `infra/coolify/RUNBOOK.md` updated if env vars, services, ports or the deploy pipeline changed.
 - [ ] A change record in `docs/changes/` (required) and `progress.md` status/known-gaps/in-flight updated if a milestone item changed state.
+- [ ] Change record has a `## Release note` section (merchant wording, or `Internal only.`), and Notion Release Notes has a Draft row if merchants will notice the change.
 - [ ] Notion updated per the Session protocol (Change Log row, Feature, Work Item, and Decisions, Risks or Docs Library rows if any), or the gap stated (section 6, rule 7).
 - [ ] No secrets, no generated files, no unrelated edits in the diff.
 - [ ] Honest status: what you verified live, what you only read, what you did not do.
@@ -221,7 +223,7 @@ apps/worker     pg-boss consumers                             app_rw
 packages/       db domain contracts auth blocks block-editor payments shipping ui config
 ```
 
-Dev ports: web 3000, platform 4000, worker health 4100, admin 5173 (dev) / 8080 (compose), superadmin 5174 (dev) / 8081. Node 24.15, pnpm 10.34.5. Production domain `bcom.si`. Live today: COD checkout, admin, Super Admin, themes. Not live: online payment, courier, email delivery.
+Dev ports: web 3000, platform 4000, worker health 4100, admin 5173 (dev) / 8080 (compose), superadmin 5174 (dev) / 8081. Node 26.15, pnpm 10.34.5. Production domain `bcom.si`. Live today: COD checkout, admin, Super Admin, themes. Not live: online payment, courier, email delivery.
 
 ## 9. Production database and backups: strict rules for every session
 

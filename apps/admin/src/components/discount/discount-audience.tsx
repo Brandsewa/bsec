@@ -17,9 +17,10 @@ export interface AudienceState {
   /** Comma-separated tags. */
   tags: string;
   customers: PickedCustomer[];
+  segmentId: string;
 }
 
-export const emptyAudience: AudienceState = { type: "all", tags: "", customers: [] };
+export const emptyAudience: AudienceState = { type: "all", tags: "", customers: [], segmentId: "" };
 
 const splitTags = (raw: string) => [...new Set(raw.split(",").map((t) => t.trim()).filter(Boolean))];
 
@@ -29,18 +30,21 @@ export function audienceFromDiscount(d: { customerEligibility: DiscountEligibili
     type: a.type,
     tags: a.type === "tags" ? a.tags.join(", ") : "",
     customers: a.type === "customers" ? (d.eligibleCustomers ?? []) : [],
+    segmentId: a.type === "segment" ? a.segmentId : "",
   };
 }
 
 export function audienceValid(a: AudienceState): boolean {
   if (a.type === "tags") return splitTags(a.tags).length > 0;
   if (a.type === "customers") return a.customers.length > 0;
+  if (a.type === "segment") return a.segmentId !== "";
   return true;
 }
 
 export function audienceToApi(a: AudienceState): DiscountEligibility {
   if (a.type === "tags") return { type: "tags", tags: splitTags(a.tags) };
   if (a.type === "customers") return { type: "customers", customerIds: a.customers.map((c) => c.id) };
+  if (a.type === "segment") return { type: "segment", segmentId: a.segmentId };
   return a.type === "new_customers" ? { type: "new_customers" } : { type: "all" };
 }
 
@@ -52,6 +56,7 @@ export function DiscountAudienceCard({ audience, onChange, hasCode }: { audience
     ...orpc.admin.customers.list.queryOptions({ input: { search, limit: 6 } }),
     enabled: audience.type === "customers" && search.trim().length >= 2,
   });
+  const segments = useQuery({ ...orpc.admin.segments.list.queryOptions({ input: { limit: 100 } }), enabled: audience.type === "segment" });
   return (
     <Card>
       <CardHeader>
@@ -71,6 +76,7 @@ export function DiscountAudienceCard({ audience, onChange, hasCode }: { audience
                 { value: "new_customers", label: "New customers (no order yet)" },
                 { value: "tags", label: "Customers with a tag" },
                 { value: "customers", label: "Specific customers" },
+                { value: "segment", label: "Customers in a segment" },
               ]}
             />
           </Field>
@@ -80,6 +86,18 @@ export function DiscountAudienceCard({ audience, onChange, hasCode }: { audience
               <FieldLabel htmlFor="discount-audience-tags">Tags</FieldLabel>
               <Input id="discount-audience-tags" value={audience.tags} onChange={(e) => set({ tags: e.target.value })} placeholder="vip, wholesale" />
               <FieldDescription>Separate tags with commas. A customer with any one of them can use the code.</FieldDescription>
+            </Field>
+          ) : null}
+          {audience.type === "segment" ? (
+            <Field>
+              <FieldLabel htmlFor="discount-audience-segment">Segment</FieldLabel>
+              <SimpleSelect
+                id="discount-audience-segment"
+                value={audience.segmentId || "none"}
+                onChange={(v) => set({ segmentId: v === "none" ? "" : v })}
+                options={[{ value: "none", label: "Choose a segment…" }, ...(segments.data?.items ?? []).map((s) => ({ value: s.id, label: s.name }))]}
+              />
+              <FieldDescription>Membership is checked when the customer orders. A segment can use saved products, so you can offer a code to everyone who saved one.</FieldDescription>
             </Field>
           ) : null}
           {audience.type === "customers" ? (

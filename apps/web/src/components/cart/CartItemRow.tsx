@@ -66,6 +66,24 @@ export function CartItemRow({ item, qty, offerAmount = 0, onUpdateQuantity, onRe
           {weight ? `${weight} × ` : ""}
           {money(item.unitPriceSnapshot)} × {shown}
         </p>
+        {onRemove ? (
+          <button
+            type="button"
+            disabled={updating}
+            className="bs-wish-link mt-0.5 text-xs text-muted-foreground underline"
+            onClick={() =>
+              void run(async () => {
+                const { setSaved } = await import("@/components/wishlist/store.ts");
+                await setSaved({ productId: item.product.id, variantId: item.variantId }, true);
+                await onRemove(item.id);
+              }).catch(() => {
+                // The line stays in the cart when it cannot be saved.
+              })
+            }
+          >
+            Move to wishlist
+          </button>
+        ) : null}
         {item.variant.preorderEnabled && (
           <p className="mt-0.5 text-[11px] text-amber-800 dark:text-amber-300">
             Pre-order ·{" "}

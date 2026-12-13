@@ -1,3 +1,4 @@
+import { useAccess } from "../../../lib/use-can.ts";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -90,6 +91,7 @@ export function DomainsSettingsPage() {
 
   const addDomain = useMutation(orpc.admin.domains.add.mutationOptions());
   const verifyDomain = useMutation(orpc.admin.domains.verify.mutationOptions());
+  const { isOwnerOrAdmin } = useAccess();
   const setPrimary = useMutation(orpc.admin.domains.setPrimary.mutationOptions());
   const removeDomain = useMutation(orpc.admin.domains.remove.mutationOptions());
 
@@ -396,7 +398,7 @@ export function DomainsSettingsPage() {
                         {isVerifying ? "Checking…" : "Check status"}
                       </Button>
                     )}
-                    {!d.isPrimary && (
+                    {!d.isPrimary && isOwnerOrAdmin && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -407,6 +409,7 @@ export function DomainsSettingsPage() {
                         Make primary
                       </Button>
                     )}
+                    {isOwnerOrAdmin ? (
                     <Button
                       size="sm"
                       variant="outline"
@@ -416,6 +419,7 @@ export function DomainsSettingsPage() {
                       <Trash2 className="size-3.5" aria-hidden />
                       <span className="sr-only">Remove {d.hostname}</span>
                     </Button>
+                    ) : null}
                   </div>
                 </div>
 
