@@ -64,7 +64,9 @@ export const StoreRuleEvent = z.object({
 export const ActivityItem = z.object({ id: z.string(), action: z.string(), target: z.string(), actorId: z.string().nullable(), createdAt: z.string() });
 
 /** Phone push alerts (ADR-063). `publicKey` is null until the platform has push keys. */
-export const PushConfig = z.object({ publicKey: z.string().nullable(), eligible: z.boolean() });
+/** `appPush` says whether the platform can send to the Android app (ADR-064). */
+export const PushConfig = z.object({ publicKey: z.string().nullable(), eligible: z.boolean(), appPush: z.boolean() });
+export const AppPushInput = z.object({ token: z.string().regex(/^[A-Za-z0-9_:-]{20,500}$/) });
 export const PushSubscriptionInput = z.object({
   endpoint: z.string().url().max(1000),
   p256dh: z.string().min(1).max(200),
@@ -86,6 +88,7 @@ export const storeNotificationsContract = {
   activity: oc.route({ method: "GET", path: "/admin/notifications/activity" }).output(z.array(ActivityItem)),
   pushConfig: oc.route({ method: "GET", path: "/admin/notifications/push" }).output(PushConfig),
   pushSubscribe: oc.route({ method: "POST", path: "/admin/notifications/push/subscribe" }).input(PushSubscriptionInput).output(z.object({ ok: z.literal(true) })),
+  pushRegisterApp: oc.route({ method: "POST", path: "/admin/notifications/push/app" }).input(AppPushInput).output(z.object({ ok: z.literal(true) })),
   pushUnsubscribe: oc.route({ method: "POST", path: "/admin/notifications/push/unsubscribe" }).input(z.object({ endpoint: z.string().max(1000) })).output(z.object({ ok: z.literal(true) })),
   pushTest: oc.route({ method: "POST", path: "/admin/notifications/push/test" }).output(z.object({ ok: z.literal(true) })),
 };

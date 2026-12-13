@@ -1,6 +1,6 @@
 # Merchant mobile app: plan
 
-Status: phase 1 live (#409), 2026-12-12; push waits for the keys below. Decision record: ADR-063.
+Status: phase 1 live (#409, #410). Push verified on an Android phone 2026-12-13 (test and storefront order alert). Decision records: ADR-063, ADR-064 (Android test app, `apps/mobile/README.md`).
 
 The admin, installed on a phone, covering the essentials. POS is parked by the owner (2026-12-12): it needs tablet and desktop layouts too, and gets its own plan.
 
@@ -10,7 +10,7 @@ The admin, installed on a phone, covering the essentials. POS is parked by the o
 - Push alerts for store events, turned on per device from Home or My account, Notifications.
 
 ## Before it works in production (owner)
-Not done as of 2026-12-12 (the first live test sent nothing for this reason). Until then the alerts card says phone alerts are not switched on.
+Done 2026-12-13: the keys are on web and worker. They are needed on both; with them on web only, the worker log says `notification.push_test processed` with `"sent": 0`.
 
 1. Generate one VAPID key pair: `pnpm --filter @bs/domain exec web-push generate-vapid-keys`.
 2. Set `PUSH_VAPID_PUBLIC_KEY` and `PUSH_VAPID_PRIVATE_KEY` on **web and worker** in Coolify. Never change them later: every device would have to turn alerts on again.

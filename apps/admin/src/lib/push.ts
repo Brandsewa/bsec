@@ -1,9 +1,11 @@
+import { disableNativePush, isNativeApp, syncNativePush } from "./native.ts";
 import { client } from "./orpc.ts";
 
 /** Browser side of push alerts and "Add to Home Screen" (ADR-063). Everything is feature-detected. */
 
 export function registerServiceWorker(): void {
-  if (!("serviceWorker" in navigator)) return;
+  // The Android app has its own alerts and offline page, and a service worker would get in the way of its bridge.
+  if (isNativeApp() || !("serviceWorker" in navigator)) return;
   window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => undefined));
 }
 
@@ -82,6 +84,7 @@ export async function enablePush(publicKey: string): Promise<"on" | "denied"> {
 }
 
 export async function disablePush(): Promise<void> {
+  if (isNativeApp()) return disableNativePush();
   const subscription = await currentSubscription();
   if (!subscription) return;
   // Unsubscribing first stops alerts even if the server cannot be reached; it prunes the dead address on its next send.
@@ -91,6 +94,7 @@ export async function disablePush(): Promise<void> {
 
 /** Re-registers a device that already opted in, for example after "sign out other devices" removed it on the server. */
 export async function syncPush(): Promise<void> {
+  if (isNativeApp()) return syncNativePush();
   if (!pushSupported() || Notification.permission !== "granted") return;
   const subscription = await currentSubscription();
   if (subscription) await save(subscription);

@@ -85,6 +85,7 @@ import {
   listStoreActivity,
   getPushConfig,
   savePushSubscription,
+  saveAppPushDevice,
   removePushSubscription,
   requestTestPush,
   updateNotificationSettings,
@@ -2553,6 +2554,9 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await getPushConfig(rt, ctx);
       case "notifications.pushSubscribe":
         await savePushSubscription(rt, ctx, { endpoint: "https://fcm.googleapis.com/fcm/send/iso", p256dh: "p", auth: "a" });
+        return { ok: true };
+      case "notifications.pushRegisterApp":
+        await saveAppPushDevice(rt, ctx, { token: "iso-app-token-0123456789" });
         return { ok: true };
       case "notifications.pushUnsubscribe":
         await removePushSubscription(rt, ctx, "https://fcm.googleapis.com/fcm/send/iso");

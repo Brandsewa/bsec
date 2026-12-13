@@ -9,6 +9,7 @@ import { ROUTE_PENDING_MIN_MS, ROUTE_PENDING_MS, ThemeProvider, loadPlatformBran
 import { routeTree } from "./routeTree.gen.ts";
 import { isUnauthorized } from "./lib/auth.ts";
 import { apiBase } from "./lib/config.ts";
+import { openTappedAlerts } from "./lib/native.ts";
 import { registerServiceWorker } from "./lib/push.ts";
 import "./index.css";
 
@@ -16,6 +17,7 @@ import "./index.css";
 void loadPlatformBrand(`${apiBase()}/api/brand`);
 
 registerServiceWorker();
+openTappedAlerts();
 
 const sentryDsn = import.meta.env.VITE_SENTRY_DSN;
 if (sentryDsn) {

@@ -11,7 +11,7 @@ vi.hoisted(() => {
 const { PhoneAlertsCard } = await import("../src/components/mobile/phone-alerts-card.tsx");
 const { orpc } = await import("../src/lib/orpc.ts");
 
-function render(config: { publicKey: string | null; eligible: boolean }) {
+function render(config: { publicKey: string | null; eligible: boolean; appPush: boolean }) {
   const client = new QueryClient();
   client.setQueryData(orpc.admin.notifications.pushConfig.queryOptions().queryKey, config);
   return renderToString(React.createElement(QueryClientProvider, { client }, React.createElement(PhoneAlertsCard, {})));
@@ -19,10 +19,10 @@ function render(config: { publicKey: string | null; eligible: boolean }) {
 
 describe("phone alerts card", () => {
   it("says so when the platform has no push keys, instead of disappearing", () => {
-    expect(render({ publicKey: null, eligible: true })).toContain("not switched on for this platform");
+    expect(render({ publicKey: null, eligible: true, appPush: false })).toContain("not switched on for this platform");
   });
 
   it("stays hidden for a role that receives no store alerts", () => {
-    expect(render({ publicKey: null, eligible: false })).toBe("");
+    expect(render({ publicKey: null, eligible: false, appPush: false })).toBe("");
   });
 });

@@ -115,6 +115,8 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
     // pages read it from the platform root host, which the gate would otherwise answer "Store Not Found".
     pathname === "/api/brand" ||
     pathname.startsWith("/api/brand/") ||
+    // The admin sign-in page asks the platform root host whether to offer "Continue with Google".
+    pathname === "/api/public/google-signin" ||
     // The checkout bot-check frame (audit A3-04): served from the platform host for stores on their own domain, about no store.
     pathname === "/challenge-frame"
   ) {
