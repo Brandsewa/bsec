@@ -21,6 +21,8 @@ Internal only. A test app for the owner; not offered to merchants.
 - Env `FCM_SERVICE_ACCOUNT` (web and worker). CI workflow `android.yml` builds a debug APK.
 - Dependencies: `@capacitor/core`, `android`, `cli` 9.2.0 and `push-notifications` 9.0.2; in Android, `androidx.credentials`
   1.6.0 and `googleid` 1.2.1.
+- Fix: the admin sign-in page never offered Google in production, because the storefront gate answered
+  `/api/public/google-signin` on the root host with "Store Not Found" (`apps/web/src/middleware.ts`).
 - Also corrects the now-stale push key notes from #409 and #410.
 
 ## Decisions and trade-offs

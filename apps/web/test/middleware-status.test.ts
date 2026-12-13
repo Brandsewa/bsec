@@ -69,6 +69,8 @@ describe("Storefront Status Middleware (PLAN §8.2, §8.3 & M3 Status Pipeline)"
       ["GET", "https://platform-root.test/api/brand"],
       ["GET", "https://platform-root.test/api/brand/og"],
       ["GET", "https://platform-root.test/api/brand/manifest"],
+      // Without this the admin sign-in page never offers Google.
+      ["GET", "https://platform-root.test/api/public/google-signin"],
     ];
     for (const [method, url] of cases) {
       const res = await middleware(new NextRequest(url, { method, headers: { host: "platform-root.test" } }));
