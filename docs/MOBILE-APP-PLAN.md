@@ -1,5 +1,7 @@
 # Merchant mobile app: plan
 
+What is built and how to change it: [`MOBILE-APP.md`](MOBILE-APP.md). A native iPhone app is parked (owner, 2026-12-13).
+
 Status: phase 1 live (#409, #410). Push verified on an Android phone 2026-12-13 (test and storefront order alert). Decision records: ADR-063, ADR-064 (Android test app, `apps/mobile/README.md`).
 
 The admin, installed on a phone, covering the essentials. POS is parked by the owner (2026-12-12): it needs tablet and desktop layouts too, and gets its own plan.
