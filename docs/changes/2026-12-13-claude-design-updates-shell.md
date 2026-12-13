@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Agent:** claude
-- **Branch:** `feat/design-updates-shell` (not merged yet)
+- **Branch:** `feat/design-updates-shell` (merged in #420, 98524bd9)
 - **Area:** admin, web, ui
 - **Type:** feature, fix
 - **Supersedes:** none
@@ -37,6 +37,9 @@ The admin sidebar has a new dark look with clearer menu arrows, and your own sid
 - [x] ADR not needed
 - [x] `DEPLOYMENT.md` not needed
 - [x] `progress.md` (in-flight)
+
+## After deploy
+- Deploy job passed; the live `/api/public/login-panel` returns the saved text. `/get-started` checked live: the published website theme (`.mk.mk.mk h2`) outranked the card heading size, fixed in `fix/get-started-heading`.
 
 ## Follow-ups and open questions
 - `oauth.authorize` (AI app consent) still uses the light shared auth card.

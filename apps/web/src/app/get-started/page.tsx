@@ -30,7 +30,7 @@ const CSS = `
 .mk ol.gs-steps{display:flex;gap:.5rem;padding:0;margin:1.75rem 0 0;font-size:.75rem}
 .gs-steps li{flex:1;padding-top:.5rem;border-top:3px solid color-mix(in srgb,currentColor 15%,transparent);opacity:.6}
 .gs-steps li.on{border-color:currentColor;opacity:1;font-weight:600}
-.mk h2.gs-h{font-size:1.5rem;font-weight:650;letter-spacing:-.02em;margin:0 0 .5rem;line-height:1.2}
+.mk.mk.mk h2.gs-h{font-size:1.5rem;font-weight:650;letter-spacing:-.02em;margin:0 0 .5rem;line-height:1.2}
 .gs-form{display:grid;gap:1.25rem}
 .gs-form>div>.bm-label,.gs-form>fieldset>legend{margin-bottom:.6rem;display:block}
 .gs-form .bm-dim.text-xs{margin-top:.5rem}
