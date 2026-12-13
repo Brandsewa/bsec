@@ -3,7 +3,7 @@
 - **Date:** 2026-12-13
 - **Agent:** claude
 - **Branch:** `fix/b2b-trade-cart-offers` (not merged yet)
-- **Area:** domain, web
+- **Area:** domain, web, docs
 - **Type:** fix
 - **Supersedes:** none
 
@@ -14,6 +14,7 @@ Found on the demo store: a retail "free items" offer added its free units to a t
 Trade buyers' carts no longer pick up free items from your retail offers, which could have been charged on their purchase order. Shoppers and trade buyers can attach photos to returns and claims again.
 
 ## What changed
+- Owner decision: digital products are outside B2B. A trade buyer sees their retail price (with coupons and Buy it now), and buys them at normal checkout; `/cart` lists them apart from the purchase order, and sending the order leaves them in the cart.
 - The storefront security policy blocked the browser's direct upload to the private photo bucket, so claim photos (and ordinary return photos) failed with "Failed to fetch". `connect-src` now includes the storage endpoint the upload links are signed for (`middleware.ts`, `lib/csp.ts`, test in `test/csp.test.ts`). The bucket must also allow the store's origin in its CORS rules; that is not checked yet.
 - `TenantContext.tradeBuyer`, set by the cart routes; `syncAutoFreeLines` plans nothing for them.
 - `priceCartForTrade` subtracts any stored free units.
@@ -27,5 +28,4 @@ Trade buyers' carts no longer pick up free items from your retail offers, which 
 Not needed: no structure, route or table change.
 
 ## Follow-ups and open questions
-- A digital product still shows a trade price although a trade buyer cannot order it (purchase orders exclude digital goods, and checkout refuses them). Owner decision needed.
 - The mini cart's button still reads "Proceed to Checkout" for a trade buyer; it lands on the purchase order.

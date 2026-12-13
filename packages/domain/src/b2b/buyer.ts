@@ -102,10 +102,21 @@ export async function priceCartForTrade(rt: Runtime, tenantId: string, buyer: Bu
       ? await tx.select(VARIANT_COLUMNS).from(schema.variants).innerJoin(schema.products, productJoin()).where(and(sellableVariantWhere(tenantId, undefined), inArray(schema.variants.id, ids)))
       : [];
     const book = await loadPriceBook(tx, tenantId, buyer.company.priceListId, ids);
+    const digital = new Set(
+      ids.length
+        ? (await tx.select({ id: schema.variants.id }).from(schema.variants).innerJoin(schema.products, productJoin()).where(and(eq(schema.variants.tenantId, tenantId), inArray(schema.variants.id, ids), eq(schema.products.kind, "digital")))).map((r) => r.id)
+        : [],
+    );
+    const digitalItemIds: string[] = [];
     const problems: Record<string, string> = {};
     const schemes: Record<string, string> = {};
     const own = cart.items.map((i) => ({ ...i, quantity: i.quantity - (i.autoFreeQty ?? 0) })).filter((i) => i.quantity > 0);
     const items = own.map((item) => {
+      // Digital goods are bought at normal checkout at their retail price.
+      if (digital.has(item.variantId)) {
+        digitalItemIds.push(item.id);
+        return item;
+      }
       const row = rows.find((r) => r.variantId === item.variantId);
       const price = row ? book.price(item.variantId, Number(row.basePrice), item.quantity) : null;
       if (!row || !price || price.hidden || (row.priceOnRequest && !price.hasFixedPrice)) {
@@ -119,7 +130,7 @@ export async function priceCartForTrade(rt: Runtime, tenantId: string, buyer: Bu
       return { ...item, autoFreeQty: 0, unitPriceSnapshot: price.unitPrice, lineTotal: price.unitPrice * item.quantity, variant: { ...item.variant, price: price.unitPrice } };
     });
     const priced: StorefrontCart = { ...cart, items, itemCount: items.reduce((a, i) => a + i.quantity, 0), subtotal: items.reduce((a, i) => a + i.lineTotal, 0), discount: null, discounts: [], availableOffers: [], discountNudge: null, discountRejections: [], discountNotice: null };
-    return { cart: priced, problems, schemes };
+    return { cart: priced, problems, schemes, digitalItemIds };
   });
 }
 

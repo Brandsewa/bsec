@@ -19,8 +19,40 @@ export interface TradeCartLine {
   scheme: string | null;
 }
 
+export interface DigitalCartLine {
+  id: string;
+  name: string;
+  slug: string;
+  quantity: number;
+  lineTotal: number;
+}
+
+/** Digital products are not trade goods: they are paid for at normal checkout, at the store's price. */
+function DigitalSection({ digital, alone, busy, onRemove }: { digital: DigitalCartLine[]; alone: boolean; busy: boolean; onRemove: (id: string) => void }) {
+  if (digital.length === 0) return null;
+  return (
+    <section className={`${cardClass} space-y-3`} aria-labelledby="digital-products">
+      <h2 id="digital-products" className="text-base font-semibold">Digital products</h2>
+      <ul className="space-y-1 text-sm">
+        {digital.map((d) => (
+          <li key={d.id} className="flex flex-wrap items-center justify-between gap-3">
+            <Link href={`/products/${d.slug}`} className="min-w-0 flex-1 underline-offset-2 hover:underline">{d.quantity} × {d.name}</Link>
+            <span className="font-semibold tabular-nums">{inr(d.lineTotal)}</span>
+            <button type="button" className="underline" disabled={busy} onClick={() => onRemove(d.id)}>Remove</button>
+          </li>
+        ))}
+      </ul>
+      {alone ? (
+        <Link href="/checkout" className={`${buttonClass} inline-block`}>Checkout</Link>
+      ) : (
+        <p className="text-sm text-[var(--muted-foreground)]">These are paid at normal checkout. Send your purchase order first; they stay in your cart.</p>
+      )}
+    </section>
+  );
+}
+
 /** A trade buyer's cart: the same items added from the store's pages, at their prices, sent as a purchase order. */
-export function TradeCartView({ lines, subtotal, needsAddress }: { lines: TradeCartLine[]; subtotal: number; needsAddress: boolean }) {
+export function TradeCartView({ lines, digital, subtotal, needsAddress }: { lines: TradeCartLine[]; digital: DigitalCartLine[]; subtotal: number; needsAddress: boolean }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   useUserInvalidAria(formRef);
@@ -67,6 +99,16 @@ export function TradeCartView({ lines, subtotal, needsAddress }: { lines: TradeC
       setError(err instanceof Error ? err.message : "Something went wrong");
       setBusy(false);
     }
+  }
+
+  if (lines.length === 0 && digital.length > 0) {
+    return (
+      <div className="bs-site-w mx-auto space-y-4 px-4 py-8">
+        <h1 className="text-2xl font-semibold">Your cart</h1>
+        <DigitalSection digital={digital} alone busy={busy} onRemove={(id) => void change(id, 0)} />
+        {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      </div>
+    );
   }
 
   if (lines.length === 0) {
@@ -123,6 +165,7 @@ export function TradeCartView({ lines, subtotal, needsAddress }: { lines: TradeC
         <button type="submit" className={buttonClass} disabled={busy}>{busy ? "Please wait..." : "Submit purchase order"}</button>
         <p className="text-xs text-[var(--muted-foreground)]">No payment now. The seller sends you a sales order to check and accept.</p>
       </section>
+      <DigitalSection digital={digital} alone={false} busy={busy} onRemove={(id) => void change(id, 0)} />
     </form>
   );
 }
