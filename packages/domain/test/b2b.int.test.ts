@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { primaryCategory } from "./helpers/primary-category.ts";
 import { schema, withTenant } from "@bs/db";
@@ -349,7 +349,16 @@ describe("B2B order journeys", () => {
     ).rejects.toThrow(/trade order/);
     expect(view.money.dueNow).toBe(76_000);
     const item = view.claimable[0]!;
-    await raiseB2bClaim(web, a.ctx.tenantId, a.buyer, { id: created.id, type: "damaged", note: "One box crushed", lines: [{ orderItemId: item.orderItemId, quantity: 1, amount: 5_000 }] });
+    // Photos uploaded for this order: two, because one and several are read differently by a naive query.
+    const photoIds = [crypto.randomUUID(), crypto.randomUUID()];
+    await withTenant(web._db.db, a.ctx.tenantId, (tx) =>
+      tx.insert(schema.media).values(photoIds.map((id) => ({ id, tenantId: a.ctx.tenantId, storageKey: `tenants/${a.ctx.tenantId}/returns/${orderId}/${id}.png`, mime: "image/png", bytes: 10, folder: "returns" }))),
+    );
+    await raiseB2bClaim(web, a.ctx.tenantId, a.buyer, { id: created.id, type: "damaged", note: "One box crushed", lines: [{ orderItemId: item.orderItemId, quantity: 1, amount: 5_000 }], photos: photoIds });
+    // Signing a link needs a private bucket and keys; nothing is sent anywhere.
+    for (const [k, v] of Object.entries({ R2_PRIVATE_BUCKET_NAME: "private-test", R2_ACCOUNT_ID: "acct", R2_ACCESS_KEY_ID: "key", R2_SECRET_ACCESS_KEY: "secret" })) vi.stubEnv(k, v);
+    expect((await getB2bOrder(web, a.ctx, { id: created.id })).claims[0]!.photos).toHaveLength(2);
+    vi.unstubAllEnvs();
     await expect(raiseB2bClaim(web, a.ctx.tenantId, a.buyer, { id: created.id, type: "damaged", note: "again", lines: [{ orderItemId: item.orderItemId, quantity: 1, amount: 5_000 }] })).rejects.toThrow(/already/);
 
     const buyerView = await getBuyerB2bOrder(web, a.ctx.tenantId, a.buyer, created.id);

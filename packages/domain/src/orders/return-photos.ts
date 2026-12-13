@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, sql, inArray } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import type { TenantContext } from "../context.ts";
@@ -375,7 +375,7 @@ export async function getReturnPhotoUrls(
   const mediaRows = await db
     .select({ id: schema.media.id, storageKey: schema.media.storageKey })
     .from(schema.media)
-    .where(and(eq(schema.media.tenantId, tenantId), sql`${schema.media.id} = ANY(${photoIds}::uuid[])`));
+    .where(and(eq(schema.media.tenantId, tenantId), inArray(schema.media.id, photoIds)));
 
   const out: Array<{ id: string; url: string; filename: string }> = [];
   for (const m of mediaRows) {
