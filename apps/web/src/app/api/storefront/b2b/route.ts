@@ -1,7 +1,12 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   CLAIM_TYPES,
+  clearCart,
+  finishClaimPhoto,
+  readOrderList,
+  startClaimPhoto,
   confirmB2bOnlinePayment,
   confirmSalesOrder,
   getB2bBuyer,
@@ -13,6 +18,7 @@ import {
   submitPurchaseOrder,
 } from "@bs/domain";
 import { customerApi, errorResponse } from "@/server/customer-session.ts";
+import { CART_COOKIE_NAME } from "@/app/api/storefront/cart/route.ts";
 import { server } from "@/server/runtime.ts";
 
 const id = z.string().uuid();
@@ -26,10 +32,14 @@ const Body = z.discriminatedUnion("action", [
     lines: z.array(z.object({ variantId: id, quantity: z.number().int().min(1).max(100_000) })).min(1).max(200),
     poNumber: text(60).optional(),
     note: text(2000).optional(),
+    fromCart: z.boolean().optional(),
     shippingAddress: z
       .object({ fullName: text(120), phone: text(20), addressLine1: text(200), addressLine2: text(200).optional(), city: text(100), state: text(100), pincode: text(12), country: text(60).optional() })
       .optional(),
   }),
+  z.object({ action: z.literal("list"), text: z.string().min(1).max(20_000) }),
+  z.object({ action: z.literal("photo"), id, filename: text(255).min(1), mime: text(100).min(1), bytes: z.number().int().min(1).max(5 * 1024 * 1024) }),
+  z.object({ action: z.literal("photoDone"), id, mediaId: id, storageKey: z.string().min(1).max(500) }),
   z.object({ action: z.literal("confirm"), id, version: z.number().int().positive() }),
   z.object({ action: z.literal("reply"), id, reply: z.enum(["change", "decline"]), note: text(2000).min(1) }),
   z.object({ action: z.literal("bank"), ...payment, reference: text(100).min(4) }),
@@ -41,6 +51,7 @@ const Body = z.discriminatedUnion("action", [
     type: z.enum(CLAIM_TYPES),
     note: text(2000).min(1),
     lines: z.array(z.object({ orderItemId: id, quantity: z.number().int().positive(), amount })).min(1).max(200),
+    photos: z.array(id).max(5).optional(),
   }),
 ]);
 
@@ -58,8 +69,22 @@ export async function POST(req: Request) {
     if (!buyer) return NextResponse.json({ error: "Trade ordering is not available for this account" }, { status: 403 });
     const input = parsed.data;
     switch (input.action) {
-      case "submit":
-        return NextResponse.json(await submitPurchaseOrder(rt, tenantId, buyer, input));
+      case "submit": {
+        const order = await submitPurchaseOrder(rt, tenantId, buyer, input);
+        const token = input.fromCart ? (await cookies()).get(CART_COOKIE_NAME)?.value : undefined;
+        if (!token) return NextResponse.json(order);
+        // The order exists now: a cart that fails to empty must not make the buyer send it twice.
+        await clearCart(rt, { tenantId, storeStatus: "live", actor: { type: "system" }, roles: [], permissions: [], requestId: crypto.randomUUID() }, token).catch(() => undefined);
+        const response = NextResponse.json(order);
+        response.cookies.set({ name: "bs_cart_count", value: "0", path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production" });
+        return response;
+      }
+      case "list":
+        return NextResponse.json(await readOrderList(rt, tenantId, buyer, input.text));
+      case "photo":
+        return NextResponse.json(await startClaimPhoto(rt, tenantId, buyer, input));
+      case "photoDone":
+        return NextResponse.json(await finishClaimPhoto(rt, tenantId, buyer, input));
       case "confirm":
         await confirmSalesOrder(rt, tenantId, buyer, input);
         break;

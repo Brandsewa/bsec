@@ -946,6 +946,34 @@
       "when": 1797432000000,
       "tag": "0140_push_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1797518400000,
+      "tag": "0141_b2b_credit",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1797604800000,
+      "tag": "0142_b2b_margin",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1797691200000,
+      "tag": "0143_b2b_claim_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1797777600000,
+      "tag": "0144_b2b_schemes",
+      "breakpoints": true
     }
   ]
 }

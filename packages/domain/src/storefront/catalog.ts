@@ -6,7 +6,8 @@ import type { TenantContext } from "../context.ts";
 import { isFeatureEnabled } from "../features.ts";
 import { publicMediaUrl } from "../media/storage.ts";
 import type { RichDescriptionValue } from "../rich-description.ts";
-import { getScopedMarketId, getScopedPriceRegion, withMarketScope } from "../markets/scope.ts";
+import { loadPriceBook } from "../b2b/pricing.ts";
+import { getScopedMarketId, getScopedPriceList, getScopedPriceRegion, withMarketScope } from "../markets/scope.ts";
 import { loadStatePriceMap } from "../apps/state-pricing.ts";
 import { isNonBaseMarket, loadMarketPriceMap } from "../markets/lookup.ts";
 
@@ -430,8 +431,11 @@ export async function getStorefrontProduct(
     const scopedMarketId = await getScopedMarketId(tx);
     const marketPriced = await isNonBaseMarket(tx, ctx.tenantId, scopedMarketId);
     const marketPrices = marketPriced ? await loadMarketPriceMap(tx, ctx.tenantId, scopedMarketId, variantRows.map((v) => v.id)) : new Map<string, { price: number; compareAtPrice: number | null }>();
-    const sellableRows = marketPriced ? variantRows.filter((v) => marketPrices.has(v.id)) : variantRows;
-    if (marketPriced && sellableRows.length === 0) return null;
+    const priceList = marketPriced ? null : await getScopedPriceList(tx);
+    const tradeBook = priceList ? await loadPriceBook(tx, ctx.tenantId, priceList, variantRows.map((v) => v.id)) : null;
+    const trade = (v: (typeof variantRows)[number]) => tradeBook?.price(v.id, Number(v.price), 1) ?? null;
+    const sellableRows = marketPriced ? variantRows.filter((v) => marketPrices.has(v.id)) : variantRows.filter((v) => !trade(v)?.hidden);
+    if ((marketPriced || tradeBook) && variantRows.length > 0 && sellableRows.length === 0) return null;
     // State Pricing app (ADR-044): the region is only set for stores where the app is active; base market only.
     const priceRegion = marketPriced ? null : await getScopedPriceRegion(tx);
     const statePrices = priceRegion ? await loadStatePriceMap(tx, ctx.tenantId, priceRegion, sellableRows.map((v) => v.id)) : new Map<string, { price: number; compareAtPrice: number | null }>();
@@ -447,8 +451,10 @@ export async function getStorefrontProduct(
         barcode: v.barcode,
         title: v.title,
         optionValues: v.optionValues as Record<string, string> | null,
-        price: marketPriced ? (marketPrices.get(v.id)?.price ?? Number(v.price)) : (statePrices.get(v.id)?.price ?? Number(v.price)),
-        compareAtPrice: marketPriced
+        price: marketPriced ? (marketPrices.get(v.id)?.price ?? Number(v.price)) : (trade(v)?.unitPrice ?? statePrices.get(v.id)?.price ?? Number(v.price)),
+        compareAtPrice: tradeBook
+          ? undefined
+          : marketPriced
           ? (marketPrices.get(v.id)?.compareAtPrice ?? undefined)
           : statePrices.has(v.id)
             ? (statePrices.get(v.id)?.compareAtPrice ?? undefined)
@@ -1646,8 +1652,12 @@ export async function buildProductSummaries(
   // State Pricing app (ADR-044): cards show the same state price as the product page; base market only.
   const priceRegion = summaryMarketPriced ? null : await getScopedPriceRegion(tx);
   const statePrices = priceRegion ? await loadStatePriceMap(tx, tenantIdOf(products), priceRegion, variantRows.map((v) => v.id)) : new Map<string, { price: number; compareAtPrice: number | null }>();
-  /** A variant's price outside another market: the state's price when it has one (with that row's compare-at), else its own. */
+  const summaryPriceList = summaryMarketPriced ? null : await getScopedPriceList(tx);
+  const tradeBook = summaryPriceList ? await loadPriceBook(tx, tenantIdOf(products), summaryPriceList, variantRows.map((v) => v.id)) : null;
+  /** A variant's price outside another market: the trade buyer's, else the state's (with that row's compare-at), else its own. */
   const regionalPrice = (v: (typeof variantRows)[number]): { price: number; compareAt: number | undefined } => {
+    const own = tradeBook?.price(v.id, Number(v.price), 1);
+    if (own) return { price: own.unitPrice, compareAt: undefined };
     const state = statePrices.get(v.id);
     if (state) return { price: state.price, compareAt: state.compareAtPrice ?? undefined };
     return { price: Number(v.price), compareAt: v.compareAtPrice ? Number(v.compareAtPrice) : undefined };
@@ -1656,6 +1666,7 @@ export async function buildProductSummaries(
   for (const v of variantRows) {
     const pId = v.productId;
     if (summaryMarketPriced && !summaryPrices.has(v.id)) continue;
+    if (tradeBook?.price(v.id, Number(v.price), 1).hidden) continue;
     const own = regionalPrice(v);
     const price = summaryMarketPriced ? (summaryPrices.get(v.id)?.price ?? Number(v.price)) : own.price;
     const compareAt = summaryMarketPriced ? (summaryPrices.get(v.id)?.compareAtPrice ?? undefined) : own.compareAt;

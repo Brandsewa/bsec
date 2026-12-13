@@ -82,6 +82,8 @@ export interface TenantContext {
   marketId?: string | null | undefined;
   /** State Pricing app (ADR-044): the Indian state the shopper is priced for. Set only when the app is active; absent = default prices. */
   priceRegion?: string | null | undefined;
+  /** B2B (ADR-062): the price list of the signed-in trade buyer. Base market only; absent = retail prices. */
+  tradePriceList?: string | null | undefined;
 }
 
 /** The store's owner or an admin. Platform support never counts. */

@@ -68,14 +68,15 @@ function ListRule({ list, lists }: { list: B2bPriceListItems["list"]; lists: B2b
   const queryClient = useQueryClient();
   const [name, setName] = useState(list.name);
   const [base, setBase] = useState(list.basePriceListId ?? NONE);
-  const [direction, setDirection] = useState(list.adjustmentBps > 0 ? "up" : "down");
+  const [direction, setDirection] = useState(list.method === "margin_mrp" ? "margin" : list.adjustmentBps > 0 ? "up" : "down");
+  const margin = direction === "margin";
   const [percent, setPercent] = useState(String(Math.abs(list.adjustmentBps) / 100));
   const save = useMutation({
     mutationFn: () => {
       const value = Number(percent || 0);
       if (!Number.isFinite(value) || value < 0) throw new Error("Enter the percentage as a number");
-      const bps = Math.round(value * 100) * (direction === "down" ? -1 : 1);
-      return client.admin.b2b.priceLists.save({ id: list.id, name, basePriceListId: base === NONE ? null : base, adjustmentBps: bps });
+      const bps = Math.round(value * 100) * (direction === "up" ? 1 : -1);
+      return client.admin.b2b.priceLists.save({ id: list.id, name, basePriceListId: margin || base === NONE ? null : base, adjustmentBps: bps, method: margin ? "margin_mrp" : "percent" });
     },
     onSuccess: () => {
       toast.success("Price list saved");
@@ -85,7 +86,7 @@ function ListRule({ list, lists }: { list: B2bPriceListItems["list"]; lists: B2b
   });
 
   return (
-    <SectionCard title="List rule" description="Applies to every product without its own price below.">
+    <SectionCard title="List rule" description={margin ? "MRP is the product's compare-at price; a product without one is taken to sell at MRP. Applies where no price is set below." : "Applies to every product without its own price below."}>
       <form
         className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_10rem_8rem_auto]"
         onSubmit={(e) => {
@@ -96,11 +97,15 @@ function ListRule({ list, lists }: { list: B2bPriceListItems["list"]; lists: B2b
         <LabeledInput label="Name" required value={name} onChange={setName} />
         <Field>
           <FieldLabel htmlFor="list-base">Based on</FieldLabel>
-          <SimpleSelect id="list-base" value={base} onChange={setBase} options={[{ value: NONE, label: "Product prices" }, ...lists.filter((l) => l.id !== list.id).map((l) => ({ value: l.id, label: l.name }))]} />
+          {margin ? (
+            <p id="list-base" className="py-2 text-sm text-muted-foreground">MRP (compare-at price)</p>
+          ) : (
+            <SimpleSelect id="list-base" value={base} onChange={setBase} options={[{ value: NONE, label: "Product prices" }, ...lists.filter((l) => l.id !== list.id).map((l) => ({ value: l.id, label: l.name }))]} />
+          )}
         </Field>
         <Field>
           <FieldLabel htmlFor="list-direction">Price is</FieldLabel>
-          <SimpleSelect id="list-direction" value={direction} onChange={setDirection} options={[{ value: "down", label: "Lower by" }, { value: "up", label: "Higher by" }]} />
+          <SimpleSelect id="list-direction" value={direction} onChange={setDirection} options={[{ value: "down", label: "Lower by" }, { value: "up", label: "Higher by" }, { value: "margin", label: "Margin off MRP" }]} />
         </Field>
         <LabeledInput label="Percent" inputMode="decimal" value={percent} onChange={setPercent} />
         {can("products.write") ? <Button type="submit" className="self-end" disabled={save.isPending}>Save rule</Button> : null}
@@ -197,6 +202,7 @@ interface Draft {
   step: string;
   hidden: boolean;
   slabs: string;
+  scheme: string;
 }
 
 const draftOf = (i: B2bPriceListItems["items"][number]): Draft => ({
@@ -205,6 +211,7 @@ const draftOf = (i: B2bPriceListItems["items"][number]): Draft => ({
   step: String(i.step ?? ""),
   hidden: i.hidden,
   slabs: i.breaks.map((b) => `${b.minQty}:${b.unitPrice / 100}`).join(", "),
+  scheme: i.freeEvery ? `${i.freeEvery}+${i.freeQty}` : "",
 });
 
 /** "10:90, 50:85" to slabs; null when something does not read. */
@@ -236,7 +243,9 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
         const minQty = d.min.trim() ? toCount(d.min) : null;
         const step = d.step.trim() ? toCount(d.step) : null;
         if (!breaks || (d.fixed.trim() && fixedPrice === null) || (d.min.trim() && minQty === null) || (d.step.trim() && step === null)) throw new Error(`Check the numbers for ${name}`);
-        return { variantId, fixedPrice, minQty, step, hidden: d.hidden, breaks };
+        const scheme = /^(\d+)\s*\+\s*(\d+)$/.exec(d.scheme.trim());
+        if (d.scheme.trim() && !scheme) throw new Error(`Write the scheme for ${name} as 10+1`);
+        return { variantId, fixedPrice, minQty, step, hidden: d.hidden, breaks, freeEvery: scheme ? Number(scheme[1]) : null, freeQty: scheme ? Number(scheme[2]) : null };
       });
       return client.admin.b2b.priceLists.saveItems({ id, items: rows });
     },
@@ -260,6 +269,7 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
             <TableHead>Minimum</TableHead>
             <TableHead>Step</TableHead>
             <TableHead>Quantity slabs</TableHead>
+            <TableHead>Scheme (buy+free)</TableHead>
             <TableHead>Hide</TableHead>
           </TableRow>
         </TableHeader>
@@ -277,6 +287,7 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
                 <TableCell><Input aria-label={`Minimum quantity of ${name}`} inputMode="numeric" className="w-20" value={d.min} onChange={(e) => set({ min: e.target.value })} /></TableCell>
                 <TableCell><Input aria-label={`Quantity step of ${name}`} inputMode="numeric" className="w-20" value={d.step} onChange={(e) => set({ step: e.target.value })} /></TableCell>
                 <TableCell><Input aria-label={`Quantity slabs of ${name}`} className="w-40" value={d.slabs} onChange={(e) => set({ slabs: e.target.value })} /></TableCell>
+                <TableCell><Input aria-label={`Scheme of ${name}, for example 10+1`} className="w-20" placeholder="10+1" value={d.scheme} onChange={(e) => set({ scheme: e.target.value })} /></TableCell>
                 <TableCell><Checkbox aria-label={`Hide ${name} from this list`} checked={d.hidden} onCheckedChange={(v) => set({ hidden: v === true })} /></TableCell>
               </TableRow>
             );

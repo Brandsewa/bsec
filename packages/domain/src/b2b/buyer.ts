@@ -2,6 +2,7 @@ import { must } from "./common.ts";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
+import { assertPermission, type TenantContext } from "../context.ts";
 import { allocateSequenceNumber } from "../orders/sequences.ts";
 import { isRazorpayCheckoutReady } from "../payments/razorpay-checkout.ts";
 import { loadOrderInvoicePdfData } from "../orders/invoice-pdf.ts";
@@ -10,8 +11,10 @@ import { claimDeadline } from "./claims.ts";
 import { findBuyer, type B2bAddress, type Buyer } from "./companies.ts";
 import { loadPayments } from "./money.ts";
 import { assertInStock, placeB2bOrder } from "./place.ts";
+import type { StorefrontCart } from "../storefront/cart.ts";
 import { sellableVariantWhere, VARIANT_COLUMNS } from "./price-lists.ts";
-import { loadPriceBook, quantityProblem } from "./pricing.ts";
+import { assertCreditAllowed } from "./credit.ts";
+import { freeUnits, loadPriceBook, quantityProblem, schemeText } from "./pricing.ts";
 import { readB2bSettings } from "./settings.ts";
 import { buildOrderView, isExpired, orderRow } from "./views.ts";
 
@@ -42,9 +45,25 @@ export async function getB2bCatalog(rt: Runtime, tenantId: string, buyer: Buyer,
     const items = rows.flatMap((r) => {
       const price = book.price(r.variantId, Number(r.basePrice), 1);
       if (price.hidden || (r.priceOnRequest && !price.hasFixedPrice)) return [];
-      return [{ variantId: r.variantId, productTitle: r.productTitle, variantTitle: r.variantTitle, sku: r.sku, price: price.unitPrice, minQty: price.minQty, step: price.step, breaks: price.breaks }];
+      return [{ variantId: r.variantId, productTitle: r.productTitle, variantTitle: r.variantTitle, sku: r.sku, price: price.unitPrice, minQty: price.minQty, step: price.step, breaks: price.breaks, scheme: schemeText(price.scheme) }];
     });
     return { items, total: Number(count?.n ?? 0), page, pageSize };
+  });
+}
+
+/** What a company sees: each price and where it comes from, for staff to check before the buyer does. */
+export async function previewCompanyPrices(rt: Runtime, ctx: TenantContext, input: { id: string; q?: string | undefined; quantity?: number | undefined }) {
+  assertPermission(ctx, "customers.read");
+  const quantity = Math.max(1, Math.floor(input.quantity ?? 1) || 1);
+  return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
+    const [company] = await tx.select().from(schema.b2bCompanies).where(and(eq(schema.b2bCompanies.tenantId, ctx.tenantId), eq(schema.b2bCompanies.id, input.id))).limit(1);
+    if (!company) throw notFound("Company");
+    const rows = await tx.select(VARIANT_COLUMNS).from(schema.variants).innerJoin(schema.products, productJoin()).where(sellableVariantWhere(ctx.tenantId, input.q?.slice(0, 100))).orderBy(asc(schema.products.title), asc(schema.variants.title), asc(schema.variants.id)).limit(20);
+    const book = await loadPriceBook(tx, ctx.tenantId, company.priceListId, rows.map((r) => r.variantId));
+    return rows.map((r) => {
+      const price = book.price(r.variantId, Number(r.basePrice), quantity);
+      return { variantId: r.variantId, productTitle: r.productTitle, variantTitle: r.variantTitle, sku: r.sku, basePrice: Number(r.basePrice), unitPrice: price.unitPrice, source: price.source, sourceList: price.sourceList, minQty: price.minQty, step: price.step, hidden: price.hidden || (r.priceOnRequest && !price.hasFixedPrice) };
+    });
   });
 }
 
@@ -56,14 +75,50 @@ async function priceLines(tx: Tx, tenantId: string, buyer: Buyer, lines: CartInp
   if (new Set(ids).size !== ids.length) throw bad("The same item is listed twice");
   const rows = await tx.select(VARIANT_COLUMNS).from(schema.variants).innerJoin(schema.products, productJoin()).where(and(sellableVariantWhere(tenantId, undefined), inArray(schema.variants.id, ids)));
   const book = await loadPriceBook(tx, tenantId, buyer.company.priceListId, ids);
-  return lines.map((l) => {
+  const free: Array<(typeof rows)[number] & { quantity: number; unitPrice: number; priceReason: string | null }> = [];
+  const paid = lines.map((l) => {
     const row = rows.find((r) => r.variantId === l.variantId);
     if (!row) throw bad("One of the items is no longer available");
     const price = book.price(l.variantId, Number(row.basePrice), l.quantity);
     if (price.hidden || (row.priceOnRequest && !price.hasFixedPrice)) throw bad(`${row.productTitle} is not available to you`);
     const problem = quantityProblem(l.quantity, price);
     if (problem) throw bad(`${row.productTitle}: ${problem}`);
-    return { ...row, quantity: l.quantity, unitPrice: price.unitPrice };
+    // Scheme goods travel as their own line at no charge, so the paid line's price and GST stay as they are.
+    const extra = freeUnits(l.quantity, price.scheme);
+    if (extra > 0) free.push({ ...row, quantity: extra, unitPrice: 0, priceReason: `Free: ${schemeText(price.scheme)}` });
+    return { ...row, quantity: l.quantity, unitPrice: price.unitPrice, priceReason: null as string | null };
+  });
+  return [...paid, ...free];
+}
+
+/**
+ * The retail cart as a trade buyer sees it: their unit prices (quantity breaks included), no retail discounts, and why a
+ * line cannot be ordered. The cart itself keeps retail prices; a trade buyer never pays it through checkout.
+ */
+export async function priceCartForTrade(rt: Runtime, tenantId: string, buyer: Buyer, cart: StorefrontCart) {
+  return withTenant(dbOf(rt), tenantId, async (tx) => {
+    const ids = cart.items.map((i) => i.variantId);
+    const rows = ids.length
+      ? await tx.select(VARIANT_COLUMNS).from(schema.variants).innerJoin(schema.products, productJoin()).where(and(sellableVariantWhere(tenantId, undefined), inArray(schema.variants.id, ids)))
+      : [];
+    const book = await loadPriceBook(tx, tenantId, buyer.company.priceListId, ids);
+    const problems: Record<string, string> = {};
+    const schemes: Record<string, string> = {};
+    const items = cart.items.map((item) => {
+      const row = rows.find((r) => r.variantId === item.variantId);
+      const price = row ? book.price(item.variantId, Number(row.basePrice), item.quantity) : null;
+      if (!row || !price || price.hidden || (row.priceOnRequest && !price.hasFixedPrice)) {
+        problems[item.id] = "Not available on trade orders";
+        return { ...item, unitPriceSnapshot: 0, lineTotal: 0, autoFreeQty: 0 };
+      }
+      const scheme = schemeText(price.scheme);
+      if (scheme) schemes[item.id] = scheme;
+      const problem = quantityProblem(item.quantity, price);
+      if (problem) problems[item.id] = problem;
+      return { ...item, autoFreeQty: 0, unitPriceSnapshot: price.unitPrice, lineTotal: price.unitPrice * item.quantity, variant: { ...item.variant, price: price.unitPrice } };
+    });
+    const priced: StorefrontCart = { ...cart, items, subtotal: items.reduce((a, i) => a + i.lineTotal, 0), discount: null, discounts: [], availableOffers: [], discountNudge: null, discountRejections: [], discountNotice: null };
+    return { cart: priced, problems, schemes };
   });
 }
 
@@ -105,7 +160,7 @@ export async function submitPurchaseOrder(
     await tx.insert(schema.b2bOrderLines).values(
       priced.map((l, position) => ({
         tenantId, b2bOrderId: must(order).id, variantId: l.variantId, position, productTitle: l.productTitle, variantTitle: l.variantTitle, sku: l.sku,
-        requestedQty: l.quantity, quantity: l.quantity, listUnitPrice: l.unitPrice, unitPrice: l.unitPrice,
+        requestedQty: l.quantity, quantity: l.quantity, listUnitPrice: l.unitPrice, unitPrice: l.unitPrice, priceReason: l.priceReason,
       })),
     );
     return { ...must(order), goods };
@@ -178,6 +233,7 @@ export async function confirmSalesOrder(rt: Runtime, tenantId: string, buyer: Bu
     if (isExpired(order, hasMoney)) throw bad("This sales order has expired. Ask the seller to send it again.");
     if (order.advancePercent > 0) throw bad("Pay the advance to place this order");
     await assertInStock(tx, tenantId, order.id);
+    await assertCreditAllowed(tx, tenantId, order, 0);
     return order.number;
   });
   await placeB2bOrder(rt, tenantId, input.id);

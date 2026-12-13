@@ -7,6 +7,7 @@ import type { Runtime } from "../runtime.ts";
 import { isRazorpayCheckoutReady, loadStoreKeys, verifyRazorpaySignature, type SettleInput, type SettleResult } from "../payments/razorpay-checkout.ts";
 import { audit, bad, dbOf, emailBuyer, notFound, notifyStore, rupees, staffId, type Tx } from "./common.ts";
 import type { Buyer } from "./companies.ts";
+import { assertCreditAllowed } from "./credit.ts";
 import { afterFullyPaid, balanceDueDate, computeMoney, loadClaims, loadDelivery, loadPayments, syncOrderPayment, type B2bOrderRow } from "./money.ts";
 import { assertInStock, placeB2bOrder } from "./place.ts";
 import { isExpired, orderRow } from "./views.ts";
@@ -40,6 +41,7 @@ async function checkPayment(tx: Tx, tenantId: string, buyer: Buyer, input: Buyer
   if (!Number.isInteger(input.amount) || input.amount < 100) throw bad("Enter an amount of at least ₹1");
   if (input.amount > left) throw bad(`Only ${rupees(Math.max(0, left))} is left to pay`);
   if (order.status === "so_sent" && input.amount < money.dueNow) throw bad(`Pay at least the advance of ${rupees(money.dueNow)} to place this order`);
+  if (order.status === "so_sent") await assertCreditAllowed(tx, tenantId, order, input.amount);
   if (order.status === "placed" && input.amount < money.dueNow) {
     if (!input.shortReason || !SHORT_REASONS.includes(input.shortReason) || !input.shortNote?.trim()) throw bad("You are paying less than is due: choose a reason and add a note");
   }

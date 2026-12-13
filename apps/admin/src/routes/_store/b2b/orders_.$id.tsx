@@ -174,6 +174,8 @@ function Summary({ order }: { order: B2bOrderDetail }) {
 
 function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
   const refresh = useRefresh();
+  const account = useQuery(orpc.admin.b2b.companies.statement.queryOptions({ input: { id: order.company.id } })).data;
+  const overLimit = account && account.creditLimit !== null && account.outstanding >= account.creditLimit;
   const sentBefore = order.version > 0;
   const startTerm = order.defaults.paymentTerms.find((t) => t.id === order.defaults.termId) ?? must(order.defaults.paymentTerms[0]);
   const [lines, setLines] = useState(() => order.lines.map((l) => ({ id: l.id, quantity: String(l.quantity), unitPrice: fromMinor(l.unitPrice), priceReason: l.priceReason ?? "" })));
@@ -242,6 +244,13 @@ function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
   return (
     <>
       <SectionCard title={sentBefore ? "Revise the sales order" : "Prepare the sales order"} description="Set quantity to 0 to remove an item. A changed price needs a reason.">
+        {account && (account.overdue > 0 || account.creditLimit !== null) ? (
+          <p className={`mb-3 rounded-lg border border-border bg-muted/40 p-3 text-sm ${account.overdue > 0 || overLimit ? "text-destructive" : ""}`}>
+            {order.company.name} owes {money(account.outstanding, order.currency)}
+            {account.creditLimit !== null ? ` of a ${money(account.creditLimit, order.currency)} credit limit` : ""}
+            {account.overdue > 0 ? `; ${money(account.overdue, order.currency)} is overdue (${account.overdueOrders.join(", ")})` : ""}.
+          </p>
+        ) : null}
         <Table>
           <TableHeader>
             <TableRow>
@@ -456,6 +465,17 @@ function Claims({ order }: { order: B2bOrderDetail }) {
             </div>
             <p className="text-muted-foreground">{c.note}</p>
             <ul>{c.lines.map((l) => <li key={l.orderItemId}>{l.quantity} × {l.title}: {m(l.amount)}</li>)}</ul>
+            {c.photos && c.photos.length > 0 ? (
+              <ul className="flex flex-wrap gap-2">
+                {c.photos.map((photo, i) => (
+                  <li key={photo.id}>
+                    <a href={photo.url} target="_blank" rel="noreferrer">
+                      <img src={photo.url} alt={`Claim photo ${i + 1}`} loading="lazy" className="size-20 rounded-md border border-border object-cover" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {c.decisionNote ? <p className="text-muted-foreground">Your answer: {c.decisionNote}</p> : null}
             {c.status === "open" && can("orders.write") ? (
               <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">

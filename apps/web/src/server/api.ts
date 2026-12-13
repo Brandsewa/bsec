@@ -9,6 +9,10 @@ import {
   importPriceList,
   listCompanies,
   getCompany,
+  getCompanyStatement,
+  previewCompanyPrices,
+  createOrderForCompany,
+  exportTallyVouchers,
   saveCompany,
   deleteCompany,
   addContact,
@@ -2584,6 +2588,22 @@ export const storeRouter = os.router({
           .use(requireAdmin)
           .use(requirePermission("customers.read"))
           .handler(({ context, input }) => getCompany(context.rt, context.tenantCtx, input)),
+        tally: os.admin.b2b.companies.tally
+          .use(requireAdmin)
+          .use(requirePermission("finance.read"))
+          .handler(({ context, input }) => exportTallyVouchers(context.rt, context.tenantCtx, input)),
+        createOrder: os.admin.b2b.companies.createOrder
+          .use(requireAdmin)
+          .use(requirePermission("orders.write"))
+          .handler(({ context, input }) => createOrderForCompany(context.rt, context.tenantCtx, input)),
+        prices: os.admin.b2b.companies.prices
+          .use(requireAdmin)
+          .use(requirePermission("customers.read"))
+          .handler(({ context, input }) => previewCompanyPrices(context.rt, context.tenantCtx, input)),
+        statement: os.admin.b2b.companies.statement
+          .use(requireAdmin)
+          .use(requirePermission("customers.read"))
+          .handler(({ context, input }) => getCompanyStatement(context.rt, context.tenantCtx, input)),
         save: os.admin.b2b.companies.save
           .use(requireAdmin)
           .use(requirePermission("customers.write"))

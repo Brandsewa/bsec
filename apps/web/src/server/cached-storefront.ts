@@ -70,11 +70,15 @@ import { server } from "./runtime.ts";
  * Helper to build standard tenant context for cached storefront reads.
  */
 function createStorefrontTenantContext(tenantId: string, marketId?: string | null): TenantContext {
-  // The scope is a market id, optionally followed by "@XX", the State Pricing app's state (base market only, ADR-044).
+  // The scope is a market id, optionally followed by "@XX", the State Pricing app's state (base market only, ADR-044),
+  // or "#<id>", a trade buyer's price list (ADR-062).
   // It is an argument of every cached loader below, so two markets or two states never share a cache entry.
-  const at = marketId?.indexOf("@") ?? -1;
-  const region = at >= 0 ? (marketId as string).slice(at + 1) : null;
-  const realMarketId = at >= 0 ? (marketId as string).slice(0, at) || null : marketId;
+  const hash = marketId?.indexOf("#") ?? -1;
+  const tradePriceList = hash >= 0 ? (marketId as string).slice(hash + 1) : null;
+  const rest = hash >= 0 ? (marketId as string).slice(0, hash) || null : marketId;
+  const at = rest?.indexOf("@") ?? -1;
+  const region = at >= 0 ? (rest as string).slice(at + 1) : null;
+  const realMarketId = at >= 0 ? (rest as string).slice(0, at) || null : rest;
   return {
     tenantId,
     storeStatus: "live",
@@ -85,6 +89,7 @@ function createStorefrontTenantContext(tenantId: string, marketId?: string | nul
     // The market is an argument of every cached loader below, so it is part of the cache key: two markets never share a price (ADR-040).
     marketId: realMarketId ?? null,
     priceRegion: region,
+    tradePriceList,
   };
 }
 

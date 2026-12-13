@@ -198,7 +198,7 @@ Screens: dispatch details, "Pay balance" and "Report a problem", claim review, c
 - [ ] Accepted amounts produce a credit note once.
 
 ### Later
-Credit limit and overdue blocking, khata and statements, reminders, Tally export, schemes, list upload by buyers, several shipments per order, replacements, salesperson ordering, other markets.
+Built 2026-12-13: credit limit and overdue blocking, statements, reminders, Tally export, schemes, list upload by buyers, salesperson ordering. Still to do: several shipments per order, replacements, other markets.
 
 ## 5. Quotes
 
@@ -235,7 +235,7 @@ From Shopify help pages and, for India, mostly vendor blogs.
 - [Distributor apps](https://blog.massistcrm.com/massist-vs-fieldassist-vs-bizom-comparison): retailers see their rate, outstanding and limit.
 - Owner's conversations with B2B customers: the PO and sales order cycle, mixed payment terms, and balance deductions for damage after delivery.
 
-## 9. Next step (proposed, not built): trade buyers shop the normal storefront
+## 9. Trade buyers shop the normal storefront (built 2026-12-13)
 
 Asked by the owner after testing: the order sheet lists names only, so picking variants is hard. A signed-in trade buyer should browse products as any shopper does, at their own prices.
 
@@ -258,4 +258,6 @@ Asked by the owner after testing: the order sheet lists names only, so picking v
 - A buyer cannot complete retail checkout.
 - Product page script stays within its budget.
 
-**Open decision:** may a trade buyer also buy at retail from the same sign-in? Recommended: no. A trade buyer is always in trade mode; personal shopping uses another account.
+**Built as recommended** (no retail buying from the same sign-in), without the struck-through public price or the step and slab hints on the product page; those show in the cart and the order sheet.
+
+**Decision taken:** may a trade buyer also buy at retail from the same sign-in? No. A trade buyer is always in trade mode; personal shopping uses another account.

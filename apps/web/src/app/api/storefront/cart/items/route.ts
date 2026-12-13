@@ -14,6 +14,7 @@ import {
   getClientIp,
 } from "@bs/domain";
 import { toMajorUnits } from "@bs/contracts/money";
+import { forShopper } from "@/server/trade-cart.ts";
 import { server } from "@/server/runtime.ts";
 import { CART_COOKIE_NAME, CART_COOKIE_MAX_AGE, getRequestHeaders, getCookieValue } from "../route.ts";
 
@@ -84,12 +85,13 @@ export async function POST(req: Request) {
     const initialCart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region }, token || undefined, undefined, marketId);
     token = initialCart.token;
 
-    const cart = await addToCart(rt, tenantCtx, {
+    const stored = await addToCart(rt, tenantCtx, {
       token,
       variantId: parsed.data.variantId,
       quantity: parsed.data.quantity,
       properties: parsed.data.properties,
     });
+    const { cart } = await forShopper(rt, access.tenantId, marketCtx, stored);
 
     // Funnel event recorded on the server (ADR-047): no client JavaScript, and it never delays or fails the add to cart.
     const analyticsSecret = process.env.BETTER_AUTH_SECRET;
@@ -211,11 +213,12 @@ export async function PATCH(req: Request) {
       requestId: crypto.randomUUID(),
     };
 
-    const cart = await updateCartItemQuantity(rt, tenantCtx, {
+    const stored = await updateCartItemQuantity(rt, tenantCtx, {
       token,
       itemId: parsed.data.itemId,
       quantity: parsed.data.quantity,
     });
+    const { cart } = await forShopper(rt, access.tenantId, await getMarketContext(access.tenantId), stored);
 
     const response = NextResponse.json({
       cart,
@@ -286,10 +289,11 @@ export async function DELETE(req: Request) {
       requestId: crypto.randomUUID(),
     };
 
-    const cart = await removeCartItem(rt, tenantCtx, {
+    const stored = await removeCartItem(rt, tenantCtx, {
       token,
       itemId: parsed.data.itemId,
     });
+    const { cart } = await forShopper(rt, access.tenantId, await getMarketContext(access.tenantId), stored);
 
     const response = NextResponse.json({
       cart,

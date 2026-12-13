@@ -47,6 +47,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   };
 
   const marketCtx = await getMarketContext(access.tenantId);
+  // A trade buyer orders by purchase order, from the cart (ADR-062).
+  if (marketCtx.trade) redirect("/cart");
   const cart = await getOrCreateCart(rt, { ...tenantCtx, priceRegion: marketCtx.region }, token, undefined, marketCtx.marketId);
 
   if (!cart.items || cart.items.length === 0) {

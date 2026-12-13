@@ -3,6 +3,7 @@ import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
+import { invalidateCache } from "../cache-invalidation.ts";
 import { escapeLikePattern } from "../media-services.ts";
 import { audit, bad, dbOf, notFound, type Tx } from "./common.ts";
 import { loadPriceBook } from "./pricing.ts";
@@ -15,6 +16,7 @@ export interface PriceListView {
   name: string;
   basePriceListId: string | null;
   adjustmentBps: number;
+  method: "percent" | "margin_mrp";
   companies: number;
   overrides: number;
 }
@@ -34,6 +36,7 @@ async function views(tx: Tx, tenantId: string): Promise<PriceListView[]> {
     name: r.name,
     basePriceListId: r.basePriceListId,
     adjustmentBps: r.adjustmentBps,
+    method: r.method as "percent" | "margin_mrp",
     companies: Number(companies.find((c) => c.id === r.id)?.n ?? 0),
     overrides: Number(items.find((c) => c.id === r.id)?.n ?? 0),
   }));
@@ -54,6 +57,7 @@ export interface SavePriceListInput {
   name: string;
   basePriceListId: string | null;
   adjustmentBps: number;
+  method?: "percent" | "margin_mrp" | undefined;
 }
 
 export async function savePriceList(rt: Runtime, ctx: TenantContext, input: SavePriceListInput): Promise<{ id: string }> {
@@ -62,7 +66,7 @@ export async function savePriceList(rt: Runtime, ctx: TenantContext, input: Save
   if (!name) throw bad("Give the price list a name");
   if (!Number.isInteger(input.adjustmentBps) || input.adjustmentBps < -10_000 || input.adjustmentBps > 100_000) throw bad("The percentage is out of range");
 
-  return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
+  const saved = await withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
     const lists = await tx.select().from(schema.priceLists).where(eq(schema.priceLists.tenantId, ctx.tenantId));
     if (lists.some((l) => l.id !== input.id && l.name.toLowerCase() === name.toLowerCase())) throw bad("A price list with this name already exists");
     // Walk the parents: a list may never end up built on itself.
@@ -73,7 +77,10 @@ export async function savePriceList(rt: Runtime, ctx: TenantContext, input: Save
       if (!row) throw notFound("Base price list");
       parent = row.basePriceListId;
     }
-    const values = { name, basePriceListId: input.basePriceListId, adjustmentBps: input.adjustmentBps, updatedAt: new Date() };
+    const method = input.method ?? "percent";
+    if (method === "margin_mrp" && (input.adjustmentBps > 0 || input.adjustmentBps <= -10_000)) throw bad("The margin must be from 0 to under 100 percent");
+    // A margin list works from MRP, so it is not built on another list.
+    const values = { name, basePriceListId: method === "margin_mrp" ? null : input.basePriceListId, adjustmentBps: input.adjustmentBps, method, updatedAt: new Date() };
     let id = input.id;
     if (id) {
       const [updated] = await tx.update(schema.priceLists).set(values).where(and(eq(schema.priceLists.tenantId, ctx.tenantId), eq(schema.priceLists.id, id))).returning({ id: schema.priceLists.id });
@@ -85,6 +92,8 @@ export async function savePriceList(rt: Runtime, ctx: TenantContext, input: Save
     await audit(tx, ctx, input.id ? "b2b.price_list_updated" : "b2b.price_list_created", "price_list", id, values);
     return { id };
   });
+  await invalidateCache(rt, ctx, { type: "markets_changed" });
+  return saved;
 }
 
 export async function deletePriceList(rt: Runtime, ctx: TenantContext, input: { id: string }): Promise<{ ok: true }> {
@@ -123,6 +132,8 @@ export const VARIANT_COLUMNS = {
 };
 
 export interface PriceListItemView {
+  freeEvery: number | null;
+  freeQty: number | null;
   variantId: string;
   productTitle: string;
   variantTitle: string;
@@ -164,11 +175,13 @@ export async function listPriceListItems(rt: Runtime, ctx: TenantContext, input:
         fixedPrice: item?.fixedPrice ?? null,
         minQty: item?.minQty ?? null,
         step: item?.step ?? null,
+        freeEvery: item?.freeEvery ?? null,
+        freeQty: item?.freeQty ?? null,
         hidden: item?.hidden ?? false,
         breaks: ownBreaks.filter((b) => b.variantId === r.variantId).map((b) => ({ minQty: b.minQty, unitPrice: b.unitPrice })),
       };
     });
-    return { list: { id: list.id, name: list.name, basePriceListId: list.basePriceListId, adjustmentBps: list.adjustmentBps }, items, total: Number(count?.n ?? 0), page, pageSize };
+    return { list: { id: list.id, name: list.name, basePriceListId: list.basePriceListId, adjustmentBps: list.adjustmentBps, method: list.method as "percent" | "margin_mrp" }, items, total: Number(count?.n ?? 0), page, pageSize };
   });
 }
 
@@ -179,6 +192,9 @@ export interface PriceListItemInput {
   step: number | null;
   hidden: boolean;
   breaks: Array<{ minQty: number; unitPrice: number }>;
+  /** Left out = keep the scheme the row already has. */
+  freeEvery?: number | null | undefined;
+  freeQty?: number | null | undefined;
 }
 
 function itemProblem(i: PriceListItemInput): string | null {
@@ -189,6 +205,9 @@ function itemProblem(i: PriceListItemInput): string | null {
   if (i.breaks.length > 10) return "At most 10 quantity slabs";
   if (i.breaks.some((b) => !whole(b.minQty, 2) || !whole(b.unitPrice, 0))) return "A slab needs a quantity of 2 or more and a price";
   if (new Set(i.breaks.map((b) => b.minQty)).size !== i.breaks.length) return "Two slabs start at the same quantity";
+  const every = i.freeEvery ?? null;
+  const free = i.freeQty ?? null;
+  if ((every === null) !== (free === null) || (every !== null && (!whole(every, 1) || !whole(free ?? 0, 1)))) return "A scheme needs how many to buy and how many are free";
   return null;
 }
 
@@ -196,12 +215,15 @@ async function writeItem(tx: Tx, tenantId: string, priceListId: string, i: Price
   const where = and(eq(schema.priceListBreaks.tenantId, tenantId), eq(schema.priceListBreaks.priceListId, priceListId), eq(schema.priceListBreaks.variantId, i.variantId));
   await tx.delete(schema.priceListBreaks).where(where);
   if (i.breaks.length) await tx.insert(schema.priceListBreaks).values(i.breaks.map((b) => ({ tenantId, priceListId, variantId: i.variantId, minQty: b.minQty, unitPrice: b.unitPrice })));
+  const [before] = await tx.select({ freeEvery: schema.priceListItems.freeEvery, freeQty: schema.priceListItems.freeQty }).from(schema.priceListItems).where(and(eq(schema.priceListItems.tenantId, tenantId), eq(schema.priceListItems.priceListId, priceListId), eq(schema.priceListItems.variantId, i.variantId))).limit(1);
+  const freeEvery = i.freeEvery === undefined ? (before?.freeEvery ?? null) : i.freeEvery;
+  const freeQty = i.freeQty === undefined ? (before?.freeQty ?? null) : i.freeQty;
   // A row that changes nothing is removed, so "overrides" counts only real ones.
-  if (i.fixedPrice === null && i.minQty === null && i.step === null && !i.hidden) {
+  if (i.fixedPrice === null && i.minQty === null && i.step === null && !i.hidden && freeEvery === null) {
     await tx.delete(schema.priceListItems).where(and(eq(schema.priceListItems.tenantId, tenantId), eq(schema.priceListItems.priceListId, priceListId), eq(schema.priceListItems.variantId, i.variantId)));
     return;
   }
-  const values = { fixedPrice: i.fixedPrice, minQty: i.minQty, step: i.step, hidden: i.hidden, updatedAt: new Date() };
+  const values = { fixedPrice: i.fixedPrice, minQty: i.minQty, step: i.step, hidden: i.hidden, freeEvery, freeQty, updatedAt: new Date() };
   await tx.insert(schema.priceListItems).values({ tenantId, priceListId, variantId: i.variantId, ...values })
     .onConflictDoUpdate({ target: [schema.priceListItems.tenantId, schema.priceListItems.priceListId, schema.priceListItems.variantId], set: values });
 }
@@ -213,7 +235,7 @@ export async function savePriceListItems(rt: Runtime, ctx: TenantContext, input:
     const problem = itemProblem(i);
     if (problem) throw bad(problem);
   }
-  return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
+  const result = await withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
     const [list] = await tx.select({ id: schema.priceLists.id }).from(schema.priceLists).where(and(eq(schema.priceLists.tenantId, ctx.tenantId), eq(schema.priceLists.id, input.id))).limit(1);
     if (!list) throw notFound("Price list");
     const ids = [...new Set(input.items.map((i) => i.variantId))];
@@ -223,6 +245,8 @@ export async function savePriceListItems(rt: Runtime, ctx: TenantContext, input:
     await audit(tx, ctx, "b2b.price_list_items_saved", "price_list", input.id, { rows: input.items.length });
     return { saved: input.items.length };
   });
+  await invalidateCache(rt, ctx, { type: "markets_changed" });
+  return result;
 }
 
 export interface PriceImportRow {
@@ -238,7 +262,7 @@ export interface PriceImportRow {
 export async function importPriceList(rt: Runtime, ctx: TenantContext, input: { id: string; rows: PriceImportRow[]; apply: boolean }) {
   assertPermission(ctx, "products.write");
   if (input.rows.length > 5000) throw bad("Import at most 5,000 rows at a time");
-  return withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
+  const result = await withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
     const [list] = await tx.select({ id: schema.priceLists.id }).from(schema.priceLists).where(and(eq(schema.priceLists.tenantId, ctx.tenantId), eq(schema.priceLists.id, input.id))).limit(1);
     if (!list) throw notFound("Price list");
     const skus = [...new Set(input.rows.map((r) => r.sku.trim().toLowerCase()).filter(Boolean))];
@@ -268,4 +292,6 @@ export async function importPriceList(rt: Runtime, ctx: TenantContext, input: { 
     }
     return { ready: ready.length, errors: errors.slice(0, 100), applied: input.apply && errors.length === 0 };
   });
+  if (result.applied) await invalidateCache(rt, ctx, { type: "markets_changed" });
+  return result;
 }

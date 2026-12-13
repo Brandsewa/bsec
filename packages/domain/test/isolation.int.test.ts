@@ -22,6 +22,10 @@ import {
   importPriceList,
   listCompanies,
   getCompany,
+  getCompanyStatement,
+  previewCompanyPrices,
+  createOrderForCompany,
+  exportTallyVouchers,
   saveCompany,
   deleteCompany,
   addContact,
@@ -571,6 +575,18 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
 
   const adminProcedures = extractProcedurePaths(storeContract.admin as unknown as Record<string, unknown>);
   const platformProcedures = extractProcedurePaths(platformContract.tenants as unknown as Record<string, unknown>);
+
+  // The suite adds rows case by case and nothing analyzes them, so the planner takes every table for empty and segment
+  // counts repeat their aggregates per customer, past the preview time limit. A live database is autovacuumed.
+  async function analyzeForSegments() {
+    const client = new (await import("pg")).default.Client({ connectionString: as("app_owner", PW.owner) });
+    await client.connect();
+    try {
+      await client.query("ANALYZE customers, orders, refunds");
+    } finally {
+      await client.end();
+    }
+  }
 
   beforeAll(async () => {
     tempMediaDir = path.join(os.tmpdir(), `bsec-isolation-media-${Date.now()}`);
@@ -1772,6 +1788,7 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await deleteSegment(rt, ctx, { id: created.id });
       }
       case "segments.preview":
+        await analyzeForSegments();
         return await previewSegmentRules(rt, ctx, { rules: { match: "all", conditions: [{ field: "orders_count", op: "gte", value: 0 }] } });
       case "segments.members.list": {
         const created = await createSegment(rt, ctx, { name: `Iso Seg Members ${Date.now()}`, kind: "manual" });
@@ -1788,12 +1805,14 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await removeCustomersFromSegment(rt, ctx, { segmentId: created.id, customerIds: [testCustomerA] });
       }
       case "segments.refreshCount": {
+        await analyzeForSegments();
         const created = await createSegment(rt, ctx, { name: `Iso Seg Ref ${Date.now()}`, kind: "automatic", rules: { match: "all", conditions: [{ field: "orders_count", op: "gte", value: 0 }] } });
         return await refreshSegmentCount(rt, ctx, { id: created.id });
       }
       case "segments.forCustomer":
         return await getCustomerSegments(rt, ctx, { customerId: testCustomerA });
       case "segments.presets.create":
+        await analyzeForSegments();
         return await createPresetSegments(rt, ctx);
       case "segments.activity": {
         const created = await createSegment(rt, ctx, { name: `Iso Seg Act ${Date.now()}`, kind: "manual" });
@@ -2215,6 +2234,10 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       case "b2b.priceLists.import":
       case "b2b.companies.list":
       case "b2b.companies.get":
+      case "b2b.companies.statement":
+      case "b2b.companies.prices":
+      case "b2b.companies.createOrder":
+      case "b2b.companies.tally":
       case "b2b.companies.save":
       case "b2b.companies.delete":
       case "b2b.companies.addContact":
@@ -2271,6 +2294,21 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
           case "b2b.priceLists.import": return await importPriceList(rt, ctx, { id: fx.listId, apply: false, rows: [] });
           case "b2b.companies.list": return await listCompanies(rt, ctx);
           case "b2b.companies.get": return await getCompany(rt, ctx, { id: fx.companyId });
+          case "b2b.companies.tally": return await exportTallyVouchers(rt, ctx, { from: "2026-01-01", to: "2027-12-31" });
+          case "b2b.companies.createOrder": {
+            // Needs a buyer who can order: a verified contact, the feature on and a product with a known SKU.
+            await saveB2bSettings(rt, ctx, { enabled: true, paymentTerms: DEFAULT_PAYMENT_TERMS, defaultTermId: "full-advance", allowOnline: false, allowBankTransfer: true, bankDetails: "", claimWindowDays: 7, validityDays: 7 });
+            const sku = `ISO-B2B-${stamp}`;
+            await withTenant(rt._db.db, tenantA, async (tx) => {
+              await tx.update(schema.customers).set({ emailVerified: true }).where(sql`id in (select customer_id from b2b_contacts where company_id = ${fx.companyId})`);
+              await tx.update(schema.variants).set({ sku }).where(sql`id = ${testVariantA}`);
+              await tx.update(schema.products).set({ status: "active", deletedAt: null }).where(sql`id = (select product_id from variants where id = ${testVariantA})`);
+              await tx.update(schema.b2bCompanies).set({ status: "active", shippingAddress: { fullName: "ISO", addressLine1: "1 Road", city: "Pune", state: "Maharashtra", pincode: "411001" } }).where(sql`id = ${fx.companyId}`);
+            });
+            return await createOrderForCompany(rt, ctx, { id: fx.companyId, list: `${sku},1` });
+          }
+          case "b2b.companies.prices": return await previewCompanyPrices(rt, ctx, { id: fx.companyId });
+          case "b2b.companies.statement": return await getCompanyStatement(rt, ctx, { id: fx.companyId });
           case "b2b.companies.save": return await saveCompany(rt, ctx, { id: fx.companyId, name: "Renamed", status: "active", priceListId: fx.listId, termId: null, shippingAddress: null, billingAddress: null });
           case "b2b.companies.delete": {
             const empty = await saveCompany(rt, ctx, { name: `ISO empty ${stamp}`, status: "active", priceListId: null, termId: null, shippingAddress: null, billingAddress: null });

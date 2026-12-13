@@ -21,7 +21,11 @@ export default async function TradePage({ searchParams }: { searchParams: Promis
           <h1 className="text-lg font-semibold">Trade ordering</h1>
           <p className="text-sm text-[var(--muted-foreground)]">Your prices for {ctx.buyer.company.name}.</p>
         </div>
-        <Link href="/account/trade/orders" className="text-sm font-semibold underline">Your purchase orders</Link>
+        <div className="flex flex-wrap gap-4 text-sm font-semibold">
+          <Link href="/account/trade/orders" className="underline">Your purchase orders</Link>
+          <Link href="/account/trade/statement" className="underline">Statement</Link>
+          <Link href="/products/all" className="underline">Shop the store at your prices</Link>
+        </div>
       </div>
       <form action="/account/trade" role="search" className="flex gap-2">
         <input type="search" name="q" defaultValue={q ?? ""} aria-label="Search products" placeholder="Search by product or SKU" className="w-full max-w-sm rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm" />

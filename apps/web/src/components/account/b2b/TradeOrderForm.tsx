@@ -3,7 +3,8 @@
 import React, { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useUserInvalidAria } from "@/lib/user-invalid-aria.ts";
-import { b2bPost, buttonClass, cardClass, inputClass, inr } from "./shared.ts";
+import { PurchaseOrderFields, purchaseOrderValues } from "./PurchaseOrderFields.tsx";
+import { b2bPost, buttonClass, cardClass, inputClass, inr, quietButtonClass } from "./shared.ts";
 
 export interface TradeItem {
   variantId: string;
@@ -14,6 +15,8 @@ export interface TradeItem {
   minQty: number;
   step: number;
   breaks: Array<{ minQty: number; unitPrice: number }>;
+  /** "Buy 10, get 1 free", when the list has a scheme. */
+  scheme?: string | null | undefined;
 }
 
 type Picked = Record<string, { item: TradeItem; quantity: string }>;
@@ -70,13 +73,26 @@ export function TradeOrderForm({ items, storeKey, needsAddress }: { items: Trade
     });
   }
 
+  const [list, setList] = useState("");
+  const [listNote, setListNote] = useState("");
+  async function addList() {
+    setListNote("");
+    try {
+      const res = await b2bPost<{ items: Array<TradeItem & { quantity: number }>; errors: string[] }>({ action: "list", text: list });
+      for (const { quantity, ...item } of res.items) set(item, String(quantity));
+      setListNote([`${res.items.length} item(s) added to your order.`, ...res.errors].join(" "));
+      if (res.errors.length === 0) setList("");
+    } catch (err) {
+      setListNote(err instanceof Error ? err.message : "Could not read the list");
+    }
+  }
+
   const lines = Object.values(picked);
   const total = lines.reduce((sum, l) => sum + unitPrice(l.item, Number(l.quantity) || 0) * (Number(l.quantity) || 0), 0);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    const value = (name: string) => String(data.get(name) ?? "").trim();
+    const element = e.currentTarget;
     if (lines.length === 0) return setError("Enter a quantity for at least one item.");
     const bad = lines.find((l) => problem(l.item, l.quantity));
     if (bad) return setError(`${nameOf(bad.item)}: ${problem(bad.item, bad.quantity)}`);
@@ -86,11 +102,7 @@ export function TradeOrderForm({ items, storeKey, needsAddress }: { items: Trade
       const { id } = await b2bPost<{ id: string }>({
         action: "submit",
         lines: lines.map((l) => ({ variantId: l.item.variantId, quantity: Number(l.quantity) })),
-        poNumber: value("poNumber") || undefined,
-        note: value("note") || undefined,
-        ...(needsAddress
-          ? { shippingAddress: { fullName: value("fullName"), phone: value("phone"), addressLine1: value("addressLine1"), city: value("city"), state: value("state"), pincode: value("pincode"), country: "IN" } }
-          : {}),
+        ...purchaseOrderValues(element, needsAddress),
       });
       sessionStorage.removeItem(key);
       router.push(`/account/trade/orders/${id}`);
@@ -101,16 +113,20 @@ export function TradeOrderForm({ items, storeKey, needsAddress }: { items: Trade
     }
   }
 
-  const field = (name: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <div>
-      <label htmlFor={`${baseId}-${name}`} className="mb-1 block text-sm font-medium">{label}</label>
-      <input id={`${baseId}-${name}`} name={name} className={inputClass} data-error={props.required ? `${baseId}-${name}-error` : undefined} {...props} />
-      {props.required ? <p id={`${baseId}-${name}-error`} className="bs-field-error text-xs">{`Enter the ${label.toLowerCase()}`}</p> : null}
-    </div>
-  );
-
   return (
     <form ref={formRef} onSubmit={submit} className="space-y-4">
+      <details className={cardClass}>
+        <summary className="cursor-pointer text-sm font-semibold">Order from a list</summary>
+        <div className="mt-3 space-y-2">
+          <label htmlFor={`${baseId}-list`} className="block text-sm">One item per line, as SKU, quantity</label>
+          <textarea id={`${baseId}-list`} rows={4} value={list} onChange={(e) => setList(e.target.value)} className={inputClass} />
+          <div className="flex flex-wrap items-center gap-3">
+            <input type="file" accept=".csv,text/csv,text/plain" aria-label="Upload a CSV list" onChange={(e) => void e.target.files?.[0]?.text().then(setList)} className="text-sm" />
+            <button type="button" className={quietButtonClass} disabled={!list.trim()} onClick={() => void addList()}>Add to order</button>
+          </div>
+          <p className="text-sm" aria-live="polite">{listNote}</p>
+        </div>
+      </details>
       <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
         {items.map((item) => {
           const quantity = picked[item.variantId]?.quantity ?? "";
@@ -121,7 +137,7 @@ export function TradeOrderForm({ items, storeKey, needsAddress }: { items: Trade
               <div className="min-w-0 flex-1 basis-48">
                 <label htmlFor={inputId} className="block text-sm font-medium">{nameOf(item)}</label>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  {[item.sku, item.minQty > 1 ? `Minimum ${item.minQty}` : null, item.step > 1 ? `Steps of ${item.step}` : null, ...item.breaks.map((b) => `${b.minQty}+ at ${inr(b.unitPrice)}`)].filter(Boolean).join(" · ")}
+                  {[item.sku, item.minQty > 1 ? `Minimum ${item.minQty}` : null, item.step > 1 ? `Steps of ${item.step}` : null, item.scheme, ...item.breaks.map((b) => `${b.minQty}+ at ${inr(b.unitPrice)}`)].filter(Boolean).join(" · ")}
                 </p>
                 {issue ? <p className="text-xs text-destructive" role="alert">{issue}</p> : null}
               </div>
@@ -147,21 +163,7 @@ export function TradeOrderForm({ items, storeKey, needsAddress }: { items: Trade
           <p className="text-sm text-[var(--muted-foreground)]">Enter quantities above.</p>
         )}
         <p className="text-sm" aria-live="polite">Goods total <strong className="tabular-nums">{inr(total)}</strong>. Shipping, charges and tax are added by the seller.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {field("poNumber", "Your PO number (optional)", { maxLength: 60 })}
-          {field("note", "Note to the seller (optional)", { maxLength: 2000 })}
-        </div>
-        {needsAddress ? (
-          <fieldset className="grid gap-3 sm:grid-cols-2">
-            <legend className="mb-2 text-sm font-semibold">Deliver to</legend>
-            {field("fullName", "Contact name", { required: true, autoComplete: "shipping name" })}
-            {field("phone", "Phone", { required: true, type: "tel", autoComplete: "shipping tel" })}
-            {field("addressLine1", "Address", { required: true, autoComplete: "shipping address-line1" })}
-            {field("city", "City", { required: true, autoComplete: "shipping address-level2" })}
-            {field("state", "State", { required: true, autoComplete: "shipping address-level1" })}
-            {field("pincode", "PIN code", { required: true, inputMode: "numeric", autoComplete: "shipping postal-code" })}
-          </fieldset>
-        ) : null}
+        <PurchaseOrderFields needsAddress={needsAddress} />
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
         <button type="submit" className={buttonClass} disabled={busy}>{busy ? "Sending..." : "Submit purchase order"}</button>
         <p className="text-xs text-[var(--muted-foreground)]">No payment now. The seller sends you a sales order to check and accept.</p>

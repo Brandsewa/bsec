@@ -73,7 +73,7 @@ function PriceListsPage() {
                 <div>
                   <Link to="/b2b/price-lists/$id" params={{ id: l.id }} className="font-medium underline">{l.name}</Link>
                   <p className="text-muted-foreground">
-                    {describe(l.adjustmentBps, lists.find((b) => b.id === l.basePriceListId)?.name ?? "product prices")} · {count(l.overrides, "item rule", "item rules")} · {count(l.companies, "company", "companies")}
+                    {l.method === "margin_mrp" ? `${Math.abs(l.adjustmentBps) / 100}% margin off MRP` : describe(l.adjustmentBps, lists.find((b) => b.id === l.basePriceListId)?.name ?? "product prices")} · {count(l.overrides, "item rule", "item rules")} · {count(l.companies, "company", "companies")}
                   </p>
                 </div>
                 {can("products.write") ? <Button size="sm" variant="ghost" onClick={() => setDeleting(l)}>Delete</Button> : null}

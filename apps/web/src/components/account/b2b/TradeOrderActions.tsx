@@ -193,6 +193,25 @@ function Claim({ id, claimable }: Props) {
   const [type, setType] = useState("damaged");
   const [note, setNote] = useState("");
   const [rows, setRows] = useState<Record<string, { quantity: string; amount: string }>>({});
+  const [photos, setPhotos] = useState<Array<{ id: string; name: string }>>([]);
+  const [photoNote, setPhotoNote] = useState("");
+
+  async function addPhotos(files: FileList | null) {
+    for (const file of Array.from(files ?? []).slice(0, 5 - photos.length)) {
+      setPhotoNote(`Uploading ${file.name}...`);
+      try {
+        const ready = await b2bPost<{ mediaId: string; uploadUrl: string; storageKey: string; headers: Record<string, string> }>({ action: "photo", id, filename: file.name, mime: file.type, bytes: file.size });
+        const upload = await fetch(ready.uploadUrl, { method: "PUT", headers: ready.headers, body: file });
+        if (!upload.ok) throw new Error(`Could not upload ${file.name}`);
+        const done = await b2bPost<{ id: string }>({ action: "photoDone", id, mediaId: ready.mediaId, storageKey: ready.storageKey });
+        setPhotos((all) => [...all, { id: done.id, name: file.name }]);
+        setPhotoNote("");
+      } catch (err) {
+        setPhotoNote(err instanceof Error ? err.message : "Could not upload the photo");
+        return;
+      }
+    }
+  }
 
   function setQuantity(item: Props["claimable"][number], quantity: string) {
     const q = Math.min(item.quantity, Math.max(0, Math.floor(Number(quantity) || 0)));
@@ -206,8 +225,9 @@ function Claim({ id, claimable }: Props) {
         .filter(([, r]) => Number(r.quantity) > 0)
         .map(([orderItemId, r]) => ({ orderItemId, quantity: Number(r.quantity), amount: toPaise(r.amount) ?? 0 }));
       if (lines.length === 0) throw new Error("Enter how many of which item");
-      await b2bPost({ action: "claim", id, type, note, lines });
+      await b2bPost({ action: "claim", id, type, note, lines, ...(photos.length ? { photos: photos.map((p) => p.id) } : {}) });
       setRows({});
+      setPhotos([]);
       setNote("");
       return "Your claim was sent. You can pay the rest now.";
     });
@@ -240,6 +260,11 @@ function Claim({ id, claimable }: Props) {
         <div>
           <label htmlFor={`${base}-note`} className="mb-1 block text-sm font-medium">Describe the problem</label>
           <textarea id={`${base}-note`} className={inputClass} rows={3} required maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor={`${base}-photos`} className="mb-1 block text-sm font-medium">Photos (up to 5, optional)</label>
+          <input id={`${base}-photos`} type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={photos.length >= 5} className="text-sm" onChange={(e) => { void addPhotos(e.target.files); e.target.value = ""; }} />
+          <p className="text-xs text-[var(--muted-foreground)]" aria-live="polite">{photoNote || photos.map((p) => p.name).join(", ")}</p>
         </div>
         <button type="submit" className={quietButtonClass} disabled={busy}>Send claim</button>
         {status}

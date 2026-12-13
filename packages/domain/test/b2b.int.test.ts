@@ -5,6 +5,20 @@ import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import {
   addContact,
+  createOrderForCompany,
+  parseOrderList,
+  readOrderList,
+  exportTallyVouchers,
+  reminderDue,
+  runB2bReminderSweep,
+  previewCompanyPrices,
+  salesOrderPdf,
+  getCompanyStatement,
+  addToCart,
+  getOrCreateCart,
+  getStorefrontProduct,
+  placeOrder,
+  priceCartForTrade,
   advanceAdminOrder,
   requestReturn,
   createProduct,
@@ -161,6 +175,41 @@ describe("B2B price lists", () => {
     await expect(savePriceList(web, a.ctx, { id: a.listId, name: "Retailer", basePriceListId: child.id, adjustmentBps: 0 })).rejects.toThrow(/loop/);
   });
 
+  it("works a margin off MRP, using the product price when there is no MRP", async () => {
+    const s = await makeStore("b2b-mrp");
+    await withTenant(web._db.db, s.ctx.tenantId, (tx) => tx.update(schema.variants).set({ compareAtPrice: 120_000n }).where(eq(schema.variants.id, s.variants[0]!)));
+    await savePriceList(web, s.ctx, { id: s.listId, name: "Retailer", basePriceListId: null, adjustmentBps: -3000, method: "margin_mrp" });
+    const prices = await previewCompanyPrices(web, s.ctx, { id: s.companyId });
+    expect(prices.map((p) => p.unitPrice)).toEqual([84_000, 35_000]);
+    await expect(savePriceList(web, s.ctx, { id: s.listId, name: "Retailer", basePriceListId: null, adjustmentBps: 500, method: "margin_mrp" })).rejects.toThrow(/margin/);
+  });
+
+  it("reads an order list and lets staff order for the company", async () => {
+    expect(parseOrderList("sku,qty\nAB-1, 2\nab-1;3\nbad line").lines).toEqual([{ sku: "AB-1", quantity: 5 }]);
+    const read = await readOrderList(web, a.ctx.tenantId, a.buyer, "b2b-a-0,3\nnope,1");
+    expect(read.items.map((i) => [i.sku, i.quantity])).toEqual([["b2b-a-0", 3]]);
+    expect(read.errors).toHaveLength(1);
+    const created = await createOrderForCompany(web, a.ctx, { id: a.companyId, list: "b2b-a-0,3" });
+    expect((await getB2bOrder(web, a.ctx, { id: created.id })).lines[0]).toMatchObject({ quantity: 3 });
+    await expect(createOrderForCompany(web, a.ctx, { id: b.companyId, list: "b2b-a-0,1" })).rejects.toThrow();
+  });
+
+  it("adds scheme goods as a free line and keeps the scheme through an import", async () => {
+    const s = await makeStore("b2b-scheme");
+    const row = { variantId: s.variants[0]!, fixedPrice: null, minQty: null, step: null, hidden: false, breaks: [] };
+    await savePriceListItems(web, s.ctx, { id: s.listId, items: [{ ...row, freeEvery: 10, freeQty: 1 }] });
+    await savePriceListItems(web, s.ctx, { id: s.listId, items: [row] });
+    const created = await po(s, 25);
+    const view = await getB2bOrder(web, s.ctx, { id: created.id });
+    expect(view.lines.map((l) => [l.quantity, l.unitPrice])).toEqual([[25, 90_000], [2, 0]]);
+    await send(s, created.id, { advancePercent: 0, balanceDue: "after_invoice", balanceDays: 30 });
+    const sent = await getB2bOrder(web, s.ctx, { id: created.id });
+    await confirmSalesOrder(web, s.ctx.tenantId, s.buyer, { id: created.id, version: sent.version });
+    const placed = await getB2bOrder(web, s.ctx, { id: created.id });
+    expect(placed.stage).toBe("confirmed");
+    expect(placed.claimable.map((c) => c.quantity).sort((x, y) => x - y)).toEqual([2, 25]);
+  });
+
   it("previews an import before writing anything", async () => {
     const rows = [{ sku: "b2b-a-0", fixedPrice: 70_000, minQty: null, step: null, hidden: false, breaks: [] }, { sku: "nope", fixedPrice: 1, minQty: null, step: null, hidden: false, breaks: [] }];
     const preview = await importPriceList(web, a.ctx, { id: a.listId, rows, apply: true });
@@ -179,6 +228,75 @@ describe("B2B price lists", () => {
     await expect(getB2bOrder(web, b.ctx, { id: mine.id })).rejects.toThrow(/Not Found/);
     await expect(getBuyerB2bOrder(web, b.ctx.tenantId, b.buyer, mine.id)).rejects.toThrow(/Not Found/);
     await expect(saveCompany(web, b.ctx, { name: "X", status: "active", priceListId: a.listId, termId: null, shippingAddress: null, billingAddress: null })).rejects.toThrow(/Not Found/);
+  });
+});
+
+describe("B2B on the normal storefront", () => {
+  const reader = (s: Store, tradePriceList?: string): TenantContext => ({ tenantId: s.ctx.tenantId, storeStatus: "live", actor: { type: "system" }, roles: ["store_admin"], permissions: ["products.read"], requestId: "req-shop", tradePriceList });
+
+  it("shows list prices on product pages to the trade buyer only, and hides what the list hides", async () => {
+    const [first, second] = await withTenant(web._db.db, a.ctx.tenantId, (tx) =>
+      tx.select({ slug: schema.products.slug }).from(schema.products).where(eq(schema.products.tenantId, a.ctx.tenantId)).orderBy(schema.products.title),
+    );
+    expect((await getStorefrontProduct(web, reader(a), first!.slug))!.variants[0]!.price).toBe(100_000);
+    expect((await getStorefrontProduct(web, reader(a, a.listId), first!.slug))!.variants[0]!.price).toBe(90_000);
+    await savePriceListItems(web, a.ctx, { id: a.listId, items: [{ variantId: a.variants[1]!, fixedPrice: null, minQty: null, step: null, hidden: true, breaks: [] }] });
+    expect(await getStorefrontProduct(web, reader(a, a.listId), second!.slug)).toBeNull();
+    expect(await getStorefrontProduct(web, reader(a), second!.slug)).not.toBeNull();
+    await savePriceListItems(web, a.ctx, { id: a.listId, items: [{ variantId: a.variants[1]!, fixedPrice: null, minQty: null, step: null, hidden: false, breaks: [] }] });
+  });
+
+  it("re-prices the cart for the buyer and refuses them retail checkout", async () => {
+    const cart = await getOrCreateCart(web, reader(a));
+    const filled = await addToCart(web, reader(a), { token: cart.token, variantId: a.variants[0]!, quantity: 2 });
+    const priced = await priceCartForTrade(web, a.ctx.tenantId, a.buyer, filled);
+    expect(filled.subtotal).toBe(200_000);
+    expect(priced.cart.subtotal).toBe(180_000);
+    expect(priced.problems).toEqual({});
+    await expect(
+      placeOrder(web, reader(a), { cartToken: cart.token, customerId: a.buyer.customerId, email: a.buyer.email, phone: "9876543210", shippingAddress: ADDRESS, paymentMethod: "cod" } as unknown as Parameters<typeof placeOrder>[2]),
+    ).rejects.toThrow(/purchase order/);
+  });
+});
+
+describe("B2B credit and statements", () => {
+  const terms = { termName: "Net 30", advancePercent: 0, balanceDue: "after_invoice" as const, balanceDays: 30 };
+
+  it("refuses credit over the limit, and the statement adds up", async () => {
+    const s = await makeStore("b2b-credit");
+    await saveCompany(web, s.ctx, { id: s.companyId, name: "Anand Traders", status: "active", priceListId: s.listId, termId: null, creditLimit: 100_000, holdWhenOverdue: true, shippingAddress: ADDRESS, billingAddress: null });
+    const offer = async () => {
+      const created = await po(s);
+      await send(s, created.id, { ...terms, shippingAmount: 0, allowOnline: false });
+      return { id: created.id, version: (await getB2bOrder(web, s.ctx, { id: created.id })).version, total: (await getB2bOrder(web, s.ctx, { id: created.id })).money.grandTotal };
+    };
+    const first = await offer();
+    await saveCompany(web, s.ctx, { id: s.companyId, name: "Anand Traders", status: "active", priceListId: s.listId, termId: null, creditLimit: first.total, shippingAddress: ADDRESS, billingAddress: null });
+    await confirmSalesOrder(web, s.ctx.tenantId, s.buyer, first);
+    const second = await offer();
+    await expect(confirmSalesOrder(web, s.ctx.tenantId, s.buyer, second)).rejects.toThrow(/credit limit/);
+    // Paying in full now needs no credit, so it is still allowed.
+    await reportBankPayment(web, s.ctx.tenantId, s.buyer, { id: second.id, amount: second.total, reference: "UTR-CREDIT-1" });
+    const account = await getCompanyStatement(web, s.ctx, { id: s.companyId });
+    expect(account.outstanding).toBe(first.total + second.total);
+    expect(account.entries.at(-1)!.balance).toBe(first.total + second.total);
+    expect(account.overdue).toBe(0);
+    const [priced] = await previewCompanyPrices(web, s.ctx, { id: s.companyId, q: "Item 0" });
+    expect(priced).toMatchObject({ unitPrice: 90_000, source: "adjusted", sourceList: "Retailer" });
+    const { pdf } = await salesOrderPdf(web, s.ctx.tenantId, s.buyer, first.id);
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+
+    const accountant: TenantContext = { ...s.ctx, permissions: [...s.ctx.permissions, "exports.run", "finance.read"] };
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const tally = await exportTallyVouchers(web, accountant, { from: today, to: today });
+    expect(tally.xml).toContain("<REPORTNAME>Vouchers</REPORTNAME>");
+    await expect(exportTallyVouchers(web, s.ctx, { from: today, to: today })).rejects.toThrow();
+
+    // Nothing has been delivered, so no balance has a due date and nobody is reminded.
+    const sent: string[] = [];
+    await runB2bReminderSweep(web._db.db, async (m) => sent.push(m.eventRef), s.ctx.tenantId);
+    expect(sent).toEqual([]);
+    expect([4, 3, 1, 0, -1, -2, -8].map(reminderDue)).toEqual([false, true, false, true, true, false, true]);
   });
 });
 

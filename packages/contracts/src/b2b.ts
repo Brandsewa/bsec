@@ -49,6 +49,8 @@ const ItemRule = z.object({
   minQty: z.number().int().min(1).max(100_000).nullable(),
   step: z.number().int().min(1).max(100_000).nullable(),
   hidden: z.boolean(),
+  freeEvery: z.number().int().min(1).max(100_000).nullable().optional(),
+  freeQty: z.number().int().min(1).max(100_000).nullable().optional(),
   breaks: z.array(Slab).max(10),
 });
 
@@ -57,12 +59,13 @@ export interface B2bPriceList {
   name: string;
   basePriceListId: string | null;
   adjustmentBps: number;
+  method: "percent" | "margin_mrp";
   companies: number;
   overrides: number;
 }
 
 export interface B2bPriceListItems {
-  list: { id: string; name: string; basePriceListId: string | null; adjustmentBps: number };
+  list: { id: string; name: string; basePriceListId: string | null; adjustmentBps: number; method: "percent" | "margin_mrp" };
   items: Array<{
     variantId: string;
     productTitle: string;
@@ -73,6 +76,8 @@ export interface B2bPriceListItems {
     fixedPrice: number | null;
     minQty: number | null;
     step: number | null;
+    freeEvery: number | null;
+    freeQty: number | null;
     hidden: boolean;
     breaks: Array<{ minQty: number; unitPrice: number }>;
   }>;
@@ -87,6 +92,29 @@ export interface B2bCompanyList {
   page: number;
 }
 
+export interface B2bPricePreview {
+  variantId: string;
+  productTitle: string;
+  variantTitle: string;
+  sku: string | null;
+  basePrice: number;
+  unitPrice: number;
+  source: "slab" | "fixed" | "adjusted" | "base";
+  sourceList: string | null;
+  minQty: number;
+  step: number;
+  hidden: boolean;
+}
+
+export interface B2bStatement {
+  outstanding: number;
+  overdue: number;
+  overdueOrders: string[];
+  creditLimit: number | null;
+  holdWhenOverdue: boolean;
+  entries: Array<{ date: string; kind: "order" | "payment" | "refund" | "credit"; reference: string; debit: number; credit: number; balance: number }>;
+}
+
 export interface B2bCompanyDetail {
   id: string;
   name: string;
@@ -98,6 +126,8 @@ export interface B2bCompanyDetail {
   billingAddress: B2bAddressData | null;
   note: string | null;
   outstanding: number;
+  creditLimit: number | null;
+  holdWhenOverdue: boolean;
   contacts: Array<{ id: string; customerId: string; name: string; email: string; phone: string | null; verified: boolean }>;
   orders: Array<{ id: string; number: string; status: string; grandTotal: number; createdAt: string }>;
 }
@@ -145,7 +175,7 @@ export interface B2bOrderDetail {
   overdue: boolean;
   delivery: { orderNumber: string; fulfillmentStatus: string; deliveredAt: string | null; carrier: string | null; awb: string | null; trackingUrl: string | null } | null;
   payments: Array<{ id: string; amount: number; method: string; status: string; reference: string | null; shortReason: string | null; shortNote: string | null; submittedBy: string; rejectReason: string | null; createdAt: string }>;
-  claims: Array<{ id: string; type: string; lines: Array<{ orderItemId: string; title: string; quantity: number; amount: number }>; amount: number; note: string; status: string; acceptedAmount: number; decisionNote: string | null; createdAt: string }>;
+  claims: Array<{ id: string; type: string; lines: Array<{ orderItemId: string; title: string; quantity: number; amount: number }>; amount: number; note: string; status: string; acceptedAmount: number; decisionNote: string | null; createdAt: string; photoIds: string[]; photos?: Array<{ id: string; url: string; filename: string }> | undefined }>;
   company: { id: string; name: string; gstin: string | null; termId: string | null };
   buyer: { name: string; email: string } | null;
   defaults: { paymentTerms: B2bPaymentTerm[]; termId: string; allowOnline: boolean; allowBankTransfer: boolean; validityDays: number };
@@ -180,7 +210,7 @@ export const b2bAdminContract = {
   priceLists: {
     list: route("GET", "/admin/b2b/price-lists").output(z.custom<B2bPriceList[]>()),
     save: route("POST", "/admin/b2b/price-lists")
-      .input(z.object({ id: id.optional(), name: z.string().min(1).max(80), basePriceListId: id.nullable(), adjustmentBps: z.number().int().min(-10_000).max(100_000) }))
+      .input(z.object({ id: id.optional(), name: z.string().min(1).max(80), basePriceListId: id.nullable(), adjustmentBps: z.number().int().min(-10_000).max(100_000), method: z.enum(["percent", "margin_mrp"]).optional() }))
       .output(z.object({ id })),
     delete: route("POST", "/admin/b2b/price-lists/{id}/delete").input(z.object({ id })).output(Ok),
     items: route("GET", "/admin/b2b/price-lists/{id}/items")
@@ -198,6 +228,10 @@ export const b2bAdminContract = {
       .input(z.object({ q: z.string().max(100).optional(), page: z.coerce.number().int().min(1).optional() }))
       .output(z.custom<B2bCompanyList>()),
     get: route("GET", "/admin/b2b/companies/{id}").input(z.object({ id })).output(z.custom<B2bCompanyDetail>()),
+    tally: route("GET", "/admin/b2b/tally").input(z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })).output(z.custom<{ xml: string; vouchers: number }>()),
+    createOrder: route("POST", "/admin/b2b/companies/{id}/orders").input(z.object({ id, list: z.string().min(1).max(20_000), note: z.string().max(2000).optional() })).output(z.custom<{ id: string; number: string }>()),
+    prices: route("GET", "/admin/b2b/companies/{id}/prices").input(z.object({ id, q: z.string().max(100).optional(), quantity: z.coerce.number().int().min(1).max(100_000).optional() })).output(z.custom<B2bPricePreview[]>()),
+    statement: route("GET", "/admin/b2b/companies/{id}/statement").input(z.object({ id })).output(z.custom<B2bStatement>()),
     save: route("POST", "/admin/b2b/companies")
       .input(
         z.object({
@@ -207,6 +241,8 @@ export const b2bAdminContract = {
           status: z.enum(["active", "inactive"]),
           priceListId: id.nullable(),
           termId: z.string().max(60).nullable(),
+          creditLimit: z.number().int().min(0).max(100_000_000_000).nullable().optional(),
+          holdWhenOverdue: z.boolean().optional(),
           shippingAddress: B2bAddressSchema.nullable(),
           billingAddress: B2bAddressSchema.nullable(),
           note: z.string().max(2000).nullable().optional(),
