@@ -32,6 +32,8 @@ COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
 RUN mkdir -p /data/media && chown node:node /data/media
 USER node
 EXPOSE 3000
-HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+# Traefik sends no traffic until the first probe passes, and Coolify drops the old container a few seconds after
+# starting the new one, so probe every second while starting.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --start-interval=1s --retries=3 \
   CMD wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1
 CMD ["node", "apps/web/server.js"]
