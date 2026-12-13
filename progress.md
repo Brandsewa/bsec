@@ -2,11 +2,12 @@
 
 Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md`). Items are ticked only after verification; the evidence is noted next to each. "From code" means it was read in the repo but not exercised live.
 
+## B2B ordering (ADR-062): live on production (2026-12-13)
+
+Price lists, companies, purchase order to sales order, part payments, claims, credit, vouchers, Tally export; Growth plan and above. Guide: `docs/B2B-GUIDE.md`. Pending: `docs/B2B-BACKLOG.md`.
+
 ## In flight
 
-- Claude · `fix/b2b-test-defects` · B2B test defects, receipt and refund vouchers (docs/B2B-FIX-PLAN.md) · 2026-12-13
-- Claude · `feat/b2b-buyer-gaps` · B2B: buyer confirms receipt, trade details on the product page, buyer-price filter and sort, Growth-plan gate (docs/changes/2026-12-13-claude-b2b-buyer-gaps.md) · 2026-12-13
-- Claude · `feat/b2b-storefront-and-credit` · trade prices on the storefront, credit, statements, schemes, reminders, Tally export (docs/changes/2026-12-13-claude-b2b-storefront-and-later.md) · 2026-12-13
 - Claude · `feat/agent-readiness` · agent readiness: audit script, real 404s, Google product feed, AI signals (docs/AGENT-READINESS-PLAN.md) · 2026-12-12
 - Claude · `feat/simple-trial-billing` · simple trial then plan, 7-day grace then pause, store address at signup, three-plan page (supersedes the intro offer) · 2026-12-12
 - Claude · `feat/page-builder-fixes` · page builder: Image Carousel widget, heading formatting, multi card typography, image fields, trust strip alignment, save/publish loading, preview tab reuse · 2026-12-11

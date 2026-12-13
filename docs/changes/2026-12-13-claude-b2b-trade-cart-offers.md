@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Agent:** claude
-- **Branch:** `fix/b2b-trade-cart-offers` (not merged yet)
+- **Branch:** `fix/b2b-trade-cart-offers`  (merged in #413, 12c8d8e5)
 - **Area:** domain, web, docs
 - **Type:** fix
 - **Supersedes:** none

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Agent:** claude
-- **Branch:** `feat/b2b-storefront-and-credit` (not merged yet)
+- **Branch:** `feat/b2b-storefront-and-credit`  (merged in #412, 1cf7518f)
 - **Area:** db, domain, contracts, web, admin, worker jobs
 - **Type:** feature
 - **Supersedes:** none

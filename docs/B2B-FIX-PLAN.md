@@ -1,5 +1,7 @@
 # B2B: open items and their resolution (13 December 2026)
 
+Status: done and live (#421, #423).
+
 Sources: the test round of 13 December, the GST research (CGST Act as on 31.08.2021 and CGST Rules from CBIC, Notification 66/2017-Central Tax; later amendments from commentary) and Tally/CSV practice from vendor and community pages. A CA should confirm the tax points.
 
 | # | Item | Resolution | Basis |

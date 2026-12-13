@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Agent:** claude
-- **Branch:** `fix/claim-photo-view` (not merged yet)
+- **Branch:** `fix/claim-photo-view`  (merged in #415, c4e9931a)
 - **Area:** domain
 - **Type:** fix
 - **Supersedes:** none

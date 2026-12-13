@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-12
 - **Agent:** claude
-- **Branch:** `fix/b2b-test-findings` (merged in #411, 1346a467)
+- **Branch:** `fix/b2b-test-findings`  (merged in #411)
 - **Area:** domain, web, admin
 - **Type:** fix
 - **Supersedes:** none

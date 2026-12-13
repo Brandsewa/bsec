@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Agent:** claude
-- **Branch:** `fix/deploy-downtime` (not merged yet)
+- **Branch:** `fix/deploy-downtime`  (merged in #416, 85223a45)
 - **Area:** infra
 - **Type:** fix
 - **Supersedes:** none
