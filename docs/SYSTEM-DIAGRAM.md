@@ -92,7 +92,7 @@ flowchart TB
 | Frontend | React 19, Next.js 16 (Cache Components), Vite, TanStack Router, Tailwind, shadcn on Base UI, Puck page editor |
 | Backend | Hono, oRPC with Zod contracts, Better Auth, Drizzle ORM, pg-boss queues; all business logic in `packages/domain` |
 | Data | PostgreSQL 18 with row-level security, Cloudflare R2 for media |
-| Tooling | Node 24, pnpm 10, Turborepo, Vitest, Playwright, ESLint 10, Docker, k6 load tests |
+| Tooling | Node 26, pnpm 10, Turborepo, Vitest, Playwright, ESLint 10, Docker, k6 load tests |
 | Payments | COD live; Razorpay per store; Stripe and PayPal for other markets. Shiprocket and email delivery not live yet |
 
 ## Keeping it current

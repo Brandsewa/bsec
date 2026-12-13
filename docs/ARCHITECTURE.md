@@ -89,7 +89,7 @@ Production root domain is `bcom.si` (web, `admin.`, `platform.`, `superadmin.`, 
 
 ## 3. Repository map
 
-pnpm workspace + Turborepo. Node `24.15`, pnpm `10.34.5`, TypeScript 6, ESLint 10, Vitest 5. Workspaces: `apps/*`, `packages/*`, `e2e`.
+pnpm workspace + Turborepo. Node `26.15`, pnpm `10.34.5`, TypeScript 6, ESLint 10, Vitest 5. Workspaces: `apps/*`, `packages/*`, `e2e`.
 
 ### Apps
 
