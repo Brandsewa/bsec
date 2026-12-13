@@ -312,10 +312,13 @@ export async function loadProductDetailInternal(
       .from(schema.productOptions)
       .where(eq(schema.productOptions.productId, productId));
 
+    // In the order they were set up. Without this the database may return them in any order, and callers that pair
+    // them by position (the demo catalog's opening stock) would get the wrong one.
     const variants = await tx
       .select()
       .from(schema.variants)
-      .where(eq(schema.variants.productId, productId));
+      .where(eq(schema.variants.productId, productId))
+      .orderBy(asc(schema.variants.position), asc(schema.variants.id));
 
     const mediaRows = await tx
       .select({
