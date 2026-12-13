@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Agent:** claude
-- **Branch:** `feat/b2b-design-updates` (not merged yet)
+- **Branch:** `feat/b2b-design-updates` (merged in #425, `46d195b2`; deployed)
 - **Area:** db, domain, contracts, web, admin
 - **Type:** feature
 - **Supersedes:** none
@@ -40,7 +40,7 @@ ADR-062 point 11. A buyer cannot set charges; the pop-up says the seller adds th
 
 ## Follow-ups and open questions
 - The buyer lost CSV / SKU-list ordering with the old page; say if the pop-up should offer it.
-- Notion not updated yet.
+- Notion: Change Log, Release Notes (draft) and the B2B feature row updated; no Work Item row added.
 
 ## Definition of done
 Not merged. Gate results above; no secrets or generated files in the diff.

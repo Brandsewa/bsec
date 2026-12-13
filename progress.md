@@ -8,7 +8,6 @@ Price lists, companies, purchase order to sales order, part payments, claims, cr
 
 ## In flight
 
-- Claude · `feat/b2b-design-updates` · B2B design updates and small features, from the owner's screenshots · 2026-12-13
 - Claude · `chore/next-16-5` · Next.js 16.5.1 upgrade, held for the 15 Dec security patch · 2026-12-13
 - Claude · `chore/node-26` · Node.js 26.15.0 upgrade, stacked on chore/next-16-5 · 2026-12-13
 - Claude · `feat/agent-readiness` · agent readiness: audit script, real 404s, Google product feed, AI signals (docs/AGENT-READINESS-PLAN.md) · 2026-12-12

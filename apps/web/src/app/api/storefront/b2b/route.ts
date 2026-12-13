@@ -41,7 +41,7 @@ const shippingAddress = z
 const order = { id: id.optional(), lines, poNumber: text(60).optional(), note: text(2000).optional(), shippingAddress };
 
 const Body = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("draft"), ...order }),
+  z.object({ action: z.literal("draft"), ...order, fromCart: z.boolean().optional() }),
   z.object({ action: z.literal("draftDelete"), id }),
   z.object({ action: z.literal("draftGet"), id }),
   z.object({ action: z.literal("catalog"), q: text(100).optional(), page: z.number().int().min(1).max(500).optional() }),
@@ -91,8 +91,9 @@ export async function POST(req: Request) {
     if (!buyer) return NextResponse.json({ error: "Trade ordering is not available for this account" }, { status: 403 });
     const input = parsed.data;
     switch (input.action) {
+      case "draft":
       case "submit": {
-        const order = await submitPurchaseOrder(rt, tenantId, buyer, input);
+        const order = input.action === "draft" ? await saveB2bDraft(rt, tenantId, buyer, input) : await submitPurchaseOrder(rt, tenantId, buyer, input);
         const token = input.fromCart ? (await cookies()).get(CART_COOKIE_NAME)?.value : undefined;
         if (!token) return NextResponse.json(order);
         // The order exists now: a cart that fails to empty must not make the buyer send it twice.
@@ -101,8 +102,6 @@ export async function POST(req: Request) {
         if (left !== null) response.cookies.set({ name: "bs_cart_count", value: String(left), path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production" });
         return response;
       }
-      case "draft":
-        return NextResponse.json(await saveB2bDraft(rt, tenantId, buyer, input));
       case "draftDelete":
         await deleteB2bDraft(rt, tenantId, buyer, input);
         break;
