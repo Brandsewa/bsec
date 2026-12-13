@@ -35,6 +35,8 @@ export async function middleware(request: NextRequest) {
     frameAncestors: adminFrameAncestors(process.env.ADMIN_ORIGINS),
     extraFrameSources: platformOrigin(process.env.BETTER_AUTH_URL),
     mediaOrigins: mediaOriginsFrom(process.env.R2_PUBLIC_URL, process.env.MEDIA_PUBLIC_URL),
+    // The same endpoint the server signs upload links for (domain media/storage.ts).
+    uploadOrigins: mediaOriginsFrom(process.env.R2_ENDPOINT || (process.env.R2_ACCOUNT_ID ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : undefined)),
     https: request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https",
   });
   base.set("x-nonce", nonce);
