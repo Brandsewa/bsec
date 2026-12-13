@@ -49,6 +49,7 @@ const INPUTS: Record<string, () => unknown> = {
   "audit.exportCsv": () => ({}),
   "settings.get": () => undefined,
   "settings.getLoginPanel": () => undefined,
+  "mobileApps.list": () => undefined,
   "branding.get": () => undefined,
   "branding.history": () => undefined,
   "email.get": () => undefined,
