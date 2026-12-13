@@ -974,6 +974,13 @@
       "when": 1797777600000,
       "tag": "0144_b2b_schemes",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1797864000000,
+      "tag": "0145_platform_app_settings",
+      "breakpoints": true
     }
   ]
 }

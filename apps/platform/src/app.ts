@@ -202,6 +202,8 @@ import {
   testPlatformBillingConnection,
   getPlatformSettings,
   getPlatformBrand,
+  listMobileApps,
+  saveMobileApp,
   updatePlatformBrand,
   listPlatformBrandVersions,
   restorePlatformBrand,
@@ -1077,6 +1079,10 @@ export const platformRouter = os.router({
     updateLoginPanel: os.settings.updateLoginPanel.use(requireStaff("platform_admin")).handler(async ({ context, input }) => {
       return updateLoginPanel(context.rt, actor(context), input, context.meta);
     }),
+  },
+  mobileApps: {
+    list: os.mobileApps.list.use(requirePlatformStaff).handler(async ({ context }) => listMobileApps(context.rt, actor(context))),
+    save: os.mobileApps.save.use(requireStaff("platform_admin")).handler(async ({ context, input }) => saveMobileApp(context.rt, actor(context), input, context.meta)),
   },
   branding: {
     get: os.branding.get.use(requirePlatformStaff).handler(async ({ context }) => getPlatformBrand(context.rt, actor(context))),

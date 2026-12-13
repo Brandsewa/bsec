@@ -27,6 +27,7 @@ import {
   platformIntegrationsContract,
   platformSettingsContract,
   platformBrandingContract,
+  platformMobileAppsContract,
 } from "./platform.ts";
 import { storefrontContract } from "./storefront.ts";
 import { platformSearchContract } from "./search.ts";
@@ -123,6 +124,7 @@ export const platformContract = {
   integrations: platformIntegrationsContract,
   settings: platformSettingsContract,
   branding: platformBrandingContract,
+  mobileApps: platformMobileAppsContract,
 };
 
 export type StoreContract = typeof storeContract;

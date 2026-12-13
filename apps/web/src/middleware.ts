@@ -117,6 +117,8 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
     pathname.startsWith("/api/brand/") ||
     // The admin sign-in page asks the platform root host whether to offer "Continue with Google".
     pathname === "/api/public/google-signin" ||
+    // The Android app build reads the app's name and icon from the platform root host (ADR-064).
+    pathname === "/api/app-config/android" ||
     // The checkout bot-check frame (audit A3-04): served from the platform host for stores on their own domain, about no store.
     pathname === "/challenge-frame"
   ) {

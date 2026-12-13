@@ -7,6 +7,11 @@ It needs internet. It is not published anywhere: you install the APK by hand.
 Because it shows the live admin, screen changes reach it with the normal deploy. A new APK is only needed when something
 under `apps/mobile/` changes.
 
+## Name, icon and colours
+
+Set them in Super Admin, Mobile apps, then run the **android** workflow again and install the new file. The build falls back
+to the files committed here when nothing is saved.
+
 ## One-time setup (owner)
 
 Nothing here costs money. Never commit the files or paste them into chat.

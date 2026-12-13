@@ -53,6 +53,11 @@ jobs:
             echo "::warning::ANDROID_DEBUG_KEYSTORE is not set: Google sign-in will not work in this build."
           fi
 
+      - name: Apply the app settings from Super Admin
+        run: |
+          node apps/mobile/scripts/apply-settings.mjs
+          echo "ORG_GRADLE_PROJECT_appVersionCode=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
       - run: pnpm --filter @bs/mobile exec cap sync android
       - name: Build the APK
         working-directory: apps/mobile/android

@@ -13,8 +13,9 @@ android {
     defaultConfig {
         applicationId "si.bcom.admin"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // The build number must rise for a new file to install over the old one; the name comes from Super Admin.
+        versionCode((findProperty("appVersionCode") ?: "1").toInteger())
+        versionName(findProperty("appVersionName") ?: "1.0.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
