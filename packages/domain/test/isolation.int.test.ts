@@ -576,6 +576,18 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
   const adminProcedures = extractProcedurePaths(storeContract.admin as unknown as Record<string, unknown>);
   const platformProcedures = extractProcedurePaths(platformContract.tenants as unknown as Record<string, unknown>);
 
+  // The suite adds rows case by case and nothing analyzes them, so the planner takes every table for empty and segment
+  // counts repeat their aggregates per customer, past the preview time limit. A live database is autovacuumed.
+  async function analyzeForSegments() {
+    const client = new (await import("pg")).default.Client({ connectionString: as("app_owner", PW.owner) });
+    await client.connect();
+    try {
+      await client.query("ANALYZE customers, orders, refunds");
+    } finally {
+      await client.end();
+    }
+  }
+
   beforeAll(async () => {
     tempMediaDir = path.join(os.tmpdir(), `bsec-isolation-media-${Date.now()}`);
     fs.mkdirSync(tempMediaDir, { recursive: true });
@@ -1776,6 +1788,7 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await deleteSegment(rt, ctx, { id: created.id });
       }
       case "segments.preview":
+        await analyzeForSegments();
         return await previewSegmentRules(rt, ctx, { rules: { match: "all", conditions: [{ field: "orders_count", op: "gte", value: 0 }] } });
       case "segments.members.list": {
         const created = await createSegment(rt, ctx, { name: `Iso Seg Members ${Date.now()}`, kind: "manual" });
@@ -1792,12 +1805,14 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await removeCustomersFromSegment(rt, ctx, { segmentId: created.id, customerIds: [testCustomerA] });
       }
       case "segments.refreshCount": {
+        await analyzeForSegments();
         const created = await createSegment(rt, ctx, { name: `Iso Seg Ref ${Date.now()}`, kind: "automatic", rules: { match: "all", conditions: [{ field: "orders_count", op: "gte", value: 0 }] } });
         return await refreshSegmentCount(rt, ctx, { id: created.id });
       }
       case "segments.forCustomer":
         return await getCustomerSegments(rt, ctx, { customerId: testCustomerA });
       case "segments.presets.create":
+        await analyzeForSegments();
         return await createPresetSegments(rt, ctx);
       case "segments.activity": {
         const created = await createSegment(rt, ctx, { name: `Iso Seg Act ${Date.now()}`, kind: "manual" });
