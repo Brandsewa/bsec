@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import { rupees } from "./common.ts";
+import { b2bPlanIncluded } from "./entitlement.ts";
 import { balanceDueDate, computeMoney, istDay, loadClaims, loadDelivery, loadPayments } from "./money.ts";
 import { readB2bSettings } from "./settings.ts";
 
@@ -31,7 +32,8 @@ export async function runB2bReminderSweep(db: Db, send: (email: ReminderEmail) =
   let sent = 0;
   for (const tenant of tenants) {
     const emails = await withTenant(db, tenant.id, async (tx) => {
-      if (!(await readB2bSettings(tx, tenant.id)).enabled) return [];
+      // The buyer cannot open the order on a plan without B2B, so no reminder links them to it.
+      if (!(await readB2bSettings(tx, tenant.id)).enabled || !(await b2bPlanIncluded(tx, tenant.id))) return [];
       const orders = await tx.select().from(schema.b2bOrders).where(and(eq(schema.b2bOrders.tenantId, tenant.id), eq(schema.b2bOrders.status, "placed")));
       const out: ReminderEmail[] = [];
       for (const order of orders) {

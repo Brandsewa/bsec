@@ -1,4 +1,5 @@
 import { must } from "./common.ts";
+import { assertB2bPlan, b2bPlanIncluded } from "./entitlement.ts";
 import { eq } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { assertPermission, type TenantContext } from "../context.ts";
@@ -32,13 +33,15 @@ export async function readB2bSettings(tx: Tx, tenantId: string): Promise<B2bSett
   };
 }
 
-export async function getB2bSettings(rt: Runtime, ctx: TenantContext): Promise<B2bSettings> {
+export async function getB2bSettings(rt: Runtime, ctx: TenantContext): Promise<B2bSettings & { planIncluded: boolean }> {
   assertPermission(ctx, "orders.read");
-  return withTenant(dbOf(rt), ctx.tenantId, (tx) => readB2bSettings(tx, ctx.tenantId));
+  const planIncluded = await b2bPlanIncluded(dbOf(rt), ctx.tenantId);
+  return { ...(await withTenant(dbOf(rt), ctx.tenantId, (tx) => readB2bSettings(tx, ctx.tenantId))), planIncluded };
 }
 
-export async function saveB2bSettings(rt: Runtime, ctx: TenantContext, input: B2bSettings): Promise<B2bSettings> {
+export async function saveB2bSettings(rt: Runtime, ctx: TenantContext, input: B2bSettings): Promise<B2bSettings & { planIncluded: boolean }> {
   assertPermission(ctx, "checkout.manage");
+  await assertB2bPlan(dbOf(rt), ctx.tenantId);
   if (input.paymentTerms.length === 0) throw bad("Keep at least one payment term");
   const ids = new Set<string>();
   for (const t of input.paymentTerms) {
@@ -68,6 +71,6 @@ export async function saveB2bSettings(rt: Runtime, ctx: TenantContext, input: B2
     };
     await tx.insert(schema.b2bSettings).values({ tenantId: ctx.tenantId, ...values }).onConflictDoUpdate({ target: [schema.b2bSettings.tenantId], set: values });
     await audit(tx, ctx, "b2b.settings_updated", "store", ctx.tenantId, { enabled: input.enabled, allowOnline: input.allowOnline, allowBankTransfer: input.allowBankTransfer });
-    return readB2bSettings(tx, ctx.tenantId);
+    return { ...(await readB2bSettings(tx, ctx.tenantId)), planIncluded: true };
   });
 }

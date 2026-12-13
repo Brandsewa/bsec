@@ -98,6 +98,8 @@ export interface StorefrontCart {
   discountRejections?: Array<{ code: string; reason: string }> | undefined;
   /** Set when a code that was applied is no longer valid (expired, minimum no longer met...): the shopper must remove or fix it. */
   discountNotice?: string | null | undefined;
+  /** A trade buyer's cart with goods in it: it is sent as a purchase order, not checked out (ADR-062). */
+  purchaseOrder?: boolean | undefined;
   lastActivityAt: string;
   createdAt: string;
 }

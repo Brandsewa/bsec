@@ -13,6 +13,7 @@ import { downloadCsv, parseCsv } from "../../../lib/csv.ts";
 import { useStoreCurrency } from "../../../lib/use-store-currency.ts";
 import { useAccess } from "../../../lib/use-can.ts";
 import { errorMessage } from "../../../lib/errors.ts";
+import { B2bPlanNotice } from "../../../components/b2b/plan-notice.tsx";
 import { client, orpc } from "../../../lib/orpc.ts";
 
 export const Route = createFileRoute("/_store/b2b/price-lists_/$id")({
@@ -49,6 +50,7 @@ function PriceListPage() {
     <PageContainer>
       <PageHeader title={data.list.name} description="Prices follow your store's tax setting (with or without GST), like product prices." />
       <PageSection>
+        <B2bPlanNotice />
         <ListRule list={data.list} lists={lists.data} />
         <ImportExport id={id} name={data.list.name} />
         <SectionCard title="Item prices" description="Leave a field blank to use the list rule. Slabs are written as quantity:price, for example 10:90, 50:85.">

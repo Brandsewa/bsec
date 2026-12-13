@@ -6,6 +6,7 @@ import { Button, ConfirmDialog, EmptyState, Field, FieldLabel, PageContainer, Pa
 import type { B2bPriceList } from "@bs/contracts";
 import { LabeledInput } from "../../../components/b2b/b2b-parts.tsx";
 import { useAccess } from "../../../lib/use-can.ts";
+import { B2bPlanNotice, useB2bPlanIncluded } from "../../../components/b2b/plan-notice.tsx";
 import { errorMessage } from "../../../lib/errors.ts";
 import { client, orpc } from "../../../lib/orpc.ts";
 
@@ -24,6 +25,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 
 function PriceListsPage() {
   const { can } = useAccess();
+  const included = useB2bPlanIncluded();
   const queryClient = useQueryClient();
   const query = useQuery(orpc.admin.b2b.priceLists.list.queryOptions({}));
   const [name, setName] = useState("");
@@ -66,6 +68,7 @@ function PriceListsPage() {
     <PageContainer>
       <PageHeader title="Price lists" description="What each kind of trade buyer pays. Assign one to each company." />
       <PageSection>
+        <B2bPlanNotice />
         <SectionCard title="Your lists">
           <ul className="divide-y divide-border/60">
             {lists.map((l) => (
@@ -82,7 +85,7 @@ function PriceListsPage() {
           </ul>
         </SectionCard>
 
-        {can("products.write") ? (
+        {included && can("products.write") ? (
           <SectionCard title="Add a custom list" description="Start from product prices, or from another list and change a percentage.">
             <form
               className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"

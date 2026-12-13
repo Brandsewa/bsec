@@ -129,7 +129,7 @@ export async function priceCartForTrade(rt: Runtime, tenantId: string, buyer: Bu
       if (problem) problems[item.id] = problem;
       return { ...item, autoFreeQty: 0, unitPriceSnapshot: price.unitPrice, lineTotal: price.unitPrice * item.quantity, variant: { ...item.variant, price: price.unitPrice } };
     });
-    const priced: StorefrontCart = { ...cart, items, itemCount: items.reduce((a, i) => a + i.quantity, 0), subtotal: items.reduce((a, i) => a + i.lineTotal, 0), discount: null, discounts: [], availableOffers: [], discountNudge: null, discountRejections: [], discountNotice: null };
+    const priced: StorefrontCart = { ...cart, items, itemCount: items.reduce((a, i) => a + i.quantity, 0), subtotal: items.reduce((a, i) => a + i.lineTotal, 0), discount: null, discounts: [], availableOffers: [], discountNudge: null, discountRejections: [], discountNotice: null, purchaseOrder: items.length > digitalItemIds.length };
     return { cart: priced, problems, schemes, digitalItemIds };
   });
 }

@@ -10,6 +10,7 @@ import { money } from "../../../components/order-parts.tsx";
 import { useStoreCurrency } from "../../../lib/use-store-currency.ts";
 import { useAccess } from "../../../lib/use-can.ts";
 import { errorMessage } from "../../../lib/errors.ts";
+import { B2bPlanNotice } from "../../../components/b2b/plan-notice.tsx";
 import { client, orpc } from "../../../lib/orpc.ts";
 
 export const Route = createFileRoute("/_store/b2b/companies_/$id")({
@@ -216,6 +217,7 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
     <PageContainer>
       <PageHeader title={company ? company.name : "Add company"} description={company ? `Owes ${money(company.outstanding, currency)} on placed orders.` : "You can invite buyers after saving."} />
       <PageSection>
+        <B2bPlanNotice />
         <form
           onSubmit={(e) => {
             e.preventDefault();

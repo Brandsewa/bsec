@@ -981,6 +981,13 @@
       "when": 1797864000000,
       "tag": "0145_platform_app_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1797950400000,
+      "tag": "0146_b2b_plan_and_receipt",
+      "breakpoints": true
     }
   ]
 }

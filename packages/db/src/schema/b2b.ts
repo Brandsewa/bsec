@@ -178,6 +178,9 @@ export const b2bOrders = tenantTable(
     orderId: uuid("order_id"),
     sentAt: timestamp("sent_at", { withTimezone: true }),
     placedAt: timestamp("placed_at", { withTimezone: true }),
+    /** The buyer's confirmation that the goods arrived, and which contact gave it. */
+    receivedAt: timestamp("received_at", { withTimezone: true }),
+    receivedBy: uuid("received_by"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

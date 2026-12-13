@@ -19,6 +19,7 @@ interface Props {
   bankDetails: string;
   allowBank: boolean;
   canClaim: boolean;
+  canConfirmReceipt: boolean;
   claimable: Array<{ orderItemId: string; title: string; quantity: number; gross: number }>;
 }
 
@@ -56,11 +57,26 @@ export function TradeOrderActions(props: Props) {
   const placed = ["confirmed", "dispatched", "delivered", "closed"].includes(props.stage);
   return (
     <div className="space-y-4">
+      {props.canConfirmReceipt ? <Received {...props} /> : null}
       {soReady && props.advancePercent === 0 ? <Accept {...props} /> : null}
       {(soReady && props.dueNow > 0) || (placed && props.left > 0) ? <Pay key={`${props.stage}-${props.dueNow}-${props.left}`} {...props} /> : null}
       {soReady || props.stage === "po_submitted" ? <Reply {...props} /> : null}
       {props.canClaim ? <Claim {...props} /> : null}
     </div>
+  );
+}
+
+function Received({ id }: Props) {
+  const { busy, run, status } = useAction();
+  return (
+    <section className={`${cardClass} space-y-2`}>
+      <h2 className="text-base font-semibold">Have the goods arrived?</h2>
+      <p className="text-sm text-[var(--muted-foreground)]">This tells the seller you have them. You can still report damaged, missing or wrong goods afterwards.</p>
+      <button type="button" className={buttonClass} disabled={busy} onClick={() => void run(async () => (await b2bPost({ action: "received", id }), "Thank you. The seller has been told."))}>
+        {busy ? "Saving..." : "Yes, I received the goods"}
+      </button>
+      {status}
+    </section>
   );
 }
 

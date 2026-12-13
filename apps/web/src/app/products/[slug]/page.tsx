@@ -165,7 +165,9 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   const storeName = await getCachedStoreName(tenantId).catch(() => undefined);
   // Return policy, shipping options and reviews from the store's own settings; a failure only drops these extras.
   const offerExtras = await getCachedOfferExtras(tenantId, product.id, marketCtx?.market ? { id: marketCtx.market.id, isBase: marketCtx.market.isBase } : null).catch(() => undefined);
-  const productJsonLd = generateProductJsonLd(product, storeUrl, marketCtx?.currency, { storeName, urlPrefix: marketCtx?.prefix, extras: offerExtras });
+  // Structured data and analytics always carry the public price, also on a page a trade buyer is reading (ADR-062).
+  const publicProduct = tradeGoods ? ((await getCachedStorefrontProduct(tenantId, slug, marketCtx?.marketId).catch(() => null)) ?? null) : product;
+  const productJsonLd = publicProduct ? generateProductJsonLd(publicProduct, storeUrl, marketCtx?.currency, { storeName, urlPrefix: marketCtx?.prefix, extras: offerExtras }) : null;
   // There is no /products index page (it is a 404), so a "Products" crumb would point crawlers at a dead URL.
   const breadcrumbsJsonLd = generateBreadcrumbJsonLd([
     { name: "Home", url: storeUrl },
@@ -255,9 +257,9 @@ const templateContext = {
   return (
     <div data-cache-tag={productCacheTag} className="bs-skin">
       {/* Schema.org Structured Data */}
-      <JsonLd data={productJsonLd} />
+      {productJsonLd ? <JsonLd data={productJsonLd} /> : null}
       <JsonLd data={breadcrumbsJsonLd} />
-      <ShopEvent tenantId={tenantId} build={() => buildViewItemEvent(product, marketCtx?.currency ?? "INR")} />
+      {publicProduct ? <ShopEvent tenantId={tenantId} build={() => buildViewItemEvent(publicProduct, marketCtx?.currency ?? "INR")} /> : null}
       {template ? (
         <>
           <BlockRenderer blocks={beforeReviews} renderData={renderData} context={templateContext} />

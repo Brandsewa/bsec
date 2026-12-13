@@ -7,6 +7,7 @@ import { DataTable, type Column } from "../../../components/data-table/data-tabl
 import { useDebouncedValue } from "../../../components/data-table/use-table-state.ts";
 import { LabeledInput, Pager } from "../../../components/b2b/b2b-parts.tsx";
 import { useAccess } from "../../../lib/use-can.ts";
+import { B2bPlanNotice, useB2bPlanIncluded } from "../../../components/b2b/plan-notice.tsx";
 import { errorMessage } from "../../../lib/errors.ts";
 import { client, orpc } from "../../../lib/orpc.ts";
 
@@ -26,6 +27,7 @@ function CompaniesPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const { can } = useAccess();
+  const included = useB2bPlanIncluded();
   const [page, setPage] = useState(1);
   const [text, setText] = useDebouncedValue(search.q ?? "", (v) => {
     setPage(1);
@@ -47,9 +49,10 @@ function CompaniesPage() {
       <PageHeader
         title="Companies"
         description="Businesses that buy from you, their price list and the people who can order."
-        aside={can("customers.write") ? <Button onClick={() => open("new")}><Plus aria-hidden /> Add company</Button> : undefined}
+        aside={included && can("customers.write") ? <Button onClick={() => open("new")}><Plus aria-hidden /> Add company</Button> : undefined}
       />
       <PageSection>
+        <B2bPlanNotice />
         <Input type="search" aria-label="Search companies" placeholder="Search by name or GSTIN" value={text} onChange={(e) => setText(e.target.value)} className="max-w-sm" />
         <DataTable
           columns={columns}

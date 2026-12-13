@@ -243,8 +243,9 @@ export function MiniCartDrawer({
               {copy.totalNote ? <p className="mt-1 text-sm text-muted-foreground">{copy.totalNote}</p> : null}
 
               <div className="mt-4 grid gap-2">
-                <Link href="/checkout" onClick={onClose} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:opacity-90">
-                  {copy.checkoutLabel}
+                <Link href={cart?.purchaseOrder ? "/cart" : "/checkout"} onClick={onClose} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:opacity-90">
+                  {/* The same words as the button on the trade cart page, whatever the theme calls checkout. */}
+                  {cart?.purchaseOrder ? "Submit purchase order" : copy.checkoutLabel}
                   <svg aria-hidden className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.25">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M13 6l6 6-6 6" />
                   </svg>
