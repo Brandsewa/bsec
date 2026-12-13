@@ -1,17 +1,17 @@
 "use client";
 
-import React, { useRef, useState, type FormEvent } from "react";
+import React, { useId, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useUserInvalidAria } from "@/lib/user-invalid-aria.ts";
-import { PurchaseOrderFields, purchaseOrderValues } from "./PurchaseOrderFields.tsx";
-import { b2bPost, buttonClass, cardClass, inr } from "./shared.ts";
+import { AddressDialog, type Address, type SavedAddress } from "./PurchaseOrderDialog.tsx";
+import { b2bPost, buttonClass, cardClass, inputClass, inr, quietButtonClass, smallButtonClass } from "./shared.ts";
 
 export interface TradeCartLine {
   id: string;
   variantId: string;
   name: string;
   slug: string;
+  image: string | null;
   quantity: number;
   unitPrice: number;
   lineTotal: number;
@@ -26,6 +26,19 @@ export interface DigitalCartLine {
   quantity: number;
   lineTotal: number;
 }
+
+export interface TradeBusiness {
+  companyName: string;
+  companyId: string | null;
+  gstin: string | null;
+  buyerName: string;
+  email: string;
+  phone: string;
+}
+
+// The same panel the checkout uses, so the two pages read alike.
+const PANEL = "bs-panel p-4 sm:p-6";
+const HEADING = "mb-3 text-base font-semibold tracking-tight text-foreground sm:text-lg";
 
 /** Digital products are not trade goods: they are paid for at normal checkout, at the store's price. */
 function DigitalSection({ digital, alone, busy, onRemove }: { digital: DigitalCartLine[]; alone: boolean; busy: boolean; onRemove: (id: string) => void }) {
@@ -51,16 +64,34 @@ function DigitalSection({ digital, alone, busy, onRemove }: { digital: DigitalCa
   );
 }
 
-/** A trade buyer's cart: the same items added from the store's pages, at their prices, sent as a purchase order. */
-export function TradeCartView({ lines, digital, subtotal, needsAddress }: { lines: TradeCartLine[]; digital: DigitalCartLine[]; subtotal: number; needsAddress: boolean }) {
+function AddressLines({ address }: { address: Address }) {
+  return (
+    <address className="text-sm break-words text-foreground not-italic">
+      {address.companyName ? <span className="block font-medium">{address.companyName}</span> : null}
+      <span className="block font-medium">{address.fullName}</span>
+      <span className="block">{[address.addressLine1, address.addressLine2].filter(Boolean).join(", ")}</span>
+      <span className="block">{[address.city, address.state, address.pincode].filter(Boolean).join(", ")}</span>
+      <span className="block">{address.phone}</span>
+    </address>
+  );
+}
+
+/** A trade buyer's cart, laid out like checkout: who is buying and where it goes on the left, the order on the right. */
+export function TradeCartView({ lines, digital, subtotal, business, billTo, companyAddress, saved }: { lines: TradeCartLine[]; digital: DigitalCartLine[]; subtotal: number; business: TradeBusiness; billTo: Address | null; companyAddress: Address | null; saved: SavedAddress[] }) {
   const router = useRouter();
-  const formRef = useRef<HTMLFormElement>(null);
-  useUserInvalidAria(formRef);
-  const [busy, setBusy] = useState(false);
+  const base = useId();
+  const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [another, setAnother] = useState<Address | null>(null);
+  const [addressing, setAddressing] = useState(false);
+  const [poNumber, setPoNumber] = useState("");
+  const [note, setNote] = useState("");
+  // The buyer's own default address first; the company's when they have saved none.
+  const usual = saved.find((a) => a.isDefault)?.address ?? companyAddress;
+  const shipTo = another ?? usual;
 
   async function change(itemId: string, quantity: number) {
-    setBusy(true);
+    setBusy("cart");
     setError("");
     try {
       const res = await fetch("/api/storefront/cart/items", {
@@ -74,30 +105,31 @@ export function TradeCartView({ lines, digital, subtotal, needsAddress }: { line
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update the cart");
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   }
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function send(action: "submit" | "draft") {
     const bad = lines.find((l) => l.problem);
     if (bad) return setError(`${bad.name}: ${bad.problem}`);
-    const form = e.currentTarget;
-    setBusy(true);
+    if (action === "submit" && !shipTo?.addressLine1) return setError("Add a delivery address.");
+    setBusy(action);
     setError("");
     try {
       const { id } = await b2bPost<{ id: string }>({
-        action: "submit",
+        action,
         fromCart: true,
         lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
-        ...purchaseOrderValues(form, needsAddress),
+        ...(poNumber.trim() ? { poNumber } : {}),
+        ...(note.trim() ? { note } : {}),
+        ...(shipTo?.addressLine1 ? { shippingAddress: { ...shipTo, country: "IN" } } : {}),
       });
       window.dispatchEvent(new Event("cart-updated"));
       router.push(`/account/trade/orders/${id}`);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
-      setBusy(false);
+      setBusy("");
     }
   }
 
@@ -105,7 +137,7 @@ export function TradeCartView({ lines, digital, subtotal, needsAddress }: { line
     return (
       <div className="bs-site-w mx-auto space-y-4 px-4 py-8">
         <h1 className="text-2xl font-semibold">Your cart</h1>
-        <DigitalSection digital={digital} alone busy={busy} onRemove={(id) => void change(id, 0)} />
+        <DigitalSection digital={digital} alone busy={busy !== ""} onRemove={(id) => void change(id, 0)} />
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       </div>
     );
@@ -121,51 +153,141 @@ export function TradeCartView({ lines, digital, subtotal, needsAddress }: { line
     );
   }
 
+  const fact = (label: string, value: string | null) =>
+    value ? (
+      <div>
+        <dt className="text-xs text-muted-foreground">{label}</dt>
+        <dd className="text-sm break-words text-foreground">{value}</dd>
+      </div>
+    ) : null;
+
   return (
-    <form ref={formRef} onSubmit={submit} className="bs-site-w mx-auto space-y-4 px-4 py-8">
-      <h1 className="text-2xl font-semibold">Your purchase order</h1>
-      <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
-        {lines.map((l) => (
-          <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-            <div className="min-w-0 flex-1 basis-48">
-              <Link href={`/products/${l.slug}`} className="block text-sm font-medium underline-offset-2 hover:underline">{l.name}</Link>
-              <p className="text-xs text-[var(--muted-foreground)]">{inr(l.unitPrice)} each{l.scheme ? ` · ${l.scheme} (added to your purchase order)` : ""}</p>
-              {l.problem ? <p className="text-xs text-destructive" role="alert">{l.problem}</p> : null}
+    <div className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-8 lg:px-8">
+      <h1 className="mb-4 text-center text-xl font-extrabold tracking-tight text-foreground sm:mb-6 sm:text-3xl">Purchase order</h1>
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-12 lg:gap-10">
+        {/* The order: first on a phone, on the right on a wide screen. */}
+        <section className={`${PANEL} lg:sticky lg:top-24 lg:order-2 lg:col-span-5`} aria-labelledby={`${base}-summary`}>
+          <h2 id={`${base}-summary`} className={HEADING}>Order summary</h2>
+          <ul className="max-h-96 divide-y divide-border/40 overflow-y-auto">
+            {lines.map((l) => (
+              <li key={l.id} className="flex gap-3 py-3 first:pt-0">
+                {l.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={l.image} alt="" loading="lazy" width={44} height={44} className="size-11 shrink-0 rounded-lg object-cover" />
+                ) : (
+                  <span aria-hidden className="size-11 shrink-0 rounded-lg bg-background" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <Link href={`/products/${l.slug}`} className="block truncate text-sm font-semibold text-foreground underline-offset-2 hover:underline" title={l.name}>{l.name}</Link>
+                  <p className="text-xs text-muted-foreground">{inr(l.unitPrice)} each{l.scheme ? ` · ${l.scheme}` : ""}</p>
+                  {l.problem ? <p className="text-xs text-destructive" role="alert">{l.problem}</p> : null}
+                  <div className="mt-1 flex items-center gap-3">
+                    <input
+                      key={l.quantity}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      defaultValue={l.quantity}
+                      aria-label={`Quantity of ${l.name}`}
+                      disabled={busy !== ""}
+                      onBlur={(e) => {
+                        const next = Number(e.target.value);
+                        if (Number.isInteger(next) && next > 0 && next !== l.quantity) void change(l.id, next);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
+                      }}
+                      className="w-20 rounded-md border border-[var(--border)] bg-white px-2 py-1 text-sm text-[var(--foreground)]"
+                    />
+                    <button type="button" className="text-xs underline" disabled={busy !== ""} onClick={() => void change(l.id, 0)} aria-label={`Remove ${l.name}`}>Remove</button>
+                  </div>
+                </div>
+                <span className="shrink-0 text-sm font-medium text-foreground tabular-nums">{inr(l.lineTotal)}</span>
+              </li>
+            ))}
+          </ul>
+          <dl className="space-y-1.5 border-t border-border/40 pt-3 text-sm">
+            <div className="flex justify-between text-muted-foreground">
+              <dt>Goods</dt>
+              <dd className="font-semibold text-foreground tabular-nums">{inr(subtotal)}</dd>
             </div>
-            <input
-              key={l.quantity}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              defaultValue={l.quantity}
-              aria-label={`Quantity of ${l.name}`}
-              disabled={busy}
-              onBlur={(e) => {
-                const next = Number(e.target.value);
-                if (Number.isInteger(next) && next > 0 && next !== l.quantity) void change(l.id, next);
-              }}
-              onKeyDown={(e) => {
-                // Enter saves the quantity; it must not send the purchase order.
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  e.currentTarget.blur();
-                }
-              }}
-              className="w-24 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)]"
-            />
-            <p className="w-28 text-right text-sm font-semibold tabular-nums">{inr(l.lineTotal)}</p>
-            <button type="button" className="text-sm underline" disabled={busy} onClick={() => void change(l.id, 0)}>Remove</button>
-          </li>
-        ))}
-      </ul>
-      <section className={`${cardClass} space-y-3`}>
-        <p className="text-sm" aria-live="polite">Goods total <strong className="tabular-nums">{inr(subtotal)}</strong>. Shipping, charges and tax are added by the seller.</p>
-        <PurchaseOrderFields needsAddress={needsAddress} />
-        {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-        <button type="submit" className={buttonClass} disabled={busy}>{busy ? "Please wait..." : "Submit purchase order"}</button>
-        <p className="text-xs text-[var(--muted-foreground)]">No payment now. The seller sends you a sales order to check and accept.</p>
-      </section>
-      <DigitalSection digital={digital} alone={false} busy={busy} onRemove={(id) => void change(id, 0)} />
-    </form>
+            <div className="flex justify-between gap-3 text-muted-foreground">
+              <dt>Shipping, charges and tax</dt>
+              <dd className="text-right">Added by the seller</dd>
+            </div>
+            <div className="flex justify-between border-t border-border/40 pt-2 text-base font-bold text-foreground">
+              <dt>Total for now</dt>
+              <dd className="tabular-nums" aria-live="polite">{inr(subtotal)}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <form
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            void send("submit");
+          }}
+          className="space-y-4 sm:space-y-5 lg:order-1 lg:col-span-7"
+        >
+          <section className={PANEL}>
+            <h2 className={HEADING}>Business details</h2>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              {fact("Company", business.companyName)}
+              {fact("Company ID", business.companyId)}
+              {fact("GSTIN", business.gstin)}
+              {fact("Ordered by", business.buyerName)}
+              {fact("Email", business.email)}
+              {fact("Phone", business.phone)}
+            </dl>
+          </section>
+
+          <section className={PANEL}>
+            <h2 className={HEADING}>Bill to</h2>
+            {billTo?.addressLine1 ? <AddressLines address={billTo} /> : <p className="text-sm text-muted-foreground">{business.companyName}. The seller has no billing address for you yet.</p>}
+          </section>
+
+          <section className={PANEL}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">Ship to</h2>
+              <div className="flex flex-wrap gap-2">
+                {another && usual ? <button type="button" className={smallButtonClass} onClick={() => setAnother(null)}>Back to the default address</button> : null}
+                <button type="button" className={smallButtonClass} onClick={() => setAddressing(true)}>{shipTo?.addressLine1 ? "Use another address" : "Add an address"}</button>
+              </div>
+            </div>
+            {shipTo?.addressLine1 ? <AddressLines address={shipTo} /> : <p className="text-sm text-muted-foreground">No delivery address saved. Add one.</p>}
+          </section>
+
+          <section className={PANEL}>
+            <h2 className={HEADING}>Order details</h2>
+            <div className="space-y-3">
+              <div>
+                <label htmlFor={`${base}-po`} className="mb-1 block text-sm font-medium">Your PO number (optional)</label>
+                <input id={`${base}-po`} value={poNumber} maxLength={60} onChange={(e) => setPoNumber(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label htmlFor={`${base}-note`} className="mb-1 block text-sm font-medium">Note to the seller (optional)</label>
+                <textarea id={`${base}-note`} rows={3} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} className={inputClass} />
+              </div>
+            </div>
+          </section>
+
+          <DigitalSection digital={digital} alone={false} busy={busy !== ""} onRemove={(id) => void change(id, 0)} />
+
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          <button type="submit" className="w-full rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50" disabled={busy !== ""}>
+            {busy === "submit" ? "Sending..." : `Create purchase order (${inr(subtotal)})`}
+          </button>
+          <button type="button" className={`${quietButtonClass} w-full`} disabled={busy !== ""} onClick={() => void send("draft")}>
+            {busy === "draft" ? "Saving..." : "Save as draft"}
+          </button>
+          <p className="text-center text-xs text-muted-foreground">No payment now. The seller sends you a sales order to check and accept.</p>
+        </form>
+      </div>
+
+      {/* Outside the form: the pop-up has a form of its own. */}
+      {addressing ? (
+        <AddressDialog start={another} saved={saved} companyAddress={companyAddress} onClose={() => setAddressing(false)} onUse={(a) => { setAnother(a); setAddressing(false); }} />
+      ) : null}
+    </div>
   );
 }

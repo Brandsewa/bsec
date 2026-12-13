@@ -5,6 +5,8 @@ import { headers, cookies } from "next/headers";
 import { evaluateStorefrontAccess, getFreeShippingThresholdPaise, getOrCreateCart, isStoreGstExempt } from "@bs/domain";
 import { forShopper } from "@/server/trade-cart.ts";
 import { TradeCartView } from "@/components/account/b2b/TradeCartView.tsx";
+import { orderAddresses } from "@/server/b2b.ts";
+import type { Address } from "@/components/account/b2b/PurchaseOrderDialog.tsx";
 import { server } from "@/server/runtime.ts";
 import { CartView, DEFAULT_CART_CONTENTS_OPTIONS } from "@/components/cart/CartView.tsx";
 import { BlockRenderer } from "@/components/blocks/BlockRenderer.tsx";
@@ -64,17 +66,29 @@ export default async function CartPage() {
       digital: priced.digitalItemIds.includes(i.id),
     }));
     const physical = named.filter((i) => !i.digital);
+    const buyer = marketCtx.trade;
+    const addresses = await orderAddresses({ rt, tenantId: access.tenantId, buyer });
     return (
       <div className="bs-skin">
         <TradeCartView
           subtotal={physical.reduce((sum, i) => sum + i.lineTotal, 0)}
           digital={named.filter((i) => i.digital).map((i) => ({ id: i.id, name: i.name, slug: i.product.slug, quantity: i.quantity, lineTotal: i.lineTotal }))}
-          needsAddress={!marketCtx.trade.company.shippingAddress}
+          business={{
+            companyName: buyer.company.name,
+            companyId: buyer.company.code,
+            gstin: buyer.company.gstin,
+            buyerName: buyer.name,
+            email: buyer.email,
+            phone: buyer.phone,
+          }}
+          billTo={(buyer.company.billingAddress ?? buyer.company.shippingAddress) as Address | null}
+          {...addresses}
           lines={physical.map((i) => ({
             id: i.id,
             variantId: i.variantId,
             name: i.name,
             slug: i.product.slug,
+            image: i.primaryImage?.url ?? null,
             quantity: i.quantity,
             unitPrice: i.unitPriceSnapshot,
             lineTotal: i.lineTotal,

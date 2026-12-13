@@ -277,7 +277,7 @@ const FIELDS: Array<{ name: keyof Address; label: string; required?: boolean; ty
 ];
 
 /** Where else this order can go: an address already saved, or a new one. */
-function AddressDialog({ start, saved, companyAddress, onUse, onClose }: { start: Address | null; saved: SavedAddress[]; companyAddress: Address | null; onUse: (a: Address) => void; onClose: () => void }) {
+export function AddressDialog({ start, saved, companyAddress, onUse, onClose }: { start: Address | null; saved: SavedAddress[]; companyAddress: Address | null; onUse: (a: Address) => void; onClose: () => void }) {
   const base = useId();
   const choices = [
     ...saved.map((a) => ({ id: a.id, label: a.isDefault ? "Saved · default" : "Saved", address: a.address })),
