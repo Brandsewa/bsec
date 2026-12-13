@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Agent:** claude
-- **Branch:** `feat/b2b-buyer-gaps` (not merged yet)
+- **Branch:** `feat/b2b-buyer-gaps`  (merged in #419, 7b1c0a12)
 - **Area:** db, domain, contracts, web, admin, docs
 - **Type:** feature
 - **Supersedes:** the two limits of `2026-12-13-claude-b2b-storefront-and-later.md` (price filter and sort on retail prices) and the open mini cart label of `2026-12-13-claude-b2b-trade-cart-offers.md`

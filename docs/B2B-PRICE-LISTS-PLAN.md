@@ -1,6 +1,6 @@
 # B2B ordering: journeys and build plan
 
-Status: **approved and built on `feat/b2b-ordering`** (2026-12-12), not merged. ADR-062. What was built differently or left out: `docs/changes/2026-12-12-claude-b2b-ordering.md`.
+Status: **built, merged and live** (13 December 2026). ADR-062. How it behaves today: `docs/B2B-GUIDE.md`; pending work: `docs/B2B-BACKLOG.md`. This file is the original plan.
 
 Flow in one line: **price list → purchase order (buyer) → sales order (merchant) → payment → dispatch → balance and claims → closed.**
 

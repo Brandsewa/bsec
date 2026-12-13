@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Agent:** claude
-- **Branch:** `fix/b2b-test-defects` (not merged yet)
+- **Branch:** `fix/b2b-test-defects`  (merged in #421, cff886cd)
 - **Area:** db, domain, contracts, web, admin
 - **Type:** fix
 - **Supersedes:** none

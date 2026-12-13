@@ -816,6 +816,8 @@ A store gets a free trial (Super Admin, Platform billing, length 1 to 90 days). 
 
 `vouchers.ts` numbers receipt and refund vouchers for money verified before the tax invoice; PDFs at `/api/admin/b2b/vouchers/:id/pdf` and `/api/storefront/b2b/vouchers/[id]/pdf`.
 
+How it behaves for merchants and buyers: `docs/B2B-GUIDE.md`; pending work: `docs/B2B-BACKLOG.md`.
+
 Services in `packages/domain/src/b2b/`: `pricing.ts` (list resolution), `price-lists.ts`, `companies.ts` (who is a trade buyer), `buyer.ts` and `merchant.ts` (purchase order to sales order), `place.ts` (sales order to ordinary order), `payments.ts` (part, bank and Razorpay payments), `claims.ts` (credit notes), `money.ts` (what is owed, dispatch gate), `entitlement.ts` (B2B needs `plans.features.b2b`, Growth and above), `receipt.ts` (the buyer confirms the goods arrived). Storefront listings work out a trade buyer's prices for sort and filter in `storefront/catalog.ts`.
 
 - Admin: `/b2b/orders`, `/b2b/companies`, `/b2b/price-lists`, `/settings/b2b`; API `admin.b2b.*` (`packages/contracts/src/b2b.ts`).

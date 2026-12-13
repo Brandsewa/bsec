@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Agent:** claude
-- **Branch:** `fix/voucher-state-code` (not merged yet)
+- **Branch:** `fix/voucher-state-code`  (merged in #423, 1c927025)
 - **Area:** domain
 - **Type:** fix
 - **Supersedes:** none
