@@ -255,7 +255,7 @@
     "r6": {
      "at": 6,
      "c1": "Tooling",
-     "c2": "Node 24, pnpm 10, Turborepo, Vitest, Playwright, ESLint 10, Docker, k6 load tests"
+     "c2": "Node 26, pnpm 10, Turborepo, Vitest, Playwright, ESLint 10, Docker, k6 load tests"
     },
     "r7": {
      "at": 7,
