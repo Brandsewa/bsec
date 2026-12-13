@@ -49,13 +49,12 @@ There is no quote system in B2B. The separate Quotes feature on product pages is
 1. **Add company**: name, GSTIN, price list, usual payment terms, delivery address, internal note, status.
 2. **Credit limit** (empty means none) and **When a payment is overdue**: still allow credit, or full payment only.
 3. **Buyers**: enter a name and email, press **Invite**. They get an email to set a password. Until they do, the list shows "Has not set a password" and they see no trade prices. One person buys for one company.
-4. **What they see**: check their price for any product and quantity, and where it comes from.
-5. **Place an order for them**: paste `SKU, quantity` lines; a purchase order is created and you carry on with Step 4.
-6. **Statement**: every order, payment, refund and claim credit with a running balance, downloadable as CSV.
-7. A company with orders cannot be deleted; set it to inactive.
+4. **Create order** (on the company page): pick products at their prices, add shipping, packaging or other charges and, if needed, another delivery address.
+5. **Statement** tab: every order, payment, refund and claim credit with an entry ID (`BCTX-000001`), transaction ID and running balance, with filters and CSV. Companies have IDs too (`BCCID-0001`).
+6. A company with orders cannot be deleted; set it to inactive.
 
 ### Step 4. A purchase order arrives (B2B > B2B orders)
-The team is alerted. Tabs: **All, Needs you, New purchase orders, Sales orders sent, Placed**.
+The team is alerted. Tabs: **All, Needs you, New purchase orders, Sales orders sent, Placed, Archived**, with a date filter.
 
 1. Open the order. Each line shows what was asked and what is **in stock**.
 2. Change quantities (0 removes a line). A changed price needs a **reason**.
@@ -63,6 +62,13 @@ The team is alerted. Tabs: **All, Needs you, New purchase orders, Sales orders s
 4. Choose the **payment terms** (or type advance % and due date), **validity**, and which ways to pay. Add a note.
 5. **Check totals**, then **Send sales order**. Or **Decline** with a reason.
 6. Until money arrives you can **Send revised sales order**. Only the newest version can be accepted.
+
+**Conversation.** Each order has one thread. Write without sending a new sales order; the buyer is emailed, and you are alerted when they write.
+
+**Cancel, archive, delete** (tick orders in the list):
+- **Cancel** until the goods are dispatched. Stock is released and confirmed money shows as due back.
+- **Archive** finished orders (closed, declined, cancelled, expired) with nothing due back and no open claim. The buyer sees no change.
+- **Delete** archived orders only. A placed order also loses its ordinary order, invoices and book entries. This cannot be undone.
 
 ### Step 5. Payments
 - A buyer's bank transfer shows **To check**. Press **Money received** or **Not received** (with a reason; the buyer is told).
@@ -92,19 +98,17 @@ The team is alerted. Tabs: **All, Needs you, New purchase orders, Sales orders s
 
 ### Step 1. Get access
 1. Receive the invite email, set a password with **Set your password**, sign in on the store.
-2. Open **Trade orders** in the account. A signed-in trade buyer is always in trade mode; personal shopping needs another account.
+2. Open **B2B orders** in the account. A signed-in trade buyer is always in trade mode; personal shopping needs another account.
 
-### Step 2. Choose goods, either way
-**Browse the store as usual**
-- Categories, search and product pages show the buyer's own prices; product pages also show the public price struck through, minimum quantity, case size and quantity prices.
-- The price filter and sorting use their prices. Items hidden from their list do not appear.
-- No coupons, offers or "Buy it now". The cart button reads **Submit purchase order**.
+### Step 2. Make a purchase order
+**B2B orders** has three tabs: **Orders** (placed), **Purchase orders** (not yet placed, including drafts) and **Statement**.
 
-**Quick order (Trade orders)**
-- Search by product or SKU and type quantities, or **Order from a list**: paste `SKU, quantity` lines or upload a CSV.
+Press **Create purchase order**: search, add products at their own prices, give a PO number, a note or another delivery address, then **Send purchase order** or **Save as draft**. The seller does not see a draft. Shipping and other charges are added by the seller.
 
-### Step 3. Send the purchase order
-Add the delivery address, their own PO number and a note, then **Submit purchase order**. Nothing is paid and no stock is held.
+Buyers can also browse the store as usual: pages show their own prices and the cart button reads **Submit purchase order**. No coupons, offers or "Buy it now".
+
+### Step 3. After sending
+Nothing is paid and no stock is held. The order page has a **Conversation** with the seller.
 
 Digital products are not part of B2B: they stay in the cart, keep the retail price and are paid at normal checkout.
 
