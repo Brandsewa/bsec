@@ -120,7 +120,8 @@ function ImportExport({ id, name }: { id: string; name: string }) {
   const { can } = useAccess();
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<ReturnType<typeof priceRows> | null>(null);
-  const [result, setResult] = useState<{ ready: number; errors: Array<{ row: number; sku: string; message: string }> } | null>(null);
+  type Note = { row: number; sku: string; message: string };
+  const [result, setResult] = useState<{ ready: number; errors: Note[]; warnings: Note[] } | null>(null);
 
   const exportAll = useMutation({
     mutationFn: async () => {
@@ -162,7 +163,7 @@ function ImportExport({ id, name }: { id: string; name: string }) {
   }
 
   return (
-    <SectionCard title="Import and export" description="Export the list, edit it in Excel, save as CSV and import it. Nothing changes until you confirm.">
+    <SectionCard title="Import and export" description="Export the list, edit it in Excel, save as CSV and import it. A column you delete is left as it is; a blank cell clears the setting. Nothing changes until you confirm.">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" disabled={exportAll.isPending} onClick={() => exportAll.mutate()}>
           <Download aria-hidden /> Export CSV
@@ -190,7 +191,17 @@ function ImportExport({ id, name }: { id: string; name: string }) {
               {result.errors.map((e) => <li key={`${e.row}-${e.sku}`}>Row {e.row} ({e.sku || "no SKU"}): {e.message}</li>)}
             </ul>
           ) : (
-            <Button disabled={run.isPending} onClick={() => rows && run.mutate({ rows, apply: true })}>Import {result.ready} rows</Button>
+            <>
+              {result.warnings.length > 0 ? (
+                <>
+                  <p className="font-medium">Blank cells will remove settings from these rows:</p>
+                  <ul className="max-h-48 overflow-y-auto">
+                    {result.warnings.map((w) => <li key={`${w.row}-${w.sku}`}>Row {w.row} ({w.sku}) {w.message}</li>)}
+                  </ul>
+                </>
+              ) : null}
+              <Button disabled={run.isPending} onClick={() => rows && run.mutate({ rows, apply: true })}>Import {result.ready} rows</Button>
+            </>
           )}
         </div>
       ) : null}

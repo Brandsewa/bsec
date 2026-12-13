@@ -4,6 +4,7 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 
 ## In flight
 
+- Claude · `fix/b2b-test-defects` · B2B test defects, receipt and refund vouchers (docs/B2B-FIX-PLAN.md) · 2026-12-13
 - Claude · `feat/b2b-buyer-gaps` · B2B: buyer confirms receipt, trade details on the product page, buyer-price filter and sort, Growth-plan gate (docs/changes/2026-12-13-claude-b2b-buyer-gaps.md) · 2026-12-13
 - Claude · `feat/b2b-storefront-and-credit` · trade prices on the storefront, credit, statements, schemes, reminders, Tally export (docs/changes/2026-12-13-claude-b2b-storefront-and-later.md) · 2026-12-13
 - Claude · `feat/agent-readiness` · agent readiness: audit script, real 404s, Google product feed, AI signals (docs/AGENT-READINESS-PLAN.md) · 2026-12-12

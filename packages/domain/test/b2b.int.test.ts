@@ -17,6 +17,9 @@ import {
   runB2bReminderSweep,
   previewCompanyPrices,
   salesOrderPdf,
+  b2bVoucherPdf,
+  b2bVoucherPdfForBuyer,
+  creditNoteDeadline,
   getCompanyStatement,
   addToCart,
   getOrCreateCart,
@@ -447,6 +450,56 @@ describe("B2B credit and statements", () => {
   });
 });
 
+describe("B2B vouchers and accounting", () => {
+  it("numbers an advance, leaves money after the invoice alone, and keeps Tally numbers fixed", async () => {
+    const s = await makeStore("b2b-voucher");
+    await withTenant(web._db.db, s.ctx.tenantId, (tx) => tx.update(schema.storeSettings).set({ checkout: { tax: { gstin: "27ABCDE1234F1Z5" } } }).where(eq(schema.storeSettings.tenantId, s.ctx.tenantId)));
+    const created = await po(s);
+    await send(s, created.id);
+    const total = (await getB2bOrder(web, s.ctx, { id: created.id })).money.grandTotal;
+    await recordB2bPayment(web, s.ctx, { id: created.id, amount: 114_000, method: "bank_transfer" });
+    let view = await getB2bOrder(web, s.ctx, { id: created.id });
+    const advance = view.payments[0]!;
+    expect(advance.voucherNumber).toMatch(/^RV-\d{4}-\d{2}-0001$/);
+    expect((await b2bVoucherPdf(web, s.ctx, advance.id)).pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect((await b2bVoucherPdfForBuyer(web, s.ctx.tenantId, s.buyer, advance.id)).number).toBe(advance.voucherNumber);
+    await expect(b2bVoucherPdf(web, b.ctx, advance.id)).rejects.toThrow(/Not Found/);
+    await expect(b2bVoucherPdfForBuyer(web, b.ctx.tenantId, b.buyer, advance.id)).rejects.toThrow(/Not Found/);
+
+    await deliver(s, view.orderId!);
+    await recordB2bPayment(web, s.ctx, { id: created.id, amount: total - 114_000, method: "cash" });
+    view = await getB2bOrder(web, s.ctx, { id: created.id });
+    expect(view.payments.map((p) => p.voucherNumber)).toEqual([advance.voucherNumber, null]);
+
+    const accountant: TenantContext = { ...s.ctx, permissions: [...s.ctx.permissions, "exports.run", "finance.read"] };
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const numbers = async (from: string) => [...(await exportTallyVouchers(web, accountant, { from, to: today })).xml.matchAll(/<VOUCHERNUMBER>([^<]+)</g)].map((m) => m[1]).sort();
+    expect(await numbers(today)).toEqual(await numbers("2026-01-01"));
+    expect(await numbers(today)).toContain(`${created.number}-P2`);
+  });
+
+  it("stops adjusting GST after 30 November of the next financial year", () => {
+    expect(creditNoteDeadline("2025-26").toISOString()).toBe("2026-11-30T18:29:59.000Z");
+  });
+
+  it("keeps columns the file does not have, warns before clearing, and reports unreadable cells on their row", async () => {
+    const s = await makeStore("b2b-csv");
+    const variantId = s.variants[0]!;
+    await savePriceListItems(web, s.ctx, { id: s.listId, items: [{ variantId, fixedPrice: 70_000, minQty: 2, step: 2, hidden: false, breaks: [{ minQty: 10, unitPrice: 60_000 }] }] });
+    const only = await importPriceList(web, s.ctx, { id: s.listId, rows: [{ sku: "b2b-csv-0", fixedPrice: 65_000 }], apply: true });
+    expect(only).toMatchObject({ applied: true, warnings: [] });
+    let rule = (await getB2bCatalog(web, s.ctx.tenantId, s.buyer)).items.find((i) => i.variantId === variantId)!;
+    expect(rule).toMatchObject({ price: 65_000, minQty: 2, step: 2, breaks: [{ minQty: 10, unitPrice: 60_000 }] });
+
+    const clearing = await importPriceList(web, s.ctx, { id: s.listId, rows: [{ sku: "b2b-csv-0", minQty: null, breaks: [] }], apply: false });
+    expect(clearing.warnings[0]!.message).toBe("removes the minimum quantity, the slabs");
+    const bad = await importPriceList(web, s.ctx, { id: s.listId, rows: [{ sku: "b2b-csv-0", fixedPrice: null, problem: 'Fixed price "abc" is not a number' }], apply: true });
+    expect(bad).toMatchObject({ applied: false, errors: [{ row: 2, message: 'Fixed price "abc" is not a number' }] });
+    rule = (await getB2bCatalog(web, s.ctx.tenantId, s.buyer)).items.find((i) => i.variantId === variantId)!;
+    expect(rule.price).toBe(65_000);
+  });
+});
+
 describe("B2B order journeys", () => {
   it("60/40 with a damage claim: advance by bank, dispatch only after checking, credit note, closed", async () => {
     const created = await po(a);
@@ -504,6 +557,11 @@ describe("B2B order journeys", () => {
     const notes = await withTenant(web._db.db, a.ctx.tenantId, (tx) => tx.select().from(schema.invoices).where(and(eq(schema.invoices.orderId, orderId), eq(schema.invoices.type, "credit_note"))));
     expect(notes).toHaveLength(1);
     expect((notes[0]!.totals as { grandTotal: number }).grandTotal).toBe(-5_000);
+    type Line = { orderItemId: string; taxableAmount: number; lineTotal: number };
+    const invoiced = (issued[0]!.totals as unknown as { lines: Line[] }).lines.find((l) => l.orderItemId === item.orderItemId)!;
+    const noteTotals = notes[0]!.totals as unknown as { taxableAmount: number; totalTax: number };
+    expect(noteTotals.taxableAmount).toBe(-Math.round((5_000 * invoiced.taxableAmount) / invoiced.lineTotal));
+    expect(noteTotals.totalTax).toBeLessThan(0);
     await expect(decideB2bClaim(web, a.ctx, { claimId: view.claims[0]!.id, decision: "accepted" })).rejects.toThrow(/already/);
   });
 

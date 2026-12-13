@@ -17,6 +17,8 @@ Merchants sell to other businesses. The buyer sends a purchase order at their ow
 8. **Added 2026-12-13:** B2B is included from the Growth plan and above (`plans.features.b2b`), enforced in the domain services. A lower plan keeps its data, can read and delete it and finish orders already placed, and takes no new trade business; its trade buyers are ordinary shoppers.
 9. **Added 2026-12-13:** the buyer can confirm receipt once the whole order is dispatched; that also marks it delivered. A trade buyer's listing filter and price sort use their own prices.
 
+10. **Added 2026-12-13:** money verified before the tax invoice gets a receipt voucher (and its return a refund voucher), numbered per financial year, for GST-registered sellers (CGST Act s.31(3)(d), (e)). Claim credit notes reverse the tax invoice's own lines, without a GST adjustment after the s.34(2) time limit.
+
 ## Consequences
 - Freight, packing and other charges are stored separately on the deal and added together as the order's shipping amount, so they are taxed with the goods' highest rate and print as shipping on the invoice.
 - Prices follow the store's tax mode; a list cannot be tax-exclusive on its own.

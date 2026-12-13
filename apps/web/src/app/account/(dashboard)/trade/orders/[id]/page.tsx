@@ -8,7 +8,7 @@ import { inr, STAGE_TEXT } from "@/components/account/b2b/shared.ts";
 import { TradeOrderActions } from "@/components/account/b2b/TradeOrderActions.tsx";
 
 const METHOD: Record<string, string> = { online: "Online", bank_transfer: "Bank transfer", cash: "Cash", cheque: "Cheque", other: "Other", refund: "Refund to you" };
-const date = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { dateStyle: "medium" });
+const date = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" });
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const metadata: Metadata = { title: "Sales order", robots: { index: false, follow: false } };
@@ -114,6 +114,11 @@ export default async function TradeOrderPage({ params }: { params: Promise<{ id:
               <li key={p.id} className="py-2">
                 <span className="tabular-nums">{inr(p.amount)}</span> · {METHOD[p.method] ?? p.method} · {date(p.createdAt)} · {p.status === "verified" ? "Confirmed" : p.status === "rejected" ? "Not accepted" : "Waiting for seller"}
                 {p.rejectReason ? <span className="block">{p.rejectReason}</span> : null}
+                {p.voucherNumber ? (
+                  <a href={`/api/storefront/b2b/vouchers/${p.id}/pdf`} className="block underline">
+                    Download {p.method === "refund" ? "refund" : "receipt"} voucher {p.voucherNumber}
+                  </a>
+                ) : null}
               </li>
             ))}
           </ul>

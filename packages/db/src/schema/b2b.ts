@@ -262,6 +262,8 @@ export const b2bPayments = tenantTable(
     verifiedBy: uuid("verified_by"),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     rejectReason: text("reject_reason"),
+    /** Receipt or refund voucher (s.31(3)(d), (e)), set when money moves before the tax invoice exists. */
+    voucherNumber: text("voucher_number"),
     createdAt: createdAt(),
   },
   (t) => [

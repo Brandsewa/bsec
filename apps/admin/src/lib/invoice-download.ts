@@ -15,6 +15,11 @@ export async function downloadOrderInvoicePdf(invoiceId: string, fallbackName: s
   await downloadPdf(`/api/admin/orders/invoices/${encodeURIComponent(invoiceId)}/pdf`, fallbackName);
 }
 
+/** A receipt or refund voucher of a trade order. */
+export async function downloadB2bVoucherPdf(paymentId: string, fallbackName: string): Promise<void> {
+  await downloadPdf(`/api/admin/b2b/vouchers/${encodeURIComponent(paymentId)}/pdf`, fallbackName);
+}
+
 /** Shows the order invoice PDF in a new browser tab instead of saving it. */
 export async function viewOrderInvoicePdf(invoiceId: string, fallbackName: string): Promise<void> {
   // The tab is opened now, inside the click: opened after the request it would be blocked as a pop-up.

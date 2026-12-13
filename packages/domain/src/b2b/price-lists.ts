@@ -254,11 +254,14 @@ export async function savePriceListItems(rt: Runtime, ctx: TenantContext, input:
 
 export interface PriceImportRow {
   sku: string;
-  fixedPrice: number | null;
-  minQty: number | null;
-  step: number | null;
-  hidden: boolean;
-  breaks: Array<{ minQty: number; unitPrice: number }>;
+  /** Left out = the file has no such column, so the list keeps what it has. */
+  fixedPrice?: number | null | undefined;
+  minQty?: number | null | undefined;
+  step?: number | null | undefined;
+  hidden?: boolean | undefined;
+  breaks?: Array<{ minQty: number; unitPrice: number }> | undefined;
+  /** A cell the reader of the file could not understand. */
+  problem?: string | undefined;
 }
 
 /** Matches rows by SKU. With `apply: false` nothing is written: the merchant sees what would happen first. */
@@ -273,7 +276,11 @@ export async function importPriceList(rt: Runtime, ctx: TenantContext, input: { 
     const found = skus.length
       ? await tx.select({ id: schema.variants.id, sku: schema.variants.sku }).from(schema.variants).where(and(eq(schema.variants.tenantId, ctx.tenantId), inArray(sql`lower(${schema.variants.sku})`, skus)))
       : [];
+    const where = (table: typeof schema.priceListItems | typeof schema.priceListBreaks) => and(eq(table.tenantId, ctx.tenantId), eq(table.priceListId, input.id));
+    const current = await tx.select().from(schema.priceListItems).where(where(schema.priceListItems));
+    const currentBreaks = await tx.select().from(schema.priceListBreaks).where(where(schema.priceListBreaks)).orderBy(schema.priceListBreaks.minQty);
     const errors: Array<{ row: number; sku: string; message: string }> = [];
+    const warnings: Array<{ row: number; sku: string; message: string }> = [];
     const ready: PriceListItemInput[] = [];
     const seen = new Set<string>();
     input.rows.forEach((r, index) => {
@@ -285,16 +292,36 @@ export async function importPriceList(rt: Runtime, ctx: TenantContext, input: { 
       const matches = found.filter((v) => v.sku?.toLowerCase() === key);
       if (matches.length === 0) return fail("No product has this SKU");
       if (matches.length > 1) return fail("More than one product has this SKU");
-      const item = { variantId: must(matches[0]).id, fixedPrice: r.fixedPrice, minQty: r.minQty, step: r.step, hidden: r.hidden, breaks: r.breaks };
+      if (r.problem) return fail(r.problem);
+      const variantId = must(matches[0]).id;
+      const old = current.find((c) => c.variantId === variantId);
+      const oldBreaks = currentBreaks.filter((b) => b.variantId === variantId).map((b) => ({ minQty: b.minQty, unitPrice: b.unitPrice }));
+      const keep = <T>(next: T | undefined, before: T) => (next === undefined ? before : next);
+      const item = {
+        variantId,
+        fixedPrice: keep(r.fixedPrice, old?.fixedPrice ?? null),
+        minQty: keep(r.minQty, old?.minQty ?? null),
+        step: keep(r.step, old?.step ?? null),
+        hidden: keep(r.hidden, old?.hidden ?? false),
+        breaks: keep(r.breaks, oldBreaks),
+      };
       const problem = itemProblem(item);
       if (problem) return fail(problem);
+      const removed = [
+        old?.fixedPrice != null && item.fixedPrice === null ? "the fixed price" : null,
+        old?.minQty != null && item.minQty === null ? "the minimum quantity" : null,
+        old?.step != null && item.step === null ? "the step" : null,
+        old?.hidden && !item.hidden ? "the hidden setting" : null,
+        oldBreaks.length > item.breaks.length ? (item.breaks.length ? "some slabs" : "the slabs") : null,
+      ].filter(Boolean);
+      if (removed.length) warnings.push({ row: index + 2, sku: r.sku, message: `removes ${removed.join(", ")}` });
       ready.push(item);
     });
     if (input.apply && errors.length === 0) {
       for (const i of ready) await writeItem(tx, ctx.tenantId, input.id, i);
       await audit(tx, ctx, "b2b.price_list_imported", "price_list", input.id, { rows: ready.length });
     }
-    return { ready: ready.length, errors: errors.slice(0, 100), applied: input.apply && errors.length === 0 };
+    return { ready: ready.length, errors: errors.slice(0, 100), warnings: warnings.slice(0, 100), applied: input.apply && errors.length === 0 };
   });
   if (result.applied) await invalidateCache(rt, ctx, { type: "markets_changed" });
   return result;

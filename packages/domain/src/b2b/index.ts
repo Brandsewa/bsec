@@ -18,3 +18,5 @@ export * from "./sales-order-pdf.ts";
 export * from "./reminders.ts";
 export * from "./tally.ts";
 export * from "./extras.ts";
+// issueVoucher stays internal: only payment settlement numbers a voucher.
+export { b2bVoucherPdf, b2bVoucherPdfForBuyer } from "./vouchers.ts";

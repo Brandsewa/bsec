@@ -1,4 +1,5 @@
 import { must } from "./common.ts";
+import { issueVoucher } from "./vouchers.ts";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import { RazorpayProvider } from "@bs/payments";
@@ -118,6 +119,7 @@ export async function settleB2bOnlinePayment(db: Db, tenantId: string, input: Se
     if (!payment || payment.status === "verified") return { result: "already_paid" as const };
     if ((input.amount !== undefined && input.amount !== payment.amount) || (input.currency && input.currency.toUpperCase() !== order.currency)) return { result: "ignored" as const };
     await tx.update(schema.b2bPayments).set({ status: "verified", providerPaymentId: input.providerPaymentId, reference: input.providerPaymentId, verifiedAt: new Date() }).where(eq(schema.b2bPayments.id, payment.id));
+    await issueVoucher(tx, tenantId, order, payment.id);
     const fullyPaid = await syncOrderPayment(tx, tenantId, order);
     return { result: "paid" as const, order, amount: payment.amount, fullyPaid };
   });
@@ -162,6 +164,7 @@ export async function verifyB2bPayment(rt: Runtime, ctx: TenantContext, input: {
     const [payment] = await tx.select().from(schema.b2bPayments).where(and(eq(schema.b2bPayments.tenantId, tenantId), eq(schema.b2bPayments.id, found.id))).for("update");
     if (!payment || payment.status !== "submitted") throw bad("This payment has already been dealt with");
     await tx.update(schema.b2bPayments).set({ status: input.approve ? "verified" : "rejected", rejectReason: input.approve ? null : must(input.reason).trim(), verifiedBy: staffId(ctx), verifiedAt: new Date() }).where(eq(schema.b2bPayments.id, payment.id));
+    if (input.approve) await issueVoucher(tx, tenantId, order, payment.id);
     const fullyPaid = await syncOrderPayment(tx, tenantId, order);
     await audit(tx, ctx, input.approve ? "b2b.payment_verified" : "b2b.payment_rejected", "b2b_order", order.id, { number: order.number, amount: payment.amount, reference: payment.reference });
     return { order, amount: payment.amount, fullyPaid, email: await buyerEmail(tx, tenantId, order) };
@@ -186,7 +189,8 @@ export async function recordB2bPayment(rt: Runtime, ctx: TenantContext, input: {
     const money = computeMoney(order, await loadPayments(tx, tenantId, order.id), await loadClaims(tx, tenantId, order.id), delivery?.orderStatus ?? null);
     const limit = input.method === "refund" ? money.refundDue : money.owed;
     if (input.amount > limit) throw bad(input.method === "refund" ? `Only ${rupees(limit)} is due back to the buyer` : `Only ${rupees(limit)} is owed`);
-    await tx.insert(schema.b2bPayments).values({ tenantId, b2bOrderId: order.id, amount: input.amount, method: input.method, status: "verified", reference: input.reference?.trim().slice(0, 100) || null, submittedBy: "merchant", verifiedBy: staffId(ctx), verifiedAt: new Date() });
+    const [recorded] = await tx.insert(schema.b2bPayments).values({ tenantId, b2bOrderId: order.id, amount: input.amount, method: input.method, status: "verified", reference: input.reference?.trim().slice(0, 100) || null, submittedBy: "merchant", verifiedBy: staffId(ctx), verifiedAt: new Date() }).returning({ id: schema.b2bPayments.id });
+    await issueVoucher(tx, tenantId, order, must(recorded).id);
     const fullyPaid = await syncOrderPayment(tx, tenantId, order);
     await audit(tx, ctx, "b2b.payment_recorded", "b2b_order", order.id, { number: order.number, amount: input.amount, method: input.method });
     return { order, fullyPaid };

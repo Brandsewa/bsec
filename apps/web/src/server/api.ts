@@ -51,6 +51,7 @@ import { aiBase, handleAuthorize, handleMcp, handleRegister, handleRevoke, handl
 import {
   adjustInventory,
   assertPermission,
+  b2bVoucherPdf,
   buildTenantContext,
   getAdminMe,
   getAccountProfile,
@@ -5152,6 +5153,34 @@ api.get("/admin/orders/invoices/:id/pdf", async (c) => {
       "Cache-Control": "private, no-store",
     },
   });
+});
+
+/** A receipt or refund voucher of a trade order (ADR-062). */
+api.get("/admin/b2b/vouchers/:id/pdf", async (c) => {
+  const session = await resolveStaffSession(c.req.raw.headers);
+  if (!session) return c.json({ error: "Unauthorized" }, 401);
+  const tenantCtx = await buildTenantContext(server().rt._db.db, {
+    entryPath: "admin",
+    headers: c.req.raw.headers,
+    session,
+    request: { method: c.req.method, path: c.req.path },
+  });
+  if (!tenantCtx) return c.json({ error: "Store context required" }, 400);
+  try {
+    assertPermission(tenantCtx, "orders.read");
+  } catch {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+  const id = c.req.param("id");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ error: "Not found" }, 404);
+  try {
+    const { pdf, number } = await b2bVoucherPdf(server().rt, tenantCtx, id);
+    return new Response(new Uint8Array(pdf), {
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${number.replace(/[^A-Za-z0-9-]/g, "-")}.pdf"`, "Cache-Control": "private, no-store" },
+    });
+  } catch {
+    return c.json({ error: "Not found" }, 404);
+  }
 });
 
 api.get("/admin/finance/export", async (c) => {
