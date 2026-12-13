@@ -8,7 +8,7 @@ import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { readStoreConfig } from "../admin/store-config.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
-import { addressLines } from "../orders/invoice-pdf.ts";
+import { addressLines, stateWithCode } from "../orders/invoice-pdf.ts";
 import { getIndianFinancialYear } from "../orders/invoices.ts";
 import { allocateSequenceNumber } from "../orders/sequences.ts";
 import type { Runtime } from "../runtime.ts";
@@ -88,7 +88,8 @@ async function render(rt: Runtime, tenantId: string, paymentId: string, companyI
     write(company?.name ?? "Buyer");
     if (company?.gstin) write(`GSTIN: ${company.gstin}`);
     for (const line of addressLines(order.shippingAddress)) write(line);
-    if (address.state) write(`Place of supply: ${address.state}`);
+    // Rules 50(i): the State and its code.
+    if (address.state) write(`Place of supply: ${stateWithCode(address.state)}`);
     doc.moveDown();
     write("For the supply of", { bold: true });
     for (const l of data.lines) if (l.quantity > 0) write(`${l.quantity} × ${l.productTitle}${l.variantTitle && l.variantTitle !== "Default Title" ? ` (${l.variantTitle})` : ""}`);
