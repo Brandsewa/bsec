@@ -14,7 +14,7 @@ for an Android app to test, installed by hand, with a custom order sound and Goo
 2. **Alerts through Firebase Cloud Messaging** (HTTP v1, signed with `node:crypto`; no Firebase SDK on the server). The
    token is stored in `push_subscriptions` as `fcm:<token>` (no migration), so recipients, mutes, sign-out and password
    reset behave as for browsers. Env `FCM_SERVICE_ACCOUNT` on web and worker; empty switches it off.
-3. **The order sound is an Android notification channel** (`orders`) created by the shell. The sound is our own.
+3. **The order sound is an Android notification channel** (`orders`) created by the shell. The sound is a file the owner supplied.
 4. **Google sign-in uses Android's Credential Manager**, because Google refuses its web flow inside a WebView. The ID token
    goes to the existing One Tap endpoint: same web client ID, existing accounts only, same session guards.
 5. **Test builds only.** GitHub Actions builds a debug APK; the Firebase file and signing key are repository secrets.

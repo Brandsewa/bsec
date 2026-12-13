@@ -15,7 +15,7 @@ The owner wants an Android app to test, installed by hand, with a custom notific
 Internal only. A test app for the owner; not offered to merchants.
 
 ## What changed
-- `apps/mobile`: Android project, order chime (our own, generated), icons, notification channel, Google account picker.
+- `apps/mobile`: Android project, order sound (supplied by the owner), icons, notification channel, Google account picker.
 - Admin: `lib/native.ts`; inside the app the alerts card and the Google button use the phone's features.
 - Server: `notifications/fcm.ts`; `admin.notifications.pushRegisterApp`; `pushConfig` gains `appPush`. No migration.
 - Env `FCM_SERVICE_ACCOUNT` (web and worker). CI workflow `android.yml` builds a debug APK.

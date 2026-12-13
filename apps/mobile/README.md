@@ -46,5 +46,5 @@ Nothing here costs money. Never commit the files or paste them into chat.
 GitHub, Actions, **android**, latest run, download `store-admin-android`, unzip, send `app-debug.apk` to the phone and open
 it. Android asks once to allow installing from that source. Then sign in and turn alerts on from Home.
 
-The order sound belongs to the "New orders" notification category in the phone's settings. Android keeps a category's first
+The order sound is `android/app/src/main/res/raw/new_order.mp3`. It belongs to the "New orders" notification category in the phone's settings. Android keeps a category's first
 settings, so changing the sound later needs a new category id (`MainActivity.java` and `fcm.ts`).
