@@ -1755,6 +1755,54 @@ export const platformBrandingContract = {
     .output(z.object({ ok: z.boolean(), version: z.number() })),
 };
 
+// ---- The platform's own mobile apps (ADR-064): read by the app build, edited in Super Admin ----
+export const APP_KEYS = ["merchant-android", "merchant-ios"] as const;
+export type AppKey = (typeof APP_KEYS)[number];
+const Colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour such as #12734a");
+const AppVersion = z.string().regex(/^\d{1,3}\.\d{1,3}(\.\d{1,4})?$/, "Use a version such as 1.2.0");
+/** https only, so the build never fetches from an internal address by plain HTTP; localhost for development. */
+const IconUrl = z.string().max(1000).regex(/^(https:\/\/|http:\/\/localhost[:/])\S+$/, "The icon needs an https address");
+export const AppRelease = z.object({
+  version: AppVersion,
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  status: z.enum(["testing", "released"]),
+  notes: z.string().max(500),
+});
+export const AppSettings = z.object({
+  /** Shown under the icon; launchers cut long names. */
+  appName: z.string().trim().min(1, "Give the app a name").max(30, "Keep the name to 30 characters"),
+  versionName: AppVersion,
+  iconUrl: IconUrl.nullable(),
+  /** "logo": a transparent logo placed on the background colour. "full": square artwork that fills the icon. */
+  iconStyle: z.enum(["logo", "full"]),
+  iconBackground: Colour,
+  splashBackground: Colour,
+  releases: z.array(AppRelease).max(50),
+});
+export type AppSettings = z.infer<typeof AppSettings>;
+export type AppRelease = z.infer<typeof AppRelease>;
+export type PublicAppConfig = Pick<AppSettings, "appName" | "versionName" | "iconUrl" | "iconStyle" | "iconBackground" | "splashBackground">;
+
+export const platformMobileAppsContract = {
+  list: oc.route({ method: "GET", path: "/platform/mobile-apps" }).output(
+    z.array(
+      z.object({
+        key: z.enum(APP_KEYS),
+        platform: z.enum(["android", "ios"]),
+        packageName: z.string(),
+        settings: AppSettings,
+        version: z.number(),
+        updatedAt: z.string().nullable(),
+        updatedByEmail: z.string().nullable(),
+      }),
+    ),
+  ),
+  save: oc
+    .route({ method: "POST", path: "/platform/mobile-apps" })
+    .input(z.object({ key: z.enum(APP_KEYS), settings: AppSettings }))
+    .output(z.object({ ok: z.literal(true), version: z.number() })),
+};
+
 // ---- Account and Profile for platform staff (docs/ACCOUNTS-PROFILE-PLAN.md phase 3) ----
 export const PlatformAccount = z.object({
   id: z.string(),

@@ -18,6 +18,8 @@ for an Android app to test, installed by hand, with a custom order sound and Goo
 4. **Google sign-in uses Android's Credential Manager**, because Google refuses its web flow inside a WebView. The ID token
    goes to the existing One Tap endpoint: same web client ID, existing accounts only, same session guards.
 5. **Test builds only.** GitHub Actions builds a debug APK; the Firebase file and signing key are repository secrets.
+6. **Name, icon, colours and version are platform settings** (Super Admin, Mobile apps; table `platform_app_settings`).
+   The build reads them from `GET /api/app-config/android`; they reach a phone with the next install, not before.
 
 ## Consequences
 - The app needs internet; only an offline page is bundled.

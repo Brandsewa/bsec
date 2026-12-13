@@ -12,6 +12,7 @@
     "@capacitor/push-notifications": "9.0.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "9.2.0"
+    "@capacitor/cli": "9.2.0",
+    "sharp": "0.35.6"
   }
 }

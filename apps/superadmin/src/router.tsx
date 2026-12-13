@@ -56,6 +56,7 @@ import { LoginPageSettings } from "./pages/LoginPageSettings.tsx";
 import { AuditLog } from "./pages/AuditLog.tsx";
 import { StorageSettings } from "./pages/StorageSettings.tsx";
 import { Branding } from "./pages/Branding.tsx";
+import { MobileApps } from "./pages/MobileApps.tsx";
 import { NotificationManager } from "./pages/NotificationManager.tsx";
 import { IntegrationsHub } from "./pages/integrations/IntegrationsHub.tsx";
 import { NotificationsHub } from "./pages/integrations/NotificationsHub.tsx";
@@ -651,6 +652,18 @@ const integrationsWhatsAppRoute = createRoute({
   ),
 });
 
+const mobileAppsRoute = createRoute({
+  getParentRoute: () => authLayoutRoute,
+  path: "/mobile-apps",
+  component: MobileApps,
+  pendingComponent: () => (
+    <PageContainer>
+      <PageHeaderSkeleton />
+      <MetricCardsSkeleton count={3} />
+    </PageContainer>
+  ),
+});
+
 const brandingRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
   path: "/branding",
@@ -788,6 +801,7 @@ export const routeTree = rootRoute.addChildren([
     integrationsWhatsAppRoute,
     integrationsStorageRoute,
     brandingRoute,
+    mobileAppsRoute,
     integrationsPaymentsRoute,
     integrationsAuthRoute,
     integrationsBillingRoute,
