@@ -31,6 +31,11 @@ import {
   addContact,
   removeContact,
   listB2bOrders,
+  archiveB2bOrders,
+  cancelB2bOrders,
+  deleteB2bOrders,
+  getCompanyOrderCatalog,
+  postB2bMessage,
   getB2bOrder,
   previewSalesOrder,
   sendSalesOrder,
@@ -2243,6 +2248,11 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       case "b2b.companies.delete":
       case "b2b.companies.addContact":
       case "b2b.companies.removeContact":
+      case "b2b.companies.catalog":
+      case "b2b.orders.cancel":
+      case "b2b.orders.archive":
+      case "b2b.orders.delete":
+      case "b2b.orders.message":
       case "b2b.orders.list":
       case "b2b.orders.get":
       case "b2b.orders.preview":
@@ -2310,7 +2320,7 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
               await tx.update(schema.products).set({ status: "active", deletedAt: null }).where(sql`id = (select product_id from variants where id = ${testVariantA})`);
               await tx.update(schema.b2bCompanies).set({ status: "active", shippingAddress: { fullName: "ISO", addressLine1: "1 Road", city: "Pune", state: "Maharashtra", pincode: "411001" } }).where(sql`id = ${fx.companyId}`);
             });
-            return await createOrderForCompany(rt, ctx, { id: fx.companyId, list: `${sku},1` });
+            return await createOrderForCompany(rt, ctx, { id: fx.companyId, lines: [{ variantId: testVariantA, quantity: 1 }] });
           }
           case "b2b.companies.prices": return await previewCompanyPrices(rt, ctx, { id: fx.companyId });
           case "b2b.companies.statement": return await getCompanyStatement(rt, ctx, { id: fx.companyId });
@@ -2321,6 +2331,16 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
           }
           case "b2b.companies.addContact": return await addContact(rt, ctx, { companyId: fx.companyId, email: `new-${stamp}@test.com`, name: "New" });
           case "b2b.companies.removeContact": return await removeContact(rt, ctx, { id: fx.contactId });
+          case "b2b.companies.catalog": return await getCompanyOrderCatalog(rt, ctx, { id: fx.companyId });
+          case "b2b.orders.cancel": return requireAll(await cancelB2bOrders(rt, ctx, { ids: [fx.orderId], reason: "Iso" }));
+          case "b2b.orders.archive":
+          case "b2b.orders.delete": {
+            await withTenant(rt._db.db, ctx.tenantId, (tx) => tx.update(schema.b2bOrders).set({ status: "cancelled", archivedAt: procPath === "b2b.orders.delete" ? new Date() : null }).where(sql`id = ${fx.orderId}`));
+            return requireAll(procPath === "b2b.orders.delete"
+              ? await deleteB2bOrders(rt, ctx, { ids: [fx.orderId] })
+              : await archiveB2bOrders(rt, ctx, { ids: [fx.orderId], archived: true }));
+          }
+          case "b2b.orders.message": return await postB2bMessage(rt, ctx, { id: fx.orderId, body: "Iso" });
           case "b2b.orders.list": return await listB2bOrders(rt, ctx);
           case "b2b.orders.get": return await getB2bOrder(rt, ctx, { id: fx.orderId });
           case "b2b.orders.preview": return await previewSalesOrder(rt, ctx, salesOrder);
@@ -3419,3 +3439,10 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
     });
   });
 });
+
+/** A bulk action reports failures in its result; the suite needs them thrown like any other procedure. */
+function requireAll<T extends { results: Array<{ ok: boolean; reason?: string | undefined }> }>(result: T): T {
+  const failed = result.results.find((r) => !r.ok);
+  if (failed) throw new Error(failed.reason ?? "failed");
+  return result;
+}

@@ -10,8 +10,20 @@ import {
   getStorefrontAllProducts,
   getStorefrontCategory,
   createOrderForCompany,
-  parseOrderList,
-  readOrderList,
+  archiveB2bOrders,
+  cancelB2bOrders,
+  deleteB2bOrders,
+  deleteB2bDraft,
+  getB2bDraft,
+  getCompany,
+  getCompanyOrderCatalog,
+  listB2bOrders,
+  listBuyerB2bOrders,
+  listCompanies,
+  listPriceListItems,
+  postB2bMessage,
+  postBuyerB2bMessage,
+  saveB2bDraft,
   exportTallyVouchers,
   reminderDue,
   runB2bReminderSweep,
@@ -56,6 +68,7 @@ import {
   type Runtime,
   type SalesOrderInput,
   type TenantContext,
+  deleteCompany,
 } from "../src/index.ts";
 
 let env: TestDb;
@@ -191,14 +204,18 @@ describe("B2B price lists", () => {
     await expect(savePriceList(web, s.ctx, { id: s.listId, name: "Retailer", basePriceListId: null, adjustmentBps: 500, method: "margin_mrp" })).rejects.toThrow(/margin/);
   });
 
-  it("reads an order list and lets staff order for the company", async () => {
-    expect(parseOrderList("sku,qty\nAB-1, 2\nab-1;3\nbad line").lines).toEqual([{ sku: "AB-1", quantity: 5 }]);
-    const read = await readOrderList(web, a.ctx.tenantId, a.buyer, "b2b-a-0,3\nnope,1");
-    expect(read.items.map((i) => [i.sku, i.quantity])).toEqual([["b2b-a-0", 3]]);
-    expect(read.errors).toHaveLength(1);
-    const created = await createOrderForCompany(web, a.ctx, { id: a.companyId, list: "b2b-a-0,3" });
-    expect((await getB2bOrder(web, a.ctx, { id: created.id })).lines[0]).toMatchObject({ quantity: 3 });
-    await expect(createOrderForCompany(web, a.ctx, { id: b.companyId, list: "b2b-a-0,1" })).rejects.toThrow();
+  it("lists a company's own prices for the order pop-up and lets staff order with charges and another address", async () => {
+    const catalog = await getCompanyOrderCatalog(web, a.ctx, { id: a.companyId });
+    const first = catalog.products.flatMap((p) => p.variants).find((v) => v.variantId === a.variants[0])!;
+    expect(first.price).toBe(90_000);
+    const created = await createOrderForCompany(web, a.ctx, { id: a.companyId, lines: [{ variantId: a.variants[0]!, quantity: 3 }], shippingAddress: { ...ADDRESS, city: "Nashik" }, charges: { shippingAmount: 5_000, packagingAmount: 0, otherAmount: 700, otherLabel: "Loading" } });
+    const view = await getB2bOrder(web, a.ctx, { id: created.id });
+    expect(view.lines[0]).toMatchObject({ quantity: 3 });
+    expect(view).toMatchObject({ shippingAmount: 5_000, otherAmount: 700, otherLabel: "Loading" });
+    expect(view.shippingAddress["city"]).toBe("Nashik");
+    await expect(createOrderForCompany(web, a.ctx, { id: a.companyId, lines: [{ variantId: a.variants[0]!, quantity: 1 }], charges: { shippingAmount: 0, packagingAmount: 0, otherAmount: 1 } })).rejects.toThrow(/other charge/);
+    await expect(getCompanyOrderCatalog(web, a.ctx, { id: b.companyId })).rejects.toThrow(/Not Found/);
+    await expect(createOrderForCompany(web, a.ctx, { id: b.companyId, lines: [{ variantId: a.variants[0]!, quantity: 1 }] })).rejects.toThrow();
   });
 
   it("adds scheme goods as a free line and keeps the scheme through an import", async () => {
@@ -393,7 +410,7 @@ describe("B2B starts at the Growth plan", () => {
       () => importPriceList(web, s.ctx, { id: s.listId, rows: [], apply: true }),
       () => saveCompany(web, s.ctx, { name: "New", status: "active", priceListId: null, termId: null, shippingAddress: null, billingAddress: null }),
       () => addContact(web, s.ctx, { companyId: s.companyId, email: "second@b2b-starter.test", name: "B" }),
-      () => createOrderForCompany(web, s.ctx, { id: s.companyId, list: "b2b-starter-0,1" }),
+      () => createOrderForCompany(web, s.ctx, { id: s.companyId, lines: [{ variantId: s.variants[0]!, quantity: 1 }] }),
       () => send(s, waiting.id),
     ];
     for (const act of refused) await expect(act()).rejects.toThrow(/Growth plan/);
@@ -626,5 +643,122 @@ describe("B2B order journeys", () => {
     await expect(send(a, created.id, { lines: [{ id: current.lines[0]!.id, quantity: 0, unitPrice: 90_000 }] })).rejects.toThrow(/at least one item/);
     const sent = await send(a, created.id, { lines: [{ id: current.lines[0]!.id, quantity: 2, unitPrice: 80_000, priceReason: "Festival" }] });
     expect(sent.grandTotal).toBe(170_000);
+  });
+});
+
+describe("B2B drafts, conversation, ids and housekeeping", () => {
+  const perms = (s: Store, ...extra: string[]): TenantContext => ({ ...s.ctx, permissions: [...s.ctx.permissions, ...extra] as TenantContext["permissions"] });
+
+  it("keeps a draft to the buyer until it is sent", async () => {
+    const s = await makeStore("b2b-draft");
+    const other = await makeStore("b2b-draft-other");
+    const draft = await saveB2bDraft(web, s.ctx.tenantId, s.buyer, { lines: [{ variantId: s.variants[0]!, quantity: 2 }], note: "later" });
+    expect(draft.number).toBe("Draft");
+    expect((await listB2bOrders(web, s.ctx)).items).toHaveLength(0);
+    await expect(getB2bOrder(web, s.ctx, { id: draft.id })).rejects.toThrow(/Not Found/);
+    await expect(postB2bMessage(web, s.ctx, { id: draft.id, body: "hi" })).rejects.toThrow(/Not Found/);
+    await expect(getB2bDraft(web, other.ctx.tenantId, other.buyer, draft.id)).rejects.toThrow(/Not Found/);
+    await expect(deleteB2bDraft(web, other.ctx.tenantId, other.buyer, { id: draft.id })).rejects.toThrow(/Not Found/);
+    expect((await getB2bDraft(web, s.ctx.tenantId, s.buyer, draft.id)).items[0]).toMatchObject({ quantity: 2 });
+
+    const sent = await submitPurchaseOrder(web, s.ctx.tenantId, s.buyer, { id: draft.id, lines: [{ variantId: s.variants[0]!, quantity: 4 }], note: "now" });
+    expect(sent).toMatchObject({ id: draft.id, number: "B2B-0001" });
+    const view = await getB2bOrder(web, s.ctx, { id: draft.id });
+    expect(view.lines.map((l) => l.quantity)).toEqual([4]);
+    expect(view.messages.map((m) => m.body)).toEqual(["now"]);
+    await expect(deleteB2bDraft(web, s.ctx.tenantId, s.buyer, { id: draft.id })).rejects.toThrow(/Not Found/);
+  });
+
+  it("keeps every message from both sides and never shows one store's thread to another", async () => {
+    const s = await makeStore("b2b-thread");
+    const created = await po(s);
+    await send(s, created.id, { merchantNote: "Ready in a week" });
+    await replyToSalesOrder(web, s.ctx.tenantId, s.buyer, { id: created.id, reply: "change", note: "Make it 12" });
+    await postB2bMessage(web, s.ctx, { id: created.id, body: "12 is fine" });
+    await postBuyerB2bMessage(web, s.ctx.tenantId, s.buyer, { id: created.id, body: "Thank you" });
+    await send(s, created.id);
+    const view = await getBuyerB2bOrder(web, s.ctx.tenantId, s.buyer, created.id);
+    expect(view.messages.map((m) => [m.author, m.body])).toEqual([["merchant", "Ready in a week"], ["buyer", "Make it 12"], ["merchant", "12 is fine"], ["buyer", "Thank you"]]);
+    await expect(postB2bMessage(web, a.ctx, { id: created.id, body: "x" })).rejects.toThrow(/Not Found/);
+    await expect(postBuyerB2bMessage(web, a.ctx.tenantId, a.buyer, { id: created.id, body: "x" })).rejects.toThrow(/Not Found/);
+    await expect(postB2bMessage(web, s.ctx, { id: created.id, body: "   " })).rejects.toThrow(/message/);
+  });
+
+  it("gives companies, price lists and statement lines ids that stay", async () => {
+    const s = await makeStore("b2b-ids");
+    expect((await listCompanies(web, s.ctx)).items.map((c) => c.code)).toEqual(["BCCID-0001"]);
+    expect((await listPriceLists(web, s.ctx)).map((l) => l.code)).toEqual(["BCPL-0001", "BCPL-0002", "BCPL-0003"]);
+    const second = await saveCompany(web, s.ctx, { name: "Second", status: "active", priceListId: null, termId: null, shippingAddress: null, billingAddress: null });
+    expect((await getCompany(web, s.ctx, { id: second.id })).code).toBe("BCCID-0002");
+    await deleteCompany(web, s.ctx, { id: second.id });
+    const third = await saveCompany(web, s.ctx, { name: "Third", status: "active", priceListId: null, termId: null, shippingAddress: null, billingAddress: null });
+    expect((await getCompany(web, s.ctx, { id: third.id })).code).toBe("BCCID-0003");
+
+    const created = await po(s);
+    await send(s, created.id);
+    await reportBankPayment(web, s.ctx.tenantId, s.buyer, { id: created.id, amount: 114_000, reference: "UTR-ID-1" });
+    const view = await getB2bOrder(web, s.ctx, { id: created.id });
+    await verifyB2bPayment(web, s.ctx, { paymentId: view.payments[0]!.id, approve: true });
+    const first = await getCompanyStatement(web, s.ctx, { id: s.companyId });
+    expect(first.entries.map((e) => [e.kind, e.entryNo])).toEqual([["order", "BCTX-000001"], ["payment", "BCTX-000002"]]);
+    expect(first.entries[1]!.transactionId).toBe("UTR-ID-1");
+    const again = await getCompanyStatement(web, s.ctx, { id: s.companyId });
+    expect(again.entries.map((e) => e.entryNo)).toEqual(first.entries.map((e) => e.entryNo));
+  });
+
+  it("cancels, archives and deletes only in that order", async () => {
+    const s = await makeStore("b2b-manage");
+    const ctx = perms(s, "orders.cancel", "orders.delete");
+    const created = await po(s);
+    const open = await archiveB2bOrders(web, ctx, { ids: [created.id], archived: true });
+    expect(open).toMatchObject({ successCount: 0, skippedCount: 1 });
+    expect((await deleteB2bOrders(web, ctx, { ids: [created.id] })).results[0]!.reason).toMatch(/Archive it/);
+    await expect(deleteB2bOrders(web, s.ctx, { ids: [created.id] })).rejects.toThrow(/orders.delete|permission/i);
+    // Another store's staff cannot touch it.
+    expect((await cancelB2bOrders(web, perms(a, "orders.cancel"), { ids: [created.id], reason: "x" })).successCount).toBe(0);
+
+    expect((await cancelB2bOrders(web, ctx, { ids: [created.id], reason: "Discontinued" })).successCount).toBe(1);
+    expect((await getB2bOrder(web, ctx, { id: created.id })).stage).toBe("cancelled");
+    expect((await archiveB2bOrders(web, ctx, { ids: [created.id], archived: true })).successCount).toBe(1);
+    expect((await listB2bOrders(web, ctx)).items).toHaveLength(0);
+    expect((await listB2bOrders(web, ctx, { tab: "archived" })).items).toHaveLength(1);
+    // The buyer sees no difference.
+    expect((await listBuyerB2bOrders(web, s.ctx.tenantId, s.buyer, { placed: false })).items.map((o) => o.stage)).toEqual(["cancelled"]);
+    expect((await listBuyerB2bOrders(web, s.ctx.tenantId, s.buyer, { placed: true })).total).toBe(0);
+    expect((await deleteB2bOrders(web, ctx, { ids: [created.id] })).successCount).toBe(1);
+    expect((await listB2bOrders(web, ctx, { tab: "archived" })).items).toHaveLength(0);
+    // The number is not issued again.
+    expect((await po(s)).number).toBe("B2B-0002");
+  });
+
+  it("cancels a placed order with its stock and money, and deletes it with its ordinary order", async () => {
+    const s = await makeStore("b2b-placed");
+    const ctx = perms(s, "orders.cancel", "orders.delete");
+    const created = await po(s);
+    await send(s, created.id);
+    await reportBankPayment(web, s.ctx.tenantId, s.buyer, { id: created.id, amount: 114_000, reference: "UTR-PLACED" });
+    expect((await cancelB2bOrders(web, ctx, { ids: [created.id], reason: "x" })).results[0]!.reason).toMatch(/waiting for your check/);
+    const view = await getB2bOrder(web, ctx, { id: created.id });
+    await verifyB2bPayment(web, ctx, { paymentId: view.payments[0]!.id, approve: true });
+    expect((await cancelB2bOrders(web, ctx, { ids: [created.id], reason: "No longer made" })).successCount).toBe(1);
+    const cancelled = await getB2bOrder(web, ctx, { id: created.id });
+    expect(cancelled.stage).toBe("cancelled");
+    expect(cancelled.money.refundDue).toBe(114_000);
+    expect((await archiveB2bOrders(web, ctx, { ids: [created.id], archived: true })).results[0]!.reason).toMatch(/due back/);
+    await recordB2bPayment(web, perms(s, "orders.refund"), { id: created.id, amount: 114_000, method: "refund" });
+    expect((await archiveB2bOrders(web, ctx, { ids: [created.id], archived: true })).successCount).toBe(1);
+    expect((await deleteB2bOrders(web, ctx, { ids: [created.id] })).successCount).toBe(1);
+    const left = await withTenant(web._db.db, s.ctx.tenantId, (tx) => tx.select({ id: schema.orders.id }).from(schema.orders).where(eq(schema.orders.tenantId, s.ctx.tenantId)));
+    expect(left).toHaveLength(0);
+  });
+
+  it("filters by date and keeps a product's variants on one page of a price list", async () => {
+    const s = await makeStore("b2b-pages");
+    await po(s);
+    expect((await listB2bOrders(web, s.ctx, { from: new Date(Date.now() + 86_400_000).toISOString() })).total).toBe(0);
+    expect((await listB2bOrders(web, s.ctx, { to: new Date(Date.now() + 86_400_000).toISOString() })).total).toBe(1);
+    const page = await listPriceListItems(web, s.ctx, { id: s.listId, pageSize: 1 });
+    expect(page.total).toBe(2);
+    expect(new Set(page.items.map((i) => i.productId)).size).toBe(1);
   });
 });

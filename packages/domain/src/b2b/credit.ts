@@ -3,6 +3,7 @@ import { schema, withTenant } from "@bs/db";
 import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
 import { bad, dbOf, notFound, rupees, type Tx } from "./common.ts";
+import { assignId } from "./ids.ts";
 import { balanceDueDate, computeMoney, istDay, loadClaims, loadDelivery, loadPayments, type B2bOrderRow } from "./money.ts";
 
 /**
@@ -10,6 +11,13 @@ import { balanceDueDate, computeMoney, istDay, loadClaims, loadDelivery, loadPay
  * the checked payments and the accepted claims each time, so there is no second balance that could drift.
  */
 export interface StatementEntry {
+  /** Fixed id of this line (BCTX-000001). */
+  entryNo: string;
+  orderId: string;
+  /** Bank UTR, gateway payment id, cheque or cash reference. */
+  transactionId: string | null;
+  /** Invoice, receipt voucher or credit note number, where there is one. */
+  document: string | null;
   date: string;
   kind: "order" | "payment" | "refund" | "credit";
   reference: string;
@@ -35,7 +43,15 @@ export async function companyAccount(tx: Tx, tenantId: string, companyId: string
   if (!company) throw notFound("Company");
   const orders = await tx.select().from(schema.b2bOrders).where(and(eq(schema.b2bOrders.tenantId, tenantId), eq(schema.b2bOrders.companyId, companyId), eq(schema.b2bOrders.status, "placed")));
 
-  const rows: Array<Omit<StatementEntry, "balance" | "date"> & { at: Date }> = [];
+  type Source = { which: "orderEntry" | "paymentEntry" | "claimEntry"; rowId: string; stored: string | null };
+  const rows: Array<Omit<StatementEntry, "balance" | "date" | "entryNo"> & Source & { at: Date }> = [];
+  const documents = await tx
+    .select({ id: schema.invoices.id, orderId: schema.invoices.orderId, type: schema.invoices.type, number: schema.invoices.number })
+    .from(schema.invoices)
+    .innerJoin(schema.b2bOrders, and(eq(schema.b2bOrders.tenantId, schema.invoices.tenantId), eq(schema.b2bOrders.orderId, schema.invoices.orderId)))
+    .where(and(eq(schema.invoices.tenantId, tenantId), eq(schema.b2bOrders.companyId, companyId)));
+  // A tax invoice is found by its order, a credit note by its own id.
+  const numbers = new Map(documents.map((i) => [i.type === "invoice" ? i.orderId : i.id, i.number]));
   let outstanding = 0;
   let overdue = 0;
   const overdueOrders: string[] = [];
@@ -54,24 +70,27 @@ export async function companyAccount(tx: Tx, tenantId: string, companyId: string
       overdue += late;
       overdueOrders.push(order.number);
     }
-    if (!cancelled) rows.push({ at: order.createdAt, kind: "order", reference: order.number, debit: order.grandTotal, credit: 0 });
+    if (!cancelled) rows.push({ which: "orderEntry", rowId: order.id, stored: order.entryNo, orderId: order.id, transactionId: null, document: (order.orderId && numbers.get(order.orderId)) || null, at: order.createdAt, kind: "order", reference: order.number, debit: order.grandTotal, credit: 0 });
     for (const p of payments) {
       if (p.status !== "verified") continue;
       const refund = p.method === "refund";
-      rows.push({ at: p.verifiedAt ?? p.createdAt, kind: refund ? "refund" : "payment", reference: order.number, debit: refund ? p.amount : 0, credit: refund ? 0 : p.amount });
+      rows.push({ which: "paymentEntry", rowId: p.id, stored: p.entryNo, orderId: order.id, transactionId: p.reference ?? p.providerPaymentId, document: p.voucherNumber, at: p.verifiedAt ?? p.createdAt, kind: refund ? "refund" : "payment", reference: order.number, debit: refund ? p.amount : 0, credit: refund ? 0 : p.amount });
     }
     for (const c of claims) {
       if (cancelled || c.acceptedAmount <= 0 || (c.status !== "accepted" && c.status !== "partly_accepted")) continue;
-      rows.push({ at: c.decidedAt ?? c.createdAt, kind: "credit", reference: order.number, debit: 0, credit: c.acceptedAmount });
+      rows.push({ which: "claimEntry", rowId: c.id, stored: c.entryNo, orderId: order.id, transactionId: null, document: (c.creditNoteId && numbers.get(c.creditNoteId)) || null, at: c.decidedAt ?? c.createdAt, kind: "credit", reference: order.number, debit: 0, credit: c.acceptedAmount });
     }
   }
 
   rows.sort((a, z) => a.at.getTime() - z.at.getTime());
   let balance = 0;
-  const entries = rows.map(({ at, ...row }) => {
+  const entries: StatementEntry[] = [];
+  for (const { at, which, rowId, stored, ...row } of rows) {
     balance += row.debit - row.credit;
-    return { ...row, date: istDay(at), balance };
-  });
+    // Numbered the first time it appears, oldest first, and kept from then on.
+    const entryNo = stored ?? (await assignId(tx, tenantId, which, rowId));
+    entries.push({ ...row, entryNo, date: istDay(at), balance });
+  }
   return { outstanding, overdue, overdueOrders, creditLimit: company.creditLimit, holdWhenOverdue: company.holdWhenOverdue, entries };
 }
 

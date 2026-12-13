@@ -4,7 +4,11 @@ import { z } from "zod";
 import {
   CLAIM_TYPES,
   finishClaimPhoto,
-  readOrderList,
+  getB2bDraft,
+  getBuyerOrderCatalog,
+  saveB2bDraft,
+  deleteB2bDraft,
+  postBuyerB2bMessage,
   startClaimPhoto,
   confirmB2bOnlinePayment,
   confirmSalesOrder,
@@ -29,18 +33,24 @@ const amount = z.number().int().positive().max(1_000_000_000);
 const text = (max: number) => z.string().trim().max(max);
 const payment = { id, amount, shortReason: z.enum(SHORT_REASONS).optional(), shortNote: text(1000).optional() };
 
+const lines = z.array(z.object({ variantId: id, quantity: z.number().int().min(1).max(100_000) })).min(1).max(200);
+const shippingAddress = z
+  .object({ companyName: text(160).optional(), fullName: text(120), phone: text(20), addressLine1: text(200), addressLine2: text(200).optional(), city: text(100), state: text(100), pincode: text(12), country: text(60).optional() })
+  .optional();
+// What a buyer may set on a purchase order. The seller's charges are deliberately not here.
+const order = { id: id.optional(), lines, poNumber: text(60).optional(), note: text(2000).optional(), shippingAddress };
+
 const Body = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("draft"), ...order }),
+  z.object({ action: z.literal("draftDelete"), id }),
+  z.object({ action: z.literal("draftGet"), id }),
+  z.object({ action: z.literal("catalog"), q: text(100).optional(), page: z.number().int().min(1).max(500).optional() }),
+  z.object({ action: z.literal("message"), id, body: text(2000).min(1) }),
   z.object({
     action: z.literal("submit"),
-    lines: z.array(z.object({ variantId: id, quantity: z.number().int().min(1).max(100_000) })).min(1).max(200),
-    poNumber: text(60).optional(),
-    note: text(2000).optional(),
+    ...order,
     fromCart: z.boolean().optional(),
-    shippingAddress: z
-      .object({ fullName: text(120), phone: text(20), addressLine1: text(200), addressLine2: text(200).optional(), city: text(100), state: text(100), pincode: text(12), country: text(60).optional() })
-      .optional(),
   }),
-  z.object({ action: z.literal("list"), text: z.string().min(1).max(20_000) }),
   z.object({ action: z.literal("photo"), id, filename: text(255).min(1), mime: text(100).min(1), bytes: z.number().int().min(1).max(5 * 1024 * 1024) }),
   z.object({ action: z.literal("photoDone"), id, mediaId: id, storageKey: z.string().min(1).max(500) }),
   z.object({ action: z.literal("confirm"), id, version: z.number().int().positive() }),
@@ -91,8 +101,18 @@ export async function POST(req: Request) {
         if (left !== null) response.cookies.set({ name: "bs_cart_count", value: String(left), path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production" });
         return response;
       }
-      case "list":
-        return NextResponse.json(await readOrderList(rt, tenantId, buyer, input.text));
+      case "draft":
+        return NextResponse.json(await saveB2bDraft(rt, tenantId, buyer, input));
+      case "draftDelete":
+        await deleteB2bDraft(rt, tenantId, buyer, input);
+        break;
+      case "draftGet":
+        return NextResponse.json(await getB2bDraft(rt, tenantId, buyer, input.id));
+      case "catalog":
+        return NextResponse.json(await getBuyerOrderCatalog(rt, tenantId, buyer, input));
+      case "message":
+        await postBuyerB2bMessage(rt, tenantId, buyer, input);
+        break;
       case "photo":
         return NextResponse.json(await startClaimPhoto(rt, tenantId, buyer, input));
       case "photoDone":

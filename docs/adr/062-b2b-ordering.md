@@ -19,6 +19,8 @@ Merchants sell to other businesses. The buyer sends a purchase order at their ow
 
 10. **Added 2026-12-13:** money verified before the tax invoice gets a receipt voucher (and its return a refund voucher), numbered per financial year, for GST-registered sellers (CGST Act s.31(3)(d), (e)). Claim credit notes reverse the tax invoice's own lines, without a GST adjustment after the s.34(2) time limit.
 
+11. **Added 2026-12-13 (owner):** one conversation per deal (`b2b_messages`, written by both sides, each message emailed or alerted to the other); purchase order **drafts** that only the buyer sees and that take their number when sent; merchant **cancel, archive and delete**. Cancel is allowed until dispatch (a placed order is cancelled through the ordinary order, and confirmed money becomes due back). Only finished orders are archived, and only archived ones deleted. Deleting a placed deal deletes its ordinary order, invoices and book entries by the same rule as the Orders page. Companies, price lists and statement lines carry readable ids (`BCCID-`, `BCPL-`, `BCTX-`) from `number_sequences`, never reused.
+
 ## Consequences
 - Freight, packing and other charges are stored separately on the deal and added together as the order's shipping amount, so they are taxed with the goods' highest rate and print as shipping on the invoice.
 - Prices follow the store's tax mode; a list cannot be tax-exclusive on its own.

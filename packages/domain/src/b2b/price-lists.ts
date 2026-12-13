@@ -8,12 +8,14 @@ import { invalidateCache } from "../cache-invalidation.ts";
 import { escapeLikePattern } from "../media-services.ts";
 import { audit, bad, dbOf, notFound, type Tx } from "./common.ts";
 import { loadPriceBook } from "./pricing.ts";
+import { assignId, ensureIds } from "./ids.ts";
 
 /** The starting lists a store gets the first time it opens B2B (plan section 2.1). */
 const STARTING_LISTS = ["Distributor", "Retailer", "Reseller"];
 
 export interface PriceListView {
   id: string;
+  code: string;
   name: string;
   basePriceListId: string | null;
   adjustmentBps: number;
@@ -23,6 +25,7 @@ export interface PriceListView {
 }
 
 async function views(tx: Tx, tenantId: string): Promise<PriceListView[]> {
+  await ensureIds(tx, tenantId, "priceList");
   const rows = await tx.select().from(schema.priceLists).where(eq(schema.priceLists.tenantId, tenantId)).orderBy(asc(schema.priceLists.createdAt), asc(schema.priceLists.name));
   const companies = await tx.select({ id: schema.b2bCompanies.priceListId, n: sql<number>`count(*)::int` }).from(schema.b2bCompanies).where(eq(schema.b2bCompanies.tenantId, tenantId)).groupBy(schema.b2bCompanies.priceListId);
   const items = (
@@ -34,6 +37,7 @@ async function views(tx: Tx, tenantId: string): Promise<PriceListView[]> {
   ).rows;
   return rows.map((r) => ({
     id: r.id,
+    code: r.code ?? "",
     name: r.name,
     basePriceListId: r.basePriceListId,
     adjustmentBps: r.adjustmentBps,
@@ -90,6 +94,7 @@ export async function savePriceList(rt: Runtime, ctx: TenantContext, input: Save
     } else {
       const [created] = await tx.insert(schema.priceLists).values({ tenantId: ctx.tenantId, ...values }).returning({ id: schema.priceLists.id });
       id = must(created).id;
+      await assignId(tx, ctx.tenantId, "priceList", id);
     }
     await audit(tx, ctx, input.id ? "b2b.price_list_updated" : "b2b.price_list_created", "price_list", id, values);
     return { id };
@@ -134,6 +139,7 @@ export const VARIANT_COLUMNS = {
 };
 
 export interface PriceListItemView {
+  productId: string;
   freeEvery: number | null;
   freeQty: number | null;
   variantId: string;
@@ -158,8 +164,12 @@ export async function listPriceListItems(rt: Runtime, ctx: TenantContext, input:
     if (!list) throw notFound("Price list");
     const where = sellableVariantWhere(ctx.tenantId, input.q);
     const join = and(eq(schema.products.tenantId, schema.variants.tenantId), eq(schema.products.id, schema.variants.productId));
-    const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.variants).innerJoin(schema.products, join).where(where);
-    const rows = await tx.select(VARIANT_COLUMNS).from(schema.variants).innerJoin(schema.products, join).where(where).orderBy(asc(schema.products.title), asc(schema.variants.title), asc(schema.variants.id)).limit(pageSize).offset((page - 1) * pageSize);
+    // Paged by product, so a product's variants are never split across two pages.
+    const [count] = await tx.select({ n: sql<number>`count(distinct ${schema.products.id})::int` }).from(schema.variants).innerJoin(schema.products, join).where(where);
+    const productIds = (await tx.select({ id: schema.products.id }).from(schema.variants).innerJoin(schema.products, join).where(where).groupBy(schema.products.id, schema.products.title).orderBy(asc(schema.products.title), asc(schema.products.id)).limit(pageSize).offset((page - 1) * pageSize)).map((r) => r.id);
+    const rows = productIds.length
+      ? await tx.select({ ...VARIANT_COLUMNS, productId: schema.products.id }).from(schema.variants).innerJoin(schema.products, join).where(and(where, inArray(schema.products.id, productIds))).orderBy(asc(schema.products.title), asc(schema.products.id), asc(schema.variants.title), asc(schema.variants.id))
+      : [];
     const ids = rows.map((r) => r.variantId);
     const book = await loadPriceBook(tx, ctx.tenantId, input.id, ids);
     const own = ids.length ? await tx.select().from(schema.priceListItems).where(and(eq(schema.priceListItems.tenantId, ctx.tenantId), eq(schema.priceListItems.priceListId, input.id), inArray(schema.priceListItems.variantId, ids))) : [];
@@ -169,6 +179,7 @@ export async function listPriceListItems(rt: Runtime, ctx: TenantContext, input:
       const base = Number(r.basePrice);
       return {
         variantId: r.variantId,
+        productId: r.productId,
         productTitle: r.productTitle,
         variantTitle: r.variantTitle,
         sku: r.sku,

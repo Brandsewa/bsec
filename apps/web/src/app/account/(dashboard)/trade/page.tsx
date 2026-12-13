@@ -1,44 +1,97 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getB2bCatalog } from "@bs/domain";
-import { tradeContext } from "@/server/b2b.ts";
-import { TradeOrderForm } from "@/components/account/b2b/TradeOrderForm.tsx";
+import { getBuyerStatement, listBuyerB2bOrders } from "@bs/domain";
+import { orderAddresses, tradeContext } from "@/server/b2b.ts";
+import { inr, PAGE_SIZES, STAGE_TEXT, tableBoxClass, tableClass, tdClass, thClass } from "@/components/account/b2b/shared.ts";
+import { PurchaseOrderDialog } from "@/components/account/b2b/PurchaseOrderDialog.tsx";
+import { StatementTable } from "@/components/account/b2b/StatementTable.tsx";
+import { RoutePager } from "@/components/account/b2b/TablePager.tsx";
 
-export const metadata: Metadata = { title: "Trade ordering", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "B2B orders", robots: { index: false, follow: false } };
 
-export default async function TradePage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
+const TABS = [
+  { id: "orders", label: "Orders" },
+  { id: "purchase-orders", label: "Purchase orders" },
+  { id: "statement", label: "Statement" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+const date = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" });
+
+export default async function B2bPage({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string; size?: string }> }) {
   const ctx = await tradeContext();
   if (!ctx) return null;
-  const { q, page } = await searchParams;
-  const catalog = await getB2bCatalog(ctx.rt, ctx.tenantId, ctx.buyer, { q: q?.slice(0, 100), page: Number(page) || 1 });
-  const pageLink = (n: number) => `/account/trade?${new URLSearchParams({ ...(q ? { q } : {}), page: String(n) })}`;
+  const query = await searchParams;
+  const tab: Tab = TABS.find((t) => t.id === query.tab)?.id ?? "orders";
+  const pageSize = PAGE_SIZES.find((n) => String(n) === query.size) ?? 25;
+  const page = Math.max(1, Math.floor(Number(query.page)) || 1);
+  const account = tab === "statement" ? await getBuyerStatement(ctx.rt, ctx.tenantId, ctx.buyer.company.id) : null;
+  const list = tab === "statement" ? null : await listBuyerB2bOrders(ctx.rt, ctx.tenantId, ctx.buyer, { placed: tab === "orders", page, pageSize });
+  const addresses = await orderAddresses(ctx);
+  const title = tab === "orders" ? "Orders" : "Purchase orders";
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">Trade ordering</h1>
-          <p className="text-sm text-[var(--muted-foreground)]">Your prices for {ctx.buyer.company.name}.</p>
+          <h1 className="text-lg font-semibold">B2B orders</h1>
+          <p className="text-sm text-[var(--muted-foreground)]">{ctx.buyer.company.name}</p>
         </div>
-        <div className="flex flex-wrap gap-4 text-sm font-semibold">
-          <Link href="/account/trade/orders" className="underline">Your purchase orders</Link>
-          <Link href="/account/trade/statement" className="underline">Statement</Link>
-          <Link href="/products/all" className="underline">Shop the store at your prices</Link>
-        </div>
+        <PurchaseOrderDialog {...addresses} />
       </div>
-      <form action="/account/trade" role="search" className="flex gap-2">
-        <input type="search" name="q" defaultValue={q ?? ""} aria-label="Search products" placeholder="Search by product or SKU" className="w-full max-w-sm rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm" />
-        <button type="submit" className="rounded-md border border-[var(--border)] px-4 py-2 text-sm font-medium">Search</button>
-      </form>
-      {catalog.items.length === 0 ? <p className="text-sm text-[var(--muted-foreground)]">No products found.</p> : null}
-      <TradeOrderForm items={catalog.items} storeKey={ctx.tenantId} needsAddress={!ctx.buyer.company.shippingAddress} />
-      {catalog.total > catalog.pageSize ? (
-        <nav aria-label="Pages" className="flex gap-4 text-sm font-semibold">
-          {catalog.page > 1 ? <Link href={pageLink(catalog.page - 1)}>Previous</Link> : null}
-          {catalog.page * catalog.pageSize < catalog.total ? <Link href={pageLink(catalog.page + 1)}>Next</Link> : null}
-        </nav>
-      ) : null}
+      <nav aria-label="B2B sections" className="flex flex-wrap gap-1 border-b border-[var(--border)]">
+        {TABS.map((t) => (
+          <Link
+            key={t.id}
+            href={`/account/trade?tab=${t.id}`}
+            aria-current={tab === t.id ? "page" : undefined}
+            className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium ${tab === t.id ? "border-[var(--foreground)]" : "border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]"}`}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+
+      {account ? (
+        <StatementTable entries={account.entries} outstanding={account.outstanding} overdue={account.overdue} creditLimit={account.creditLimit} />
+      ) : (
+        <div className={tableBoxClass}>
+          <div role="region" aria-label={title} tabIndex={0} className="overflow-x-auto">
+            <table className={tableClass}>
+              <thead>
+                <tr>
+                  {["Date", "Order", "Your PO", "Status"].map((h) => <th key={h} scope="col" className={thClass}>{h}</th>)}
+                  <th scope="col" className={`${thClass} text-right`}>Items</th>
+                  <th scope="col" className={`${thClass} text-right`}>Total</th>
+                  {tab === "orders" ? <th scope="col" className={`${thClass} text-right`}>Owed</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {(list?.items ?? []).map((o) => (
+                  <tr key={o.id}>
+                    <td className={`${tdClass} whitespace-nowrap`}>{date(o.createdAt)}</td>
+                    <td className={`${tdClass} whitespace-nowrap`}><Link href={`/account/trade/orders/${o.id}`} className="font-mono font-semibold underline">{o.number}</Link></td>
+                    <td className={tdClass}><span className="block max-w-40 truncate" title={o.buyerPoNumber ?? ""}>{o.buyerPoNumber ?? "—"}</span></td>
+                    <td className={`${tdClass} whitespace-nowrap`}>{STAGE_TEXT[o.stage]}{o.dueNow > 0 ? <span className="block text-xs font-semibold">{inr(o.dueNow)} due now</span> : null}</td>
+                    <td className={`${tdClass} text-right tabular-nums`}>{o.items}</td>
+                    <td className={`${tdClass} text-right tabular-nums`}>{inr(o.grandTotal)}</td>
+                    {tab === "orders" ? <td className={`${tdClass} text-right tabular-nums`}>{inr(o.owed)}</td> : null}
+                  </tr>
+                ))}
+                {list && list.items.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className={`${tdClass} py-8 text-center text-[var(--muted-foreground)]`}>
+                      {tab === "orders" ? "No orders yet. Orders appear here once a sales order is accepted." : "No purchase orders yet. Create one to get started."}
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+          <RoutePager page={list?.page ?? 1} pageSize={pageSize} total={list?.total ?? 0} path={`/account/trade?tab=${tab}`} />
+        </div>
+      )}
     </div>
   );
 }

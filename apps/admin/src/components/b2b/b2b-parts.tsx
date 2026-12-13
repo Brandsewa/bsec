@@ -3,6 +3,7 @@ import { Badge, Button, Field, FieldLabel, Input } from "@bs/ui";
 import type { B2bAddressData, B2bStage } from "@bs/contracts";
 
 export const STAGE_LABEL: Record<B2bStage, string> = {
+  draft: "Draft",
   po_submitted: "New purchase order",
   so_sent: "Waiting for buyer",
   change_requested: "Change asked",
@@ -16,6 +17,7 @@ export const STAGE_LABEL: Record<B2bStage, string> = {
 };
 
 const TONE: Record<B2bStage, "default" | "secondary" | "destructive" | "outline" | "success" | "warning"> = {
+  draft: "outline",
   po_submitted: "warning",
   so_sent: "secondary",
   change_requested: "warning",
@@ -54,9 +56,9 @@ export function LabeledInput({ label, value, onChange, hint, ...props }: { label
   );
 }
 
-export type AddressDraft = Record<"fullName" | "phone" | "addressLine1" | "addressLine2" | "city" | "state" | "pincode", string>;
+export type AddressDraft = Record<"companyName" | "fullName" | "phone" | "addressLine1" | "addressLine2" | "city" | "state" | "pincode", string>;
 
-export const emptyAddress: AddressDraft = { fullName: "", phone: "", addressLine1: "", addressLine2: "", city: "", state: "", pincode: "" };
+export const emptyAddress: AddressDraft = { companyName: "", fullName: "", phone: "", addressLine1: "", addressLine2: "", city: "", state: "", pincode: "" };
 
 export function addressDraft(a: B2bAddressData | null | undefined): AddressDraft {
   return { ...emptyAddress, ...Object.fromEntries(Object.entries(a ?? {}).map(([k, v]) => [k, v ?? ""])) } as AddressDraft;
@@ -65,14 +67,15 @@ export function addressDraft(a: B2bAddressData | null | undefined): AddressDraft
 /** null when nothing was typed; a partly filled address is returned so the server can say what is missing. */
 export function addressValue(d: AddressDraft): B2bAddressData | null {
   if (Object.values(d).every((v) => !v.trim())) return null;
-  const { addressLine2, ...rest } = d;
-  return { ...rest, ...(addressLine2.trim() ? { addressLine2 } : {}), country: "IN" };
+  const { addressLine2, companyName, ...rest } = d;
+  return { ...rest, ...(addressLine2.trim() ? { addressLine2 } : {}), ...(companyName.trim() ? { companyName } : {}), country: "IN" };
 }
 
 export function AddressFields({ value, onChange }: { value: AddressDraft; onChange: (v: AddressDraft) => void }) {
   const set = (key: keyof AddressDraft) => (v: string) => onChange({ ...value, [key]: v });
   return (
     <div className="grid gap-3 sm:grid-cols-2">
+      <LabeledInput label="Business name (optional)" autoComplete="organization" value={value.companyName} onChange={set("companyName")} />
       <LabeledInput label="Contact name" autoComplete="name" value={value.fullName} onChange={set("fullName")} />
       <LabeledInput label="Phone" type="tel" autoComplete="tel" value={value.phone} onChange={set("phone")} />
       <LabeledInput label="Address line 1" autoComplete="address-line1" value={value.addressLine1} onChange={set("addressLine1")} />

@@ -92,7 +92,7 @@ function SettingsForm({ initial }: { initial: B2bSettingsData }) {
             <Checkbox checked={form.enabled} onCheckedChange={(v) => set({ enabled: v === true })} />
             <span>
               <span className="font-medium">Take trade orders on your store</span>
-              <span className="block text-muted-foreground">Buyers you add to a company see their prices under Trade orders in their account.</span>
+              <span className="block text-muted-foreground">Buyers you add to a company see their prices under B2B orders in their account.</span>
             </span>
           </label>
         </SettingsCard>

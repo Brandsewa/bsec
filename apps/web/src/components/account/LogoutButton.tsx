@@ -37,7 +37,7 @@ export function LogoutButton({ fullWidth = false }: { fullWidth?: boolean }) {
           <path d={ACCOUNT_ICONS.logout} />
         </svg>
       ) : null}
-      Sign out
+      <span className="lg:group-data-[collapsed=true]/acc:sr-only">Sign out</span>
     </Button>
   );
 }

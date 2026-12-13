@@ -1,16 +1,18 @@
 import { must } from "../../../components/b2b/b2b-parts.tsx";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle } from "lucide-react";
-import { Badge, Button, ConfirmDialog, EmptyState, Field, FieldLabel, PageContainer, PageHeader, PageSection, PageSkeleton, SectionCard, SimpleSelect, Textarea, toast } from "@bs/ui";
+import { AlertTriangle, Pencil, Plus } from "lucide-react";
+import { Badge, Button, ConfirmDialog, EmptyState, Field, FieldLabel, PageContainer, PageHeader, PageSection, PageSkeleton, SectionCard, SimpleSelect, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger, Textarea, toast } from "@bs/ui";
 import type { B2bCompanyDetail, B2bPaymentTerm, B2bPriceList } from "@bs/contracts";
-import { AddressFields, addressDraft, addressValue, LabeledInput } from "../../../components/b2b/b2b-parts.tsx";
+import { AddressFields, addressDraft, addressValue, LabeledInput, StageBadge } from "../../../components/b2b/b2b-parts.tsx";
+import { CreateOrderDialog } from "../../../components/b2b/create-order-dialog.tsx";
+import { StatementTab } from "../../../components/b2b/statement-tab.tsx";
 import { money } from "../../../components/order-parts.tsx";
 import { useStoreCurrency } from "../../../lib/use-store-currency.ts";
 import { useAccess } from "../../../lib/use-can.ts";
 import { errorMessage } from "../../../lib/errors.ts";
-import { B2bPlanNotice } from "../../../components/b2b/plan-notice.tsx";
+import { B2bPlanNotice, useB2bPlanIncluded } from "../../../components/b2b/plan-notice.tsx";
 import { client, orpc } from "../../../lib/orpc.ts";
 
 export const Route = createFileRoute("/_store/b2b/companies_/$id")({
@@ -37,116 +39,15 @@ function CompanyPage() {
       </PageContainer>
     );
   }
-  return <CompanyForm key={company.data?.id ?? "new"} company={company.data ?? null} lists={lists.data} terms={settings.data.paymentTerms} />;
+  const form = (onDone: () => void) => <CompanyForm key={company.data?.id ?? "new"} company={company.data ?? null} lists={lists.data} terms={settings.data.paymentTerms} onDone={onDone} />;
+  if (!company.data) return form(() => undefined);
+  return <CompanyScreen key={company.data.id} company={company.data} terms={settings.data.paymentTerms} form={form} />;
 }
 
-/** A salesperson places the order; it then follows the same steps as one the buyer sent. */
-function OrderForThem({ companyId }: { companyId: string }) {
-  const navigate = useNavigate();
-  const [list, setList] = useState("");
-  const [note, setNote] = useState("");
-  const create = useMutation({
-    mutationFn: () => client.admin.b2b.companies.createOrder({ id: companyId, list, ...(note.trim() ? { note } : {}) }),
-    onSuccess: ({ id, number }) => {
-      toast.success(`${number} created`);
-      void navigate({ to: "/b2b/orders/$id", params: { id } });
-    },
-    onError,
-  });
-  return (
-    <SectionCard title="Place an order for them" description="Uses their prices. You then send the sales order as usual.">
-      <form
-        className="space-y-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate();
-        }}
-      >
-        <Field>
-          <FieldLabel htmlFor="b2b-order-list">Items, one per line as SKU, quantity</FieldLabel>
-          <Textarea id="b2b-order-list" rows={4} required value={list} onChange={(e) => setList(e.target.value)} />
-        </Field>
-        <LabeledInput label="Note on the order (optional)" autoComplete="off" value={note} onChange={setNote} />
-        <div className="flex justify-end">
-          <Button type="submit" variant="outline" disabled={create.isPending}>{create.isPending ? "Creating..." : "Create order"}</Button>
-        </div>
-      </form>
-    </SectionCard>
-  );
-}
-
-const FROM = { slab: "quantity price", fixed: "fixed price", adjusted: "list percentage", base: "product price" } as const;
-
-/** What this company will see, and why, before they do. */
-function PricePreview({ companyId, currency }: { companyId: string; currency: string }) {
-  const [q, setQ] = useState("");
-  const [quantity, setQuantity] = useState("1");
-  const prices = useQuery(orpc.admin.b2b.companies.prices.queryOptions({ input: { id: companyId, q: q.trim() || undefined, quantity: Math.max(1, Math.floor(Number(quantity)) || 1) } }));
-  return (
-    <SectionCard title="What they see" description="Their price for a quantity, and where it comes from. Save the company first after changing its price list.">
-      <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-        <LabeledInput label="Search product or SKU" autoComplete="off" value={q} onChange={setQ} />
-        <LabeledInput label="Quantity" inputMode="numeric" autoComplete="off" value={quantity} onChange={setQuantity} />
-      </div>
-      <ul className="mt-3 max-h-72 divide-y divide-border/60 overflow-y-auto">
-        {(prices.data ?? []).map((p) => (
-          <li key={p.variantId} className="flex flex-wrap justify-between gap-2 py-1.5 text-sm">
-            <span>{p.productTitle}{p.variantTitle !== "Default Title" ? ` (${p.variantTitle})` : ""}</span>
-            <span className="tabular-nums">
-              {p.hidden ? <span className="text-muted-foreground">Hidden from them</span> : <>{money(p.unitPrice, currency)} <span className="text-muted-foreground">{FROM[p.source]}{p.sourceList ? ` · ${p.sourceList}` : ""}{p.minQty > 1 ? ` · min ${p.minQty}` : ""}{p.step > 1 ? ` · steps of ${p.step}` : ""}</span></>}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {prices.error ? <p className="mt-2 text-sm text-destructive">{errorMessage(prices.error)}</p> : null}
-    </SectionCard>
-  );
-}
-
-const KIND = { order: "Order", payment: "Payment", refund: "Refund", credit: "Claim credit" } as const;
-
-/** The company's running account, with a CSV download for their accountant or yours. */
-function Statement({ companyId, name, currency }: { companyId: string; name: string; currency: string }) {
-  const statement = useQuery(orpc.admin.b2b.companies.statement.queryOptions({ input: { id: companyId } }));
-  const data = statement.data;
-  const download = () => {
-    if (!data) return;
-    const rows = [["Date", "Type", "Order", "Debit", "Credit", "Balance"], ...data.entries.map((e) => [e.date, KIND[e.kind], e.reference, (e.debit / 100).toFixed(2), (e.credit / 100).toFixed(2), (e.balance / 100).toFixed(2)])];
-    const url = URL.createObjectURL(new Blob([rows.map((r) => r.join(",")).join("\r\n")], { type: "text/csv" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `statement-${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-  return (
-    <SectionCard title="Statement" {...(data ? { description: `Owes ${money(data.outstanding, currency)}${data.overdue > 0 ? `, of which ${money(data.overdue, currency)} is overdue (${data.overdueOrders.join(", ")})` : ""}.` } : {})}>
-      {data && data.entries.length > 0 ? (
-        <>
-          <ul className="max-h-72 divide-y divide-border/60 overflow-y-auto">
-            {data.entries.map((e, i) => (
-              <li key={i} className="flex flex-wrap justify-between gap-2 py-1.5 text-sm">
-                <span>{e.date} · {KIND[e.kind]} · {e.reference}</span>
-                <span className="tabular-nums">{e.debit > 0 ? `+${money(e.debit, currency)}` : `-${money(e.credit, currency)}`} <span className="text-muted-foreground">balance {money(e.balance, currency)}</span></span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex justify-end">
-            <Button type="button" variant="outline" size="sm" onClick={download}>Download CSV</Button>
-          </div>
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">{statement.error ? errorMessage(statement.error) : "Nothing yet."}</p>
-      )}
-    </SectionCard>
-  );
-}
-
-function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | null; lists: B2bPriceList[]; terms: B2bPaymentTerm[] }) {
+function CompanyForm({ company, lists, terms, onDone }: { company: B2bCompanyDetail | null; lists: B2bPriceList[]; terms: B2bPaymentTerm[]; onDone: () => void }) {
   const { can } = useAccess();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const currency = useStoreCurrency();
   const [name, setName] = useState(company?.name ?? "");
   const [gstin, setGstin] = useState(company?.gstin ?? "");
   const [status, setStatus] = useState(company?.status ?? "active");
@@ -156,10 +57,7 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
   const [hold, setHold] = useState(company?.holdWhenOverdue ? "yes" : "no");
   const [address, setAddress] = useState(() => addressDraft(company?.shippingAddress));
   const [note, setNote] = useState(company?.note ?? "");
-  const [email, setEmail] = useState("");
-  const [person, setPerson] = useState("");
   const [deleting, setDeleting] = useState(false);
-  const [removing, setRemoving] = useState<string | null>(null);
 
   const refresh = (message: string) => {
     toast.success(message);
@@ -183,6 +81,7 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
     onSuccess: ({ id }) => {
       refresh("Company saved");
       if (!company) void navigate({ to: "/b2b/companies/$id", params: { id }, replace: true });
+      else onDone();
     },
     onError,
   });
@@ -195,27 +94,9 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
     },
     onError,
   });
-  const invite = useMutation({
-    mutationFn: () => client.admin.b2b.companies.addContact({ companyId: must(company).id, email, name: person }),
-    onSuccess: () => {
-      setEmail("");
-      setPerson("");
-      refresh("Buyer added and invited by email");
-    },
-    onError,
-  });
-  const removeContact = useMutation({
-    mutationFn: (id: string) => client.admin.b2b.companies.removeContact({ id }),
-    onSuccess: () => {
-      setRemoving(null);
-      refresh("Buyer removed");
-    },
-    onError,
-  });
-
   return (
     <PageContainer>
-      <PageHeader title={company ? company.name : "Add company"} description={company ? `Owes ${money(company.outstanding, currency)} on placed orders.` : "You can invite buyers after saving."} />
+      <PageHeader title={company ? `Edit ${company.name}` : "Add company"} description={company ? company.code : "You can invite buyers after saving."} />
       <PageSection>
         <B2bPlanNotice />
         <form
@@ -258,62 +139,206 @@ function CompanyForm({ company, lists, terms }: { company: B2bCompanyDetail | nu
           </SectionCard>
           {can("customers.write") ? (
             <div className="flex justify-end gap-2">
-              {company ? <Button type="button" variant="ghost" onClick={() => setDeleting(true)}>Delete</Button> : null}
+              {company ? <Button type="button" variant="ghost" className="mr-auto text-destructive" onClick={() => setDeleting(true)}>Delete</Button> : null}
+              <Button type="button" variant="outline" onClick={() => (company ? onDone() : void navigate({ to: "/b2b/companies" }))}>Cancel</Button>
               <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving..." : "Save company"}</Button>
             </div>
           ) : null}
         </form>
 
-        {company && can("orders.write") ? <OrderForThem companyId={company.id} /> : null}
-
-        {company ? <PricePreview companyId={company.id} currency={currency} /> : null}
-
-        {company ? <Statement companyId={company.id} name={company.name} currency={currency} /> : null}
-
-        {company ? (
-          <SectionCard title="Buyers" description="They sign in on your store and see this company's prices under Trade orders.">
-            <ul className="divide-y divide-border/60">
-              {company.contacts.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                  <span>{c.name ? `${c.name} · ` : ""}{c.email}</span>
-                  <span className="flex items-center gap-2">
-                    <Badge variant={c.verified ? "success" : "warning"}>{c.verified ? "Can sign in" : "Has not set a password"}</Badge>
-                    {can("customers.write") ? <Button size="sm" variant="ghost" onClick={() => setRemoving(c.id)}>Remove</Button> : null}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {can("customers.write") ? (
-              <form
-                className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto]"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  invite.mutate();
-                }}
-              >
-                <LabeledInput label="Buyer's name" autoComplete="off" value={person} onChange={setPerson} />
-                <LabeledInput label="Buyer's email" type="email" autoComplete="off" required value={email} onChange={setEmail} />
-                <Button type="submit" variant="outline" className="self-end" disabled={invite.isPending}>Invite</Button>
-              </form>
-            ) : null}
-          </SectionCard>
-        ) : null}
-
-        {company && company.orders.length > 0 ? (
-          <SectionCard title="Recent orders">
-            <ul className="divide-y divide-border/60">
-              {company.orders.map((o) => (
-                <li key={o.id} className="flex justify-between py-2 text-sm">
-                  <Link to="/b2b/orders/$id" params={{ id: o.id }} className="font-mono underline">{o.number}</Link>
-                  <span className="tabular-nums">{money(o.grandTotal, currency)}</span>
-                </li>
-              ))}
-            </ul>
-          </SectionCard>
-        ) : null}
       </PageSection>
 
       <ConfirmDialog open={deleting} onOpenChange={setDeleting} title="Delete this company?" description="Its buyers lose their trade prices. Companies with orders cannot be deleted." confirmLabel="Delete" destructive pending={remove.isPending} onConfirm={() => remove.mutate()} />
+    </PageContainer>
+  );
+}
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[9rem_minmax(0,1fr)] gap-2 py-1.5">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="break-words">{children}</dd>
+    </div>
+  );
+}
+
+/** A saved company, read first: orders on the left, its details on the right, the statement on its own tab. */
+function CompanyScreen({ company, terms, form }: { company: B2bCompanyDetail; terms: B2bPaymentTerm[]; form: (onDone: () => void) => ReactNode }) {
+  const { can } = useAccess();
+  const included = useB2bPlanIncluded();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const currency = useStoreCurrency();
+  const [editing, setEditing] = useState(false);
+  const [ordering, setOrdering] = useState(false);
+  const [email, setEmail] = useState("");
+  const [person, setPerson] = useState("");
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  const refresh = (message: string) => {
+    toast.success(message);
+    void queryClient.invalidateQueries({ queryKey: orpc.admin.b2b.key() });
+  };
+  const onError = (err: unknown) => toast.error(errorMessage(err));
+  const invite = useMutation({
+    mutationFn: () => client.admin.b2b.companies.addContact({ companyId: company.id, email, name: person }),
+    onSuccess: () => {
+      setEmail("");
+      setPerson("");
+      refresh("Buyer added and invited by email");
+    },
+    onError,
+  });
+  const removeContact = useMutation({
+    mutationFn: (id: string) => client.admin.b2b.companies.removeContact({ id }),
+    onSuccess: () => {
+      setRemoving(null);
+      refresh("Buyer removed");
+    },
+    onError,
+  });
+
+  if (editing) return form(() => setEditing(false));
+
+  // The same rule the server enforces: an order needs a buyer who can sign in, on an active company.
+  const blocked = company.status !== "active" ? "This company is inactive." : !company.contacts.some((c) => c.verified) ? "No buyer of this company has set a password yet." : null;
+  const address = company.shippingAddress;
+  return (
+    <PageContainer>
+      <PageHeader
+        title={company.name}
+        description={`${company.code} · Owes ${money(company.outstanding, currency)} on placed orders.`}
+        aside={
+          <div className="flex flex-wrap items-center gap-2">
+            {can("customers.write") ? (
+              <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                <Pencil aria-hidden /> Edit
+              </Button>
+            ) : null}
+            {included && can("orders.write") ? (
+              <Button size="sm" disabled={blocked !== null} onClick={() => setOrdering(true)}>
+                <Plus aria-hidden /> Create order
+              </Button>
+            ) : null}
+          </div>
+        }
+      />
+      <PageSection>
+        <B2bPlanNotice />
+        {blocked && can("orders.write") ? <p className="text-sm text-muted-foreground">You cannot create an order yet. {blocked}</p> : null}
+        <Tabs defaultValue="details">
+          <TabsList>
+            <TabsTrigger value="details">Details</TabsTrigger>
+            <TabsTrigger value="statement">Statement</TabsTrigger>
+          </TabsList>
+          <TabsContent value="details" className="pt-3">
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <SectionCard title="Recent orders">
+                {company.orders.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No orders yet.</p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Order</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Total</TableHead>
+                        <TableHead className="text-right">Owed</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {company.orders.map((o) => (
+                        <TableRow key={o.id}>
+                          <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(o.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <Link to="/b2b/orders/$id" params={{ id: o.id }} className="font-mono underline">{o.number}</Link>
+                          </TableCell>
+                          <TableCell><StageBadge stage={o.stage} /></TableCell>
+                          <TableCell className="text-right tabular-nums">{money(o.grandTotal, currency)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{o.owed === null ? "" : money(o.owed, currency)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </SectionCard>
+
+              <div className="grid min-w-0 gap-4">
+                <SectionCard title="Company">
+                  <dl className="text-sm">
+                    <Detail label="Company ID"><span className="font-mono">{company.code}</span></Detail>
+                    <Detail label="GSTIN">{company.gstin ?? "—"}</Detail>
+                    <Detail label="Price list">{company.priceListName ?? "Product prices"}</Detail>
+                    <Detail label="Payment terms">{terms.find((t) => t.id === company.termId)?.name ?? "Store default"}</Detail>
+                    <Detail label="Credit limit">{company.creditLimit === null ? "No limit" : money(company.creditLimit, currency)}</Detail>
+                    <Detail label="When overdue">{company.holdWhenOverdue ? "No new credit: full payment only" : "Still allow credit"}</Detail>
+                    <Detail label="Status"><Badge variant={company.status === "active" ? "success" : "outline"}>{company.status === "active" ? "Active" : "Inactive"}</Badge></Detail>
+                    {company.note ? <Detail label="Internal note">{company.note}</Detail> : null}
+                  </dl>
+                </SectionCard>
+
+                <SectionCard title="Delivery address">
+                  {address ? (
+                    <address className="text-sm not-italic">
+                      <span className="block font-medium">{address.fullName}</span>
+                      <span className="block">{[address.addressLine1, address.addressLine2].filter(Boolean).join(", ")}</span>
+                      <span className="block">{[address.city, address.state, address.pincode].filter(Boolean).join(", ")}</span>
+                      <span className="block">{address.phone}</span>
+                    </address>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No address saved.</p>
+                  )}
+                </SectionCard>
+
+                <SectionCard title="Buyers" description="They sign in on your store and see this company's prices under B2B orders.">
+                  <ul className="divide-y divide-border/60">
+                    {company.contacts.map((c) => (
+                      <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                        <span className="min-w-0 break-words">{c.name ? `${c.name} · ` : ""}{c.email}</span>
+                        <span className="flex items-center gap-2">
+                          <Badge variant={c.verified ? "success" : "warning"}>{c.verified ? "Can sign in" : "Has not set a password"}</Badge>
+                          {can("customers.write") ? <Button size="sm" variant="ghost" onClick={() => setRemoving(c.id)}>Remove</Button> : null}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {can("customers.write") ? (
+                    <form
+                      className="mt-3 grid gap-3"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        invite.mutate();
+                      }}
+                    >
+                      <LabeledInput label="Buyer's name" autoComplete="off" value={person} onChange={setPerson} />
+                      <LabeledInput label="Buyer's email" type="email" autoComplete="off" required value={email} onChange={setEmail} />
+                      <Button type="submit" variant="outline" size="sm" className="justify-self-end" disabled={invite.isPending}>Invite</Button>
+                    </form>
+                  ) : null}
+                </SectionCard>
+              </div>
+            </div>
+          </TabsContent>
+          <TabsContent value="statement" className="pt-3">
+            <StatementTab companyId={company.id} name={company.name} currency={currency} />
+          </TabsContent>
+        </Tabs>
+      </PageSection>
+      {ordering ? (
+        <CreateOrderDialog
+          companyId={company.id}
+          companyName={company.name}
+          address={address}
+          currency={currency}
+          onClose={() => setOrdering(false)}
+          onCreated={(id, number) => {
+            setOrdering(false);
+            refresh(`${number} created`);
+            void navigate({ to: "/b2b/orders/$id", params: { id } });
+          }}
+        />
+      ) : null}
       <ConfirmDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)} title="Remove this buyer?" description="Their account stays, without trade prices." confirmLabel="Remove" destructive pending={removeContact.isPending} onConfirm={() => removing && removeContact.mutate(removing)} />
     </PageContainer>
   );

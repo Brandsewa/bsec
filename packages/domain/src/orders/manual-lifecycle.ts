@@ -448,7 +448,7 @@ export async function requestReturn(rt: Runtime, ctx: TenantContext, input: Retu
   return await withTenant(db, ctx.tenantId, async (tx) => {
     const order = await loadOrder(tx, ctx.tenantId, input.orderId);
     // A trade buyer settles damaged or wrong goods through a claim on the B2B order (ADR-062), never twice.
-    if (order.source === "b2b" && ctx.actor.type !== "staff") throw new Error("Precondition: This is a trade order. Raise a claim from Trade orders in your account.");
+    if (order.source === "b2b" && ctx.actor.type !== "staff") throw new Error("Precondition: This is a trade order. Raise a claim from B2B orders in your account.");
     if (order.status !== "delivered") throw new Error("Precondition: Only delivered orders can be returned");
 
     const { readReturnSettings, resolveMarketReturnSettings } = await import("../admin/return-settings.ts");

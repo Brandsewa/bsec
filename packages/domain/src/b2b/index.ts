@@ -18,5 +18,9 @@ export * from "./sales-order-pdf.ts";
 export * from "./reminders.ts";
 export * from "./tally.ts";
 export * from "./extras.ts";
+export * from "./catalog.ts";
+export * from "./manage.ts";
+// keepThread and addMessage stay internal.
+export { postB2bMessage, postBuyerB2bMessage, type B2bMessage } from "./messages.ts";
 // issueVoucher stays internal: only payment settlement numbers a voucher.
 export { b2bVoucherPdf, b2bVoucherPdfForBuyer } from "./vouchers.ts";
