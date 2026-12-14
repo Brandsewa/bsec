@@ -235,6 +235,12 @@ function OrderDetailPage() {
       onError: (e) => { setRevertTo(null); onError(e); },
     }),
   );
+  const setChannel = useMutation(
+    orpc.admin.orders.setChannel.mutationOptions({
+      onSuccess: () => { toast.success("Sales channel updated."); refresh(); },
+      onError,
+    }),
+  );
   const markPaid = useMutation(
     orpc.admin.orders.markPaid.mutationOptions({
       onSuccess: () => { toast.success("Payment recorded. The order is now paid."); setPaidOpen(false); refresh(); },
@@ -650,6 +656,21 @@ function OrderDetailPage() {
               {order.baseGrandTotal != null && order.baseCurrency && (order.currency ?? "INR") !== order.baseCurrency ? (
                 <div className="text-right text-xs text-muted-foreground">Base total: ~{money(order.baseGrandTotal, order.baseCurrency)}</div>
               ) : null}
+              {/* Owner, 2026-12-14: the channel is editable, for orders moved from an old website or entered with the wrong one. */}
+              <div className="flex items-center justify-between gap-4 border-t border-border pt-2 max-md:text-[12px]">
+                <label htmlFor="order-channel" className="text-muted-foreground">Sales channel</label>
+                <SimpleSelect
+                  id="order-channel"
+                  className="w-40"
+                  value={order.channel}
+                  disabled={!can("orders.write") || setChannel.isPending}
+                  onChange={(v) => setChannel.mutate({ id: orderId, channel: v === "offline" ? "offline" : "online" })}
+                  options={[
+                    { value: "online", label: "Online" },
+                    { value: "offline", label: "POS / Offline" },
+                  ]}
+                />
+              </div>
             </CardContent>
           </Card>
 

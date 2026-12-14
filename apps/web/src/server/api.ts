@@ -289,6 +289,7 @@ import {
   createAdminFulfillment,
   confirmAdminOrder,
   markAdminOrderPaid,
+  setAdminOrderChannel,
   revertAdminOrderStatus,
   advanceAdminOrder,
   shipAdminOrderItems,
@@ -3089,6 +3090,17 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           try {
             return await confirmAdminOrder(context.rt, context.tenantCtx, input);
+          } catch (err) {
+            throw mapAuthError(err);
+          }
+        }),
+      setChannel: os.admin.orders.setChannel
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          try {
+            return await setAdminOrderChannel(context.rt, context.tenantCtx, input);
           } catch (err) {
             throw mapAuthError(err);
           }

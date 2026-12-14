@@ -17,6 +17,7 @@ import {
   createAdminDraftOrder,
   createProduct,
   markAdminOrderPaid,
+  setAdminOrderChannel,
   createRuntime,
   listAdminReturns,
   lookupOrderForTracking,
@@ -370,5 +371,26 @@ describe("mark a pending order as paid", () => {
     const readOnly = { ...ctx, permissions: ["orders.read"] };
     expect(await errorOf(markAdminOrderPaid(rtWeb, readOnly, { id: other.orderId, method: "online" }))).not.toBeNull();
     expect((await orderRow(other.orderId)).paymentStatus).toBe("pending");
+  });
+});
+
+describe("order sales channel", () => {
+  it("a storefront order is online, a staff order is offline unless chosen, and staff can correct it with an audit row", async () => {
+    const web = await place(1);
+    expect((await orderRow(web.orderId)).channel).toBe("online");
+
+    const pos = await createAdminDraftOrder(rtWeb, ctx, { email: "pos@life.example", phone: "+919876543210", shippingAddress: { line1: "1 St", city: "Pune", stateCode: "MH", pincode: "411001" }, items: [{ variantId, quantity: 1 }] });
+    expect((await orderRow(pos.orderId)).channel).toBe("offline");
+    const moved = await createAdminDraftOrder(rtWeb, ctx, { email: "old@life.example", phone: "+919876543210", shippingAddress: { line1: "1 St", city: "Pune", stateCode: "MH", pincode: "411001" }, items: [{ variantId, quantity: 1 }], channel: "online" });
+    expect((await orderRow(moved.orderId)).channel).toBe("online");
+
+    await setAdminOrderChannel(rtWeb, ctx, { id: pos.orderId, channel: "online" });
+    expect((await orderRow(pos.orderId)).channel).toBe("online");
+    const audits = await rt._db.db.select().from(schema.auditLogs).where(and(eq(schema.auditLogs.targetId, pos.orderId), eq(schema.auditLogs.action, "order.channel_changed")));
+    expect(audits).toHaveLength(1);
+    expect(audits[0]?.diff).toMatchObject({ before: { channel: "offline" }, after: { channel: "online" } });
+
+    expect(await errorOf(setAdminOrderChannel(rtWeb, { ...ctx, tenantId: "01a0f000-0000-7000-8000-0000000000aa" }, { id: pos.orderId, channel: "offline" }))).toMatch(/not found/i);
+    expect(await errorOf(setAdminOrderChannel(rtWeb, { ...ctx, permissions: ["orders.read"] }, { id: pos.orderId, channel: "offline" }))).toMatch(/Forbidden/);
   });
 });

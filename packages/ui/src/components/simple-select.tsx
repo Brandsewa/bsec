@@ -20,6 +20,7 @@ export interface SimpleSelectProps {
   placeholder?: string;
   ariaLabel?: string;
   className?: string;
+  disabled?: boolean;
 }
 
 /**
@@ -35,10 +36,11 @@ export function SimpleSelect({
   placeholder,
   ariaLabel,
   className,
+  disabled,
 }: SimpleSelectProps) {
   const flat = groups ? groups.flatMap((g) => g.options) : options;
   return (
-    <Select items={flat} value={value === "" ? null : value} onValueChange={(v: string | null) => onChange(v ?? "")}>
+    <Select items={flat} value={value === "" ? null : value} onValueChange={(v: string | null) => onChange(v ?? "")} {...(disabled ? { disabled: true } : {})}>
       <SelectTrigger id={id} aria-label={ariaLabel} className={className ?? "w-full"}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>

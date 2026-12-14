@@ -407,6 +407,7 @@ export async function getAdminOrderDetail(
         archivedAt: order.archivedAt ? order.archivedAt.toISOString() : null,
         archivedBy: order.archivedBy ?? null,
         tags: order.tags ?? [],
+        channel: order.channel === "offline" ? ("offline" as const) : ("online" as const),
       },
       items: items.map((it) => ({
         id: it.id,
@@ -769,6 +770,8 @@ export interface CreateAdminDraftOrderInput {
   shippingMethod?: string | undefined;
   paymentOutcome?: "paid" | "pending" | "cod" | undefined;
   paymentReference?: string | undefined;
+  /** Where the sale happened; an order typed in by staff is offline unless they say it came from a website. */
+  channel?: "online" | "offline" | undefined;
   notes?: string | undefined;
   tags?: string[] | undefined;
   quoteId?: string | undefined;
@@ -1198,6 +1201,7 @@ export async function createAdminDraftOrder(
         paymentStatus,
         fulfillmentStatus: delivered ? "delivered" : "unfulfilled",
         source: opts.source ?? "admin",
+        channel: input.channel ?? "offline",
         ...(orderDate ? { placedAt: orderDate } : {}),
         paidOn: orderDate && (moneyIn || delivered) ? orderDate : null,
         subtotal,
@@ -1430,6 +1434,45 @@ export async function createAdminDraftOrder(
       grandTotal,
       payLink: `https://${ctx.tenantId}.bcom.si/checkout/pay/${order.id}`,
     };
+  });
+}
+
+/** Corrects an order's sales channel. Audited, because it moves the order between the channel totals in reports. */
+export async function setAdminOrderChannel(rt: Runtime, ctx: TenantContext, input: { id: string; channel: "online" | "offline" }) {
+  assertPermission(ctx, "orders.write");
+  return await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const [order] = await tx
+      .select({ channel: schema.orders.channel })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, input.id)))
+      .for("update");
+    if (!order) throw new Error("Not Found: Order not found");
+    if (order.channel === input.channel) return { success: true as const };
+    await tx
+      .update(schema.orders)
+      .set({ channel: input.channel, updatedAt: new Date() })
+      .where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, input.id)));
+    const actorId = ctx.actor.type === "staff" ? ctx.actor.userId : null;
+    await tx.insert(schema.orderEvents).values({
+      tenantId: ctx.tenantId,
+      orderId: input.id,
+      type: "order.channel_changed",
+      message: `Sales channel changed to ${input.channel === "online" ? "Online" : "POS / Offline"}`,
+      data: { from: order.channel, to: input.channel },
+      actorType: ctx.actor.type,
+      actorId,
+      visibleToCustomer: false,
+    });
+    await tx.insert(schema.auditLogs).values({
+      tenantId: ctx.tenantId,
+      actorType: ctx.actor.type,
+      actorId,
+      action: "order.channel_changed",
+      targetType: "order",
+      targetId: input.id,
+      diff: { before: { channel: order.channel }, after: { channel: input.channel } },
+    });
+    return { success: true as const };
   });
 }
 

@@ -172,6 +172,9 @@ function CreateOrderPage() {
   const [paymentOutcome, setPaymentOutcome] = useState<"paid" | "pending" | "cod">("pending");
   const [paymentReference, setPaymentReference] = useState("");
 
+  // Owner, 2026-12-14: where the sale happened; staff-entered orders are usually in person.
+  const [channel, setChannel] = useState<"online" | "offline">("offline");
+
   // Back-dating: a past date records a sale that already happened.
   const [today] = useState(() => new Date().toLocaleDateString("en-CA")); // YYYY-MM-DD in the local time zone
   const [orderDate, setOrderDate] = useState(today);
@@ -429,6 +432,7 @@ function CreateOrderPage() {
       shippingMethod: !hasShippingOverride && shippingMethod ? shippingMethod : undefined,
       paymentOutcome,
       paymentReference: paymentOutcome === "paid" && paymentReference.trim() ? paymentReference.trim() : undefined,
+      channel,
       notes: notes.trim() || undefined,
       tags: parsedTags.length > 0 ? parsedTags : undefined,
       quoteId: quoteId || undefined,
@@ -477,6 +481,24 @@ function CreateOrderPage() {
                 onChange={(d) => { if (d) setOrderDate(format(d, "yyyy-MM-dd")); }}
               />
             </CardHeader>
+            <CardContent>
+              <Field orientation="horizontal" className="justify-between">
+                <span className="flex items-center gap-1.5">
+                  <FieldLabel htmlFor="order-channel">Sales channel</FieldLabel>
+                  <InfoTip>POS / Offline for a sale made in person or over the phone. Online for an order moved from your old website. Reports can be split by channel.</InfoTip>
+                </span>
+                <SimpleSelect
+                  id="order-channel"
+                  className="w-44"
+                  value={channel}
+                  onChange={(v) => setChannel(v === "online" ? "online" : "offline")}
+                  options={[
+                    { value: "offline", label: "POS / Offline" },
+                    { value: "online", label: "Online" },
+                  ]}
+                />
+              </Field>
+            </CardContent>
             {backdated ? (
               <CardContent className="grid gap-3">
                 <div className="flex flex-wrap gap-x-6 gap-y-2">

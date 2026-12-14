@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -57,6 +58,8 @@ export const orders = tenantTable(
     billingAddress: jsonb("billing_address"),
     placeOfSupplyState: text("place_of_supply_state"),
     source: text("source").notNull().default("web"),
+    /** Where the sale happened (owner 2026-12-14): 'online' (storefront, old website) or 'offline' (POS, in person). Reports split on it. */
+    channel: text("channel").notNull().default("online"),
     cartId: uuid("cart_id"),
     idempotencyKey: text("idempotency_key"),
     shipsOn: date("ships_on"),
@@ -76,6 +79,7 @@ export const orders = tenantTable(
   },
   (t) => [
     unique("orders_tenant_number_uniq").on(t.tenantId, t.number),
+    check("orders_channel_chk", sql`${t.channel} in ('online', 'offline')`),
     unique("orders_tenant_id_uniq").on(t.tenantId, t.id),
     unique("orders_tenant_idempotency_key_uniq").on(t.tenantId, t.idempotencyKey),
     index("orders_tenant_status_idx").on(t.tenantId, t.status),
