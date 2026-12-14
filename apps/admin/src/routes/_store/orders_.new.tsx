@@ -338,7 +338,7 @@ function CreateOrderPage() {
     // Owner, 2026-12-14: picking a customer also fills the phone and their saved address, not only name and email.
     try {
       const detail = await queryClient.fetchQuery(orpc.admin.customers.get.queryOptions({ input: { id: cust.id } }));
-      const addresses = [...detail.addresses].sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+      const addresses = detail.addresses.toSorted((a, b) => Number(b.isDefault) - Number(a.isDefault));
       setSavedAddresses(addresses);
       const first = addresses[0];
       const phoneOnFile = detail.customer.phone || first?.phone;

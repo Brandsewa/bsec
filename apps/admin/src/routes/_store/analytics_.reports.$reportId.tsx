@@ -113,7 +113,7 @@ function AnalyticsReportPage() {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" aria-label="Totals for these dates">
           {report.summary.map((s) => (
             <div key={s.key} className="rounded-lg border border-border-soft bg-card p-4 shadow-xs">
-              <p className="truncate text-sm text-muted-foreground">{s.label}</p>
+              <p className="text-sm text-muted-foreground">{s.label}</p>
               <p className={`mt-1 text-lg font-semibold tabular-nums ${s.value < 0 ? "text-destructive" : "text-foreground"}`}>{formatCell(s.value, s.kind, report.currency)}</p>
             </div>
           ))}
