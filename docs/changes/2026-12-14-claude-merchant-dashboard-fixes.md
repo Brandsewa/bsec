@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-14
 - **Agent:** claude
-- **Branch:** `claude/project-thread-ugfrd5` (not merged yet)
+- **Branch:** `claude/project-thread-ugfrd5` (merged in #437, 36c814f)
 - **Area:** db, contracts, domain, web (API), admin, ui
 - **Type:** feature
 - **Supersedes:** none
