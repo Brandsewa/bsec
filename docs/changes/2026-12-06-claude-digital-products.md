@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-06
 - **Agent:** claude
-- **Branch:** `feat/digital-products` (not merged yet)
+- **Branch:** `feat/digital-products` (merged in #389, `6eacc73`)
 - **Area:** db, contracts, domain, web, admin
 - **Type:** feature
 - **Supersedes:** none
