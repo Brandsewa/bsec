@@ -4077,6 +4077,8 @@ export const adminContract = {
             archivedAt: z.string().nullable().optional(),
             archivedBy: z.string().nullable().optional(),
             tags: z.array(z.string()).default([]),
+            /** Where the sale happened: online (storefront, old website) or offline (POS, in person). */
+            channel: z.enum(["online", "offline"]).default("online"),
           }),
           /** What each discount did to this order (ADR-045): copied at checkout, so it survives later edits to the discount. */
           discounts: z
@@ -4238,6 +4240,8 @@ export const adminContract = {
           shippingMethod: z.string().optional(),
           paymentOutcome: z.enum(["paid", "pending", "cod"]).default("pending"),
           paymentReference: z.string().optional(),
+          /** Online for an order moved from an old website, offline (POS) for a sale made in person. Defaults to offline. */
+          channel: z.enum(["online", "offline"]).optional(),
           notes: z.string().optional(),
           tags: z.array(z.string()).optional(),
           quoteId: z.string().uuid().optional(),
@@ -4261,6 +4265,11 @@ export const adminContract = {
           payLink: z.string().optional(),
         }),
       ),
+    /** Corrects where an order was sold (owner 2026-12-14); reports split on it. */
+    setChannel: oc
+      .route({ method: "POST", path: "/admin/orders/{id}/channel" })
+      .input(z.object({ id: z.string().uuid(), channel: z.enum(["online", "offline"]) }))
+      .output(z.object({ success: z.boolean() })),
     addNote: oc
       .route({ method: "POST", path: "/admin/orders/{id}/notes" })
       .input(
@@ -4320,6 +4329,11 @@ export const adminContract = {
     confirm: oc
       .route({ method: "POST", path: "/admin/orders/{id}/confirm" })
       .input(z.object({ id: z.string().uuid() }))
+      .output(z.object({ success: z.boolean() })),
+    /** Money for an unpaid order arrived outside checkout (online or bank transfer); the reference is optional. */
+    markPaid: oc
+      .route({ method: "POST", path: "/admin/orders/{id}/mark-paid" })
+      .input(z.object({ id: z.string().uuid(), method: z.enum(["online", "bank_transfer"]), reference: z.string().trim().max(120).optional() }))
       .output(z.object({ success: z.boolean() })),
     revertStatus: oc
       .route({ method: "POST", path: "/admin/orders/{id}/revert-status" })

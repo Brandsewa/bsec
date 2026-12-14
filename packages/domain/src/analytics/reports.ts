@@ -9,6 +9,7 @@ import {
   type AnalyticsReportId,
 } from "@bs/contracts";
 import type { Runtime } from "../runtime.ts";
+import { hasPermission } from "@bs/auth";
 import { assertPermission, type TenantContext } from "../context.ts";
 
 /**
@@ -35,17 +36,24 @@ interface P {
   currency: string;
   gran: Gran;
   days: number;
+  /** Only this sales channel, or every channel when null. */
+  channel: "online" | "offline" | null;
+  /** Finance access: store expenses (and so net profit) are shown only with it. */
+  seesExpenses: boolean;
 }
 interface Built {
   columns: AnalyticsColumn[];
   rows: Row[];
   chart: AnalyticsReport["chart"];
   note?: string;
+  summary?: NonNullable<AnalyticsReport["summary"]>;
 }
 
 const MAX_RANGE_DAYS = 800;
 const ATTRIBUTION_NOTE =
   "A sale is credited to the visitor's last visit from another site or a campaign link on the same day they ordered. Orders from visitors who first came on an earlier day, who opted out of measurement, or whose browser blocked the page counter are shown as direct.";
+const NET_PROFIT_NOTE =
+  "Gross profit is net sales less the cost price of the goods sold. Cost prices are taken as entered on your products, which includes tax, so profit is shown before tax is taken out. Net profit also takes off the costs recorded on these orders and your store expenses dated in this period (stock purchases are left out, the goods are counted when sold).";
 const PROFIT_NOTE =
   "Sales here are after discounts and before tax. Only order lines that had a cost price when the order was placed are counted, so set cost prices on your products first. Shipping and returns are not included.";
 /** Revenue of an order line: after discounts and before tax (the taxable value when the order recorded one). */
@@ -56,14 +64,17 @@ const c = (key: string, label: string, kind: AnalyticsColumn["kind"] = "number")
 const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
 const pct = (part: number, whole: number): number => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0);
 
+/** The sales channel filter on the orders alias `o`; empty when every channel is wanted. */
+const chan = (p: P): SQL => (p.channel ? sql` AND o.channel = ${p.channel}` : sql``);
+const CHANNEL_LABEL = sql.raw("CASE o.channel WHEN 'offline' THEN 'POS / Offline' ELSE 'Online' END");
 const lo = (p: P): SQL => sql`(${p.from}::date::timestamp AT TIME ZONE ${p.tz})`;
 const hi = (p: P): SQL => sql`((${p.to}::date + 1)::timestamp AT TIME ZONE ${p.tz})`;
 const within = (col: SQL, p: P): SQL => sql`${col} >= ${lo(p)} AND ${col} < ${hi(p)}`;
 /** Orders that count, in the selected currency. */
 const ordersIn = (p: P): SQL =>
-  sql`o.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND o.currency = ${p.currency} AND ${within(sql`o.placed_at`, p)}`;
+  sql`o.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND o.currency = ${p.currency}${chan(p)} AND ${within(sql`o.placed_at`, p)}`;
 /** Orders that count, in any currency (conversion and stock, where money is not summed). */
-const ordersAnyCurrency = (p: P): SQL => sql`o.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND ${within(sql`o.placed_at`, p)}`;
+const ordersAnyCurrency = (p: P): SQL => sql`o.tenant_id = ${p.tenantId} AND o.status <> 'cancelled'${chan(p)} AND ${within(sql`o.placed_at`, p)}`;
 const custKey = (alias: string): SQL => sql.raw(`COALESCE(${alias}.customer_id::text, lower(${alias}.email::text))`);
 /** Bucket label for a timestamp column, in the store timezone. `gran` is a validated enum, so sql.raw is safe. */
 const bucketOf = (col: SQL, p: P): SQL => sql`to_char(date_trunc(${sql.raw(`'${p.gran}'`)}, ${col} AT TIME ZONE ${p.tz}), 'YYYY-MM-DD')`;
@@ -102,7 +113,7 @@ const salesInner = (p: P): SQL => sql`
   FROM orders o WHERE ${ordersIn(p)} GROUP BY 1`;
 const refundsFrom = (p: P): SQL => sql`
   FROM refunds r JOIN orders o ON o.tenant_id = r.tenant_id AND o.id = r.order_id
-  WHERE r.tenant_id = ${p.tenantId} AND r.status IN ('succeeded', 'processed') AND o.currency = ${p.currency} AND ${within(sql`coalesce(r.completed_at, r.created_at)`, p)}`;
+  WHERE r.tenant_id = ${p.tenantId} AND r.status IN ('succeeded', 'processed') AND o.currency = ${p.currency}${chan(p)} AND ${within(sql`coalesce(r.completed_at, r.created_at)`, p)}`;
 const refundsInner = (p: P): SQL =>
   sql`SELECT ${bucketOf(sql`coalesce(r.completed_at, r.created_at)`, p)} AS bucket, count(*) AS refunds, sum(r.amount) AS returns ${refundsFrom(p)} GROUP BY 1`;
 const itemsInner = (p: P): SQL => sql`
@@ -148,10 +159,30 @@ const BUILDERS: Record<AnalyticsReportId, (tx: Db, p: P) => Promise<Built>> = {
         net: s.gross - s.discounts - returns, shipping: s.shipping, taxes: s.taxes, total: s.grand - returns,
       };
     });
+    const sum = (k: "orders" | "gross" | "discounts" | "returns" | "net" | "shipping" | "taxes" | "total") => rows.reduce((acc, r) => acc + r[k], 0);
+    const profit = await profitTotals(tx, p, sum("net"));
+    const orders = sum("orders");
+    // Owner, 2026-12-14: the report opens with headline cards, profit included, for the dates and filters chosen.
+    const summary: NonNullable<AnalyticsReport["summary"]> = [
+      { key: "total", label: "Total sales", kind: "money", value: sum("total") },
+      { key: "net", label: "Net sales", kind: "money", value: sum("net") },
+      { key: "gross_profit", label: "Gross profit", kind: "money", value: profit.grossProfit },
+      ...(profit.netProfit !== null ? [{ key: "net_profit", label: "Net profit", kind: "money" as const, value: profit.netProfit }] : []),
+      { key: "orders", label: "Orders", kind: "number", value: orders },
+      { key: "aov", label: "Average order value", kind: "money", value: orders > 0 ? Math.round((sum("total") + sum("returns")) / orders) : 0 },
+      { key: "gross", label: "Gross sales", kind: "money", value: sum("gross") },
+      { key: "discounts", label: "Discounts", kind: "money", value: sum("discounts") },
+      { key: "returns", label: "Returns", kind: "money", value: sum("returns") },
+      { key: "product_cost", label: "Product cost (incl. tax)", kind: "money", value: profit.productCost },
+      { key: "shipping", label: "Shipping charges", kind: "money", value: sum("shipping") },
+      { key: "taxes", label: "Taxes", kind: "money", value: sum("taxes") },
+    ];
     return {
       columns: [c("bucket", "Date", "date"), c("orders", "Orders"), c("gross", "Gross sales", "money"), c("discounts", "Discounts", "money"), c("returns", "Returns", "money"), c("net", "Net sales", "money"), c("shipping", "Shipping", "money"), c("taxes", "Taxes", "money"), c("total", "Total sales", "money")],
       rows,
       chart: { type: "line", x: "bucket", series: ["total"] },
+      note: profitNote(p, profit),
+      summary,
     };
   },
 
@@ -194,7 +225,7 @@ const BUILDERS: Record<AnalyticsReportId, (tx: Db, p: P) => Promise<Built>> = {
   async sales_by_channel(tx, p) {
     const rows = await q(
       tx,
-      sql`SELECT o.source AS channel, count(*)::int AS orders, sum(o.grand_total)::float8 AS total
+      sql`SELECT ${CHANNEL_LABEL} AS channel, count(*)::int AS orders, sum(o.grand_total)::float8 AS total
           FROM orders o WHERE ${ordersIn(p)} GROUP BY 1 ORDER BY 3 DESC, 1`,
     );
     return { columns: [c("channel", "Sales channel", "text"), c("orders", "Orders"), c("total", "Sales", "money")], rows, chart: { type: "bar", x: "channel", series: ["total"] } };
@@ -336,13 +367,13 @@ const BUILDERS: Record<AnalyticsReportId, (tx: Db, p: P) => Promise<Built>> = {
       tx,
       sql`WITH firsts AS (
             SELECT ${custKey("o")} AS k, date_trunc('month', min(o.placed_at AT TIME ZONE ${p.tz})) AS cohort
-            FROM orders o WHERE o.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND o.currency = ${p.currency} GROUP BY 1
+            FROM orders o WHERE o.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND o.currency = ${p.currency}${chan(p)} GROUP BY 1
           ), picked AS (
             SELECT k, cohort FROM firsts
             WHERE cohort >= date_trunc('month', ${p.from}::date::timestamp) AND cohort <= date_trunc('month', ${p.to}::date::timestamp)
           ), act AS (
             SELECT DISTINCT ${custKey("o")} AS k, date_trunc('month', o.placed_at AT TIME ZONE ${p.tz}) AS m
-            FROM orders o WHERE o.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND o.currency = ${p.currency}
+            FROM orders o WHERE o.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND o.currency = ${p.currency}${chan(p)}
           )
           SELECT to_char(c.cohort, 'YYYY-MM') AS cohort, count(DISTINCT c.k)::int AS customers,
                  ((extract(year FROM now() AT TIME ZONE ${p.tz}) - extract(year FROM c.cohort)) * 12
@@ -373,7 +404,7 @@ const BUILDERS: Record<AnalyticsReportId, (tx: Db, p: P) => Promise<Built>> = {
       tx,
       sql`WITH c AS (
             SELECT ${custKey("o")} AS k, max(o.placed_at) AS last_at, count(*) AS n, sum(o.grand_total) AS spent
-            FROM orders o WHERE o.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND o.currency = ${p.currency} AND o.placed_at < ${hi(p)}
+            FROM orders o WHERE o.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND o.currency = ${p.currency}${chan(p)} AND o.placed_at < ${hi(p)}
             GROUP BY 1
           ), s AS (
             SELECT *, ntile(5) OVER (ORDER BY last_at) AS r, ntile(5) OVER (ORDER BY n) AS f,
@@ -411,7 +442,7 @@ const BUILDERS: Record<AnalyticsReportId, (tx: Db, p: P) => Promise<Built>> = {
       tx,
       sql`SELECT COALESCE(NULLIF(o.cancel_reason, ''), '(none given)') AS reason, count(*)::int AS orders, sum(o.grand_total)::float8 AS total
           FROM orders o
-          WHERE o.tenant_id = ${p.tenantId} AND o.status = 'cancelled' AND o.currency = ${p.currency} AND ${within(sql`COALESCE(o.cancelled_at, o.placed_at)`, p)}
+          WHERE o.tenant_id = ${p.tenantId} AND o.status = 'cancelled' AND o.currency = ${p.currency}${chan(p)} AND ${within(sql`COALESCE(o.cancelled_at, o.placed_at)`, p)}
           GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 200`,
     );
     return {
@@ -430,7 +461,7 @@ const BUILDERS: Record<AnalyticsReportId, (tx: Db, p: P) => Promise<Built>> = {
           JOIN returns rt ON rt.tenant_id = ri.tenant_id AND rt.id = ri.return_id
           JOIN orders o ON o.tenant_id = rt.tenant_id AND o.id = rt.order_id
           JOIN order_items oi ON oi.tenant_id = ri.tenant_id AND oi.id = ri.order_item_id
-          WHERE ri.tenant_id = ${p.tenantId} AND rt.status NOT IN ('rejected', 'cancelled') AND o.currency = ${p.currency} AND ${within(sql`rt.created_at`, p)}
+          WHERE ri.tenant_id = ${p.tenantId} AND rt.status NOT IN ('rejected', 'cancelled') AND o.currency = ${p.currency}${chan(p)} AND ${within(sql`rt.created_at`, p)}
           GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2 LIMIT 200`,
     );
     return {
@@ -588,7 +619,7 @@ const BUILDERS: Record<AnalyticsReportId, (tx: Db, p: P) => Promise<Built>> = {
       sql`SELECT ${bucketOf(sql`f.shipped_at`, p)} AS bucket, count(DISTINCT f.order_id) AS fulfilled,
                  round((avg(extract(epoch FROM (f.shipped_at - o.placed_at))) / 3600)::numeric, 1) AS hours
           FROM fulfillments f JOIN orders o ON o.tenant_id = f.tenant_id AND o.id = f.order_id
-          WHERE f.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND o.currency = ${p.currency} AND ${within(sql`f.shipped_at`, p)}
+          WHERE f.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND o.currency = ${p.currency}${chan(p)} AND ${within(sql`f.shipped_at`, p)}
           GROUP BY 1`,
       ["fulfilled", "hours"],
     );
@@ -608,7 +639,7 @@ const BUILDERS: Record<AnalyticsReportId, (tx: Db, p: P) => Promise<Built>> = {
             FROM return_items ri
             JOIN returns rt ON rt.tenant_id = ri.tenant_id AND rt.id = ri.return_id
             JOIN orders o ON o.tenant_id = rt.tenant_id AND o.id = rt.order_id
-            WHERE ri.tenant_id = ${p.tenantId} AND rt.status NOT IN ('rejected', 'cancelled') AND o.currency = ${p.currency} AND ${within(sql`ri.created_at`, p)}
+            WHERE ri.tenant_id = ${p.tenantId} AND rt.status NOT IN ('rejected', 'cancelled') AND o.currency = ${p.currency}${chan(p)} AND ${within(sql`ri.created_at`, p)}
             GROUP BY 1`,
         ["returned"],
       );
@@ -855,7 +886,8 @@ function autoGran(days: number): Gran {
   return "month";
 }
 
-async function resolveParams(tx: Db, tenantId: string, input: AnalyticsRangeInput, from = input.from, to = input.to): Promise<P> {
+async function resolveParams(tx: Db, ctx: TenantContext, input: AnalyticsRangeInput, from = input.from, to = input.to): Promise<P> {
+  const tenantId = ctx.tenantId;
   const days = daysBetween(from, to);
   if (!Number.isFinite(days) || days < 1) throw new Error("Bad Request: the end date must be on or after the start date.");
   if (days > MAX_RANGE_DAYS) throw new Error(`Bad Request: choose a range of ${MAX_RANGE_DAYS} days or less.`);
@@ -869,7 +901,57 @@ async function resolveParams(tx: Db, tenantId: string, input: AnalyticsRangeInpu
     // The comparison range uses the main range's bucket size so the two lines can be drawn together.
     gran: input.granularity ?? autoGran(daysBetween(input.from, input.to)),
     days,
+    channel: input.channel ?? null,
+    seesExpenses: hasPermission(ctx.permissions, "finance.read"),
   };
+}
+
+interface ProfitTotals {
+  productCost: number;
+  orderCosts: number;
+  /** null without finance access, or when a channel is chosen (store expenses belong to no channel). */
+  storeExpenses: number | null;
+  missingCostLines: number;
+  grossProfit: number;
+  netProfit: number | null;
+}
+
+/** Gross and net profit for the range, from net sales already worked out by the caller. */
+async function profitTotals(tx: Db, p: P, netSales: number): Promise<ProfitTotals> {
+  const [cost] = await q(
+    tx,
+    sql`SELECT COALESCE(sum(oi.cost_price * oi.quantity), 0)::float8 AS cost, count(*) FILTER (WHERE oi.cost_price IS NULL)::int AS missing
+        FROM order_items oi JOIN orders o ON o.tenant_id = oi.tenant_id AND o.id = oi.order_id WHERE ${ordersIn(p)}`,
+  );
+  const productCost = num(cost?.cost);
+  const grossProfit = netSales - productCost;
+  if (!p.seesExpenses) return { productCost, orderCosts: 0, storeExpenses: null, missingCostLines: num(cost?.missing), grossProfit, netProfit: null };
+  const [oc] = await q(
+    tx,
+    sql`SELECT COALESCE(sum(e.amount), 0)::float8 AS total
+        FROM expenses e JOIN orders o ON o.tenant_id = e.tenant_id AND o.id = e.order_id
+        WHERE e.tenant_id = ${p.tenantId} AND e.currency = ${p.currency} AND ${ordersIn(p)}`,
+  );
+  const orderCosts = num(oc?.total);
+  let storeExpenses: number | null = null;
+  if (!p.channel) {
+    const [se] = await q(
+      tx,
+      sql`SELECT COALESCE(sum(e.amount), 0)::float8 AS total FROM expenses e
+          WHERE e.tenant_id = ${p.tenantId} AND e.order_id IS NULL AND e.currency = ${p.currency} AND e.category <> 'inventory_purchase'
+            AND e.date >= ${p.from}::date AND e.date <= ${p.to}::date`,
+    );
+    storeExpenses = num(se?.total);
+  }
+  return { productCost, orderCosts, storeExpenses, missingCostLines: num(cost?.missing), grossProfit, netProfit: grossProfit - orderCosts - (storeExpenses ?? 0) };
+}
+
+function profitNote(p: P, profit: ProfitTotals): string {
+  const parts = [NET_PROFIT_NOTE];
+  if (p.channel) parts.push("Store expenses are not split by channel, so with a channel chosen net profit counts only the costs recorded on its orders.");
+  if (!p.seesExpenses) parts.push("Net profit needs access to finance.");
+  if (profit.missingCostLines > 0) parts.push(`${profit.missingCostLines.toLocaleString()} order ${profit.missingCostLines === 1 ? "line has" : "lines have"} no cost price and ${profit.missingCostLines === 1 ? "counts" : "count"} as zero cost.`);
+  return parts.join(" ");
 }
 
 interface Totals {
@@ -883,7 +965,7 @@ async function totals(tx: Db, p: P): Promise<Totals> {
               FROM orders o WHERE ${ordersIn(p)}`);
   const [r] = await q(tx, sql`SELECT COALESCE(sum(r.amount), 0) AS returns ${refundsFrom(p)}`);
   const [f] = await q(tx, sql`SELECT count(DISTINCT f.order_id) AS fulfilled FROM fulfillments f JOIN orders o ON o.tenant_id = f.tenant_id AND o.id = f.order_id
-              WHERE f.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND o.currency = ${p.currency} AND ${within(sql`f.shipped_at`, p)}`);
+              WHERE f.tenant_id = ${p.tenantId} AND o.status <> 'cancelled' AND o.currency = ${p.currency}${chan(p)} AND ${within(sql`f.shipped_at`, p)}`);
   const [cu] = await q(tx, sql`WITH cu AS (SELECT DISTINCT ${custKey("o")} AS k FROM orders o WHERE ${ordersIn(p)})
               SELECT count(*) AS customers, count(*) FILTER (WHERE ${priorOrder(p, lo(p), sql`cu.k`)}) AS returning FROM cu`);
   const [t] = await q(tx, sql`SELECT COALESCE(sum(sessions), 0) AS sessions FROM analytics_traffic_daily WHERE ${trafficIn(p, "total")}`);
@@ -906,8 +988,8 @@ export async function getAnalyticsOverview(rt: Runtime, ctx: TenantContext, inpu
   assertPermission(ctx, "analytics.read");
   if ((input.compareFrom === undefined) !== (input.compareTo === undefined)) throw new Error("Bad Request: give both comparison dates or neither.");
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    const p = await resolveParams(tx, ctx.tenantId, input);
-    const pp = input.compareFrom && input.compareTo ? await resolveParams(tx, ctx.tenantId, input, input.compareFrom, input.compareTo) : null;
+    const p = await resolveParams(tx, ctx, input);
+    const pp = input.compareFrom && input.compareTo ? await resolveParams(tx, ctx, input, input.compareFrom, input.compareTo) : null;
     // Queries run one after another: a transaction is a single connection.
     const cur = await totals(tx, p);
     const prev = pp ? await totals(tx, pp) : null;
@@ -917,6 +999,8 @@ export async function getAnalyticsOverview(rt: Runtime, ctx: TenantContext, inpu
     const channel = await BUILDERS.sales_by_channel(tx, p);
     const product = await BUILDERS.sales_by_product(tx, p);
     const market = await BUILDERS.sales_by_market(tx, p);
+    const curProfit = await profitTotals(tx, p, cur.gross - cur.discounts - cur.returns);
+    const prevProfit = pp && prev ? await profitTotals(tx, pp, prev.gross - prev.discounts - prev.returns) : null;
 
     const m = (pick: (t: Totals) => number) => ({ value: pick(cur), previous: prev ? pick(prev) : null });
     const net = (t: Totals) => t.gross - t.discounts - t.returns;
@@ -951,6 +1035,14 @@ export async function getAnalyticsOverview(rt: Runtime, ctx: TenantContext, inpu
       byChannel: channel.rows.map((r) => ({ channel: String(r.channel), total: num(r.total), orders: num(r.orders) })),
       byProduct: product.rows.slice(0, 8).map((r) => ({ title: String(r.product), total: num(r.total), quantity: num(r.quantity) })),
       byMarket: market.rows.map((r) => ({ market: String(r.market), currency: String(r.currency), total: num(r.total), orders: num(r.orders) })),
+      profit: {
+        grossProfit: { value: curProfit.grossProfit, previous: prevProfit ? prevProfit.grossProfit : null },
+        netProfit: curProfit.netProfit === null ? null : { value: curProfit.netProfit, previous: prevProfit?.netProfit ?? null },
+        productCost: curProfit.productCost,
+        orderCosts: curProfit.orderCosts,
+        storeExpenses: curProfit.storeExpenses,
+        missingCostLines: curProfit.missingCostLines,
+      },
     };
   });
 }
@@ -962,7 +1054,7 @@ export async function getAnalyticsReport(rt: Runtime, ctx: TenantContext, input:
   const build = BUILDERS[input.id];
   if (!meta || !build) throw new Error("Not Found: unknown report.");
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    const p = await resolveParams(tx, ctx.tenantId, input);
+    const p = await resolveParams(tx, ctx, input);
     const built = await build(tx, p);
     return {
       id: meta.id,
@@ -981,6 +1073,7 @@ export async function getAnalyticsReport(rt: Runtime, ctx: TenantContext, input:
       }),
       chart: built.chart,
       note: built.note ?? null,
+      summary: built.summary ?? null,
     };
   });
 }

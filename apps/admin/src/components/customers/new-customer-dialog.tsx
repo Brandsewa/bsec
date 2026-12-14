@@ -117,7 +117,7 @@ export function NewCustomerDialog({
           </div>
           <Field>
             <FieldLabel htmlFor="dlg-cust-phone">Phone number</FieldLabel>
-            <Input id="dlg-cust-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+919876543210" />
+            <Input id="dlg-cust-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98XXXXXXXX" />
           </Field>
 
           <p className="mt-2 text-xs font-semibold text-muted-foreground uppercase">Default address (optional)</p>

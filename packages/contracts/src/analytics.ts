@@ -17,7 +17,7 @@ export const ANALYTICS_REPORTS = [
   { id: "sales_by_product", category: "Sales", title: "Total sales by product", description: "Units and sales for each product." },
   { id: "aov_over_time", category: "Sales", title: "Average order value over time", description: "Total sales divided by orders." },
   { id: "sales_by_discount", category: "Sales", title: "Sales by discount code", description: "Orders, discount given and sales for each discount." },
-  { id: "sales_by_channel", category: "Sales", title: "Sales by sales channel", description: "Where orders came from: online store, admin, quotes." },
+  { id: "sales_by_channel", category: "Sales", title: "Sales by sales channel", description: "Online orders and POS / offline orders." },
   { id: "sales_by_market", category: "Sales", title: "Sales by market", description: "Orders and sales for each market, each in its own currency." },
   { id: "sales_by_referrer", category: "Sales", title: "Sales by referrer", description: "Orders and sales by the site or app the visitor came from." },
   { id: "sales_by_campaign", category: "Sales", title: "Sales by campaign", description: "Orders and sales by utm source, medium and campaign." },
@@ -72,6 +72,8 @@ export const AnalyticsRangeInput = z.object({
   /** ISO currency. Default: the store currency. */
   currency: z.string().length(3).optional(),
   granularity: z.enum(["day", "week", "month"]).optional(),
+  /** Only orders from this sales channel (owner 2026-12-14). Default: every channel. */
+  channel: z.enum(["online", "offline"]).optional(),
 });
 export type AnalyticsRangeInput = z.infer<typeof AnalyticsRangeInput>;
 
@@ -112,6 +114,20 @@ export const AnalyticsOverview = z.object({
   byChannel: z.array(z.object({ channel: z.string(), total: z.number(), orders: z.number() })),
   byProduct: z.array(z.object({ title: z.string(), total: z.number(), quantity: z.number() })),
   byMarket: z.array(z.object({ market: z.string(), currency: z.string(), total: z.number(), orders: z.number() })),
+  /**
+   * Profit for the range (owner 2026-12-14). Gross profit = net sales - product cost (cost prices are entered tax-inclusive).
+   * Net profit = gross profit - costs recorded on the orders - store expenses dated in the range. netProfit is null for
+   * staff without finance access, because it includes store expenses.
+   */
+  profit: z.object({
+    grossProfit: Metric,
+    netProfit: Metric.nullable(),
+    productCost: z.number(),
+    orderCosts: z.number(),
+    storeExpenses: z.number().nullable(),
+    /** Order lines without a cost price; they count as zero cost, so profit reads high. */
+    missingCostLines: z.number(),
+  }),
 });
 export type AnalyticsOverview = z.infer<typeof AnalyticsOverview>;
 
@@ -134,6 +150,8 @@ export const AnalyticsReport = z.object({
   chart: z.object({ type: z.enum(["line", "bar"]), x: z.string(), series: z.array(z.string()) }).nullable(),
   /** A plain-language caveat shown under the title, when the numbers need one. */
   note: z.string().nullable(),
+  /** Headline totals for the whole range, shown as cards above the chart. null = none. */
+  summary: z.array(z.object({ key: z.string(), label: z.string(), kind: z.enum(["number", "money", "percent"]), value: z.number() })).nullable().default(null),
 });
 export type AnalyticsReport = z.infer<typeof AnalyticsReport>;
 

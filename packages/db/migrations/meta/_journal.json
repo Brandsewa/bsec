@@ -1002,6 +1002,13 @@
       "when": 1798123200000,
       "tag": "0148_b2b_design_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1798209600000,
+      "tag": "0149_order_channel",
+      "breakpoints": true
     }
   ]
 }

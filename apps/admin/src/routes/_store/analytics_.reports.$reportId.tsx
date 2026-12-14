@@ -20,6 +20,9 @@ export const Route = createFileRoute("/_store/analytics_/reports/$reportId")({
 
 type Row = AnalyticsReport["rows"][number] & { __id: string };
 
+/** Report groups built from orders, where the sales channel filter applies (traffic and stock reports have no channel). */
+const ORDER_CATEGORIES: ReadonlySet<string> = new Set(["Sales", "Orders", "Customers"]);
+
 /** The table as shown, as a CSV file. Built in the browser from rows the user can already see. */
 function downloadCsv(report: AnalyticsReport, from: string, to: string) {
   const esc = (v: string) => {
@@ -105,7 +108,17 @@ function AnalyticsReportPage() {
           ) : null
         }
       />
-      {live ? null : <RangeControls range={range} onChange={setSearch} showCompare={false} />}
+      {live ? null : <RangeControls range={range} onChange={setSearch} showCompare={false} showChannel={ORDER_CATEGORIES.has(meta.category)} />}
+      {report?.summary?.length ? (
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" aria-label="Totals for these dates">
+          {report.summary.map((s) => (
+            <div key={s.key} className="rounded-lg border border-border-soft bg-card p-4 shadow-xs">
+              <p className="text-sm text-muted-foreground">{s.label}</p>
+              <p className={`mt-1 text-lg font-semibold tabular-nums ${s.value < 0 ? "text-destructive" : "text-foreground"}`}>{formatCell(s.value, s.kind, report.currency)}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {report?.note ? <p className="text-sm text-muted-foreground">{report.note}</p> : null}
 
       {report?.chart && report.rows.length > 0 ? (

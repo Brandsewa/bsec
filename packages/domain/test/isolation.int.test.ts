@@ -366,6 +366,8 @@ import {
   type Runtime,
   type TenantContext,
   confirmAdminOrder,
+  markAdminOrderPaid,
+  setAdminOrderChannel,
   advanceAdminOrder,
   revertAdminOrderStatus,
   shipAdminOrderItems,
@@ -1048,6 +1050,8 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
     expect(adminProcedures).toContain("orders.createFulfillment");
     expect(adminProcedures).toContain("orders.createInvoice");
     expect(adminProcedures).toContain("orders.confirm");
+    expect(adminProcedures).toContain("orders.markPaid");
+    expect(adminProcedures).toContain("orders.setChannel");
     expect(adminProcedures).toContain("orders.advance");
     expect(adminProcedures).toContain("orders.ship");
     expect(adminProcedures).toContain("refunds.list");
@@ -1628,6 +1632,8 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       case "refunds.cancel":
         return await cancelPendingRefund(rt, ctx, { id: await openRefund(rt, ctx, "pending") });
       case "orders.confirm":
+      case "orders.markPaid":
+      case "orders.setChannel":
       case "orders.advance":
       case "orders.revertStatus":
       case "orders.ship":
@@ -1640,6 +1646,8 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
           items: [{ variantId: testVariantA, quantity: 1 }],
         });
         if (procPath === "orders.confirm") return await confirmAdminOrder(rt, ctx, { id: draft.orderId });
+        if (procPath === "orders.setChannel") return await setAdminOrderChannel(rt, ctx, { id: draft.orderId, channel: "online" });
+        if (procPath === "orders.markPaid") return await markAdminOrderPaid(rt, ctx, { id: draft.orderId, method: "bank_transfer" });
         if (procPath === "orders.advance") return await advanceAdminOrder(rt, ctx, { id: draft.orderId, to: "shipped" });
         if (procPath === "orders.revertStatus") {
           await confirmAdminOrder(rt, ctx, { id: draft.orderId });
