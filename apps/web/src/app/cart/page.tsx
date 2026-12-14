@@ -87,6 +87,8 @@ export default async function CartPage() {
             id: i.id,
             variantId: i.variantId,
             name: i.name,
+            title: i.product.title,
+            variant: /^Default( Title)?$/.test(i.variant.title) ? null : i.variant.title,
             slug: i.product.slug,
             image: i.primaryImage?.url ?? null,
             quantity: i.quantity,
