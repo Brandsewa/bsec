@@ -399,86 +399,55 @@ jobs:
       COOLIFY_URL: https://server.brandsewa.com
       MIGRATE_UUID: qqqlm48eqo7f8pnfwn766suc
       APP_UUIDS: 7wuzc3xhtzhxud3315pjutnd,w4awz0y3fxzxtwstps1srgfi,ecfwkdh7citlanfto6gpgqdv,miz7k30kdqjwmqgiru4k9xtz,mvpbrx2k9jp3q1invu8ayk48
+    outputs:
+      unreachable: ${{ steps.deploy.outputs.unreachable }}
     steps:
-      - name: Run migration (bsec-migrate; bootstraps roles once, always migrates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      # Migrate, check the migration log, deploy the apps: .github/scripts/coolify-deploy.sh.
+      # If Coolify cannot be reached at all from this runner, the step passes with a warning and
+      # deploy-production-retry tries again from a fresh runner (B2B-BACKLOG X2).
+      - name: Migrate and deploy
+        id: deploy
         env:
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
           COOLIFY_LOGS_TOKEN: ${{ secrets.COOLIFY_LOGS_TOKEN }}
         run: |
-          # Retry only when curl never reached Coolify (6: host not resolved, 7: could not connect, 28: connect timed
-          # out; no --max-time is set, so 28 can only mean the connection). The request was never sent, so a retry
-          # cannot start a second deploy. Any other failure, an HTTP error included, still fails at once. B2B-BACKLOG X2.
-          coolify_post() {
-            for attempt in 1 2 3 4 5 6; do
-              rc=0
-              curl -fsS --connect-timeout 20 -X POST "$1" -H "Authorization: Bearer $COOLIFY_TOKEN" || rc=$?
-              case "$rc" in
-                0) return 0 ;;
-                6 | 7 | 28) ;;
-                *) return "$rc" ;;
-              esac
-              [ "$attempt" -lt 6 ] || break
-              echo "::warning::Could not connect to Coolify (curl exit $rc), attempt $attempt of 6. Trying again in 30 s."
-              sleep 30
-            done
-            echo "::error::Could not connect to Coolify after 6 attempts. Nothing was deployed by this step; rerun the job."
-            return "$rc"
-          }
-          coolify_post "$COOLIFY_URL/api/v1/deploy?uuid=$MIGRATE_UUID&force=false"
-          # Coolify reports Success for a migration that is stuck or failed (outage of 2026-11-02), so
-          # only the log proves it ran. Reading logs needs a token with read:sensitive.
-          if [ -z "$COOLIFY_LOGS_TOKEN" ]; then
-            echo "::warning::COOLIFY_LOGS_TOKEN not set: the migration result is not checked"
-            sleep 45
+          rc=0
+          .github/scripts/coolify-deploy.sh || rc=$?
+          if [ "$rc" = 75 ]; then
+            echo "unreachable=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::This runner could not reach Coolify. Nothing was deployed here; the retry job tries again from a new runner."
             exit 0
           fi
-          # Long enough for the new container to replace the old one.
-          sleep 30
-          # Coolify answered 400 on the first real run (2026-11-03), most likely because bsec-migrate restarts after each
-          # run and has no running container to read. So an unreadable log does not block the deploy (it is as unchecked
-          # as before the token existed); a log that IS readable and lacks "migrations ok" does. Stop the restart loop
-          # in Coolify for the check to be reliable: a looping container keeps printing old "migrations ok" lines.
-          unreadable=0
-          for _ in 1 2 3 4 5 6 7 8; do
-            code=$(curl -sS -o "$RUNNER_TEMP/migrate.log" -w '%{http_code}' "$COOLIFY_URL/api/v1/applications/$MIGRATE_UUID/logs?lines=50"               -H "Authorization: Bearer $COOLIFY_LOGS_TOKEN") || code=000
-            if [ "$code" = "200" ]; then
-              grep -q "migrations ok" "$RUNNER_TEMP/migrate.log" && { echo "migration finished"; exit 0; }
-              unreadable=0
-            else
-              unreadable=$((unreadable + 1))
-              [ "$unreadable" -ge 2 ] && break
-            fi
-            sleep 10
-          done
-          if [ "$unreadable" -ge 2 ]; then
-            echo "::warning::Could not read the bsec-migrate log (last HTTP status $code): the migration result is not checked. Read its log in Coolify."
-            sleep 15
-            exit 0
-          fi
-          # The log itself is not printed: this repository is public.
-          echo "::error::bsec-migrate did not log 'migrations ok'. Apps were not deployed. Read its log in Coolify."
-          exit 1
-      - name: Deploy web, platform, worker, admin, superadmin
+          exit "$rc"
+
+  deploy-production-retry:
+    name: deploy production, retry from a new runner (Coolify)
+    needs: [deploy-production]
+    if: needs.deploy-production.outputs.unreachable == 'true'
+    runs-on: ubuntu-24.04
+    environment: production
+    env:
+      COOLIFY_URL: https://server.brandsewa.com
+      MIGRATE_UUID: qqqlm48eqo7f8pnfwn766suc
+      APP_UUIDS: 7wuzc3xhtzhxud3315pjutnd,w4awz0y3fxzxtwstps1srgfi,ecfwkdh7citlanfto6gpgqdv,miz7k30kdqjwmqgiru4k9xtz,mvpbrx2k9jp3q1invu8ayk48
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Migrate and deploy
         env:
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_LOGS_TOKEN: ${{ secrets.COOLIFY_LOGS_TOKEN }}
         run: |
-          # Retry only when curl never reached Coolify (6: host not resolved, 7: could not connect, 28: connect timed
-          # out; no --max-time is set, so 28 can only mean the connection). The request was never sent, so a retry
-          # cannot start a second deploy. Any other failure, an HTTP error included, still fails at once. Same as the migration step (B2B-BACKLOG X2).
-          coolify_post() {
-            for attempt in 1 2 3 4 5 6; do
-              rc=0
-              curl -fsS --connect-timeout 20 -X POST "$1" -H "Authorization: Bearer $COOLIFY_TOKEN" || rc=$?
-              case "$rc" in
-                0) return 0 ;;
-                6 | 7 | 28) ;;
-                *) return "$rc" ;;
-              esac
-              [ "$attempt" -lt 6 ] || break
-              echo "::warning::Could not connect to Coolify (curl exit $rc), attempt $attempt of 6. Trying again in 30 s."
-              sleep 30
-            done
-            echo "::error::Could not connect to Coolify after 6 attempts. Nothing was deployed by this step; rerun the job."
-            return "$rc"
-          }
-          coolify_post "$COOLIFY_URL/api/v1/deploy?uuid=$APP_UUIDS&force=false"
+          rc=0
+          .github/scripts/coolify-deploy.sh || rc=$?
+          if [ "$rc" = 75 ]; then
+            echo "::error::Coolify could not be reached from two runners. Nothing was deployed; rerun the failed jobs, and check that server.brandsewa.com is up."
+            exit 1
+          fi
+          exit "$rc"
