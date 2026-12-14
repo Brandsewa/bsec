@@ -162,7 +162,8 @@ push to main -> images (web, platform, worker, admin, superadmin, migrate -> ghc
                 runs alongside the checks, registry layer cache bsec-cache:<app>)
              -> staging-smoke-test (needs images + all checks; ephemeral compose, /health checks, Playwright e2e)
              -> promote-images (copies :sha to the :main tag Coolify pulls)
-             -> deploy production (Coolify: run bsec-migrate, then deploy the app UUIDs)
+             -> deploy production (Coolify: run bsec-migrate, then deploy the app UUIDs; .github/scripts/coolify-deploy.sh)
+             -> deploy production retry (only when the first runner could not reach Coolify at all)
 ```
 
 Runs on GitHub-hosted `ubuntu-24.04` runners (the repository is public, so minutes are free). Tests in CI are serial by design: `turbo run test:fast -- --no-file-parallelism` and `turbo run test:heavy --concurrency=1 -- --no-file-parallelism`, because the platform and db suites share one Postgres. The `ci-<ref>` concurrency group cancels an in-progress run when a newer one starts, so never merge a second PR while a `main` run is deploying. The e2e suite (`e2e/`) runs only in the smoke-test job on pushes to `main`; update its selectors whenever sidebar, menu or label text changes. A new `admin.*` procedure must also be mapped in `packages/domain/test/isolation.int.test.ts` or the heavy job fails. Repository settings: secret scanning and push protection on, private vulnerability reporting on, Dependabot security updates on, workflow runs from outside contributors need approval. Server firewall (Hostinger): only 22, 80, 443 open (`infra/coolify/RUNBOOK.md` section 9).

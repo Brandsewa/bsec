@@ -37,7 +37,7 @@ Logged 13 December 2026 so it can be picked up later. Guide to the feature: [B2B
 | # | Item | What is known |
 |---|---|---|
 | X1 | Storefront and platform drop for a few seconds during a deploy | PR 416 fixed the admin. Next step, owner-gated: Coolify health check per app with host `127.0.0.1`, platform first |
-| X2 | Deploy job fails with "Failed to connect to server.brandsewa.com" (PRs 411, 414, 419) | Rerunning the failed job works. The owner thinks server restarts during other updates are the usual cause; on 419 no other deploy of ours was running. Again on 14 December (PR 430). Fixed: the deploy calls retry only when no connection was made (`docs/changes/2026-12-14-claude-deploy-retry-and-shortcut-fix.md`) |
+| X2 | Deploy job fails with "Failed to connect to server.brandsewa.com" (PRs 411, 414, 419) | Rerunning the failed job works. The owner thinks server restarts during other updates are the usual cause; on 419 no other deploy of ours was running. Again on 14 December (PR 430), after six retries over 4.5 minutes. Every failure is a connect timeout from one runner that a new runner minutes later does not see. Now: 10 retries per runner, then a second runner (`docs/changes/2026-12-14-claude-deploy-second-runner.md`). Cause still open: check the server and Hostinger firewall logs for the printed runner address |
 | X3 | Command search TypeError in the admin | Sentry `BSEC-ADMIN-5`: Chrome autofill sends a keydown without a key. Fixed in `docs/changes/2026-12-14-claude-deploy-retry-and-shortcut-fix.md`; resolve in Sentry after it is live |
 | X4 | A Dependabot update run failed on 13 December | Review with the next dependency batch |
 
