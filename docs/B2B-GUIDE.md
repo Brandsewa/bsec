@@ -107,6 +107,14 @@ Press **Create purchase order**: search, add products at their own prices, give 
 
 Buyers can also browse the store as usual: pages show their own prices and the cart button reads **Submit purchase order**. No coupons, offers or "Buy it now".
 
+**The cart becomes the Purchase order page**, laid out like checkout:
+- **Business details**: company, company ID, tax ID (GSTIN; only the seller can add it), and the buyer.
+- **Billing & Shipping Address** in one card. **Ship to a different address?** adds a shipping card, where the buyer picks a saved address, the company address or types a new one (business name optional). It starts ticked when the buyer's default saved address differs from the billing address; unticked, the order ships to the billing address.
+- PO number and note, then **Create purchase order** or **Save as draft**.
+- **Order summary** on the right (collapsed on phones), with quantity buttons and remove.
+
+The **Create purchase order** pop-up in the account starts from the buyer's default saved address, or the company's.
+
 ### Step 3. After sending
 Nothing is paid and no stock is held. The order page has a **Conversation** with the seller.
 
