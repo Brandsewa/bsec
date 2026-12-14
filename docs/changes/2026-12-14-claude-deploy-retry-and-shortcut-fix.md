@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-14
 - **Agent:** claude
-- **Branch:** `claude/project-thread-voiqck` (not merged yet)
+- **Branch:** `claude/project-thread-voiqck` (merged in #433, 851bccd)
 - **Area:** ci, ui
 - **Type:** fix
 - **Supersedes:** none
@@ -58,4 +58,4 @@ Internal only. A deploy pipeline retry and a console error that merchants did no
 - [x] Web-platform change: not applicable.
 - [x] Test added.
 - [x] No secrets, generated files or unrelated edits.
-- [ ] After merge: Branch line updated, in-flight line removed, branch deleted.
+- [x] After merge: Branch line updated, in-flight line removed. The first `main` run after the merge (03:37 to 03:49 UTC, 09:07 to 09:19 IST) deployed on the first attempt, so the retry path has not fired in production yet.

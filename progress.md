@@ -8,7 +8,6 @@ Price lists, companies, purchase order to sales order, part payments, claims, cr
 
 ## In flight
 
-- Claude · `claude/project-thread-voiqck` · Coolify deploy retry when no connection was made, admin shortcut TypeError (BSEC-ADMIN-5) · 2026-12-14
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 
