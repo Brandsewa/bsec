@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Agent:** Claude
-- **Branch:** `feat/refund-approval`
+- **Branch:** `feat/refund-approval` (merged in #373, `45683b7`)
 - **Area:** refunds, returns, order settings
 - **Type:** feature
 

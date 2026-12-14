@@ -7,7 +7,8 @@ export interface KeyTarget {
 }
 
 export interface KeyInput {
-  key: string;
+  /** Missing on the keydown that Chrome fires when an autofill suggestion is picked (Sentry BSEC-ADMIN-5). */
+  key?: string | undefined;
   ctrlKey?: boolean;
   metaKey?: boolean;
   altKey?: boolean;
@@ -59,7 +60,7 @@ export interface KeyState {
 /** Decides what one key press means. The caller prevents the default only for a result other than "none". */
 export function keyIntent(e: KeyInput, target: KeyTarget | null, commands: readonly ShortcutCommand[], state: KeyState): KeyIntent {
   // 229 is what some input methods send while composing without setting isComposing.
-  if (e.defaultPrevented || e.repeat || e.isComposing || e.keyCode === 229) return NONE;
+  if (e.defaultPrevented || e.repeat || e.isComposing || e.keyCode === 229 || typeof e.key !== "string") return NONE;
   const key = e.key.toLowerCase();
 
   if ((e.ctrlKey || e.metaKey) && key === "k" && !e.altKey && !e.shiftKey) {

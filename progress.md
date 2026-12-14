@@ -8,18 +8,7 @@ Price lists, companies, purchase order to sales order, part payments, claims, cr
 
 ## In flight
 
-- Claude · `chore/next-16-5` · Next.js 16.5.1 upgrade, held for the 15 Dec security patch · 2026-12-13
-- Claude · `chore/node-26` · Node.js 26.15.0 upgrade, stacked on chore/next-16-5 · 2026-12-13
-- Claude · `feat/agent-readiness` · agent readiness: audit script, real 404s, Google product feed, AI signals (docs/AGENT-READINESS-PLAN.md) · 2026-12-12
-- Claude · `feat/simple-trial-billing` · simple trial then plan, 7-day grace then pause, store address at signup, three-plan page (supersedes the intro offer) · 2026-12-12
-- Claude · `feat/page-builder-fixes` · page builder: Image Carousel widget, heading formatting, multi card typography, image fields, trust strip alignment, save/publish loading, preview tab reuse · 2026-12-11
-- Claude · `fix/merchant-revisions-dec10` · revisions to #398: discount code errors and all-products levels, checkout percentage, review wall motion, multi-select styling, phone blog categories · 2026-12-10
-- Claude · `feat/digital-products` · digital products: files, links, messages, licence keys (docs/DIGITAL-PRODUCTS-PLAN.md, ADR-060) · 2026-12-06
-- Claude · `fix/digital-checkout-and-files` · digital products follow-up: checkout error, multi-link and rich messages, delivery email, file-type limits · 2026-12-07
-- Claude · `feat/wishlist` · wishlist, insights, alerts and sharing (docs/WISHLIST-PLAN.md) · 2026-12-05
-
-- Claude · `feat/refund-approval` · large-refund approval, refund search and return labels · 2026-12-05
-- Claude · `fix/billing-audit-invoices-tiers` · billing audit fixes, trial statements, Super Admin invoice view and download, tier delete · 2026-12-06
+- Claude · `claude/project-thread-voiqck` · Coolify deploy retry when no connection was made, admin shortcut TypeError (BSEC-ADMIN-5) · 2026-12-14
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 

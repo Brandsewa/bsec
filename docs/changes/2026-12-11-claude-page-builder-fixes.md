@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-11
 - **Agent:** claude
-- **Branch:** `feat/page-builder-fixes` (not merged yet)
+- **Branch:** `feat/page-builder-fixes` (merged in #400, `306e519`)
 - **Area:** blocks, block-editor, web (storefront block islands)
 - **Type:** feature
 - **Supersedes:** none

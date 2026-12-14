@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-07
 - **Agent:** claude
-- **Branch:** `fix/digital-checkout-and-files` (not merged yet)
+- **Branch:** `fix/digital-checkout-and-files` (merged in #391, `649e21e`)
 - **Area:** db, contracts, domain, web, admin
 - **Type:** fix and feature
 - **Supersedes:** none
