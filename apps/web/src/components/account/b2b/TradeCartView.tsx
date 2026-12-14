@@ -10,6 +10,8 @@ export interface TradeCartLine {
   id: string;
   variantId: string;
   name: string;
+  title: string;
+  variant: string | null;
   slug: string;
   image: string | null;
   quantity: number;
@@ -36,11 +38,11 @@ export interface TradeBusiness {
   phone: string;
 }
 
-// The checkout's panel shape, lightly tinted from the store's own colours so it stands off any page background.
-const PANEL = "rounded-xl border border-[color-mix(in_srgb,var(--color-foreground)_12%,transparent)] bg-[color-mix(in_srgb,var(--color-foreground)_4%,var(--color-background))] p-4 sm:p-6";
+// The retail checkout's own white card with its hairline border.
+const PANEL = "bs-panel p-4 sm:p-6";
 const HEADING = "text-base font-semibold tracking-tight text-foreground sm:text-lg";
 const FIELD = "bs-field w-full rounded-md border px-3 py-2 text-sm text-foreground";
-const STEP = "flex size-8 items-center justify-center text-base text-foreground hover:bg-[color-mix(in_srgb,var(--color-foreground)_8%,transparent)] disabled:opacity-40";
+const STEP = "flex size-7 items-center justify-center text-sm text-foreground disabled:text-muted-foreground disabled:opacity-40";
 
 /** Digital products are not trade goods: they are paid for at normal checkout, at the store's price. */
 function DigitalSection({ digital, alone, busy, onRemove }: { digital: DigitalCartLine[]; alone: boolean; busy: boolean; onRemove: (id: string) => void }) {
@@ -210,30 +212,20 @@ export function TradeCartView({ lines, digital, subtotal, business, billTo, comp
           </button>
           <section id={`${base}-panel`} className={`${PANEL} ${summaryOpen ? "mt-3 block" : "hidden"} lg:mt-0 lg:block`} aria-labelledby={`${base}-summary`}>
             <h2 id={`${base}-summary`} className={`${HEADING} mb-3`}>Order summary</h2>
-            <ul className="max-h-96 divide-y divide-border/40 overflow-y-auto">
+            <ul className="max-h-96 divide-y divide-border/40 overflow-x-hidden overflow-y-auto">
               {lines.map((l) => (
                 <li key={l.id} className="flex gap-3 py-3 first:pt-0">
                   {l.image ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={l.image} alt="" loading="lazy" width={56} height={56} className="size-14 shrink-0 rounded-lg object-cover" />
+                    <img src={l.image} alt="" loading="lazy" width={48} height={48} className="size-12 shrink-0 rounded-lg object-cover" />
                   ) : (
-                    <span aria-hidden className="size-14 shrink-0 rounded-lg bg-background" />
+                    <span aria-hidden className="size-12 shrink-0 rounded-lg bg-muted" />
                   )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start gap-2">
-                      <div className="min-w-0 flex-1">
-                        <Link href={`/products/${l.slug}`} className="block truncate text-sm font-semibold text-foreground underline-offset-2 hover:underline" title={l.name}>{l.name}</Link>
-                        <p className="text-xs text-muted-foreground">{inr(l.unitPrice)} each{l.scheme ? ` · ${l.scheme}` : ""}</p>
-                      </div>
-                      <button type="button" className="-mr-1 -mt-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground disabled:opacity-40" disabled={busy !== ""} onClick={() => void change(l.id, 0)} aria-label={`Remove ${l.name}`} title="Remove">
-                        <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                          <path d="M6 6l12 12M18 6L6 18" />
-                        </svg>
-                      </button>
-                    </div>
-                    {l.problem ? <p className="text-xs text-destructive" role="alert">{l.problem}</p> : null}
-                    <div className="mt-2 flex items-center justify-between gap-3">
-                      <div className="flex items-center overflow-hidden rounded-md border border-[color-mix(in_srgb,var(--color-foreground)_18%,transparent)] bg-background">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    {/* Name, quantity and remove on one row; details and the line total on the next. */}
+                    <div className="flex items-center gap-2">
+                      <Link href={`/products/${l.slug}`} className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground underline-offset-2 hover:underline" title={l.name}>{l.title}</Link>
+                      <div className="flex shrink-0 items-center rounded-md border border-[var(--border)] bg-white">
                         <button type="button" className={STEP} disabled={busy !== "" || l.quantity <= 1} onClick={() => void change(l.id, l.quantity - 1)} aria-label={`One less ${l.name}`}>−</button>
                         <input
                           key={l.quantity}
@@ -252,12 +244,21 @@ export function TradeCartView({ lines, digital, subtotal, business, billTo, comp
                           onKeyDown={(e) => {
                             if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
                           }}
-                          className="h-8 w-12 border-x border-[color-mix(in_srgb,var(--color-foreground)_18%,transparent)] bg-transparent text-center text-sm text-foreground tabular-nums"
+                          className="h-7 w-8 border-0 bg-transparent p-0 text-center text-sm text-foreground tabular-nums"
                         />
                         <button type="button" className={STEP} disabled={busy !== ""} onClick={() => void change(l.id, l.quantity + 1)} aria-label={`One more ${l.name}`}>+</button>
                       </div>
-                      <span className="text-sm font-medium text-foreground tabular-nums">{inr(l.lineTotal)}</span>
+                      <button type="button" className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground disabled:opacity-40" disabled={busy !== ""} onClick={() => void change(l.id, 0)} aria-label={`Remove ${l.name}`} title="Remove">
+                        <svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                          <path d="M6 6l12 12M18 6L6 18" />
+                        </svg>
+                      </button>
                     </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="min-w-0 truncate text-xs text-muted-foreground">{[l.variant, `${inr(l.unitPrice)} each`, l.scheme].filter(Boolean).join(" · ")}</p>
+                      <span className="shrink-0 text-sm font-medium text-foreground tabular-nums">{inr(l.lineTotal)}</span>
+                    </div>
+                    {l.problem ? <p className="text-xs text-destructive" role="alert">{l.problem}</p> : null}
                   </div>
                 </li>
               ))}
