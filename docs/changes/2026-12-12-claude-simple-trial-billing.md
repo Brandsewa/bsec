@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-12
 - **Agent:** claude
-- **Branch:** `feat/simple-trial-billing` (not merged yet)
+- **Branch:** `feat/simple-trial-billing` (merged in #405, `de276e1`)
 - **Area:** domain, web, admin, superadmin, platform, contracts
 - **Type:** feature
 - **Supersedes:** the introductory-offer parts of `2026-12-12-claude-signup-account-first.md` and `...signup-revisions.md`

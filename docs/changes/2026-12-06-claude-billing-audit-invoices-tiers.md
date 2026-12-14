@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-06
 - **Agent:** claude
-- **Branch:** `fix/billing-audit-invoices-tiers` (not merged yet)
+- **Branch:** `fix/billing-audit-invoices-tiers` (merged in #387, `b1b08b4`)
 - **Area:** domain, platform, superadmin, admin, contracts, docs
 - **Type:** fix
 - **Supersedes:** none

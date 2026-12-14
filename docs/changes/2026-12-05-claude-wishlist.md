@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Agent:** claude
-- **Branch:** `feat/wishlist` (not merged yet)
+- **Branch:** `feat/wishlist` (merged in #381, `a688560`)
 - **Area:** db, contracts, domain, web, admin, blocks, block-editor
 - **Type:** feature
 - **Supersedes:** none
