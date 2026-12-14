@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-10
 - **Agent:** claude
-- **Branch:** `fix/merchant-revisions-dec10` (not merged yet)
+- **Branch:** `fix/merchant-revisions-dec10` (merged in #399, `a14d4e3`)
 - **Area:** domain, web, admin, blocks, block-editor
 - **Type:** fix
 - **Supersedes:** none (follows `2026-12-10-claude-merchant-updates.md`)
