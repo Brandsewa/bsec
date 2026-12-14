@@ -14,7 +14,7 @@ The "In flight" list in `progress.md` named eleven branches. Every one of them w
 Internal only. Status docs.
 
 ## What changed
-- `progress.md`: "In flight" emptied, with a one-line note on when it was checked.
+- `progress.md`: the eleven merged lines removed. The `claude/project-thread-voiqck` line (#433, another session) was added on `main` after this check and is left for that session to clear.
 - Branch lines marked merged in: `2026-12-05-claude-wishlist.md` (#381), `2026-12-05-claude-refund-approval.md` (#373), `2026-12-06-claude-billing-audit-invoices-tiers.md` (#387), `2026-12-06-claude-digital-products.md` (#389), `2026-12-07-claude-digital-products-followup.md` (#391), `2026-12-10-claude-merchant-revisions.md` (#399), `2026-12-11-claude-page-builder-fixes.md` (#400), `2026-12-12-claude-simple-trial-billing.md` (#405). `feat/agent-readiness` (#406) was already marked.
 
 ## Verification
