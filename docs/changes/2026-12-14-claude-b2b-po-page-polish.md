@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-14
 - **Agent:** claude
-- **Branch:** `feat/b2b-po-page-polish` (not merged yet)
+- **Branch:** `feat/b2b-po-page-polish` (merged in #429, `10d95b63`; deployed)
 - **Area:** web
 - **Type:** feature
 - **Supersedes:** none
