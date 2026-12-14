@@ -1,6 +1,6 @@
 import { useAccess } from "../../lib/use-can.ts";
 import { createFileRoute, Link, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Archive, ArchiveRestore, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle, ExternalLink, Image as ImageIcon } from "lucide-react";
+import { Archive, ArchiveRestore, BadgeIndianRupee, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle, ExternalLink, Image as ImageIcon } from "lucide-react";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { useIsMobile } from "../../hooks/use-mobile.ts";
 import { useState } from "react";
@@ -10,7 +10,7 @@ import { Alert } from "@bs/ui";
 import { Button } from "@bs/ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@bs/ui";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@bs/ui";
-import { Checkbox, Field, FieldLabel, SimpleSelect, Switch } from "@bs/ui";
+import { Checkbox, Field, FieldDescription, FieldLabel, RadioGroup, RadioGroupItem, SimpleSelect, Switch } from "@bs/ui";
 import { Input } from "@bs/ui";
 import { Skeleton } from "@bs/ui";
 import { orpc } from "../../lib/orpc.ts";
@@ -111,6 +111,9 @@ function OrderDetailPage() {
 
   const [revertTo, setRevertTo] = useState<"unfulfilled" | "in_progress" | "fulfilled" | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [paidOpen, setPaidOpen] = useState(false);
+  const [paidMethod, setPaidMethod] = useState<"online" | "bank_transfer">("bank_transfer");
+  const [paidReference, setPaidReference] = useState("");
   const [deleteTypedText, setDeleteTypedText] = useState("");
 
   const detail = useQuery(orpc.admin.orders.get.queryOptions({ input: { id: orderId } }));
@@ -230,6 +233,12 @@ function OrderDetailPage() {
     orpc.admin.orders.revertStatus.mutationOptions({
       onSuccess: () => { toast.success("Order status changed back."); setRevertTo(null); refresh(); },
       onError: (e) => { setRevertTo(null); onError(e); },
+    }),
+  );
+  const markPaid = useMutation(
+    orpc.admin.orders.markPaid.mutationOptions({
+      onSuccess: () => { toast.success("Payment recorded. The order is now paid."); setPaidOpen(false); refresh(); },
+      onError,
     }),
   );
   const cancel = useMutation(
@@ -410,6 +419,21 @@ function OrderDetailPage() {
         {...(isMobile ? {} : { description: `Placed on ${new Date(order.placedAt).toLocaleString()}` })}
         aside={
           <div className="flex flex-wrap items-center gap-2 max-md:w-full">
+            {/* Owner, 2026-12-14: an unpaid manual order needs a way to record the money when it arrives. */}
+            {order.paymentStatus === "pending" && !cancelled && order.status !== "returned" && can("orders.write") ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="bg-card max-md:min-h-9 max-md:flex-1"
+                onClick={() => {
+                  setPaidMethod("bank_transfer");
+                  setPaidReference("");
+                  setPaidOpen(true);
+                }}
+              >
+                <BadgeIndianRupee className="mr-1.5 size-4" /> Mark as paid
+              </Button>
+            ) : null}
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button className="max-md:min-h-9 max-md:flex-1" size="sm" disabled={!can("orders.write") || cancelled || order.status === "returned" || fulfilmentBusy} />}>
                 {fulfilmentLabel}
@@ -847,6 +871,44 @@ function OrderDetailPage() {
               onClick={() => (refundConfirm ? refund.mutate({ id: orderId, amount: Math.round(Number(refundRupees) * 100), reasonCategory: refundCategory, ...(refundReason.trim() ? { reason: refundReason.trim() } : {}) }) : setRefundConfirm(true))}
             >
               {refund.isPending ? "Refunding..." : refundConfirm ? "Confirm refund" : "Review refund"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={paidOpen} onOpenChange={setPaidOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Mark {order.number} as paid</DialogTitle>
+            <DialogDescription>Record that {money(order.grandTotal, order.currency ?? "INR")} has been received. The order is confirmed and counted in your sales.</DialogDescription>
+          </DialogHeader>
+          <fieldset className="grid gap-2">
+            <legend className="mb-2 text-sm font-medium text-foreground">How was it paid?</legend>
+            <RadioGroup value={paidMethod} onValueChange={(v) => setPaidMethod(v === "online" ? "online" : "bank_transfer")} className="gap-2">
+              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border p-3 hover:bg-muted/50">
+                <RadioGroupItem value="online" />
+                <span className="text-foreground">Online (UPI, card, payment link)</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border p-3 hover:bg-muted/50">
+                <RadioGroupItem value="bank_transfer" />
+                <span className="text-foreground">Bank transfer (NEFT, IMPS, RTGS)</span>
+              </label>
+            </RadioGroup>
+          </fieldset>
+          <Field>
+            <FieldLabel htmlFor="paid-reference">Transaction ID (optional)</FieldLabel>
+            <Input id="paid-reference" autoComplete="off" maxLength={120} value={paidReference} onChange={(e) => setPaidReference(e.target.value)} />
+            <FieldDescription>UTR, UPI reference or receipt number, so you can match it later.</FieldDescription>
+          </Field>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPaidOpen(false)}>
+              Not yet
+            </Button>
+            <Button
+              disabled={markPaid.isPending}
+              onClick={() => markPaid.mutate({ id: orderId, method: paidMethod, ...(paidReference.trim() ? { reference: paidReference.trim() } : {}) })}
+            >
+              {markPaid.isPending ? "Saving..." : "Mark as paid"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -14,7 +14,9 @@ import {
   advanceAdminOrder,
   cancelAdminOrder,
   confirmAdminOrder,
+  createAdminDraftOrder,
   createProduct,
+  markAdminOrderPaid,
   createRuntime,
   listAdminReturns,
   lookupOrderForTracking,
@@ -314,5 +316,59 @@ describe("returns", () => {
     expect(await errorOf(requestReturn(rtWeb, ctx, { orderId: placed.orderId, reason: "Changed my mind", items: [{ orderItemId: "01a0f000-0000-7000-8000-000000000000", quantity: 1 }] }))).toMatch(/isn't on this order/);
     expect(await errorOf(requestReturn(rtWeb, ctx, { orderId: placed.orderId, reason: "Changed my mind", items: [] }))).toMatch(/at least one/);
     expect(await errorOf(requestReturn(rtWeb, ctx, { orderId: placed.orderId, reason: "x", items: [] }))).toMatch(/why/);
+  });
+});
+
+describe("mark a pending order as paid", () => {
+  const draft = () =>
+    createAdminDraftOrder(rtWeb, ctx, {
+      email: `paid-${++n}@life.example`,
+      phone: "+919876543210",
+      shippingAddress: { line1: "1 St", city: "Pune", stateCode: "MH", pincode: "411001" },
+      items: [{ variantId, quantity: 1 }],
+      paymentOutcome: "pending",
+    });
+
+  it("records a bank transfer: order paid and confirmed, payment captured with the reference, stock sold, audited", async () => {
+    const before = await stock();
+    const { orderId } = await draft();
+    expect((await orderRow(orderId)).paymentStatus).toBe("pending");
+
+    await markAdminOrderPaid(rtWeb, ctx, { id: orderId, method: "bank_transfer", reference: " UTR123 " });
+
+    const o = await orderRow(orderId);
+    expect(o.paymentStatus).toBe("paid");
+    expect(o.status).toBe("confirmed");
+    expect(o.paidOn).not.toBeNull();
+    const intents = await rt._db.db.select().from(schema.paymentIntents).where(eq(schema.paymentIntents.orderId, orderId));
+    expect(intents).toHaveLength(1);
+    expect(intents[0]).toMatchObject({ provider: "manual", status: "captured", providerOrderId: "UTR123" });
+    const after = await stock();
+    expect(after.onHand).toBe(before.onHand - 1);
+    expect(after.reserved).toBe(before.reserved);
+    const [audit] = await rt._db.db
+      .select()
+      .from(schema.auditLogs)
+      .where(and(eq(schema.auditLogs.targetId, orderId), eq(schema.auditLogs.action, "order.marked_paid")));
+    expect(audit?.diff).toMatchObject({ method: "bank_transfer", reference: "UTR123" });
+    const events = await rt._db.db.select().from(schema.orderEvents).where(eq(schema.orderEvents.orderId, orderId));
+    expect(events.map((e) => e.message)).toContain("Payment marked as received (Bank transfer, Ref: UTR123)");
+  });
+
+  it("works without a reference, and refuses a second time, a COD order, another store and staff without orders.write", async () => {
+    const { orderId } = await draft();
+    await markAdminOrderPaid(rtWeb, ctx, { id: orderId, method: "online" });
+    expect((await orderRow(orderId)).paymentStatus).toBe("paid");
+    expect(await errorOf(markAdminOrderPaid(rtWeb, ctx, { id: orderId, method: "online" }))).toMatch(/not pending/);
+
+    const cod = await place(1);
+    expect(await errorOf(markAdminOrderPaid(rtWeb, ctx, { id: cod.orderId, method: "online" }))).toMatch(/cod pending, not pending/);
+
+    const other = await draft();
+    const otherStore = { ...ctx, tenantId: "01a0f000-0000-7000-8000-0000000000aa" };
+    expect(await errorOf(markAdminOrderPaid(rtWeb, otherStore, { id: other.orderId, method: "online" }))).toMatch(/not found/i);
+    const readOnly = { ...ctx, permissions: ["orders.read"] };
+    expect(await errorOf(markAdminOrderPaid(rtWeb, readOnly, { id: other.orderId, method: "online" }))).not.toBeNull();
+    expect((await orderRow(other.orderId)).paymentStatus).toBe("pending");
   });
 });

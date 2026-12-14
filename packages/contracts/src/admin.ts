@@ -4321,6 +4321,11 @@ export const adminContract = {
       .route({ method: "POST", path: "/admin/orders/{id}/confirm" })
       .input(z.object({ id: z.string().uuid() }))
       .output(z.object({ success: z.boolean() })),
+    /** Money for an unpaid order arrived outside checkout (online or bank transfer); the reference is optional. */
+    markPaid: oc
+      .route({ method: "POST", path: "/admin/orders/{id}/mark-paid" })
+      .input(z.object({ id: z.string().uuid(), method: z.enum(["online", "bank_transfer"]), reference: z.string().trim().max(120).optional() }))
+      .output(z.object({ success: z.boolean() })),
     revertStatus: oc
       .route({ method: "POST", path: "/admin/orders/{id}/revert-status" })
       .input(z.object({ id: z.string().uuid(), to: z.enum(["unfulfilled", "in_progress", "fulfilled"]) }))

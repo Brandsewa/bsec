@@ -77,6 +77,105 @@ export async function confirmAdminOrder(rt: Runtime, ctx: TenantContext, input: 
   return { success: true as const };
 }
 
+export const MARK_PAID_METHODS = ["online", "bank_transfer"] as const;
+export type MarkPaidMethod = (typeof MARK_PAID_METHODS)[number];
+const MARK_PAID_LABEL: Record<MarkPaidMethod, string> = { online: "Online", bank_transfer: "Bank transfer" };
+
+/**
+ * Records that the money for an unpaid order arrived outside checkout (owner request 2026-12-14): a manual order whose
+ * buyer later paid by UPI, a payment link or a bank transfer. The payment goes through the payment state machine
+ * (capture), so finance posting and digital delivery follow as they do for a gateway capture. Cash on delivery keeps
+ * its own "Mark delivered and cash collected" path, so only orders whose payment is plainly "pending" qualify.
+ */
+export async function markAdminOrderPaid(
+  rt: Runtime,
+  ctx: TenantContext,
+  input: { id: string; method: MarkPaidMethod; reference?: string | undefined },
+) {
+  assertPermission(ctx, "orders.write");
+  const db = rt._db.db;
+  const reference = input.reference?.trim() || null;
+
+  const status = await withTenant(db, ctx.tenantId, async (tx) => {
+    const txRt = { ...rt, _db: { db: tx } } as unknown as Runtime;
+    const [order] = await tx
+      .select()
+      .from(schema.orders)
+      .where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, input.id)))
+      .for("update");
+    if (!order) throw new Error("Not Found: Order not found");
+    if (order.status === "cancelled" || order.status === "returned") throw new Error(`Precondition: A ${order.status} order can't be marked as paid`);
+    if (order.paymentStatus !== "pending") throw new Error(`Precondition: This order's payment is ${order.paymentStatus.replace(/_/g, " ")}, not pending`);
+
+    // Reuse the order's own manual payment row; a gateway order that was never paid gets a manual one beside it.
+    const [manual] = await tx
+      .select({ id: schema.paymentIntents.id })
+      .from(schema.paymentIntents)
+      .where(
+        and(
+          eq(schema.paymentIntents.tenantId, ctx.tenantId),
+          eq(schema.paymentIntents.orderId, input.id),
+          eq(schema.paymentIntents.provider, "manual"),
+          inArray(schema.paymentIntents.status, ["created", "requires_action"]),
+        ),
+      )
+      .limit(1);
+    const intentId =
+      manual?.id ??
+      (
+        await tx
+          .insert(schema.paymentIntents)
+          .values({ tenantId: ctx.tenantId, orderId: input.id, provider: "manual", amount: order.grandTotal, currency: order.currency, status: "created" })
+          .returning({ id: schema.paymentIntents.id })
+      )[0]?.id;
+    if (!intentId) throw new Error("Could not record the payment");
+    if (reference) {
+      await tx.update(schema.paymentIntents).set({ providerOrderId: reference, updatedAt: new Date() }).where(and(eq(schema.paymentIntents.tenantId, ctx.tenantId), eq(schema.paymentIntents.id, intentId)));
+    }
+
+    // paid_on first: the finance job books the sale on that date.
+    await tx.update(schema.orders).set({ paidOn: new Date() }).where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, input.id)));
+    await transitionOrder(
+      txRt,
+      ctx,
+      input.id,
+      {
+        type: "payment.capture",
+        intentId,
+        amount: order.grandTotal,
+        ...(reference ? { providerPaymentId: reference } : {}),
+        data: { method: input.method, markedByStaff: true },
+      },
+      tx,
+    );
+    await tx.insert(schema.orderEvents).values({
+      tenantId: ctx.tenantId,
+      orderId: input.id,
+      type: "order.payment_received",
+      message: `Payment marked as received (${MARK_PAID_LABEL[input.method]}${reference ? `, Ref: ${reference}` : ""})`,
+      actorType: "staff",
+      actorId: ctx.actor.type === "staff" ? ctx.actor.userId : "system",
+    });
+    await tx.insert(schema.auditLogs).values({
+      tenantId: ctx.tenantId,
+      actorType: ctx.actor.type,
+      actorId: ctx.actor.type === "staff" ? ctx.actor.userId : null,
+      action: "order.marked_paid",
+      targetType: "order",
+      targetId: input.id,
+      diff: { before: { paymentStatus: order.paymentStatus }, after: { paymentStatus: "paid" }, method: input.method, reference, amount: order.grandTotal },
+    });
+    if (order.customerId && rt._jobs) {
+      await rt._jobs.send(QUEUE_NAMES.CUSTOMERS_REFRESH_METRICS, { tenantId: ctx.tenantId, customerId: order.customerId });
+    }
+    return order.status;
+  });
+
+  // A paid order is a confirmed order: this also moves reserved stock to sold.
+  if (status === "pending") await confirmAdminOrder(rt, ctx, { id: input.id });
+  return { success: true as const };
+}
+
 /**
  * Mark an order shipped or delivered. Creates the shipment if there is none, confirms a pending order
  * first, and on delivery records cash on delivery as collected.
