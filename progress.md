@@ -8,7 +8,6 @@ Price lists, companies, purchase order to sales order, part payments, claims, cr
 
 ## In flight
 
-- Claude · `claude/project-thread-ugfrd5` · merchant dashboard fixes: mark as paid, order sales channel (migration 0149), profit in analytics, order form autofill · 2026-12-14
 - Claude · `claude/deploy-retry-window-1797251972` · deploy: longer Coolify retry, second runner when the first cannot connect · 2026-12-14
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
