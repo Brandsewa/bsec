@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Agent:** claude
-- **Branch:** `feat/b2b-cart-checkout-layout` (not merged yet)
+- **Branch:** `feat/b2b-cart-checkout-layout` (merged in #427, `f80016fe`; deployed)
 - **Area:** web
 - **Type:** feature
 - **Supersedes:** none
