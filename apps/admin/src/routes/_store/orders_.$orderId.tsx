@@ -48,15 +48,27 @@ function AddressLines({ address }: { address: unknown }) {
   const a = (address && typeof address === "object" ? address : {}) as Record<string, unknown>;
   const text = (k: string) => (typeof a[k] === "string" && (a[k] as string).length > 0 ? (a[k] as string) : null);
   // A business order adds the company and its GSTIN; a separate delivery address adds its own contact.
-  const lines = [text("companyName"), ...ADDRESS_ORDER.map((k) => text(k)), text("taxId") ? `GSTIN: ${text("taxId")}` : null, text("phone") ? `Phone: ${text("phone")}` : null, text("email") ? `Email: ${text("email")}` : null].filter(
-    (v): v is string => v !== null,
-  );
+  const lines = [
+    { text: text("companyName") },
+    ...ADDRESS_ORDER.map((k) => ({ text: text(k), copy: k === "addressLine1" })),
+    { text: text("taxId") ? `GSTIN: ${text("taxId")}` : null },
+    { text: text("phone") ? `Phone: ${text("phone")}` : null },
+    { text: text("email") ? `Email: ${text("email")}` : null },
+  ].filter((l): l is { text: string; copy?: boolean } => l.text !== null);
   if (lines.length === 0) return <p className="text-muted-foreground">No address on file.</p>;
   return (
     <address className="not-italic">
-      {lines.map((l, i) => (
-        <div key={i}>{l}</div>
-      ))}
+      {/* Only the street line gets a copy button (owner, 2026-12-14): it is the one pasted into courier forms. */}
+      {lines.map((l, i) =>
+        l.copy ? (
+          <div key={i} className="flex items-center gap-1">
+            <span className="min-w-0 break-words">{l.text}</span>
+            <CopyableId value={l.text} label="Copy address line 1" iconOnly />
+          </div>
+        ) : (
+          <div key={i}>{l.text}</div>
+        ),
+      )}
     </address>
   );
 }
