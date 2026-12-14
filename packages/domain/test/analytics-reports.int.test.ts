@@ -29,12 +29,12 @@ let ctxB: TenantContext;
 let n = 0;
 async function order(
   tenantId: string,
-  o: { placedAt: string; subtotal: number; discount?: number; shipping?: number; status?: string; currency?: string; email?: string; source?: string },
-) {
+  o: { placedAt: string; subtotal: number; discount?: number; shipping?: number; status?: string; currency?: string; email?: string; source?: string; channel?: "online" | "offline" },
+): Promise<string> {
   n += 1;
   const discount = o.discount ?? 0;
   const shipping = o.shipping ?? 0;
-  await withTenant(web._db.db, tenantId, (tx) =>
+  const [row] = await withTenant(web._db.db, tenantId, (tx) =>
     tx.insert(schema.orders).values({
       tenantId,
       number: `T${n}`,
@@ -48,9 +48,11 @@ async function order(
       grandTotal: o.subtotal - discount + shipping,
       shippingAddress: { state: "West Bengal", city: "Darjeeling" },
       source: o.source ?? "web",
+      ...(o.channel ? { channel: o.channel } : {}),
       placedAt: new Date(o.placedAt),
-    }),
+    }).returning({ id: schema.orders.id }),
   );
+  return row!.id;
 }
 
 async function event(tenantId: string, ip: string, type: string, path: string, at: string, referrer?: string) {
@@ -83,7 +85,7 @@ beforeAll(async () => {
   // 20:00 UTC on 31 March is 1 April in India: must fall outside March.
   await order(ctxA.tenantId, { placedAt: "2026-03-31T20:00:00Z", subtotal: 70_000 });
   // 20:00 UTC on 28 February is 1 March in India: must fall inside March.
-  await order(ctxA.tenantId, { placedAt: "2026-02-28T20:00:00Z", subtotal: 30_000, source: "admin" });
+  await order(ctxA.tenantId, { placedAt: "2026-02-28T20:00:00Z", subtotal: 30_000, source: "admin", channel: "offline" });
   await order(ctxA.tenantId, { placedAt: "2026-03-10T06:00:00Z", subtotal: 999_000, status: "cancelled" });
   await order(ctxA.tenantId, { placedAt: "2026-03-12T06:00:00Z", subtotal: 20_000, currency: "USD" });
   await order(ctxB.tenantId, { placedAt: "2026-03-05T06:00:00Z", subtotal: 777_000 });
@@ -122,8 +124,8 @@ describe("analytics overview (real database)", () => {
     expect(o.series.find((p) => p.bucket === "2026-03-05")).toMatchObject({ orders: 2, total: 135_000, sessions: 2 });
     expect(o.previousSeries).toHaveLength(o.series.length);
     expect(o.byChannel).toEqual([
-      { channel: "web", total: 135_000, orders: 2 },
-      { channel: "admin", total: 30_000, orders: 1 },
+      { channel: "Online", total: 135_000, orders: 2 },
+      { channel: "POS / Offline", total: 30_000, orders: 1 },
     ]);
     expect(o.byMarket.map((m) => m.currency).sort()).toEqual(["INR", "USD"]);
   });
@@ -205,5 +207,76 @@ describe("analytics reports (real database)", () => {
     const left = await withTenant(web._db.db, ctxA.tenantId, (tx) => tx.select().from(schema.analyticsEvents));
     expect(left).toHaveLength(0);
     expect((await getAnalyticsOverview(web, ctxA, RANGE)).kpis.sessions.value).toBe(2);
+  });
+});
+
+describe("profit and the sales channel filter (real database)", () => {
+  const MAY = { from: "2026-05-01", to: "2026-05-31" };
+  beforeAll(async () => {
+    const online = await order(ctxA.tenantId, { placedAt: "2026-05-05T06:00:00Z", subtotal: 100_000 });
+    const offline = await order(ctxA.tenantId, { placedAt: "2026-05-06T06:00:00Z", subtotal: 50_000, source: "admin", channel: "offline" });
+    await withTenant(web._db.db, ctxA.tenantId, async (tx) => {
+      await tx.insert(schema.orderItems).values([
+        // Cost prices are taken as entered (tax-inclusive): 2 x 30000.
+        { tenantId: ctxA.tenantId, orderId: online, productTitle: "Tea", quantity: 2, unitPrice: 50_000, total: 100_000, costPrice: 30_000 },
+        // No cost price: counted as zero and reported.
+        { tenantId: ctxA.tenantId, orderId: offline, productTitle: "Honey", quantity: 1, unitPrice: 50_000, total: 50_000 },
+      ]);
+      const base = { tenantId: ctxA.tenantId, currency: "INR", description: "test", createdBy: ctxA.actor.type === "staff" ? ctxA.actor.userId : "" };
+      await tx.insert(schema.expenses).values([
+        { ...base, date: "2026-05-05", category: "packaging", amount: 5_000, orderId: online },
+        { ...base, date: "2026-05-10", category: "rent", amount: 20_000 },
+        // Stock bought is not an expense of the period: the goods are costed when sold.
+        { ...base, date: "2026-05-11", category: "inventory_purchase", amount: 99_000 },
+        // Outside the range.
+        { ...base, date: "2026-06-01", category: "rent", amount: 20_000 },
+      ]);
+    });
+  });
+
+  it("gross profit is net sales less product cost; net profit also takes off order costs and store expenses", async () => {
+    const o = await getAnalyticsOverview(web, ctxA, MAY);
+    expect(o.breakdown.netSales.value).toBe(150_000);
+    expect(o.profit).toMatchObject({ productCost: 60_000, orderCosts: 5_000, storeExpenses: 20_000, missingCostLines: 1 });
+    expect(o.profit.grossProfit.value).toBe(90_000);
+    expect(o.profit.netProfit?.value).toBe(65_000);
+
+    const r = await getAnalyticsReport(web, ctxA, { ...MAY, id: "sales_over_time" });
+    const card = (key: string) => r.summary?.find((x) => x.key === key)?.value;
+    expect(card("gross_profit")).toBe(90_000);
+    expect(card("net_profit")).toBe(65_000);
+    expect(card("orders")).toBe(2);
+    expect(card("product_cost")).toBe(60_000);
+    expect(r.note).toMatch(/1 order line has no cost price/);
+  });
+
+  it("the channel filter splits sales and profit; store expenses are left out of a single channel", async () => {
+    const on = await getAnalyticsOverview(web, ctxA, { ...MAY, channel: "online" });
+    expect(on.kpis.orders.value).toBe(1);
+    expect(on.breakdown.netSales.value).toBe(100_000);
+    expect(on.profit.grossProfit.value).toBe(40_000);
+    expect(on.profit.storeExpenses).toBeNull();
+    expect(on.profit.netProfit?.value).toBe(35_000);
+
+    const off = await getAnalyticsOverview(web, ctxA, { ...MAY, channel: "offline" });
+    expect(off.kpis.orders.value).toBe(1);
+    expect(off.breakdown.netSales.value).toBe(50_000);
+    expect(off.byChannel).toEqual([{ channel: "POS / Offline", total: 50_000, orders: 1 }]);
+
+    const rep = await getAnalyticsReport(web, ctxA, { ...MAY, id: "sales_by_channel" });
+    expect(rep.rows).toEqual([
+      { channel: "Online", orders: 1, total: 100_000 },
+      { channel: "POS / Offline", orders: 1, total: 50_000 },
+    ]);
+  });
+
+  it("staff without finance access see gross profit but not net profit", async () => {
+    const analyst = { ...ctxA, permissions: ["analytics.read"] } as TenantContext;
+    const o = await getAnalyticsOverview(web, analyst, MAY);
+    expect(o.profit.grossProfit.value).toBe(90_000);
+    expect(o.profit.netProfit).toBeNull();
+    expect(o.profit.storeExpenses).toBeNull();
+    const r = await getAnalyticsReport(web, analyst, { ...MAY, id: "sales_over_time" });
+    expect(r.summary?.some((x) => x.key === "net_profit")).toBe(false);
   });
 });

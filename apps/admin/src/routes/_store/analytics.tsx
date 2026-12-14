@@ -132,7 +132,7 @@ function AnalyticsPage() {
   const pctText = (v: number) => `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
   const series = data?.series ?? [];
   const prev = data?.previousSeries ?? null;
-  const reportSearch = { from: range.from, to: range.to, ...(range.currency ? { currency: range.currency } : {}) };
+  const reportSearch = { from: range.from, to: range.to, ...(range.currency ? { currency: range.currency } : {}), ...(range.channel ? { channel: range.channel } : {}) };
 
   return (
     <PageContainer>
@@ -157,7 +157,7 @@ function AnalyticsPage() {
         <PageSkeleton />
       ) : (
         <div className={`flex flex-col gap-4 ${query.isFetching ? "opacity-70 transition-opacity" : ""}`}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <Kpi label="Total sales" value={money(data.kpis.totalSales.value)} metric={data.kpis.totalSales} spark={<KpiSparkline values={series.map((p) => p.total)} previous={prev?.map((p) => p.total) ?? null} />} />
             <Kpi label="Orders" value={data.kpis.orders.value.toLocaleString()} metric={data.kpis.orders} spark={<KpiSparkline values={series.map((p) => p.orders)} previous={prev?.map((p) => p.orders) ?? null} />} />
             <Kpi label="Sessions" value={data.kpis.sessions.value.toLocaleString()} metric={data.kpis.sessions} spark={<KpiSparkline values={series.map((p) => p.sessions)} previous={prev?.map((p) => p.sessions) ?? null} />} />
@@ -166,7 +166,15 @@ function AnalyticsPage() {
             <Kpi label="Returning customer rate" value={pctText(data.kpis.returningCustomerRate.value)} metric={data.kpis.returningCustomerRate} />
             <Kpi label="Orders fulfilled" value={data.kpis.ordersFulfilled.value.toLocaleString()} metric={data.kpis.ordersFulfilled} />
             <Kpi label="Net sales" value={money(data.kpis.netSales.value)} metric={data.kpis.netSales} />
+            {/* Owner, 2026-12-14: profit sits beside sales. Cost prices are tax-inclusive, so this is profit before tax is split out. */}
+            <Kpi label="Gross profit" value={money(data.profit.grossProfit.value)} metric={data.profit.grossProfit} />
+            {data.profit.netProfit ? <Kpi label="Net profit" value={money(data.profit.netProfit.value)} metric={data.profit.netProfit} /> : null}
           </div>
+          <p className="-mt-2 text-xs text-muted-foreground">
+            Gross profit is net sales less product cost (cost prices include tax).
+            {data.profit.netProfit ? " Net profit also takes off order costs and store expenses in these dates." : ""}
+            {data.profit.missingCostLines > 0 ? ` ${data.profit.missingCostLines.toLocaleString()} order ${data.profit.missingCostLines === 1 ? "line has" : "lines have"} no cost price, so profit reads high.` : ""}
+          </p>
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
             <ChartCard className="xl:col-span-2" title="Total sales over time" total={money(data.kpis.totalSales.value)} metric={data.kpis.totalSales}>

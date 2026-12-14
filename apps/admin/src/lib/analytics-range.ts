@@ -9,7 +9,16 @@ export interface AnalyticsSearch {
   to?: string | undefined;
   compare?: ComparisonMode | undefined;
   currency?: string | undefined;
+  /** Sales channel filter; absent means every channel. */
+  channel?: AnalyticsChannel | undefined;
 }
+
+export type AnalyticsChannel = "online" | "offline";
+export const CHANNEL_OPTIONS: ReadonlyArray<{ value: AnalyticsChannel | "all"; label: string }> = [
+  { value: "all", label: "All channels" },
+  { value: "online", label: "Online" },
+  { value: "offline", label: "POS / Offline" },
+];
 
 const ISO = "yyyy-MM-dd";
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -19,11 +28,13 @@ export function validateAnalyticsSearch(raw: Record<string, unknown>): Analytics
   const day = (v: unknown) => (typeof v === "string" && DAY.test(v) ? v : undefined);
   const compare = raw["compare"];
   const currency = raw["currency"];
+  const channel = raw["channel"];
   return {
     from: day(raw["from"]),
     to: day(raw["to"]),
     compare: typeof compare === "string" && (MODES as readonly string[]).includes(compare) ? (compare as ComparisonMode) : undefined,
     currency: typeof currency === "string" && /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : undefined,
+    channel: channel === "online" || channel === "offline" ? channel : undefined,
   };
 }
 
@@ -34,6 +45,7 @@ export interface ResolvedRange {
   compareFrom?: string;
   compareTo?: string;
   currency?: string;
+  channel?: AnalyticsChannel;
 }
 
 /** Fills the defaults (last 30 days, compared with the previous period) and works out the comparison dates. */
@@ -49,6 +61,7 @@ export function resolveRange(search: AnalyticsSearch): ResolvedRange {
     compare,
     ...(cmp ? { compareFrom: format(cmp.from, ISO), compareTo: format(cmp.to, ISO) } : {}),
     ...(search.currency ? { currency: search.currency } : {}),
+    ...(search.channel ? { channel: search.channel } : {}),
   };
 }
 
@@ -59,6 +72,7 @@ export function rangeInput(r: ResolvedRange) {
     to: r.to,
     ...(r.compareFrom && r.compareTo ? { compareFrom: r.compareFrom, compareTo: r.compareTo } : {}),
     ...(r.currency ? { currency: r.currency } : {}),
+    ...(r.channel ? { channel: r.channel } : {}),
   };
 }
 
