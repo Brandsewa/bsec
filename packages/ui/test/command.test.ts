@@ -50,6 +50,11 @@ describe("keyIntent", () => {
     expect(keyIntent({ key: "k", ctrlKey: true }, page, commands, off).type).toBe("toggle-palette");
   });
 
+  it("ignores a keydown without a key, as Chrome sends when an autofill suggestion is picked (BSEC-ADMIN-5)", () => {
+    expect(keyIntent({}, page, commands, state).type).toBe("none");
+    expect(keyIntent({ key: undefined, ctrlKey: true }, page, commands, { ...state, prefix: "g" }).type).toBe("none");
+  });
+
   it("never claims Ctrl+B, which toggles the sidebar", () => {
     expect(keyIntent({ key: "b", ctrlKey: true }, page, commands, state).type).toBe("none");
   });

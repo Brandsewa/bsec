@@ -8,6 +8,7 @@ Price lists, companies, purchase order to sales order, part payments, claims, cr
 
 ## In flight
 
+- Claude · `claude/project-thread-voiqck` · Coolify deploy retry when no connection was made, admin shortcut TypeError (BSEC-ADMIN-5) · 2026-12-14
 - Claude · `feat/agent-readiness` · agent readiness: audit script, real 404s, Google product feed, AI signals (docs/AGENT-READINESS-PLAN.md) · 2026-12-12
 - Claude · `feat/simple-trial-billing` · simple trial then plan, 7-day grace then pause, store address at signup, three-plan page (supersedes the intro offer) · 2026-12-12
 - Claude · `feat/page-builder-fixes` · page builder: Image Carousel widget, heading formatting, multi card typography, image fields, trust strip alignment, save/publish loading, preview tab reuse · 2026-12-11
