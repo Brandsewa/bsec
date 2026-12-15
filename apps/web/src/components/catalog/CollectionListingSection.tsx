@@ -115,23 +115,23 @@ export function CollectionListingSection({
       </div>
     );
 
-  // "Load more" raises `limit` up to 100 products; past that the numbered pages take over.
+  // "Load more" raises `limit` up to 100 products. The numbered links are always rendered when there is more than one page: they are
+  // the only way a crawler (which does not press buttons) reaches products past the first page (docs/SEO-PLATFORM-GAPS-PLAN.md G1).
+  // The default page size is left out of the link, so page 2 is `?page=2`.
   const more = (
     <>
       <LoadMore shown={shown} total={products.total} step={step} limit={limit} page={page} />
-      {limit >= 100 || page > 1 ? (
-        <Pagination
-          currentPage={page}
-          totalPages={totalPages}
-          baseUrl={basePath ?? `/collections/${collection.slug}`}
-          searchParams={{
-            sort: rawSort !== "created_desc" ? rawSort : undefined,
-            inStockOnly: inStockOnly ? "true" : undefined,
-            limit: limit !== 24 ? limit : undefined,
-            ...filters,
-          }}
-        />
-      ) : null}
+      <Pagination
+        currentPage={page}
+        totalPages={totalPages}
+        baseUrl={basePath ?? `/collections/${collection.slug}`}
+        searchParams={{
+          sort: rawSort !== "created_desc" ? rawSort : undefined,
+          inStockOnly: inStockOnly ? "true" : undefined,
+          limit: limit !== step ? limit : undefined,
+          ...filters,
+        }}
+      />
     </>
   );
 

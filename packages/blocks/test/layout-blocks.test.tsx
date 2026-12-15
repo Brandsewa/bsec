@@ -333,3 +333,29 @@ describe("per-device layout (margin, padding, sizing) on the BCOM widgets", () =
     if (slider.success) expect(slider.data.blocks[0]?.props).toMatchObject({ box: {} });
   });
 });
+
+describe("page speed attributes (docs/SEO-PLATFORM-GAPS-PLAN.md G5)", () => {
+  const slide = (id: string) => ({ id, type: "HeroSlider" as const, version: 1, props: { slides: [{ backgroundMediaId: id, title: id }] } });
+
+  it("gives high fetch priority to the first slider on the page only; a slider further down stays lazy", () => {
+    const html = renderMarkup(<>{renderTree([slide("m1"), slide("m2")], { mediaUrl: (id) => `https://img.test/${id}.jpg` })}</>);
+    const imgs = html.match(/<img[^>]*>/g) ?? [];
+    expect(imgs.filter((t) => /fetchpriority="high"/i.test(t))).toHaveLength(1);
+    expect(imgs.find((t) => t.includes("m1.jpg"))).toMatch(/fetchpriority="high"/i);
+    expect(imgs.find((t) => t.includes("m2.jpg"))).toContain("loading=\"lazy\"");
+  });
+
+  it("writes the stored width and height on collection card pictures, so the browser reserves the space", () => {
+    const blocks = [{ id: "cg", type: "CollectionGrid" as const, version: 1, props: { collectionSlugs: ["teas"], showAll: false } }];
+    const html = renderMarkup(
+      <>
+        {renderTree(blocks, {
+          data: { cg: { kind: "collections", collections: [{ title: "Teas", slug: "teas", imageMediaId: "m9" }] } } as never,
+          mediaDetails: (id) => (id === "m9" ? { url: "https://img.test/m9.jpg", width: 1200, height: 800 } : null),
+        })}
+      </>,
+    );
+    expect(html).toContain('width="1200"');
+    expect(html).toContain('height="800"');
+  });
+});

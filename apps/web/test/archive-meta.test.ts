@@ -19,8 +19,15 @@ describe("archiveCopy", () => {
 
   it("the categories page ignores the shared page SEO and collection wording", () => {
     const fb = { title: "Shop by category", description: "Browse every product category in the store." };
-    expect(archiveCopy({ seo: { title: "Collections of tea" }, blocks: grid("Collections", "Browse everything we sell."), fallback: fb, shared: true })).toEqual({ title: "Shop by category", description: "Browse everything we sell." });
+    expect(archiveCopy({ seo: { title: "Collections of tea" }, blocks: grid("Collections", "Browse everything we sell."), fallback: fb, shared: true })).toEqual({ title: "Shop by category", description: "Browse every product category in the store." });
     expect(archiveCopy({ seo: null, blocks: grid("Our categories", "Find your tea"), fallback: fb, shared: true })).toEqual({ title: "Our categories", description: "Find your tea" });
+  });
+});
+
+describe("stock theme subtitle", () => {
+  it("is not used as the meta description, so the two index pages do not share one", () => {
+    expect(archiveCopy({ seo: null, blocks: grid("Shop by collection", "Browse everything we sell"), fallback: FALLBACK }).description).toBe(FALLBACK.description);
+    expect(archiveCopy({ seo: null, blocks: grid("Shop teas", "Loose leaf from Darjeeling"), fallback: FALLBACK }).description).toBe("Loose leaf from Darjeeling");
   });
 });
 

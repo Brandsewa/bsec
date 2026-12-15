@@ -13,6 +13,31 @@ const known: KnownTargets = {
 };
 const kind = (link: string) => classifyLink(link, known)?.kind ?? null;
 
+import { suggestTarget } from "../src/admin/link-rules.ts";
+
+describe("suggestTarget (old WordPress-style addresses)", () => {
+  const k: KnownTargets = { ...known, pages: new Set(["/pages/private-label-tea", "/pages/services/wholesale"]), blogPosts: new Set(["what-is-private-label-tea"]) };
+  it("maps the last word to the store's own page, post, product, collection or category", () => {
+    expect(suggestTarget("/private-label-tea", k)).toBe("/pages/private-label-tea");
+    expect(suggestTarget("/what-is-private-label-tea", k)).toBe("/blog/what-is-private-label-tea");
+    expect(suggestTarget("/shop/green-tea", k)).toBe("/products/green-tea");
+    expect(suggestTarget("/old/wholesale", k)).toBe("/pages/services/wholesale");
+    expect(suggestTarget("/ingredient/cinnamon", k)).toBeNull();
+  });
+  it("classifyLink returns the redirect source and the suggestion for a broken link", () => {
+    const r = classifyLink("/private-label-tea/?utm=x", { ...k });
+    expect(r).toMatchObject({ kind: "broken", from: "/private-label-tea", suggestion: "/pages/private-label-tea" });
+    expect(r?.hint).toContain("/pages/private-label-tea");
+    expect(classifyLink("/ingredient/cinnamon/", k)).toMatchObject({ from: "/ingredient/cinnamon" });
+  });
+});
+
+describe("collectLinks reads links inside rich text", () => {
+  it("finds an anchor in an HTML string stored under any key", () => {
+    expect(collectLinks({ blocks: [{ type: "RichText", props: { html: "<p>See <a href=\"/ingredient/cinnamon/\">cinnamon</a> and <a href=\"https://example.org\">x</a></p>" } }] })).toEqual(["/ingredient/cinnamon/", "https://example.org"]);
+  });
+});
+
 describe("classifyLink", () => {
   it("accepts pages the store really has, with a query, fragment, trailing slash or capital letters", () => {
     for (const l of ["/", "/products/green-tea", "/Products/Green-Tea/?x=1#top", "/collections/teas", "/categories/herbal", "/pages/about", "/pages/services/wholesale", "/blog/how-to-brew", "/products/all", "/collections/all", "/categories/all", "/policies", "/policies/refund", "/cart", "/search?q=tea", "/old-tea"]) {

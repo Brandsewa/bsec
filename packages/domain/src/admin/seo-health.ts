@@ -6,6 +6,7 @@ import { assertPermission, type TenantContext } from "../context.ts";
 import { LISTED_PRODUCT_STATUSES } from "../storefront/product-status.ts";
 import { DEFAULT_AI_CRAWLERS, getScopedCatalogForSitemap, getStorefrontBrandAssets, getStorefrontSitemapUrls } from "../storefront/seo.ts";
 import { countBlocksWithoutAlt, countImagesWithoutAlt } from "./content-scan.ts";
+import { documentHasH1, emailsIn, metaProblems, type MetaItem, type MetaProblems } from "./seo-meta-rules.ts";
 
 type Check = SeoHealthView["checks"][number];
 
@@ -33,6 +34,12 @@ export function buildSeoHealthChecks(f: {
   hasFavicon: boolean;
   hasContact: boolean;
   hasShippingRates: boolean;
+  /** Length and duplicate findings in the SEO titles and descriptions the merchant typed (seo-meta-rules.ts). */
+  meta?: MetaProblems;
+  /** Published pages with no H1 block: the storefront adds a hidden one, which search engines accept but shoppers never see. */
+  pagesWithoutH1?: number;
+  /** Distinct email addresses found in the store's pages and settings; more than one often means an old address was left behind. */
+  emails?: string[];
 }): Check[] {
   const checks: Check[] = [];
   const visible = f.storeLive && f.indexingEnabled;
@@ -71,6 +78,25 @@ export function buildSeoHealthChecks(f: {
   checks.push({ id: "share-image", label: "Share image", status: f.hasShareImage ? "ok" : "warn", detail: f.hasShareImage ? "Shared links show a picture of your store." : "No picture is shown when your store is shared. Add a logo or social image in Branding.", fixHref: "/settings/branding" });
   checks.push({ id: "favicon", label: "Favicon", status: f.hasFavicon ? "ok" : "warn", detail: f.hasFavicon ? "Your browser-tab icon is set." : "No favicon: browsers and search results show a blank icon.", fixHref: "/settings/branding" });
   checks.push({ id: "contact", label: "Contact details", status: f.hasContact ? "ok" : "warn", detail: f.hasContact ? "Your support email or phone is shared with search engines." : "Add a support email or phone so search engines can show how to reach you.", fixHref: "/settings/store-details" });
+  if (f.meta) {
+    const titles = f.meta.titlesTooLong + f.meta.titlesTooShort;
+    count("meta-title-length", "Page titles fit search results", titles, 0, "The search titles you wrote are between 30 and 60 characters.", `${plural(f.meta.titlesTooLong, "title")} over 60 characters (cut off in search results) and ${plural(f.meta.titlesTooShort, "title")} under 30 characters. Edit the page's search title.`);
+    const lengths = f.meta.descriptionsTooShort + f.meta.descriptionsTooLong;
+    count("meta-description-length", "Page descriptions fit search results", lengths, 0, "The search descriptions you wrote are between 70 and 160 characters.", `${plural(f.meta.descriptionsTooShort, "description")} under 70 characters and ${plural(f.meta.descriptionsTooLong, "description")} over 160. Edit the page's search description.`);
+    count("meta-description-duplicate", "Each page has its own description", f.meta.duplicateDescriptions, 0, "No two pages share a search description.", `${plural(f.meta.duplicateDescriptions, "page")} share a search description with another page. Search engines then pick the page for you.`);
+  }
+  if (f.pagesWithoutH1 !== undefined) {
+    count("page-h1", "Pages have a visible main heading", f.pagesWithoutH1, 0, "Every published page has a main heading (H1).", `${plural(f.pagesWithoutH1, "page")} with no main heading (H1) in the layout. The store adds a hidden one, but shoppers and search engines do better with a visible headline. Add a Heading block set to H1.`, "/pages");
+  }
+  if (f.emails) {
+    checks.push({
+      id: "contact-consistency",
+      label: "One contact email everywhere",
+      status: f.emails.length > 1 ? "warn" : "ok",
+      detail: f.emails.length > 1 ? `${f.emails.length} different email addresses appear on your pages and settings: ${f.emails.join(", ")}. If one is old, replace it, so shoppers, search engines and AI assistants see the same contact.` : "Your pages and settings use a single contact email.",
+      ...(f.emails.length > 1 ? { count: f.emails.length, fixHref: "/settings/store-details" } : {}),
+    });
+  }
   checks.push({ id: "shipping", label: "Shipping rates published", status: f.hasShippingRates ? "ok" : "warn", detail: f.hasShippingRates ? "Your shipping rates appear in product listings." : "No shipping rates configured, so Google cannot show delivery costs.", fixHref: "/settings/shipping" });
   return checks;
 }
@@ -119,11 +145,29 @@ export async function getSeoHealth(rt: Runtime, ctx: TenantContext): Promise<Seo
       .where(eq(schema.blogPosts.tenantId, t))
       .limit(2000);
     const pageVersions = await tx
-      .select({ document: schema.pageVersions.document })
+      .select({ document: schema.pageVersions.document, type: schema.pages.type, slug: schema.pages.slug, seo: schema.pages.seo })
       .from(schema.pages)
       .innerJoin(schema.pageVersions, and(eq(schema.pageVersions.tenantId, schema.pages.tenantId), eq(schema.pageVersions.id, schema.pages.publishedVersionId)))
       .where(and(eq(schema.pages.tenantId, t), eq(schema.pages.status, "published")))
       .limit(2000);
+    // What the merchant typed in the SEO title and description fields, for the length and duplicate checks (docs/SEO-PLATFORM-GAPS-PLAN.md G3).
+    const seoOf = (v: unknown): { title?: string; description?: string } => (v && typeof v === "object" && !Array.isArray(v) ? (v as { title?: string; description?: string }) : {});
+    const [prodSeo, colSeo, catSeo] = await Promise.all([
+      tx.select({ slug: schema.products.slug, seo: schema.products.seo }).from(schema.products).where(listed).limit(5000),
+      tx.select({ slug: schema.collections.slug, seo: schema.collections.seo }).from(schema.collections).where(and(eq(schema.collections.tenantId, t), eq(schema.collections.published, true))).limit(2000),
+      tx.select({ slug: schema.categories.slug, seo: schema.categories.seo }).from(schema.categories).where(eq(schema.categories.tenantId, t)).limit(2000),
+    ]);
+    const metaItems: MetaItem[] = [
+      ...prodSeo.map((r) => ({ path: `/products/${r.slug}`, ...seoOf(r.seo) })),
+      ...colSeo.map((r) => ({ path: `/collections/${r.slug}`, ...seoOf(r.seo) })),
+      ...catSeo.map((r) => ({ path: `/categories/${r.slug}`, ...seoOf(r.seo) })),
+      ...pageVersions.map((r) => ({ path: `/pages/${r.slug}`, ...seoOf(r.seo) })),
+      ...posts.map((r) => ({ path: `/blog/${r.slug}`, ...seoOf(r.seo) })),
+    ];
+    const meta = metaProblems(metaItems);
+    const contentPages = pageVersions.filter((v) => ["home", "landing", "custom"].includes(v.type));
+    const pagesWithoutH1 = contentPages.filter((v) => !documentHasH1(v.document)).length;
+    const emails = [...new Set([...emailsIn(store?.email ?? ""), ...pageVersions.flatMap((v) => emailsIn(JSON.stringify(v.document) ?? ""))])];
     const contentImagesWithoutAlt = posts.reduce((n, p) => n + countImagesWithoutAlt(p.html ?? ""), 0) + pageVersions.reduce((n, v) => n + countBlocksWithoutAlt(v.document), 0);
 
     const { eligibleCollections, categoryRows } = await getScopedCatalogForSitemap(tx, t);
@@ -143,7 +187,7 @@ export async function getSeoHealth(rt: Runtime, ctx: TenantContext): Promise<Seo
       .from(schema.domains)
       .where(and(eq(schema.domains.tenantId, t), inArray(schema.domains.status, ["active", "degraded"])));
     const host = (hosts.find((d) => d.isPrimary) ?? hosts[0])?.hostname ?? null;
-    return { status, seo, store, counts, alt, cats, cols, policies, rates, contentImagesWithoutAlt, keptOut, host };
+    return { meta, pagesWithoutH1, emails, status, seo, store, counts, alt, cats, cols, policies, rates, contentImagesWithoutAlt, keptOut, host };
   });
 
   const crawlers = { ...DEFAULT_AI_CRAWLERS, ...((base.seo?.aiCrawlers as Record<string, "allow" | "block"> | null | undefined) ?? {}) };
@@ -173,6 +217,9 @@ export async function getSeoHealth(rt: Runtime, ctx: TenantContext): Promise<Seo
       hasFavicon: assets.faviconUrl != null,
       hasContact: Boolean(base.store?.email || base.store?.phone),
       hasShippingRates: (base.rates?.n ?? 0) > 0,
+      meta: base.meta,
+      pagesWithoutH1: base.pagesWithoutH1,
+      emails: base.emails,
     }),
   };
 }

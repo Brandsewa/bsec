@@ -113,7 +113,7 @@ beforeAll(async () => {
   outOfStockNormalVariantId = pOutOfStock.variants[0]!.id;
   // 0 stock: no inventory level or 0 onHand
 
-  // 3. Preorder product 1 (ships 2026-12-01)
+  // 3. Preorder product 1 (ships 2030-12-01)
   const pPreorder1 = await createProduct(rtWeb, ctxA, {
     title: "Artisan Ceramic Bowl (Pre-order)",
     status: "active", primaryCategoryId: await primaryCategory(rtWeb, ctxA),
@@ -123,14 +123,14 @@ beforeAll(async () => {
         title: "Blue Glaze",
         price: 120000,
         preorderEnabled: true,
-        preorderShipsOn: "2026-12-01",
+        preorderShipsOn: "2030-12-01",
         preorderMessage: "Crafted in small batches",
       },
     ],
   });
   preorderVariant1Id = pPreorder1.variants[0]!.id;
 
-  // 4. Preorder product 2 (ships 2026-12-15)
+  // 4. Preorder product 2 (ships 2030-12-15)
   const pPreorder2 = await createProduct(rtWeb, ctxA, {
     title: "Handmade Teapot (Pre-order)",
     status: "active", primaryCategoryId: await primaryCategory(rtWeb, ctxA),
@@ -140,7 +140,7 @@ beforeAll(async () => {
         title: "Clay",
         price: 250000,
         preorderEnabled: true,
-        preorderShipsOn: "2026-12-15",
+        preorderShipsOn: "2030-12-15",
         preorderMessage: "Fired in wood kiln",
       },
     ],
@@ -157,7 +157,7 @@ beforeAll(async () => {
         title: "Default",
         price: 100000,
         preorderEnabled: true,
-        preorderShipsOn: "2026-12-01",
+        preorderShipsOn: "2030-12-01",
       },
     ],
   });
@@ -188,14 +188,14 @@ describe("Pre-orders: Simple Dispatch Model", () => {
     const [order] = await withTenant(rtWeb._db.db, ctxA.tenantId, async (tx) =>
       tx.select().from(schema.orders).where(eq(schema.orders.id, placed.orderId)),
     );
-    expect(order!.shipsOn).toBe("2026-12-01");
+    expect(order!.shipsOn).toBe("2030-12-01");
     expect(order!.preorderReleasedAt).toBeNull();
 
     const items = await withTenant(rtWeb._db.db, ctxA.tenantId, async (tx) =>
       tx.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, placed.orderId)),
     );
     expect(items.length).toBe(1);
-    expect(items[0]!.shipsOn).toBe("2026-12-01");
+    expect(items[0]!.shipsOn).toBe("2030-12-01");
   });
 
   it("handles mixed cart: order ships on latest date and reserves only normal stock", async () => {
@@ -213,7 +213,7 @@ describe("Pre-orders: Simple Dispatch Model", () => {
     );
     const initialOnHand = levelBefore!.onHand;
 
-    // Mixed cart: 1 Normal Mug + 1 Preorder Bowl (2026-12-01) + 1 Preorder Teapot (2026-12-15)
+    // Mixed cart: 1 Normal Mug + 1 Preorder Bowl (2030-12-01) + 1 Preorder Teapot (2030-12-15)
     const cart = await getOrCreateCart(rtWeb, ctxA, "cart_tok_mixed_1");
     await addToCart(rtWeb, ctxA, { token: cart.token, variantId: normalVariantId, quantity: 1 });
     await addToCart(rtWeb, ctxA, { token: cart.token, variantId: preorderVariant1Id, quantity: 1 });
@@ -221,11 +221,11 @@ describe("Pre-orders: Simple Dispatch Model", () => {
 
     const placed = await placeOrder(rtWeb, ctxA, buyer(cart.token));
 
-    // Order ships_on must be the latest date: 2026-12-15
+    // Order ships_on must be the latest date: 2030-12-15
     const [order] = await withTenant(rtWeb._db.db, ctxA.tenantId, async (tx) =>
       tx.select().from(schema.orders).where(eq(schema.orders.id, placed.orderId)),
     );
-    expect(order!.shipsOn).toBe("2026-12-15");
+    expect(order!.shipsOn).toBe("2030-12-15");
 
     // Line items snapshots
     const items = await withTenant(rtWeb._db.db, ctxA.tenantId, async (tx) =>
@@ -238,8 +238,8 @@ describe("Pre-orders: Simple Dispatch Model", () => {
     const p2Item = items.find((i) => i.variantId === preorderVariant2Id)!;
 
     expect(normalItem.shipsOn).toBeNull();
-    expect(p1Item.shipsOn).toBe("2026-12-01");
-    expect(p2Item.shipsOn).toBe("2026-12-15");
+    expect(p1Item.shipsOn).toBe("2030-12-01");
+    expect(p2Item.shipsOn).toBe("2030-12-15");
 
     // Check inventory reservation: normal variant was reserved (held)
     const [levelAfter] = await withTenant(rtWeb._db.db, ctxA.tenantId, async (tx) =>
@@ -336,7 +336,7 @@ describe("Pre-orders: Simple Dispatch Model", () => {
     await addToCart(rtWeb, ctxA, { token: cart.token, variantId: preorderVariant1Id, quantity: 1 });
     const placed = await placeOrder(rtWeb, ctxA, buyer(cart.token));
 
-    const newDate = "2026-12-25";
+    const newDate = "2030-12-25";
     const changeRes = await changePreorderShipDate(rtWeb, ctxA, {
       orderIds: [placed.orderId],
       shipsOn: newDate,

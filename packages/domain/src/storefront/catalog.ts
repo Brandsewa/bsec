@@ -184,6 +184,8 @@ export interface StorefrontProductDetail {
   shortDescription: string | null;
   brandId: string | null;
   brand: StorefrontBrand | null;
+  /** The product's main category (the one marked primary, else the first by position), for the breadcrumb. */
+  category?: { name: string; slug: string } | null;
   productType: string | null;
   tags: string[];
   seo: unknown;
@@ -397,7 +399,14 @@ export async function getStorefrontProduct(
     const p = first.product;
     const brandRow = first.brand;
 
-    const [mediaRows, optionRows, variantRows] = await Promise.all([
+    const [categoryRows, mediaRows, optionRows, variantRows] = await Promise.all([
+      tx
+        .select({ name: schema.categories.name, slug: schema.categories.slug })
+        .from(schema.productCategories)
+        .innerJoin(schema.categories, and(eq(schema.categories.tenantId, schema.productCategories.tenantId), eq(schema.categories.id, schema.productCategories.categoryId)))
+        .where(and(eq(schema.productCategories.tenantId, ctx.tenantId), eq(schema.productCategories.productId, p.id)))
+        .orderBy(desc(schema.productCategories.isPrimary), schema.productCategories.position)
+        .limit(1),
       tx
         .select()
         .from(schema.productMedia)
@@ -529,6 +538,7 @@ export async function getStorefrontProduct(
       descriptionJson: p.descriptionJson,
       shortDescription: p.shortDescription,
       brandId: p.brandId,
+      category: categoryRows[0] ?? null,
       brand: brandRow
         ? {
             id: brandRow.id,

@@ -35,6 +35,9 @@ export function formatInrPrice(minor: number, currency = "INR", locale?: string)
  * One product in a listing. The same markup serves grid and list: the listing container's `data-view` switches the layout in
  * CSS (`.bs-pcard` rules in globals.css), so toggling never re-renders the cards.
  */
+/** The stored size of a picture, so the browser reserves its space before it loads (the card CSS still sets the drawn size). */
+const sizeAttrs = (img: { width?: number | null | undefined; height?: number | null | undefined } | null | undefined) => (img?.width && img.height ? { width: img.width, height: img.height } : null);
+
 export function ProductCard({
   product,
   imageRatio = "square",
@@ -74,10 +77,10 @@ export function ProductCard({
       <div className="bs-pcard-media bg-muted" style={{ aspectRatio: imageRatio === "portrait" ? "4 / 5" : "1 / 1" }}>
         <Link href={`/products/${product.slug}`} className="block h-full w-full" aria-label={product.title}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={imageUrl ?? PLACEHOLDER_IMAGE_URL} alt={imageUrl ? imageAlt : ""} loading={priority ? "eager" : "lazy"} className="bs-pcard-img" />
+          <img src={imageUrl ?? PLACEHOLDER_IMAGE_URL} alt={imageUrl ? imageAlt : ""} {...(imageUrl ? sizeAttrs(product.primaryImage) : null)} loading={priority ? "eager" : "lazy"} className="bs-pcard-img" />
           {secondUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={secondUrl} alt={`${product.title}, alternate view`} loading="lazy" aria-hidden className="bs-pcard-img bs-pcard-img2" />
+            <img src={secondUrl} alt={`${product.title}, alternate view`} {...sizeAttrs(product.secondaryImage)} loading="lazy" aria-hidden className="bs-pcard-img bs-pcard-img2" />
           ) : null}
         </Link>
 

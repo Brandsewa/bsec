@@ -134,6 +134,8 @@ describe("Storefront Catalog & Search Services", () => {
                       ],
                     }),
                   }),
+                  // The product's main category (join of product_categories and categories)
+                  innerJoin: () => ({ where: () => ({ orderBy: () => ({ limit: () => [{ name: "Audio", slug: "audio" }] }) }) }),
                   // Otherwise subsequent queries for media, options, variants, inventory
                   where: () => {
                     const rows = [
@@ -167,6 +169,7 @@ describe("Storefront Catalog & Search Services", () => {
       expect(product).not.toBeNull();
       expect(product?.slug).toBe("wireless-headphones");
       expect(product?.title).toBe("Wireless Headphones");
+      expect(product?.category).toEqual({ name: "Audio", slug: "audio" });
     });
   });
 

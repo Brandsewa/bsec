@@ -309,6 +309,8 @@ export function generateOrganizationJsonLd(opts: {
   legalName?: string | null;
   email?: string | null;
   telephone?: string | null;
+  /** The store address from Settings > Store details; published as a PostalAddress only when it has a street, city or postal code. */
+  address?: { countryCode?: string | undefined; line1?: string | undefined; line2?: string | undefined; city?: string | undefined; state?: string | undefined; pincode?: string | undefined } | null | undefined;
 }): OrganizationJsonLd {
   const result: OrganizationJsonLd = {
     "@context": "https://schema.org",
@@ -332,6 +334,19 @@ export function generateOrganizationJsonLd(opts: {
       contactType: "customer service",
       ...(opts.email ? { email: opts.email } : {}),
       ...(opts.telephone ? { telephone: opts.telephone } : {}),
+    };
+  }
+
+  const a = opts.address;
+  const street = [a?.line1, a?.line2].map((v) => v?.trim()).filter(Boolean).join(", ");
+  if (a && (street || a.city?.trim() || a.pincode?.trim())) {
+    result.address = {
+      "@type": "PostalAddress",
+      ...(street ? { streetAddress: street } : {}),
+      ...(a.city?.trim() ? { addressLocality: a.city.trim() } : {}),
+      ...(a.state?.trim() ? { addressRegion: a.state.trim() } : {}),
+      ...(a.pincode?.trim() ? { postalCode: a.pincode.trim() } : {}),
+      addressCountry: a.countryCode?.trim() || "IN",
     };
   }
 
@@ -1002,7 +1017,7 @@ export function buildCategorySeoMetadata(opts: {
   const storedDescription = typeof seoObj.description === "string" && seoObj.description.trim().length > 0 ? decodeEntities(seoObj.description.trim()) : null;
 
   const title = storedTitle ?? formatTitle(opts.seoSettings?.titleTemplate, opts.category.name, storeName);
-  const description = storedDescription ?? deriveMetaDescription([opts.category.description], `Browse ${opts.category.name} at ${storeName}. High-quality products and great deals.`);
+  const description = storedDescription ?? deriveMetaDescription([opts.category.description], `Browse ${opts.category.name} at ${storeName}. See every product with its price, pictures and delivery details.`);
 
   const isStoreBlocked = opts.noindex === true || opts.storeStatusMode === "coming_soon" || opts.storeStatusMode === "password" || opts.storeStatusMode === "maintenance" || opts.storeStatusMode === "suspended" || opts.seoSettings?.indexingEnabled === false;
 
@@ -1073,7 +1088,7 @@ export function buildCollectionSeoMetadata(opts: {
   const storedDescription = typeof seoObj.description === "string" && seoObj.description.trim().length > 0 ? decodeEntities(seoObj.description.trim()) : null;
 
   const title = storedTitle ?? formatTitle(opts.seoSettings?.titleTemplate, opts.collection.title, storeName);
-  const description = storedDescription ?? deriveMetaDescription([opts.collection.description], `Shop ${opts.collection.title} at ${storeName}. High-quality products and great deals.`);
+  const description = storedDescription ?? deriveMetaDescription([opts.collection.description], `Shop ${opts.collection.title} at ${storeName}. See every product with its price, pictures and delivery details.`);
 
   const isStoreBlocked = opts.noindex === true || opts.storeStatusMode === "coming_soon" || opts.storeStatusMode === "password" || opts.storeStatusMode === "maintenance" || opts.storeStatusMode === "suspended" || opts.seoSettings?.indexingEnabled === false;
 

@@ -1654,6 +1654,12 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
 /* Bullet and numbered items sit close together; an item's own paragraph carries no extra space. */
 .bsb-prose li + li { margin-top: 0.125rem; }
 .bsb-prose li > p { margin: 0; }
+/* Tables from the blog editor: plain, full width, long words wrap instead of widening the page (the table keeps its semantics). */
+.bsb-prose table { width: 100%; border-collapse: collapse; margin: 0 0 1.25rem; font-size: 0.95em; }
+.bsb-prose caption { caption-side: bottom; padding-top: 0.5rem; text-align: left; color: var(--m, #6b7280); font-size: 0.875em; }
+.bsb-prose th, .bsb-prose td { border: 1px solid var(--b, #e5e7eb); padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; overflow-wrap: break-word; }
+.bsb-prose th { background: color-mix(in srgb, var(--b, #e5e7eb) 35%, transparent); font-weight: 600; }
+.bsb-prose td > p, .bsb-prose th > p { margin: 0; }
 .bsb-prose li > ul, .bsb-prose li > ol { margin: 0.125rem 0 0; }
 .bsb-richtext li + li { margin-top: 0.125rem; }
 .bsb-richtext li > p { margin: 0; }

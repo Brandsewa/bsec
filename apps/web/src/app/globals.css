@@ -93,6 +93,8 @@ main:has(.store-skeleton, [aria-busy="true"]) { min-height: 100dvh; }
 .bs-pcard-media { position: relative; overflow: hidden; border-radius: 0.75rem; }
 .bs-pcard-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.4s ease, opacity 0.3s ease; }
 .bs-pcard-img2 { opacity: 0; }
+/* A listing page on a phone has a fixed Filter and Sort bar above the bottom navigation; keep the end of the page clear of it. */
+@media (max-width: 767px) { body:has(.bs-mobile-filterbar) { padding-bottom: 3.5rem; } }
 @media (hover: hover) { .bs-pcard:hover .bs-pcard-img2, .bs-pcard:focus-within .bs-pcard-img2 { opacity: 1; } .bs-pcard:hover .bs-pcard-img { transform: scale(1.03); } }
 .bs-pcard-body { display: flex; flex: 1; flex-direction: column; padding-top: 0.75rem; min-width: 0; }
 .bs-pcard-title { font-size: 0.9375rem; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

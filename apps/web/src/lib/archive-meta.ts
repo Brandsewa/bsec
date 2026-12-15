@@ -18,6 +18,12 @@ interface Node {
   [key: string]: unknown;
 }
 
+/**
+ * Subtitles the theme templates ship with. They are the same on every store and on both index pages, so as a meta description they make
+ * `/collections` and `/categories` duplicates of each other (docs/SEO-PLATFORM-GAPS-PLAN.md G12). They stay on the page; they are just not used as the description.
+ */
+const STOCK_SUBTITLE = /^browse everything we sell\.?$/i;
+
 /** The first grid block's title and subtitle in document order, searched through nested blocks. */
 export function firstGridCopy(blocks: unknown, depth = 0): { title?: string; subtitle?: string } | null {
   if (depth > 8 || !Array.isArray(blocks)) return null;
@@ -45,7 +51,8 @@ export function archiveCopy(opts: { seo: unknown; blocks: unknown; fallback: Arc
   const seo = !opts.shared && opts.seo && typeof opts.seo === "object" && !Array.isArray(opts.seo) ? (opts.seo as Record<string, unknown>) : {};
   const found = firstGridCopy(opts.blocks);
   const about = (s: string | undefined) => (opts.shared && s && /collection/i.test(s) ? undefined : s);
-  const grid = found ? { title: about(found.title), subtitle: about(found.subtitle) } : null;
+  const unstock = (s: string | undefined) => (s && STOCK_SUBTITLE.test(s.trim()) ? undefined : s);
+  const grid = found ? { title: about(found.title), subtitle: unstock(about(found.subtitle)) } : null;
   const pick = (stored: unknown, fromGrid: string | undefined, fallback: string): string => {
     const v = typeof stored === "string" && stored.trim() ? stored.trim() : fromGrid || fallback;
     return decodeEntities(v);

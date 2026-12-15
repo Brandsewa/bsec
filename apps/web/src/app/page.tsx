@@ -101,7 +101,7 @@ export default async function HomePage() {
   let marketCurrency = "INR";
   let marketLocale = "en-IN";
   let logoUrl: string | null = null;
-  let orgFacts: { legalName: string | null; email: string | null; telephone: string | null; sameAs: string[] } = { legalName: null, email: null, telephone: null, sameAs: [] };
+  let orgFacts: { legalName: string | null; email: string | null; telephone: string | null; sameAs: string[]; address?: { countryCode?: string | undefined; line1?: string | undefined; line2?: string | undefined; city?: string | undefined; state?: string | undefined; pincode?: string | undefined } | null } = { legalName: null, email: null, telephone: null, sameAs: [] };
   let isMarketing = false;
 
   try {
@@ -140,6 +140,7 @@ export default async function HomePage() {
         legalName: storeSettingsData?.legalName ?? null,
         email: storeSettingsData?.supportEmail ?? null,
         telephone: storeSettingsData?.supportPhone ?? null,
+        address: storeSettingsData?.address ?? null,
         sameAs: chrome.sameAs,
       };
 

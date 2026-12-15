@@ -3,6 +3,7 @@ import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import Placeholder from "@tiptap/extension-placeholder";
+import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import {
   Bold,
   Heading2,
@@ -16,6 +17,7 @@ import {
   Minus,
   Quote,
   Redo2,
+  Table as TableIcon,
   Underline as UnderlineIcon,
   Undo2,
 } from "lucide-react";
@@ -118,6 +120,9 @@ function Toolbar({ editor, onPickImage }: { editor: Editor; onPickImage: () => v
         <ToolButton label="Divider" onClick={() => editor.chain().focus().setHorizontalRule().run()}>
           <Minus className="size-4" aria-hidden />
         </ToolButton>
+        <ToolButton label="Insert table" active={editor.isActive("table")} onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>
+          <TableIcon className="size-4" aria-hidden />
+        </ToolButton>
         <ToolButton label="Insert image" onClick={onPickImage}>
           <ImageIcon className="size-4" aria-hidden />
         </ToolButton>
@@ -129,6 +134,23 @@ function Toolbar({ editor, onPickImage }: { editor: Editor; onPickImage: () => v
           <Redo2 className="size-4" aria-hidden />
         </ToolButton>
       </div>
+      {editor.isActive("table") && (
+        <div className="flex flex-wrap items-center gap-1 bg-muted/30 p-1.5" role="toolbar" aria-label="Table">
+          <span className="px-1 text-xs text-muted-foreground">Table</span>
+          {([
+            ["Add row below", () => editor.chain().focus().addRowAfter().run()],
+            ["Add column right", () => editor.chain().focus().addColumnAfter().run()],
+            ["Delete row", () => editor.chain().focus().deleteRow().run()],
+            ["Delete column", () => editor.chain().focus().deleteColumn().run()],
+            ["Header row on or off", () => editor.chain().focus().toggleHeaderRow().run()],
+            ["Delete table", () => editor.chain().focus().deleteTable().run()],
+          ] as const).map(([name, run]) => (
+            <Button key={name} type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onMouseDown={(e) => e.preventDefault()} onClick={run}>
+              {name}
+            </Button>
+          ))}
+        </div>
+      )}
       {linkOpen && (
         <div className="flex items-center gap-2 bg-muted/30 p-2">
           <Input
@@ -180,6 +202,11 @@ export default function BlogEditor({ initialHtml, resetKey, onChange, disabled =
     extensions: [
       StarterKit.configure({ heading: { levels: [2, 3, 4] }, link: { openOnClick: false, autolink: true } }),
       BlogImage,
+      // Tables carry no styling or widths: the server keeps only the table structure and the storefront styles it (ADR-033, ADR-010).
+      Table.configure({ resizable: false }),
+      TableRow,
+      TableHeader,
+      TableCell,
       Placeholder.configure({ placeholder: "Start writing your post..." }),
     ],
     content: initialHtml,
@@ -211,6 +238,7 @@ export default function BlogEditor({ initialHtml, resetKey, onChange, disabled =
           "[&_h2]:mt-6 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:mt-4 [&_h4]:font-semibold",
           "[&_p]:my-3 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6",
           "[&_blockquote]:my-4 [&_blockquote]:border-l-4 [&_blockquote]:border-border [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground",
+          "[&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-muted/50 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1.5 [&_td_p]:my-0 [&_th_p]:my-0",
           "[&_a]:text-primary [&_a]:underline [&_hr]:my-6 [&_hr]:border-border [&_img]:my-4 [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-lg",
           "[&_p.is-editor-empty:first-child::before]:pointer-events-none [&_p.is-editor-empty:first-child::before]:float-left [&_p.is-editor-empty:first-child::before]:h-0 [&_p.is-editor-empty:first-child::before]:text-muted-foreground [&_p.is-editor-empty:first-child::before]:content-[attr(data-placeholder)]",
         )}

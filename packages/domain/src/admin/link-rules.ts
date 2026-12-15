@@ -24,6 +24,10 @@ export interface LinkProblem {
   link: string;
   /** A plain sentence the merchant can act on. */
   hint: string;
+  /** For a broken link: the address without query, fragment or trailing slash (what a redirect should match). */
+  from?: string;
+  /** For a broken link: the page on this store the link most likely meant, when one can be named. */
+  suggestion?: string;
 }
 
 /** Fixed addresses every store serves. A trailing part after the prefix is checked separately where the prefix has pages. */
@@ -36,6 +40,30 @@ const PREFIX_OK = ["/account/", "/policies/", "/orders/", "/o/", "/api/", "/_nex
 
 const stripQueryAndHash = (p: string): string => p.replace(/[?#].*$/, "");
 const lastSegment = (p: string, prefix: string): string => decodeURIComponent(p.slice(prefix.length)).toLowerCase();
+
+/**
+ * Where a link written for another platform most likely meant to go: its last word matched against this store's own pages, blog
+ * posts, products, collections and categories (an old WordPress address such as `/private-label-tea/` or `/blog-name/what-is-x/`
+ * becomes `/pages/private-label-tea` or `/blog/what-is-x`). Pages win over posts over products; nothing is guessed when no word matches.
+ * Only the last word is used, so a nested address is not mistaken for a top-level one.
+ */
+export function suggestTarget(normalPath: string, known: KnownTargets): string | null {
+  const last = normalPath.split("/").filter(Boolean).pop();
+  if (!last) return null;
+  let word: string;
+  try {
+    word = decodeURIComponent(last).toLowerCase();
+  } catch {
+    return null;
+  }
+  const page = [...known.pages].find((p) => p === `/pages/${word}` || p.endsWith(`/${word}`));
+  if (page) return page;
+  if (known.blogPosts.has(word)) return `/blog/${word}`;
+  if (known.products.has(word)) return `/products/${word}`;
+  if (known.collections.has(word)) return `/collections/${word}`;
+  if (known.categories.has(word)) return `/categories/${word}`;
+  return null;
+}
 
 /**
  * Judges one link found in a store's content. Returns null when it is fine or is not something this check can judge (mailto:, tel:,
@@ -83,10 +111,12 @@ export function classifyLink(link: string, known: KnownTargets): LinkProblem | n
   // `/collections/all` and `/categories/all` are the lists of collections and categories (the storefront redirects them).
   if (lower === "/collections/all" || lower === "/categories/all") return null;
 
-  const legacy = legacyPathTarget(normal);
+  const target = legacyPathTarget(normal) ?? suggestTarget(normal, known);
   return {
     kind: "broken",
     link: value,
-    hint: legacy ? `This address does not exist on the store. Did you mean ${legacy}?` : "Nothing on the store has this address, so shoppers will see \"page not found\". Fix the link or add a redirect in Settings > Redirects.",
+    from: normal,
+    ...(target ? { suggestion: target } : {}),
+    hint: target ? `This address does not exist on the store. Did you mean ${target}?` : "Nothing on the store has this address, so shoppers will see \"page not found\". Fix the link or add a redirect in Settings > Redirects.",
   };
 }
