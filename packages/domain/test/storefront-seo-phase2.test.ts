@@ -26,6 +26,17 @@ describe("Organization JSON-LD (Phase 2)", () => {
   });
 });
 
+describe("Organization PostalAddress (docs/SEO-PLATFORM-GAPS-PLAN.md G6)", () => {
+  it("publishes the store address from Settings as a PostalAddress", () => {
+    const org = generateOrganizationJsonLd({ name: "Ricwell", url: "https://ricwell.com", address: { line1: "Bara Hatta", line2: "Lodhoma", city: "Darjeeling", state: "West Bengal", pincode: "734101", countryCode: "IN" } });
+    expect(org.address).toEqual({ "@type": "PostalAddress", streetAddress: "Bara Hatta, Lodhoma", addressLocality: "Darjeeling", addressRegion: "West Bengal", postalCode: "734101", addressCountry: "IN" });
+  });
+  it("publishes nothing for an empty or missing address", () => {
+    expect(generateOrganizationJsonLd({ name: "R", url: "https://r.com", address: { countryCode: "IN" } })).not.toHaveProperty("address");
+    expect(generateOrganizationJsonLd({ name: "R", url: "https://r.com", address: null })).not.toHaveProperty("address");
+  });
+});
+
 describe("cleanSameAs", () => {
   it("keeps absolute https URLs once and drops everything else", () => {
     expect(cleanSameAs(["https://a.com/x", "https://a.com/x", "http://insecure.com", "mailto:a@b.c", "not a url", 5, null])).toEqual(["https://a.com/x"]);

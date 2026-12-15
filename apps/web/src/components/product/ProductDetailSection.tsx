@@ -238,9 +238,15 @@ export function ProductDetailSection({
             Home
           </Link>
           <span>/</span>
-          <Link href="/products/all" className="hover:text-foreground transition-colors">
-            Products
-          </Link>
+          {product.category ? (
+            <Link href={`/categories/${product.category.slug}`} className="hover:text-foreground transition-colors">
+              {product.category.name}
+            </Link>
+          ) : (
+            <Link href="/products/all" className="hover:text-foreground transition-colors">
+              Products
+            </Link>
+          )}
           <span>/</span>
           <span className="font-medium text-foreground truncate max-w-[200px] sm:max-w-none">{product.title}</span>
         </nav>

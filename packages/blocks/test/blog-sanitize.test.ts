@@ -17,4 +17,8 @@ describe("sanitizeBlogHtml", () => {
     const out = sanitizeBlogHtml(`<a href="https://x.example/p" target="_blank">e</a><a href="/products/a">i</a>`, map);
     expect(out).toBe(`<a href="https://x.example/p" rel="noopener nofollow">e</a><a href="/products/a">i</a>`);
   });
+  it("keeps plain tables and cell spans, and drops style, class, width and wild spans", () => {
+    const out = sanitizeBlogHtml(`<table style="x:y" class="a"><caption>C</caption><thead><tr><th colspan="2" style="w:1">H</th></tr></thead><tbody><tr><td rowspan="9999" onclick="a()" width="50">A</td><td colspan="2">B</td></tr></tbody></table>`, map);
+    expect(out).toBe('<table><caption>C</caption><thead><tr><th colspan="2">H</th></tr></thead><tbody><tr><td>A</td><td colspan="2">B</td></tr></tbody></table>');
+  });
 });

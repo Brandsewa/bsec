@@ -21,6 +21,7 @@ import { ProductCard } from "../src/components/catalog/ProductCard.tsx";
 import { ProductFilterSort } from "../src/components/catalog/ProductFilterSort.tsx";
 import { Pagination } from "../src/components/catalog/Pagination.tsx";
 import { SearchInput } from "../src/components/catalog/SearchInput.tsx";
+import { CollectionListingSection } from "../src/components/catalog/CollectionListingSection.tsx";
 import type { StorefrontProductSummary } from "@bs/domain";
 
 describe("Catalog Listing & Search Components", () => {
@@ -66,6 +67,14 @@ describe("Catalog Listing & Search Components", () => {
   };
 
   describe("ProductCard", () => {
+    it("writes the stored picture size so the browser reserves the space (G5)", () => {
+      const withSize = { ...mockProductSinglePrice, primaryImage: { ...mockProductSinglePrice.primaryImage!, width: 800, height: 1000 } };
+      const html = renderToString(React.createElement(ProductCard, { product: withSize }));
+      expect(html).toContain('width="800"');
+      expect(html).toContain('height="1000"');
+      expect(renderToString(React.createElement(ProductCard, { product: mockProductSinglePrice }))).not.toMatch(/<img[^>]*\swidth=/);
+    });
+
     it("renders product image, title, formatted INR single price, compare-at savings badge, and link to /products/[slug]", () => {
       const html = renderToString(React.createElement(ProductCard, { product: mockProductSinglePrice }));
 
@@ -151,6 +160,31 @@ describe("Catalog Listing & Search Components", () => {
       // Previous should be disabled / aria-disabled
       expect(html).toContain('aria-disabled="true"');
       expect(html).toContain("Next");
+    });
+  });
+
+  describe("CollectionListingSection crawlable pages (docs/SEO-PLATFORM-GAPS-PLAN.md G1)", () => {
+    const collection = { id: "c1", title: "Darjeeling", slug: "darjeeling", description: null } as never;
+    const render = (total: number, page: number, limit: number) =>
+      renderToString(
+        React.createElement(CollectionListingSection, {
+          collection,
+          products: { items: [], total } as never,
+          page,
+          limit,
+          rawSort: "created_desc",
+          inStockOnly: false,
+        }),
+      );
+
+    it("links to page 2 on the first page, without a limit parameter, so a crawler can reach products 13 and up", () => {
+      const html = render(26, 1, 12);
+      expect(html).toContain('href="/collections/darjeeling?page=2"');
+      expect(html).not.toContain("limit=");
+    });
+
+    it("renders no numbered links when everything fits on one page", () => {
+      expect(render(8, 1, 12)).not.toContain("?page=");
     });
   });
 

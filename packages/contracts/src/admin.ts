@@ -979,7 +979,10 @@ export const LinkHealthView = z.object({
       kind: z.enum(["broken", "platform_host", "shopify_checkout", "www_host"]),
       link: z.string(),
       hint: z.string(),
-      where: z.object({ type: z.enum(["menu", "page", "blog"]), label: z.string() }),
+      /** Broken links: the address a redirect should match, and the page the link most likely meant (both optional). */
+      from: z.string().optional(),
+      suggestion: z.string().optional(),
+      where: z.object({ type: z.enum(["menu", "page", "blog", "product", "collection", "category"]), label: z.string() }),
     }),
   ),
 });

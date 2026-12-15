@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, CheckCircle2, CircleAlert, Copy, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Badge, Button, EmptyState, PageSkeleton, TableSkeleton } from "@bs/ui";
+import { Badge, Button, EmptyState, PageSkeleton, TableSkeleton, toast } from "@bs/ui";
 import { SettingsCard, SettingsPageFrame } from "../../../components/settings/settings-page.tsx";
 import { orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
@@ -24,6 +24,8 @@ const LINK_KIND_LABEL = {
   shopify_checkout: "Old checkout link",
   www_host: "www not connected",
 } as const;
+
+const LINK_WHERE_LABEL = { menu: "the menu", page: "the page", blog: "the blog post", product: "the product", collection: "the collection", category: "the category" } as const;
 
 /** A value with a copy button. The result is shown and read out from a status line beside the button, never inside it. */
 function CopyField({ value, label }: { value: string; label: string }) {
@@ -79,6 +81,22 @@ function ProductFeedCard({ url }: { url: string | null }) {
 /** Links in menus and published pages that lead nowhere, with what to do about each. Read-only. */
 function BrokenLinksCard() {
   const links = useQuery(orpc.admin.seo.links.queryOptions());
+  const queryClient = useQueryClient();
+  const createRedirect = useMutation(orpc.admin.redirects.create.mutationOptions());
+  const [done, setDone] = useState<Record<string, true>>({});
+  // One click saves a permanent redirect from the old address to the page the link most likely meant (Settings > Redirects lists it).
+  const redirect = (from: string, to: string) =>
+    createRedirect.mutate(
+      { from, to, status: 301 },
+      {
+        onSuccess: () => {
+          setDone((d) => ({ ...d, [from]: true }));
+          void queryClient.invalidateQueries({ queryKey: orpc.admin.redirects.key() });
+          toast.success("Redirect saved. It starts working within half a minute.");
+        },
+        onError: (err) => toast.error(errorMessage(err)),
+      },
+    );
   const problems = links.data?.problems ?? [];
   return (
     <SettingsCard
@@ -104,8 +122,17 @@ function BrokenLinksCard() {
                 <code className="break-all text-xs">{p.link}</code>
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
-                In {p.where.type === "menu" ? "the menu" : p.where.type === "blog" ? "the blog post" : "the page"} <span className="font-medium text-foreground">{p.where.label}</span>. {p.hint}
+                In {LINK_WHERE_LABEL[p.where.type]} <span className="font-medium text-foreground">{p.where.label}</span>. {p.hint}
               </p>
+              {p.kind === "broken" && p.from && p.suggestion ? (
+                done[p.from] ? (
+                  <p className="mt-2 text-sm text-emerald-600">Redirect saved: {p.from} now goes to {p.suggestion}.</p>
+                ) : (
+                  <Button className="mt-2" variant="outline" size="sm" disabled={createRedirect.isPending} onClick={() => redirect(p.from as string, p.suggestion as string)}>
+                    Redirect {p.from} to {p.suggestion}
+                  </Button>
+                )
+              ) : null}
             </li>
           ))}
         </ul>

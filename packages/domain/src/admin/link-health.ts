@@ -12,7 +12,7 @@ import { classifyLink, type KnownTargets, type LinkProblem } from "./link-rules.
 import { hrefsInHtml } from "./content-scan.ts";
 
 export interface LinkHealthProblem extends LinkProblem {
-  where: { type: "menu" | "page" | "blog"; label: string };
+  where: { type: "menu" | "page" | "blog" | "product" | "collection" | "category"; label: string };
 }
 
 export interface LinkHealthView {
@@ -32,6 +32,8 @@ const NOT_A_LINK_KEY = /(image|img|src|video|media|logo|icon|avatar|poster)/i;
 export function collectLinks(node: unknown, key = "", out: string[] = [], depth = 0): string[] {
   if (depth > 12) return out;
   if (typeof node === "string") {
+    // Rich text keeps its links inside HTML under any key (`text`, `html`, `content`), so read those too.
+    if (node.length <= 200_000 && /<a\b/i.test(node)) for (const h of hrefsInHtml(node)) if (h.startsWith("/") || /^https?:\/\//i.test(h)) out.push(h);
     if (LINK_KEY.test(key) && !NOT_A_LINK_KEY.test(key) && node.length <= 2000 && !/\s/.test(node.trim()) && (node.startsWith("/") || /^https?:\/\//i.test(node))) out.push(node.trim());
   } else if (Array.isArray(node)) {
     for (const item of node) collectLinks(item, key, out, depth + 1);
@@ -50,6 +52,12 @@ export async function getLinkHealth(rt: Runtime, ctx: TenantContext): Promise<Li
 
   return withTenant(db, ctx.tenantId, async (tx) => {
     const t = ctx.tenantId;
+    // Long descriptions are validated blocks (never HTML), so the same link scan that reads pages reads them (docs/SEO-PLATFORM-GAPS-PLAN.md G2).
+    const [productDocs, collectionDocs, categoryDocs] = await Promise.all([
+      tx.select({ title: schema.products.title, doc: schema.products.descriptionJson }).from(schema.products).where(and(eq(schema.products.tenantId, t), isNull(schema.products.deletedAt), isNotNull(schema.products.descriptionJson))).limit(5000),
+      tx.select({ title: schema.collections.title, doc: schema.collections.descriptionJson }).from(schema.collections).where(and(eq(schema.collections.tenantId, t), isNotNull(schema.collections.descriptionJson))).limit(2000),
+      tx.select({ title: schema.categories.name, doc: schema.categories.descriptionJson }).from(schema.categories).where(and(eq(schema.categories.tenantId, t), isNotNull(schema.categories.descriptionJson))).limit(2000),
+    ]);
     const [products, collections, categories, pageRows, posts, redirects, menus, blogPosts] = await Promise.all([
       tx.select({ s: schema.products.slug }).from(schema.products).where(and(eq(schema.products.tenantId, t), isNull(schema.products.deletedAt))).limit(MAX_ROWS),
       tx.select({ s: schema.collections.slug }).from(schema.collections).where(and(eq(schema.collections.tenantId, t), eq(schema.collections.published, true))).limit(MAX_ROWS),
@@ -82,6 +90,9 @@ export async function getLinkHealth(rt: Runtime, ctx: TenantContext): Promise<Li
       sources.push({ where: { type: "menu", label: m.title || m.handle }, links: collectLinks(m.items) });
     }
     for (const p of blogPosts) sources.push({ where: { type: "blog", label: p.title || p.slug }, links: hrefsInHtml(p.html ?? "").filter((h) => h.startsWith("/") || /^https?:\/\//i.test(h)) });
+    for (const p of productDocs) sources.push({ where: { type: "product", label: p.title }, links: collectLinks(p.doc) });
+    for (const c of collectionDocs) sources.push({ where: { type: "collection", label: c.title }, links: collectLinks(c.doc) });
+    for (const c of categoryDocs) sources.push({ where: { type: "category", label: c.title }, links: collectLinks(c.doc) });
     const versionIds = pageRows.map((p) => p.versionId).filter((v): v is string => Boolean(v));
     const versions = versionIds.length > 0 ? await tx.select({ id: schema.pageVersions.id, document: schema.pageVersions.document }).from(schema.pageVersions).where(and(eq(schema.pageVersions.tenantId, t), inArray(schema.pageVersions.id, versionIds))) : [];
     const docById = new Map(versions.map((v) => [v.id, v.document]));

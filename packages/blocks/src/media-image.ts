@@ -200,6 +200,16 @@ export function mediaImage(
   };
 }
 
+/** The stored size of the original upload, when both sides are known: the browser reserves the space before the picture loads (no layout shift). */
+function knownSize(detail: { width?: number | null | undefined; height?: number | null | undefined } | null | undefined): { width?: number; height?: number } {
+  return detail?.width && detail.height && detail.width > 0 && detail.height > 0 ? { width: detail.width, height: detail.height } : {};
+}
+
+/** The `width` and `height` attributes to spread on an `<img>` (empty when the size is unknown). CSS still sets the drawn size. */
+export function imgSizeAttrs(r: { width?: number | undefined; height?: number | undefined } | null | undefined): { width?: number; height?: number } {
+  return r?.width && r.height ? { width: r.width, height: r.height } : {};
+}
+
 /**
  * img attributes for a media id: a srcSet from the worker's WebP derivatives when the host gave them (so a 1600px upload
  * is not sent to a 320px slot), otherwise the plain URL. `fallbackUrl` covers hosts that only know the URL.
@@ -209,15 +219,15 @@ export function responsiveImgAttrs(
   mediaId: string | undefined | null,
   sizes: string,
   fallbackUrl?: string | null,
-): { src: string | null; srcSet?: string; sizes?: string } {
+): { src: string | null; srcSet?: string; sizes?: string; width?: number; height?: number } {
   const detail = mediaId ? ctx?.mediaDetails?.(mediaId) : null;
   if (detail?.url && detail.derivatives && Object.keys(detail.derivatives).length > 0) {
     const info = mediaImage(
       { url: detail.url, width: detail.width, height: detail.height, derivatives: detail.derivatives },
       { sizes },
     );
-    if (info.srcSet) return { src: info.src, srcSet: info.srcSet, sizes };
+    if (info.srcSet) return { src: info.src, srcSet: info.srcSet, sizes, ...knownSize(detail) };
   }
   const plain = mediaId ? (ctx?.mediaUrl?.(mediaId) ?? null) : null;
-  return { src: fallbackUrl ?? plain ?? detail?.url ?? null };
+  return { src: fallbackUrl ?? plain ?? detail?.url ?? null, ...knownSize(detail) };
 }

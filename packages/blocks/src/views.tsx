@@ -15,7 +15,7 @@ import type {
 } from "./types.ts";
 import { layoutHasAspectRatio, layoutStyle, slideRadiusStyle } from "./layout.ts";
 import { bricksElementStyle, bricksIconToneClass, normalizeLengthValue, slotBasisVars } from "./bricks-layout.ts";
-import { mediaImage, responsiveImgAttrs } from "./media-image.ts";
+import { imgSizeAttrs, mediaImage, responsiveImgAttrs } from "./media-image.ts";
 import { PLACEHOLDER_IMAGE_URL } from "./media.ts";
 import { SvgIcon } from "./svg-icon.tsx";
 import type * as R from "./registry.ts";
@@ -193,7 +193,7 @@ export function CollectionGridView({ props, ctx }: A<R.CollectionGridProps>): Re
               return (
                 <a key={c.slug} className="bsb-ccard" href={`/${props.source === "categories" ? "categories" : "collections"}/${c.slug}`}>
                   <div className="bsb-ccard-media">
-                    <img src={img ?? PLACEHOLDER_IMAGE_URL} {...(img && imgAttrs.srcSet ? { srcSet: imgAttrs.srcSet, sizes: imgAttrs.sizes } : null)} alt="" loading="lazy" />
+                    <img src={img ?? PLACEHOLDER_IMAGE_URL} {...(img && imgAttrs.srcSet ? { srcSet: imgAttrs.srcSet, sizes: imgAttrs.sizes } : null)} {...(img ? imgSizeAttrs(imgAttrs) : null)} alt="" loading="lazy" />
                   </div>
                   <div className="bsb-ccard-body">
                     <h3 className="bsb-ccard-title">{c.title}</h3>
@@ -1445,6 +1445,9 @@ export function HeroSliderView({ props, ctx }: A<R.HeroSliderProps>): ReactNode 
   const customP = Boolean(props.primaryBg || props.primaryText);
   const customS = Boolean(props.secondaryBg || props.secondaryText);
 
+  // Only the first big picture on the page (this slider, or a hero above it) is loaded early. A slider further down used to claim high
+  // priority for itself, which delays the real hero (docs/SEO-PLATFORM-GAPS-PLAN.md G5).
+  const lcp = claimLcp(ctx);
   const markup = (
     <div className={cx("bsb-lay", `bsb-hs-wm-${props.widthMode}`, props.widthModeTablet !== "inherit" && `bsb-hs-wmt-${props.widthModeTablet}`, props.widthModeMobile !== "inherit" && `bsb-hs-wmm-${props.widthModeMobile}`, props.slideRadius.enabled && "bsb-hs-rounded", layoutHasAspectRatio(props.box) && "bsb-hs-ar")} style={{ ...layoutStyle(props.box), ...slideRadiusStyle(props.slideRadius) }}>
     <section
@@ -1473,7 +1476,7 @@ export function HeroSliderView({ props, ctx }: A<R.HeroSliderProps>): ReactNode 
               <div className="bsb-hs-media">
                 {img ? (
                   // The first slide is the page's largest paint: load it eagerly and early; the rest wait until they are near.
-                  <img src={img} alt="" decoding="async" loading={i === 0 ? "eager" : "lazy"} {...(i === 0 ? { fetchPriority: "high" as const } : null)} />
+                  <img src={img} alt="" decoding="async" loading={i === 0 && lcp ? "eager" : "lazy"} {...(i === 0 && lcp ? { fetchPriority: "high" as const } : null)} />
                 ) : null}
                 {s.videoUrl ? (
                   <video
@@ -1625,7 +1628,7 @@ function ShowcaseCard({ p, props, ctx, eager }: { p: BlockProduct; props: R.Prod
     <article className={cx("bsb-psc-card", `bsb-psc-card-${props.cardStyle}`)}>
       <div className={cx("bsb-psc-media", `bsb-psc-ratio-${props.imageRatio}`)}>
         {link(
-          <img src={img ?? PLACEHOLDER_IMAGE_URL} {...(img && imgAttrs.srcSet ? { srcSet: imgAttrs.srcSet, sizes: imgAttrs.sizes } : null)} alt={img ? (p.imageAlt ?? p.title) : ""} decoding="async" loading={eager ? "eager" : "lazy"} />,
+          <img src={img ?? PLACEHOLDER_IMAGE_URL} {...(img && imgAttrs.srcSet ? { srcSet: imgAttrs.srcSet, sizes: imgAttrs.sizes } : null)} {...(img ? imgSizeAttrs(imgAttrs) : null)} alt={img ? (p.imageAlt ?? p.title) : ""} decoding="async" loading={eager ? "eager" : "lazy"} />,
           "bsb-psc-imglink",
           p.title,
         )}

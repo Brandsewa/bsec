@@ -169,9 +169,12 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   const publicProduct = tradeGoods ? ((await getCachedStorefrontProduct(tenantId, slug, marketCtx?.marketId).catch(() => null)) ?? null) : product;
   const productJsonLd = publicProduct ? generateProductJsonLd(publicProduct, storeUrl, marketCtx?.currency, { storeName, urlPrefix: marketCtx?.prefix, extras: offerExtras }) : null;
   // There is no /products index page (it is a 404), so a "Products" crumb would point crawlers at a dead URL.
+  // With a main category the trail is Home, category, product (the category page exists, so the crumb resolves); without one it stays two levels.
+  const crumbPrefix = marketCtx?.prefix ? (marketCtx.prefix.startsWith("/") ? marketCtx.prefix : `/${marketCtx.prefix}`) : "";
   const breadcrumbsJsonLd = generateBreadcrumbJsonLd([
     { name: "Home", url: storeUrl },
-    { name: product.title, url: `${storeUrl}${marketCtx?.prefix ? (marketCtx.prefix.startsWith("/") ? marketCtx.prefix : `/${marketCtx.prefix}`) : ""}/products/${product.slug}` },
+    ...(product.category ? [{ name: product.category.name, url: `${storeUrl}${crumbPrefix}/categories/${product.category.slug}` }] : []),
+    { name: product.title, url: `${storeUrl}${crumbPrefix}/products/${product.slug}` },
   ]);
 
   // The theme's own product page layout, when the store has one; the built-in layout otherwise.

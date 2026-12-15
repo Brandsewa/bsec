@@ -3,7 +3,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { BlockRenderArgs, ContactFormOptions, ProductCouponsOptions, RenderContext } from "./types.ts";
 import { layoutStyle } from "./layout.ts";
-import { responsiveImgAttrs } from "./media-image.ts";
+import { imgSizeAttrs, responsiveImgAttrs } from "./media-image.ts";
 import { SvgIcon } from "./svg-icon.tsx";
 import type * as R from "./registry.ts";
 import { parseMarkdownToHtml } from "./markdown.ts";
@@ -136,7 +136,7 @@ export function MultiCardView({ props, ctx }: A<R.MultiCardProps>): ReactNode {
             <span className="bsb-mc-shade" style={{ opacity: props.cardOverlay / 100 }} aria-hidden="true" />
           </>
         ) : null}
-        {props.cardStyle === "image" && topImg ? <img className="bsb-mc-topimg" src={topImg} {...(topAttrs?.srcSet ? { srcSet: topAttrs.srcSet, sizes: topAttrs.sizes } : null)} alt="" loading="lazy" /> : null}
+        {props.cardStyle === "image" && topImg ? <img className="bsb-mc-topimg" src={topImg} {...(topAttrs?.srcSet ? { srcSet: topAttrs.srcSet, sizes: topAttrs.sizes } : null)} {...imgSizeAttrs(topAttrs)} alt="" loading="lazy" /> : null}
         <div className={cx("bsb-mc-body", `bsb-mc-v-${props.contentAlign}`, `bsb-align-${props.textAlign}`, showIcon && props.iconPosition !== "top" && `bsb-mc-side bsb-mc-ic-${props.iconPosition} bsb-mc-ia-${props.iconAlign}`)}>
           {showIcon ? (
             <span className="bsb-mc-icon" aria-hidden="true">

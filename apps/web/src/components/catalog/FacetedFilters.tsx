@@ -363,8 +363,8 @@ export function FacetedFilters({
       )}
 
       {/* Phone: Filter and Sort in one row, fixed just above the bottom navigation */}
-      <div aria-hidden className="h-14 md:hidden" />
-      <div className="fixed inset-x-0 z-40 flex border-t border-border bg-background md:hidden" style={{ bottom: "var(--bottom-nav-h, 0px)" }}>
+      {/* The room under the page for this bar is reserved by globals.css (body:has(.bs-mobile-filterbar)), so the footer is never hidden behind it. */}
+      <div className="bs-mobile-filterbar fixed inset-x-0 z-40 flex border-t border-border bg-background md:hidden" style={{ bottom: "var(--bottom-nav-h, 0px)" }}>
         {hasFacets ? (
           <button type="button" onClick={() => setIsMobileOpen(true)} aria-haspopup="dialog" className="flex flex-1 items-center justify-center gap-2 py-3.5 text-sm font-medium text-foreground active:bg-muted">
             {FILTER_ICON}

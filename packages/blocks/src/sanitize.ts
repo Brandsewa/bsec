@@ -104,7 +104,17 @@ export function sanitizeMediaUuid(id: unknown): string | undefined {
 
 const BLOG_TAGS = [
   "p", "b", "i", "strong", "em", "u", "s", "h2", "h3", "h4", "ul", "ol", "li", "blockquote", "code", "pre", "br", "hr", "a", "figure", "figcaption", "img",
+  // Plain tables (docs/SEO-PLATFORM-GAPS-PLAN.md G9): comparison and price tables are what AI answers quote.
+  "table", "thead", "tbody", "tr", "th", "td", "caption",
 ];
+const SPAN_VALUES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+
+/** A table cell keeps its colspan and rowspan only when they are a small whole number; anything else is dropped. */
+const cellSpans = (tagName: string, attribs: Record<string, string>) => {
+  const out: Record<string, string> = {};
+  for (const k of ["colspan", "rowspan"]) if (attribs[k] && SPAN_VALUES.includes(attribs[k])) out[k] = attribs[k];
+  return { tagName, attribs: out };
+};
 
 /**
  * Sanitiser profile for blog post bodies (ADR-033). Stricter than `sanitizeRichText`: no classes, ids, inline style,
@@ -119,12 +129,17 @@ export function sanitizeBlogHtml(html: string, imageSrc: ReadonlyMap<string, { s
     allowedAttributes: {
       a: ["href", "title", "rel"],
       img: ["src", "alt", "width", "height", "loading", "data-media-id"],
+      // Only the span of a cell; no style, width or class, so a table cannot restyle the page (ADR-010).
+      th: ["colspan", "rowspan"],
+      td: ["colspan", "rowspan"],
     },
     allowedSchemes: ALLOWED_SCHEMES,
     allowedSchemesByTag: { img: ["http", "https"] },
     allowProtocolRelative: false,
     transformTags: {
       h1: "h2",
+      th: cellSpans,
+      td: cellSpans,
       a: (tagName, attribs) => {
         const href = attribs.href ?? "";
         const external = /^https?:\/\//i.test(href);
