@@ -412,6 +412,26 @@ const TEMPLATES: Record<string, Builder> = {
     const text = `Your password was changed\n\nYour password has been changed successfully. All other active sessions have been signed out.\n\nIf you did not make this change, please reset your password immediately or contact support.${footerText(brand)}`;
     return { html, text };
   },
+  staff_email_change_code: (brand, data, subject) => {
+    const code = escapeHtml(String(data.code ?? ""));
+    const html = layout(
+      brand,
+      subject,
+      `${heading("Confirm your new email address")}${para("Enter this code in your admin account to make this address your sign-in email. It expires in 15 minutes.")}<p style="margin:16px 0;font-size:28px;font-weight:700;letter-spacing:6px;">${code}</p>${para("If you did not ask for this, ignore this email. Nothing changes until the code is entered.")}`,
+    );
+    const text = `Confirm your new email address\n\nYour code: ${String(data.code ?? "")}\n\nEnter it in your admin account to make this address your sign-in email. It expires in 15 minutes.\n\nIf you did not ask for this, ignore this email. Nothing changes until the code is entered.${footerText(brand)}`;
+    return { html, text };
+  },
+  staff_email_changed: (brand, data, subject) => {
+    const next = escapeHtml(String(data.newEmail ?? ""));
+    const html = layout(
+      brand,
+      subject,
+      `${heading("Your sign-in email was changed")}${para(`The sign-in email for your account was changed to ${next}. Your other devices were signed out.`)}${para("If this was not you, contact support straight away.")}`,
+    );
+    const text = `Your sign-in email was changed\n\nThe sign-in email for your account was changed to ${String(data.newEmail ?? "")}. Your other devices were signed out.\n\nIf this was not you, contact support straight away.${footerText(brand)}`;
+    return { html, text };
+  },
   customer_welcome: (brand, data, subject) => {
     const verifyUrl = String(data.verifyUrl ?? "");
     const html = layout(

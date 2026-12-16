@@ -174,6 +174,12 @@ function CompanyScreen({ company, terms, form }: { company: B2bCompanyDetail; te
   const [email, setEmail] = useState("");
   const [person, setPerson] = useState("");
   const [removing, setRemoving] = useState<string | null>(null);
+  const [lookup, setLookup] = useState("");
+  const found = useQuery({
+    ...orpc.admin.customers.list.queryOptions({ input: { search: lookup.trim(), limit: 6, view: "all" } }),
+    enabled: lookup.trim().length >= 2,
+  });
+  const inCompany = new Set(company.contacts.map((c) => c.email.toLowerCase()));
 
   const refresh = (message: string) => {
     toast.success(message);
@@ -185,7 +191,7 @@ function CompanyScreen({ company, terms, form }: { company: B2bCompanyDetail; te
     onSuccess: () => {
       setEmail("");
       setPerson("");
-      refresh("Buyer added and invited by email");
+      refresh("Buyer added. They have been emailed.");
     },
     onError,
   });
@@ -225,6 +231,12 @@ function CompanyScreen({ company, terms, form }: { company: B2bCompanyDetail; te
       />
       <PageSection>
         <B2bPlanNotice />
+        {!company.access.enabled && included ? (
+          <p className="rounded-md border border-border bg-muted/40 p-3 text-sm text-foreground">
+            B2B ordering is switched off for your store, so buyers cannot see trade prices or the B2B orders page yet.{" "}
+            <Link to="/settings/b2b" className="font-medium underline underline-offset-2">Turn it on in Settings</Link>.
+          </p>
+        ) : null}
         {blocked && can("orders.write") ? <p className="text-sm text-muted-foreground">You cannot create an order yet. {blocked}</p> : null}
         <Tabs defaultValue="details">
           <TabsList>
@@ -311,9 +323,28 @@ function CompanyScreen({ company, terms, form }: { company: B2bCompanyDetail; te
                         invite.mutate();
                       }}
                     >
+                      <div className="grid gap-1.5">
+                        <LabeledInput label="Find an existing customer" type="search" autoComplete="off" value={lookup} onChange={setLookup} />
+                        <p className="text-xs text-muted-foreground">Already shop with you? Search by name, email or phone, then pick them. They keep their password and orders.</p>
+                        {lookup.trim().length >= 2 ? (
+                          <ul className="divide-y divide-border/60 rounded-md border border-border">
+                            {(found.data?.items ?? []).map((c) => (
+                              <li key={c.id} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm">
+                                <span className="min-w-0 break-words">{c.name ? `${c.name} · ` : ""}{c.email}</span>
+                                {c.b2bCompany || inCompany.has(c.email.toLowerCase()) ? (
+                                  <Badge variant="outline">Already B2B{c.b2bCompany ? ` · ${c.b2bCompany.name}` : ""}</Badge>
+                                ) : (
+                                  <Button type="button" size="sm" variant="ghost" onClick={() => { setEmail(c.email); setPerson(c.name); setLookup(""); }}>Select</Button>
+                                )}
+                              </li>
+                            ))}
+                            {found.isSuccess && found.data.items.length === 0 ? <li className="px-3 py-1.5 text-sm text-muted-foreground">No customer found. Type their email below to invite someone new.</li> : null}
+                          </ul>
+                        ) : null}
+                      </div>
                       <LabeledInput label="Buyer's name" autoComplete="off" value={person} onChange={setPerson} />
                       <LabeledInput label="Buyer's email" type="email" autoComplete="off" required value={email} onChange={setEmail} />
-                      <Button type="submit" variant="outline" size="sm" className="justify-self-end" disabled={invite.isPending}>Invite</Button>
+                      <Button type="submit" variant="outline" size="sm" className="justify-self-end" disabled={invite.isPending}>Add buyer</Button>
                     </form>
                   ) : null}
                 </SectionCard>

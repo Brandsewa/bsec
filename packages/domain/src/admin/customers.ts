@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { formatMoney } from "@bs/contracts/money";
 import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
@@ -116,6 +116,7 @@ export async function listAdminCustomers(
       .limit(limit)
       .offset(offset);
 
+    const b2bCompanies = await b2bCompaniesOf(tx, ctx.tenantId, rows.map((r) => r.id));
     return {
       items: rows.map((r) => ({
         id: r.id,
@@ -123,6 +124,7 @@ export async function listAdminCustomers(
         email: r.email,
         phone: r.phone,
         isGuest: r.isGuest,
+        b2bCompany: b2bCompanies.get(r.id) ?? null,
         status: r.status,
         marketingState: r.marketingState,
         marketingUpdatedAt: r.marketingUpdatedAt ? r.marketingUpdatedAt.toISOString() : null,
@@ -135,6 +137,19 @@ export async function listAdminCustomers(
       total: countResult?.count ?? 0,
     };
   });
+}
+
+type CustomerTx = Parameters<Parameters<typeof withTenant>[2]>[0];
+
+/** The trade company each customer buys for, so the customer pages can tag B2B buyers. One query for the whole page. */
+async function b2bCompaniesOf(tx: CustomerTx, tenantId: string, customerIds: string[]): Promise<Map<string, { id: string; name: string }>> {
+  if (customerIds.length === 0) return new Map();
+  const rows = await tx
+    .select({ customerId: schema.b2bContacts.customerId, id: schema.b2bCompanies.id, name: schema.b2bCompanies.name })
+    .from(schema.b2bContacts)
+    .innerJoin(schema.b2bCompanies, and(eq(schema.b2bCompanies.tenantId, schema.b2bContacts.tenantId), eq(schema.b2bCompanies.id, schema.b2bContacts.companyId)))
+    .where(and(eq(schema.b2bContacts.tenantId, tenantId), inArray(schema.b2bContacts.customerId, customerIds)));
+  return new Map(rows.map((r) => [r.customerId, { id: r.id, name: r.name }]));
 }
 
 /**
@@ -353,9 +368,11 @@ export async function getAdminCustomerDetail(
       .limit(20);
 
     const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : null);
+    const b2bCompany = (await b2bCompaniesOf(tx, ctx.tenantId, [customer.id])).get(customer.id) ?? null;
     return {
       customer: {
         id: customer.id,
+        b2bCompany,
         name: customer.name,
         email: customer.email,
         phone: customer.phone,

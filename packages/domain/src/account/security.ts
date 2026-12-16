@@ -9,6 +9,7 @@ export const SECURITY_EVENT_TYPES = [
   "sign_in",
   "password_changed",
   "password_reset",
+  "email_changed",
   "mfa_enabled",
   "mfa_disabled",
   "backup_codes_regenerated",

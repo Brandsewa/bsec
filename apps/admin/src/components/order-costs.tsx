@@ -4,17 +4,19 @@ import { Plus, X } from "lucide-react";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input, SimpleSelect, toast } from "@bs/ui";
 import { money } from "./order-parts.tsx";
 import { errorMessage } from "../lib/errors.ts";
-import { orpc } from "../lib/orpc.ts";
+import { client, orpc } from "../lib/orpc.ts";
 
 /** The predefined order costs. Each is saved as an expense in its category, so Finance reports pick it up. */
+/** Shipping is no longer added here: it has its own Shipping adjustment card (owner decision 2026-12-16). */
 const COST_TYPES = [
-  { value: "logistics_courier", label: "Additional shipping cost" },
   { value: "packaging", label: "Packaging and labelling" },
   { value: "other", label: "Other cost" },
 ] as const;
 type CostType = (typeof COST_TYPES)[number]["value"];
 
-const costName = (category: string, label: string | null) => label || (COST_TYPES.find((t) => t.value === category)?.label ?? category.replace(/_/g, " "));
+/** Orders costed before the change keep their "Additional shipping cost" row. */
+const LEGACY_NAMES: Record<string, string> = { logistics_courier: "Additional shipping cost" };
+const costName = (category: string, label: string | null) => label || (COST_TYPES.find((t) => t.value === category)?.label ?? LEGACY_NAMES[category] ?? category.replace(/_/g, " "));
 
 const useOrderProfit = (orderId: string) => useQuery(orpc.admin.orders.profit.queryOptions({ input: { id: orderId } }));
 
@@ -33,7 +35,7 @@ function OrderCostButton({ orderId, orderDate }: { orderId: string; orderDate: s
   const refresh = useRefreshCosts(orderId);
   const currency = useOrderProfit(orderId).data?.currency;
   const [open, setOpen] = useState(false);
-  const [type, setType] = useState<CostType>("logistics_courier");
+  const [type, setType] = useState<CostType>("packaging");
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
   const add = useMutation(
@@ -161,6 +163,108 @@ export function OrderAdditionalCosts({ orderId, orderDate, canEdit }: { orderId:
         pending={remove.isPending}
         onConfirm={() => { if (removing) remove.mutate({ id: removing.id }); }}
       />
+    </Card>
+  );
+}
+
+const signed = (amount: number) => (amount === 0 ? "" : amount < 0 ? "subtract" : "add");
+
+/**
+ * The "Shipping adjustment" card: an internal add or subtract on the shipping cost, for the merchant's own records. The
+ * customer was charged Rs 100 and the courier took Rs 80: subtract Rs 20. It feeds the profit card and analytics only.
+ */
+export function OrderShippingAdjustment({ orderId, canEdit }: { orderId: string; canEdit: boolean }) {
+  const queryClient = useQueryClient();
+  const data = useOrderProfit(orderId).data;
+  const [open, setOpen] = useState(false);
+  const [direction, setDirection] = useState<"add" | "subtract">("subtract");
+  const [amount, setAmount] = useState("");
+  const save = useMutation({
+    mutationFn: (input: { direction: "add" | "subtract"; amount: number }) => client.admin.orders.setShippingAdjustment({ id: orderId, ...input }),
+    onSuccess: (result, input) => {
+      queryClient.setQueryData(orpc.admin.orders.profit.key({ input: { id: orderId } }), result);
+      void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.profit.key({ input: { id: orderId } }) });
+      void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.get.key({ input: { id: orderId } }) });
+      void queryClient.invalidateQueries({ queryKey: orpc.admin.analytics.key() });
+      toast.success(input.amount === 0 ? "Shipping adjustment cleared." : "Shipping adjustment saved.");
+      setOpen(false);
+    },
+    onError: (e: unknown) => toast.error(errorMessage(e)),
+  });
+  if (!data) return null;
+  const minor = Math.round(Number(amount) * 100);
+  const current = data.shippingAdjustment;
+
+  function edit() {
+    setDirection(current > 0 ? "add" : "subtract");
+    setAmount(current === 0 ? "" : String(Math.abs(current) / 100));
+    setOpen(true);
+  }
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!(minor >= 0) || Number.isNaN(minor) || save.isPending) return;
+    save.mutate({ direction, amount: minor });
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <div className="grid gap-1">
+          <CardTitle>Shipping adjustment</CardTitle>
+          <CardDescription>For your records only. The customer never sees it.</CardDescription>
+        </div>
+        {canEdit ? (
+          <Button variant="outline" size="sm" onClick={edit}>
+            {current === 0 ? "Adjust" : "Change"}
+          </Button>
+        ) : null}
+      </CardHeader>
+      <CardContent className="grid gap-2">
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-muted-foreground">Shipping charged to the customer</span>
+          <span className="text-foreground tabular-nums">{money(data.shippingCharged, data.currency)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-muted-foreground">Adjustment{signed(current) ? ` (${signed(current)})` : ""}</span>
+          <span className="text-foreground tabular-nums">{current === 0 ? "None" : `${current < 0 ? "−" : "+"}${money(Math.abs(current), data.currency)}`}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4 border-t border-border pt-2">
+          <span className="text-muted-foreground">Shipping cost used for profit</span>
+          <span className="text-sm font-semibold text-foreground tabular-nums">{money(data.shippingCost, data.currency)}</span>
+        </div>
+      </CardContent>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Shipping adjustment</DialogTitle>
+            <DialogDescription>
+              Charged {money(data.shippingCharged, data.currency)}. If the courier cost less, subtract the difference. If it cost more, add it. Enter 0 to clear.
+            </DialogDescription>
+          </DialogHeader>
+          <form className="grid gap-3" onSubmit={submit}>
+            <Field>
+              <FieldLabel htmlFor="ship-adj-direction">Change the shipping cost</FieldLabel>
+              <SimpleSelect
+                id="ship-adj-direction"
+                value={direction}
+                onChange={(v) => setDirection(v as "add" | "subtract")}
+                options={[
+                  { value: "subtract", label: "Subtract (shipping cost less)" },
+                  { value: "add", label: "Add (shipping cost more)" },
+                ]}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="ship-adj-amount">Amount ({data.currency})</FieldLabel>
+              <Input id="ship-adj-amount" inputMode="decimal" enterKeyHint="done" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+            </Field>
+            <DialogFooter>
+              <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="submit" size="sm" disabled={!(minor >= 0) || Number.isNaN(minor) || save.isPending}>Save</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

@@ -134,6 +134,7 @@ export * from "./admin/me.ts";
 export * from "./account/profile.ts";
 export * from "./platform/account.ts";
 export * from "./account/security.ts";
+export * from "./account/email-change.ts";
 export * from "./account/notification-prefs.ts";
 export { deviceLabel, displayIp } from "./account/device.ts";
 export * from "./admin/support-access.ts";

@@ -1009,6 +1009,13 @@
       "when": 1798209600000,
       "tag": "0149_order_channel",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1798296000000,
+      "tag": "0150_order_shipping_adjustment",
+      "breakpoints": true
     }
   ]
 }

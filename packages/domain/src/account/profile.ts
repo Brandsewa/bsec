@@ -22,6 +22,7 @@ export interface AccountProfile {
   defaultLanding: string | null;
   uiDensity: string | null;
   twoFactorEnabled: boolean;
+  hasPassword: boolean;
   createdAt: string;
   /** Read-only access summary, one row per store (role and permissions come from memberships, not from this page). */
   access: { tenantId: string; storeName: string; role: string; permissions: string[]; joinedAt: string | null; invitedBy: string | null; owner: { name: string; email: string } | null }[];
@@ -52,6 +53,11 @@ export async function getAccountProfile(rt: Runtime, userId: string): Promise<Ac
   const db = rt._db.db;
   const [u] = await db.select().from(schema.users).where(eq(schema.users.id, userId)).limit(1);
   if (!u) throw new Error("Unauthorized: user not found");
+  const [credential] = await db
+    .select({ password: schema.accounts.password })
+    .from(schema.accounts)
+    .where(and(eq(schema.accounts.userId, userId), eq(schema.accounts.providerId, "credential")))
+    .limit(1);
   const me = await getAdminMe(rt, userId);
   const memberships = await withUser(db, userId, (tx) =>
     tx
@@ -100,6 +106,7 @@ export async function getAccountProfile(rt: Runtime, userId: string): Promise<Ac
     defaultLanding: u.defaultLanding,
     uiDensity: u.uiDensity,
     twoFactorEnabled: u.storeTwoFactorEnabled ?? false,
+    hasPassword: Boolean(credential?.password),
     createdAt: u.createdAt.toISOString(),
     access,
   };

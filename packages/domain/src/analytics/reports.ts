@@ -53,11 +53,11 @@ const MAX_RANGE_DAYS = 800;
 const ATTRIBUTION_NOTE =
   "A sale is credited to the visitor's last visit from another site or a campaign link on the same day they ordered. Orders from visitors who first came on an earlier day, who opted out of measurement, or whose browser blocked the page counter are shown as direct.";
 const NET_PROFIT_NOTE =
-  "Gross profit is net sales less the cost price of the goods sold. Cost prices are taken as entered on your products, which includes tax, so profit is shown before tax is taken out. Net profit also takes off the costs recorded on these orders and your store expenses dated in this period (stock purchases are left out, the goods are counted when sold).";
+  "Everything here includes tax (owner decision 2026-12-16). Gross profit is total sales (tax and shipping included, less returns) minus the cost price of the goods sold and the shipping cost, which is the shipping charged plus any shipping adjustment you set on the order. Cost prices are taken as entered on your products, which includes tax. Net profit also takes off the costs recorded on these orders and your store expenses dated in this period (stock purchases are left out, the goods are counted when sold).";
 const PROFIT_NOTE =
-  "Sales here are after discounts and before tax. Only order lines that had a cost price when the order was placed are counted, so set cost prices on your products first. Shipping and returns are not included.";
-/** Revenue of an order line: after discounts and before tax (the taxable value when the order recorded one). */
-const LINE_REVENUE = sql.raw("COALESCE(oi.taxable_value_paise, oi.total - oi.discount_amount)");
+  "Sales here are after discounts and include tax. Only order lines that had a cost price when the order was placed are counted, so set cost prices on your products first. Shipping and returns are not included.";
+/** Revenue of an order line: after discounts and including tax (taxable value plus tax when the order recorded them). */
+const LINE_REVENUE = sql.raw("COALESCE(oi.taxable_value_paise + COALESCE(oi.tax_paise, 0), oi.total - oi.discount_amount)");
 const TRAFFIC_NOTE = "Measured visits only: bots, Do Not Track and blocked requests are not counted. Today can be up to an hour behind.";
 
 const c = (key: string, label: string, kind: AnalyticsColumn["kind"] = "number"): AnalyticsColumn => ({ key, label, kind });
@@ -160,7 +160,7 @@ const BUILDERS: Record<AnalyticsReportId, (tx: Db, p: P) => Promise<Built>> = {
       };
     });
     const sum = (k: "orders" | "gross" | "discounts" | "returns" | "net" | "shipping" | "taxes" | "total") => rows.reduce((acc, r) => acc + r[k], 0);
-    const profit = await profitTotals(tx, p, sum("net"));
+    const profit = await profitTotals(tx, p, sum("total"));
     const orders = sum("orders");
     // Owner, 2026-12-14: the report opens with headline cards, profit included, for the dates and filters chosen.
     const summary: NonNullable<AnalyticsReport["summary"]> = [
@@ -174,6 +174,7 @@ const BUILDERS: Record<AnalyticsReportId, (tx: Db, p: P) => Promise<Built>> = {
       { key: "discounts", label: "Discounts", kind: "money", value: sum("discounts") },
       { key: "returns", label: "Returns", kind: "money", value: sum("returns") },
       { key: "product_cost", label: "Product cost (incl. tax)", kind: "money", value: profit.productCost },
+      { key: "shipping_cost", label: "Shipping cost", kind: "money", value: profit.shippingCost },
       { key: "shipping", label: "Shipping charges", kind: "money", value: sum("shipping") },
       { key: "taxes", label: "Taxes", kind: "money", value: sum("taxes") },
     ];
@@ -908,6 +909,8 @@ async function resolveParams(tx: Db, ctx: TenantContext, input: AnalyticsRangeIn
 
 interface ProfitTotals {
   productCost: number;
+  /** Shipping charged plus the merchant's shipping adjustments, per order never below 0. */
+  shippingCost: number;
   orderCosts: number;
   /** null without finance access, or when a channel is chosen (store expenses belong to no channel). */
   storeExpenses: number | null;
@@ -916,16 +919,23 @@ interface ProfitTotals {
   netProfit: number | null;
 }
 
-/** Gross and net profit for the range, from net sales already worked out by the caller. */
-async function profitTotals(tx: Db, p: P, netSales: number): Promise<ProfitTotals> {
+/** Gross and net profit for the range, from total sales (tax and shipping included, less returns) worked out by the caller. */
+async function profitTotals(tx: Db, p: P, totalSales: number): Promise<ProfitTotals> {
   const [cost] = await q(
     tx,
     sql`SELECT COALESCE(sum(oi.cost_price * oi.quantity), 0)::float8 AS cost, count(*) FILTER (WHERE oi.cost_price IS NULL)::int AS missing
         FROM order_items oi JOIN orders o ON o.tenant_id = oi.tenant_id AND o.id = oi.order_id WHERE ${ordersIn(p)}`,
   );
   const productCost = num(cost?.cost);
-  const grossProfit = netSales - productCost;
-  if (!p.seesExpenses) return { productCost, orderCosts: 0, storeExpenses: null, missingCostLines: num(cost?.missing), grossProfit, netProfit: null };
+  // The adjustment is kept in the store currency, so it counts only on orders placed in that currency.
+  const [ship] = await q(
+    tx,
+    sql`SELECT COALESCE(sum(greatest(0, o.shipping_total + CASE WHEN coalesce(o.base_currency, o.currency) = o.currency THEN o.shipping_adjustment ELSE 0 END)), 0)::float8 AS total
+        FROM orders o WHERE ${ordersIn(p)}`,
+  );
+  const shippingCost = num(ship?.total);
+  const grossProfit = totalSales - productCost - shippingCost;
+  if (!p.seesExpenses) return { productCost, shippingCost, orderCosts: 0, storeExpenses: null, missingCostLines: num(cost?.missing), grossProfit, netProfit: null };
   const [oc] = await q(
     tx,
     sql`SELECT COALESCE(sum(e.amount), 0)::float8 AS total
@@ -943,7 +953,7 @@ async function profitTotals(tx: Db, p: P, netSales: number): Promise<ProfitTotal
     );
     storeExpenses = num(se?.total);
   }
-  return { productCost, orderCosts, storeExpenses, missingCostLines: num(cost?.missing), grossProfit, netProfit: grossProfit - orderCosts - (storeExpenses ?? 0) };
+  return { productCost, shippingCost, orderCosts, storeExpenses, missingCostLines: num(cost?.missing), grossProfit, netProfit: grossProfit - orderCosts - (storeExpenses ?? 0) };
 }
 
 function profitNote(p: P, profit: ProfitTotals): string {
@@ -999,8 +1009,8 @@ export async function getAnalyticsOverview(rt: Runtime, ctx: TenantContext, inpu
     const channel = await BUILDERS.sales_by_channel(tx, p);
     const product = await BUILDERS.sales_by_product(tx, p);
     const market = await BUILDERS.sales_by_market(tx, p);
-    const curProfit = await profitTotals(tx, p, cur.gross - cur.discounts - cur.returns);
-    const prevProfit = pp && prev ? await profitTotals(tx, pp, prev.gross - prev.discounts - prev.returns) : null;
+    const curProfit = await profitTotals(tx, p, cur.grand - cur.returns);
+    const prevProfit = pp && prev ? await profitTotals(tx, pp, prev.grand - prev.returns) : null;
 
     const m = (pick: (t: Totals) => number) => ({ value: pick(cur), previous: prev ? pick(prev) : null });
     const net = (t: Totals) => t.gross - t.discounts - t.returns;
@@ -1039,6 +1049,7 @@ export async function getAnalyticsOverview(rt: Runtime, ctx: TenantContext, inpu
         grossProfit: { value: curProfit.grossProfit, previous: prevProfit ? prevProfit.grossProfit : null },
         netProfit: curProfit.netProfit === null ? null : { value: curProfit.netProfit, previous: prevProfit?.netProfit ?? null },
         productCost: curProfit.productCost,
+        shippingCost: curProfit.shippingCost,
         orderCosts: curProfit.orderCosts,
         storeExpenses: curProfit.storeExpenses,
         missingCostLines: curProfit.missingCostLines,

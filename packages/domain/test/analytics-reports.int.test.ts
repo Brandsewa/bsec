@@ -29,11 +29,12 @@ let ctxB: TenantContext;
 let n = 0;
 async function order(
   tenantId: string,
-  o: { placedAt: string; subtotal: number; discount?: number; shipping?: number; status?: string; currency?: string; email?: string; source?: string; channel?: "online" | "offline" },
+  o: { placedAt: string; subtotal: number; discount?: number; shipping?: number; tax?: number; adjustment?: number; status?: string; currency?: string; email?: string; source?: string; channel?: "online" | "offline" },
 ): Promise<string> {
   n += 1;
   const discount = o.discount ?? 0;
   const shipping = o.shipping ?? 0;
+  const tax = o.tax ?? 0;
   const [row] = await withTenant(web._db.db, tenantId, (tx) =>
     tx.insert(schema.orders).values({
       tenantId,
@@ -45,7 +46,9 @@ async function order(
       subtotal: o.subtotal,
       discountTotal: discount,
       shippingTotal: shipping,
-      grandTotal: o.subtotal - discount + shipping,
+      taxTotal: tax,
+      shippingAdjustment: o.adjustment ?? 0,
+      grandTotal: o.subtotal - discount + shipping + tax,
       shippingAddress: { state: "West Bengal", city: "Darjeeling" },
       source: o.source ?? "web",
       ...(o.channel ? { channel: o.channel } : {}),
@@ -278,5 +281,31 @@ describe("profit and the sales channel filter (real database)", () => {
     expect(o.profit.storeExpenses).toBeNull();
     const r = await getAnalyticsReport(web, analyst, { ...MAY, id: "sales_over_time" });
     expect(r.summary?.some((x) => x.key === "net_profit")).toBe(false);
+  });
+});
+
+describe("profit is tax-inclusive and uses the shipping adjustment (real database)", () => {
+  const JULY = { from: "2026-07-01", to: "2026-07-31" };
+  beforeAll(async () => {
+    // Total 118 000 = 100 000 goods + 10 000 shipping + 8 000 tax. The courier cost 8 000, so the merchant subtracts 2 000.
+    const id = await order(ctxA.tenantId, { placedAt: "2026-07-05T06:00:00Z", subtotal: 100_000, shipping: 10_000, tax: 8_000, adjustment: -2_000 });
+    await withTenant(web._db.db, ctxA.tenantId, (tx) =>
+      tx.insert(schema.orderItems).values({ tenantId: ctxA.tenantId, orderId: id, productTitle: "Tea", quantity: 1, unitPrice: 100_000, total: 100_000, taxableValuePaise: 100_000, taxPaise: 8_000, costPrice: 30_000 }),
+    );
+  });
+
+  it("gross profit is total sales less product cost and the adjusted shipping cost", async () => {
+    const o = await getAnalyticsOverview(web, ctxA, JULY);
+    expect(o.breakdown.totalSales.value).toBe(118_000);
+    expect(o.profit.shippingCost).toBe(8_000);
+    expect(o.profit.productCost).toBe(30_000);
+    expect(o.profit.grossProfit.value).toBe(118_000 - 30_000 - 8_000);
+    const r = await getAnalyticsReport(web, ctxA, { ...JULY, id: "sales_over_time" });
+    expect(r.summary?.find((x) => x.key === "shipping_cost")?.value).toBe(8_000);
+  });
+
+  it("profit by product counts the line with its tax", async () => {
+    const r = await getAnalyticsReport(web, ctxA, { ...JULY, id: "profit_by_product" });
+    expect(r.rows).toEqual([{ product: "Tea", units: 1, sales: 108_000, cost: 30_000, profit: 78_000, margin: 72.2 }]);
   });
 });

@@ -20,7 +20,7 @@ import { StatusBadge, money } from "../../components/order-parts.tsx";
 import { DigitalDeliveryCard } from "../../components/order/digital-delivery-card.tsx";
 import { REFUND_STATUS_LABELS, RefundActions } from "../../components/refund-actions.tsx";
 import { REFUND_REASON_LABELS, refundCode } from "../../lib/refund-labels.ts";
-import { OrderAdditionalCosts } from "../../components/order-costs.tsx";
+import { OrderAdditionalCosts, OrderShippingAdjustment } from "../../components/order-costs.tsx";
 import { OrderProfitCard } from "../../components/order-profit-card.tsx";
 
 export const Route = createFileRoute("/_store/orders_/$orderId")({
@@ -707,6 +707,7 @@ function OrderDetailPage() {
           ) : null}
 
           {can("finance.read") ? <OrderAdditionalCosts orderId={orderId} orderDate={order.placedAt} canEdit={can("finance.write")} /> : null}
+          {can("finance.read") ? <OrderShippingAdjustment orderId={orderId} canEdit={can("finance.write") && can("orders.write")} /> : null}
 
           <Card>
             <CardHeader>

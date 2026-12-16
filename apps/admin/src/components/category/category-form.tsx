@@ -196,7 +196,7 @@ export function CategoryForm({
         {type === "manual" ? (
           <ProductAssignmentsCard products={products} onChange={setProducts} description="Pick the products in this category, then arrange their order." />
         ) : (
-          <RulesBuilderCard rules={rules} onRulesChange={setRules} match={match} onMatchChange={setMatch} idPrefix="cat" />
+          <RulesBuilderCard rules={rules} onRulesChange={setRules} match={match} onMatchChange={setMatch} idPrefix="cat" selfId={category?.id} />
         )}
 
         <SeoCard

@@ -145,6 +145,8 @@ describe("other emails", () => {
       "customer_welcome",
       "customer_password_reset",
       "customer_account_setup",
+      "staff_email_change_code",
+      "staff_email_changed",
     ]) {
       expect(EMAIL_TEMPLATES).toContain(t);
     }

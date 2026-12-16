@@ -111,6 +111,11 @@ function ProfileCard({ detail }: { detail: Detail }) {
         </Button>
         {c.isGuest ? <Badge variant="outline">Guest</Badge> : null}
         {c.emailVerified ? <Badge variant="secondary">Email verified</Badge> : <Badge variant="outline">Email not verified</Badge>}
+        {c.b2bCompany ? (
+          <Badge variant="secondary" render={<Link to="/b2b/companies/$id" params={{ id: c.b2bCompany.id }} />}>
+            B2B customer · {c.b2bCompany.name}
+          </Badge>
+        ) : null}
       </div>
     </SectionCard>
   );
@@ -751,6 +756,7 @@ export function CustomerDetailPage(props: { customerId?: string } = {}) {
           <h1 className="flex items-center gap-2 truncate text-lg font-semibold text-foreground">
             {name}
             {c.isGuest ? <Badge variant="outline">Guest</Badge> : null}
+            {c.b2bCompany ? <Badge variant="secondary">B2B</Badge> : null}
             {c.status === "blocked" ? <Badge variant="destructive">Blocked</Badge> : null}
           </h1>
           <p className="truncate text-xs text-muted-foreground">{c.email}</p>

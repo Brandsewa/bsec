@@ -60,6 +60,8 @@ export const orders = tenantTable(
     source: text("source").notNull().default("web"),
     /** Where the sale happened (owner 2026-12-14): 'online' (storefront, old website) or 'offline' (POS, in person). Reports split on it. */
     channel: text("channel").notNull().default("online"),
+    /** Internal only, signed, in the store currency: shipping really paid less what the customer was charged (migration 0150). */
+    shippingAdjustment: bigint("shipping_adjustment", { mode: "number" }).notNull().default(0),
     cartId: uuid("cart_id"),
     idempotencyKey: text("idempotency_key"),
     shipsOn: date("ships_on"),

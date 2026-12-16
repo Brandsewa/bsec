@@ -31,6 +31,7 @@ export const EVENT_LABELS: Record<string, string> = {
   sign_in: "Signed in",
   password_changed: "Password changed",
   password_reset: "Password reset by email",
+  email_changed: "Sign-in email changed",
   mfa_enabled: "Authenticator app turned on",
   mfa_disabled: "Authenticator app turned off",
   backup_codes_regenerated: "New backup codes made",
