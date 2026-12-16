@@ -5,6 +5,8 @@ import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import {
   addContact,
+  getAdminCustomerDetail,
+  listAdminCustomers,
   confirmGoodsReceived,
   getB2bSettings,
   getStorefrontAllProducts,
@@ -760,5 +762,38 @@ describe("B2B drafts, conversation, ids and housekeeping", () => {
     const page = await listPriceListItems(web, s.ctx, { id: s.listId, pageSize: 1 });
     expect(page.total).toBe(2);
     expect(new Set(page.items.map((i) => i.productId)).size).toBe(1);
+  });
+});
+
+describe("B2B buyers: existing customers and the B2B tag", () => {
+  it("links a customer who already has an account, without touching their password, and tags them", async () => {
+    const s = await makeStore("b2b-existing");
+    const email = "existing-shopper@b2b-existing.test";
+    const [customer] = await withTenant(web._db.db, s.ctx.tenantId, (tx) =>
+      tx.insert(schema.customers).values({ tenantId: s.ctx.tenantId, email, name: "Existing Shopper", passwordHash: "hash-stays", emailVerified: true }).returning({ id: schema.customers.id }),
+    );
+    // Shows as a plain customer first.
+    const before = await listAdminCustomers(web, s.ctx, { search: email });
+    expect(before.items[0]?.b2bCompany).toBeNull();
+
+    await addContact(web, s.ctx, { companyId: s.companyId, email: email.toUpperCase(), name: "Someone Else" });
+    const after = await listAdminCustomers(web, s.ctx, { search: email });
+    expect(after.items).toHaveLength(1);
+    expect(after.items[0]?.b2bCompany).toEqual({ id: s.companyId, name: "Anand Traders" });
+    expect((await getAdminCustomerDetail(web, s.ctx, { id: customer!.id })).customer.b2bCompany?.name).toBe("Anand Traders");
+
+    const [row] = await withTenant(web._db.db, s.ctx.tenantId, (tx) => tx.select({ hash: schema.customers.passwordHash, name: schema.customers.name }).from(schema.customers).where(eq(schema.customers.id, customer!.id)));
+    expect(row).toEqual({ hash: "hash-stays", name: "Existing Shopper" });
+    // A verified account with a password gets B2B at once: no password step.
+    expect(await getB2bBuyer(web, s.ctx.tenantId, customer!.id)).not.toBeNull();
+    expect((await getCompany(web, s.ctx, { id: s.companyId })).contacts.find((c) => c.email === email)?.verified).toBe(true);
+  });
+
+  it("tells the merchant what is switched off, because a buyer sees nothing of B2B until it is on", async () => {
+    const s = await makeStore("b2b-switch");
+    expect((await getCompany(web, s.ctx, { id: s.companyId })).access).toEqual({ enabled: true, planIncluded: true });
+    await saveB2bSettings(web, s.ctx, { enabled: false, paymentTerms: DEFAULT_PAYMENT_TERMS, defaultTermId: "full-advance", allowOnline: true, allowBankTransfer: true, bankDetails: "", claimWindowDays: 7, validityDays: 7 });
+    expect((await getCompany(web, s.ctx, { id: s.companyId })).access.enabled).toBe(false);
+    expect(await getB2bBuyer(web, s.ctx.tenantId, s.buyer.customerId)).toBeNull();
   });
 });

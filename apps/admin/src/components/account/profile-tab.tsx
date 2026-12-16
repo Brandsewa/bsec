@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Avatar, AvatarFallback, Button, Field, FieldDescription, FieldGroup, FieldLabel, FormSkeleton, Input, SimpleSelect, toast } from "@bs/ui";
 import { AccountCard } from "./account-card.tsx";
+import { ChangeEmailButton } from "./email-change.tsx";
 import { client } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
 
@@ -116,8 +117,11 @@ function ProfileForm({ profile }: { profile: Profile }) {
             </Field>
             <Field>
               <FieldLabel htmlFor="acct-email">Email</FieldLabel>
-              <Input id="acct-email" value={profile.email} readOnly disabled />
-              <FieldDescription>This is your sign-in. Ask the store owner if it needs to change.</FieldDescription>
+              <div className="flex items-center gap-2">
+                <Input id="acct-email" value={profile.email} readOnly disabled />
+                <ChangeEmailButton hasPassword={profile.hasPassword} />
+              </div>
+              <FieldDescription>This is your sign-in. You confirm a new address with a code we email to it.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="acct-phone">Phone</FieldLabel>

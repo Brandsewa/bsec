@@ -115,7 +115,7 @@ export const AnalyticsOverview = z.object({
   byProduct: z.array(z.object({ title: z.string(), total: z.number(), quantity: z.number() })),
   byMarket: z.array(z.object({ market: z.string(), currency: z.string(), total: z.number(), orders: z.number() })),
   /**
-   * Profit for the range (owner 2026-12-14). Gross profit = net sales - product cost (cost prices are entered tax-inclusive).
+   * Profit for the range (owner 2026-12-14, tax-inclusive since 2026-12-16). Gross profit = total sales (tax and shipping in, returns out) - product cost - shipping cost.
    * Net profit = gross profit - costs recorded on the orders - store expenses dated in the range. netProfit is null for
    * staff without finance access, because it includes store expenses.
    */
@@ -123,6 +123,8 @@ export const AnalyticsOverview = z.object({
     grossProfit: Metric,
     netProfit: Metric.nullable(),
     productCost: z.number(),
+    /** Shipping charged plus the shipping adjustments set on orders, never below 0 per order. */
+    shippingCost: z.number(),
     orderCosts: z.number(),
     storeExpenses: z.number().nullable(),
     /** Order lines without a cost price; they count as zero cost, so profit reads high. */

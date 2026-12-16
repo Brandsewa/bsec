@@ -311,11 +311,15 @@ export type TrackingSettings = z.infer<typeof TrackingSettings>;
 /** The profit card of one order, in the store's currency (minor units). */
 export const OrderProfit = z.object({
   currency: z.string(),
-  /** What the store keeps: total less tax and refunds. */
+  /** What the customer paid, tax and shipping included, less refunds (owner decision 2026-12-16: the margin is tax-inclusive). */
   revenue: z.number(),
   productCost: z.number(),
-  /** Shipping charged on the order, counted as what it costs to ship. */
+  /** What shipping cost the store: the shipping charged plus the shipping adjustment, never below 0. */
   shippingCost: z.number(),
+  /** Shipping the customer was charged, tax included. */
+  shippingCharged: z.number(),
+  /** Internal only: signed correction to the shipping charged (negative when it really cost less). Never shown to the customer. */
+  shippingAdjustment: z.number(),
   extraCosts: z.number(),
   profit: z.number(),
   /** null when there is no revenue to compare against. */
@@ -658,7 +662,7 @@ export const CategoryStats = z.object({
 export type CategoryStats = z.infer<typeof CategoryStats>;
 
 export const CollectionRule = z.object({
-  field: z.enum(["tag", "product_type", "brand", "category", "price", "in_stock", "title"]),
+  field: z.enum(["tag", "product_type", "brand", "category", "collection", "price", "in_stock", "title"]),
   operator: z.enum([
     "equals",
     "not_equals",
@@ -1576,6 +1580,8 @@ export const AccountProfile = z.object({
   defaultLanding: z.string().nullable(),
   uiDensity: z.string().nullable(),
   twoFactorEnabled: z.boolean(),
+  /** True when the person signs in with a password (so changing the email asks for it); false for Google-only sign-in. */
+  hasPassword: z.boolean(),
   createdAt: z.string(),
   access: z.array(
     z.object({
@@ -2509,6 +2515,16 @@ export const adminContract = {
   account: {
     get: oc.route({ method: "GET", path: "/admin/account" }).output(AccountProfile),
     update: oc.route({ method: "PUT", path: "/admin/account" }).input(AccountProfileInput).output(AccountProfile),
+    /** Step 1 of changing the sign-in email: sends a 6-digit code to the new address (re-enter the password if you have one). */
+    requestEmailChange: oc
+      .route({ method: "POST", path: "/admin/account/email/request" })
+      .input(z.object({ newEmail: z.string().email().max(254), currentPassword: z.string().max(128).optional() }))
+      .output(z.object({ newEmail: z.string(), expiresInMinutes: z.number() })),
+    /** Step 2: the code from the new address moves the sign-in email and signs the other devices out. */
+    confirmEmailChange: oc
+      .route({ method: "POST", path: "/admin/account/email/confirm" })
+      .input(z.object({ code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code") }))
+      .output(z.object({ email: z.string() })),
     sessions: oc.route({ method: "GET", path: "/admin/account/sessions" }).output(z.array(AccountSession)),
     revokeSession: oc
       .route({ method: "POST", path: "/admin/account/sessions/revoke" })
@@ -4048,6 +4064,11 @@ export const adminContract = {
       .route({ method: "GET", path: "/admin/orders/{id}/profit" })
       .input(z.object({ id: z.string().uuid() }))
       .output(OrderProfit),
+    /** Sets the internal shipping adjustment: add to the shipping cost or subtract from it. 0 clears it. */
+    setShippingAdjustment: oc
+      .route({ method: "POST", path: "/admin/orders/{id}/shipping-adjustment" })
+      .input(z.object({ id: z.string().uuid(), direction: z.enum(["add", "subtract"]), amount: z.number().int().min(0).max(1_000_000_000) }))
+      .output(OrderProfit),
     get: oc
       .route({ method: "GET", path: "/admin/orders/{id}" })
       .input(z.object({ id: z.string().uuid() }))
@@ -4747,6 +4768,8 @@ export const adminContract = {
               email: z.string(),
               phone: z.string().nullable(),
               isGuest: z.boolean(),
+              /** The trade company this customer buys for (B2B), or null. */
+              b2bCompany: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
               status: z.string(),
               ordersCount: z.number(),
               totalSpent: z.number(),
@@ -4789,6 +4812,7 @@ export const adminContract = {
             phone: z.string().nullable(),
             emailVerified: z.boolean(),
             isGuest: z.boolean(),
+            b2bCompany: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
             status: z.string(),
             ordersCount: z.number(),
             totalSpent: z.number(),

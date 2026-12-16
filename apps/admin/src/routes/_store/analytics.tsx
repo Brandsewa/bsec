@@ -166,12 +166,12 @@ function AnalyticsPage() {
             <Kpi label="Returning customer rate" value={pctText(data.kpis.returningCustomerRate.value)} metric={data.kpis.returningCustomerRate} />
             <Kpi label="Orders fulfilled" value={data.kpis.ordersFulfilled.value.toLocaleString()} metric={data.kpis.ordersFulfilled} />
             <Kpi label="Net sales" value={money(data.kpis.netSales.value)} metric={data.kpis.netSales} />
-            {/* Owner, 2026-12-14: profit sits beside sales. Cost prices are tax-inclusive, so this is profit before tax is split out. */}
+            {/* Owner, 2026-12-14: profit sits beside sales. Tax-inclusive throughout since 2026-12-16 (cost prices include tax). */}
             <Kpi label="Gross profit" value={money(data.profit.grossProfit.value)} metric={data.profit.grossProfit} />
             {data.profit.netProfit ? <Kpi label="Net profit" value={money(data.profit.netProfit.value)} metric={data.profit.netProfit} /> : null}
           </div>
           <p className="-mt-2 text-xs text-muted-foreground">
-            Gross profit is net sales less product cost (cost prices include tax).
+            Everything includes tax. Gross profit is total sales less product cost and shipping cost.
             {data.profit.netProfit ? " Net profit also takes off order costs and store expenses in these dates." : ""}
             {data.profit.missingCostLines > 0 ? ` ${data.profit.missingCostLines.toLocaleString()} order ${data.profit.missingCostLines === 1 ? "line has" : "lines have"} no cost price, so profit reads high.` : ""}
           </p>

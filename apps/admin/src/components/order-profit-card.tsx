@@ -37,8 +37,8 @@ export function OrderProfitCard({ orderId }: { orderId: string }) {
               </p>
             ) : null}
             <div className="grid gap-1.5 border-t border-border pt-3">
-              <Line label="Revenue (excl. tax)" value={money(data.revenue, data.currency)} />
-              {/* Owner decision 2026-12-14: cost prices are entered tax-inclusive, so this margin is too until tax is split out. */}
+              <Line label="Revenue (incl. tax)" value={money(data.revenue, data.currency)} />
+              {/* Owner decisions 2026-12-14 and 2026-12-16: cost prices are tax-inclusive, and so is revenue, until tax is split out. */}
               <Line label="Product cost (incl. tax)" value={`−${money(data.productCost, data.currency)}`} />
               <Line label="Shipping cost" value={`−${money(data.shippingCost, data.currency)}`} />
               <Line label="Additional costs" value={`−${money(data.extraCosts, data.currency)}`} />

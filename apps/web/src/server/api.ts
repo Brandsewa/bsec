@@ -61,6 +61,8 @@ import {
   getAdminMe,
   getAccountProfile,
   updateAccountProfile,
+  requestEmailChange,
+  confirmEmailChange,
   listSessions,
   revokeSession,
   revokeOtherSessions,
@@ -274,6 +276,7 @@ import {
   listAdminOrders,
   getAdminOrderStats,
   getAdminOrderProfit,
+  setOrderShippingAdjustment,
   getAdminOrderDetail,
   estimateAdminDraftOrder,
   createAdminDraftOrder,
@@ -788,6 +791,16 @@ export const storeRouter = os.router({
       update: os.admin.account.update.handler(({ context, input }) =>
         updateAccountProfile(context.rt, staffUserId(context), input).catch((e) => {
           throw new ORPCError("BAD_REQUEST", { message: e instanceof Error ? e.message : "Could not save" });
+        }),
+      ),
+      requestEmailChange: os.admin.account.requestEmailChange.handler(({ context, input }) =>
+        requestEmailChange(context.rt, staffUserId(context), input, accountRequestInfo(context.headers)).catch((e) => {
+          throw new ORPCError("BAD_REQUEST", { message: e instanceof Error ? e.message : "Could not send the code" });
+        }),
+      ),
+      confirmEmailChange: os.admin.account.confirmEmailChange.handler(({ context, input }) =>
+        confirmEmailChange(context.rt, staffUserId(context), input, context.session?.session?.id, accountRequestInfo(context.headers)).catch((e) => {
+          throw new ORPCError("BAD_REQUEST", { message: e instanceof Error ? e.message : "Could not change the email" });
         }),
       ),
       sessions: os.admin.account.sessions.handler(({ context }) => listSessions(context.rt, staffUserId(context), context.session?.session?.id)),
@@ -3013,6 +3026,13 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getAdminOrderProfit(context.rt, context.tenantCtx, input);
+        }),
+      setShippingAdjustment: os.admin.orders.setShippingAdjustment
+        .use(requireAdmin)
+        .use(requirePermission("finance.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return setOrderShippingAdjustment(context.rt, context.tenantCtx, input);
         }),
       get: os.admin.orders.get
         .use(requireAdmin)

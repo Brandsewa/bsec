@@ -528,6 +528,7 @@ export function CustomersPage() {
           <span className="flex items-center gap-1.5 truncate font-medium text-foreground">
             <span className="truncate">{c.name || "Unnamed"}</span>
             {c.isGuest ? <Badge variant="outline">Guest</Badge> : null}
+            {c.b2bCompany ? <Badge variant="secondary" title={`Buys for ${c.b2bCompany.name}`}>B2B</Badge> : null}
             {c.status === "blocked" ? <Badge variant="destructive">Blocked</Badge> : null}
           </span>
           <span className="truncate text-muted-foreground">{c.email}</span>
@@ -808,6 +809,7 @@ export function CustomersPage() {
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate font-medium text-foreground">{c.name || "Unnamed"}</span>
                       {c.isGuest ? <Badge variant="outline">Guest</Badge> : null}
+                      {c.b2bCompany ? <Badge variant="secondary">B2B</Badge> : null}
                     </span>
                     <span className="font-medium text-foreground">{money(c.totalSpent, storeCurrency)}</span>
                   </div>

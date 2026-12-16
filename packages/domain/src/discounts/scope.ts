@@ -1,6 +1,6 @@
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { schema, type Db } from "@bs/db";
-import { buildSingleRuleCondition, parseCollectionRules } from "../storefront/catalog.ts";
+import { buildRulesCondition, loadRuleIndex, parseCollectionRules } from "../storefront/catalog.ts";
 
 /**
  * Which of the given collections each product is in (product id to collection ids), for discounts scoped to collections
@@ -39,9 +39,11 @@ export async function collectionIdsByProduct(db: Db, tenantId: string, productId
     for (const r of rows) add(r.productId, r.collectionId);
   }
 
-  for (const col of cols.filter((c) => c.type === "automated")) {
-    const conditions = parseCollectionRules(col.rules).map((rule) => buildSingleRuleCondition(rule, schema.products)).filter((c) => c !== undefined);
-    if (conditions.length === 0) continue;
+  const automatedCols = cols.filter((c) => c.type === "automated");
+  const ruleIndex = automatedCols.length > 0 ? await loadRuleIndex(db, tenantId) : null;
+  for (const col of automatedCols) {
+    const combined = ruleIndex ? buildRulesCondition(parseCollectionRules(col.rules), col.match, ruleIndex, schema.products, new Set([`k:${col.id}`])) : undefined;
+    if (!combined) continue;
     const matched = await db
       .select({ id: schema.products.id })
       .from(schema.products)
@@ -50,7 +52,7 @@ export async function collectionIdsByProduct(db: Db, tenantId: string, productId
           eq(schema.products.tenantId, tenantId),
           isNull(schema.products.deletedAt),
           inArray(schema.products.id, productIds),
-          col.match === "any" ? or(...conditions) : and(...conditions),
+          combined,
         ),
       );
     for (const m of matched) add(m.id, col.id);

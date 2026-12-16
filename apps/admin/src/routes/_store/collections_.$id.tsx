@@ -285,7 +285,7 @@ function CollectionEditor({ collection, go }: { collection: CollectionDetail; go
           {type === "manual" ? (
             <ProductAssignmentsCard products={products} onChange={setProducts} />
           ) : (
-            <RulesBuilderCard rules={rules} onRulesChange={setRules} match={match} onMatchChange={setMatch} idPrefix="edit" />
+            <RulesBuilderCard rules={rules} onRulesChange={setRules} match={match} onMatchChange={setMatch} idPrefix="edit" selfId={collection.id} />
           )}
 
           {/* Search Engine Optimization Card (Configurable Indexing) */}

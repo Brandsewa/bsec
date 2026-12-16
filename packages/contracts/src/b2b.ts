@@ -136,6 +136,8 @@ export interface B2bCompanyDetail {
   outstanding: number;
   creditLimit: number | null;
   holdWhenOverdue: boolean;
+  /** What the store must switch on before a buyer sees trade features; the company page explains each. */
+  access: { enabled: boolean; planIncluded: boolean };
   contacts: Array<{ id: string; customerId: string; name: string; email: string; phone: string | null; verified: boolean }>;
   orders: Array<{ id: string; number: string; stage: B2bStage; grandTotal: number; owed: number | null; createdAt: string }>;
 }

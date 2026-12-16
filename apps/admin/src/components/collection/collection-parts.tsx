@@ -1,5 +1,6 @@
 import { Boxes, ImageIcon, Plus, Trash2, X, Zap } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Button,
   Card,
@@ -15,6 +16,7 @@ import {
 import type { CollectionRule } from "@bs/contracts";
 import { formatMoney } from "@bs/contracts/money";
 import { useStoreCurrency } from "../../lib/use-store-currency.ts";
+import { orpc } from "../../lib/orpc.ts";
 import { ProductPickerDialog, type PickedProduct } from "../product/product-picker-dialog.tsx";
 
 /** Manual and Automated side by side in one row. Shared by collections and categories. */
@@ -163,26 +165,35 @@ export const SORT_OPTIONS = [
   { value: "created_asc", label: "Date: Oldest first" },
 ];
 
-const RULE_FIELDS = [
-  { value: "title", label: "Product title" },
-  { value: "product_type", label: "Product type" },
-  { value: "tag", label: "Product tag" },
-  { value: "brand", label: "Brand" },
-  { value: "category", label: "Category" },
-  { value: "price", label: "Price (minor units)" },
-  { value: "in_stock", label: "In stock" },
-];
+type RuleField = CollectionRule["field"];
+type RuleOperator = CollectionRule["operator"];
 
-const RULE_OPERATORS = [
-  { value: "equals", label: "is equal to" },
-  { value: "not_equals", label: "is not equal to" },
-  { value: "contains", label: "contains" },
-  { value: "not_contains", label: "does not contain" },
-  { value: "greater_than", label: "is greater than" },
-  { value: "less_than", label: "is less than" },
-  { value: "is_set", label: "is set" },
-  { value: "is_not_set", label: "is not set" },
+const OP_EQ = { value: "equals", label: "is" } as const;
+const OP_NE = { value: "not_equals", label: "is not" } as const;
+const OP_CONTAINS = { value: "contains", label: "contains" } as const;
+const OP_NOT_CONTAINS = { value: "not_contains", label: "does not contain" } as const;
+const OP_SET = { value: "is_set", label: "is set" } as const;
+const OP_NOT_SET = { value: "is_not_set", label: "is not set" } as const;
+
+/** What each field can be compared with: only the operators the storefront actually understands for it. */
+const RULE_FIELDS: { value: RuleField; label: string; operators: { value: RuleOperator; label: string }[] }[] = [
+  { value: "title", label: "Product title", operators: [OP_CONTAINS, OP_NOT_CONTAINS, OP_EQ, OP_NE] },
+  { value: "product_type", label: "Product type", operators: [OP_EQ, OP_NE, OP_CONTAINS, OP_NOT_CONTAINS, OP_SET, OP_NOT_SET] },
+  { value: "tag", label: "Product tag", operators: [OP_EQ, OP_NE, OP_SET, OP_NOT_SET] },
+  { value: "brand", label: "Brand", operators: [OP_EQ, OP_NE, OP_SET, OP_NOT_SET] },
+  { value: "category", label: "Category", operators: [OP_EQ, OP_NE] },
+  { value: "collection", label: "Collection", operators: [OP_EQ, OP_NE] },
+  { value: "price", label: "Price", operators: [{ value: "greater_than", label: "is at least" }, { value: "less_than", label: "is at most" }, OP_EQ] },
+  { value: "in_stock", label: "Stock", operators: [OP_EQ] },
 ];
+const FALLBACK_FIELD = { value: "title" as RuleField, label: "Product title", operators: [OP_CONTAINS] };
+const fieldDef = (field: string) => RULE_FIELDS.find((f) => f.value === field) ?? RULE_FIELDS[0] ?? FALLBACK_FIELD;
+const FIELD_HELP: Partial<Record<RuleField, string>> = {
+  category: "Pulls in every product of that category. If it is an automated category, the products its own conditions pick come in too.",
+  collection: "Pulls in every product of that collection, manual or automated.",
+  tag: "Matches the exact tag, such as black-tea.",
+  price: "In your store currency. A product matches when any of its variants does.",
+};
 
 export const NEW_RULE: CollectionRule = { field: "tag", operator: "equals", value: "" };
 
@@ -208,14 +219,57 @@ export function RulesBuilderCard({
   match,
   onMatchChange,
   idPrefix,
+  selfId,
 }: {
   rules: CollectionRule[];
   onRulesChange: (next: CollectionRule[]) => void;
   match: "all" | "any";
   onMatchChange: (m: "all" | "any") => void;
   idPrefix: string;
+  /** The category or collection being edited, left out of the pick lists so it cannot include itself. */
+  selfId?: string | undefined;
 }) {
+  const needs = (f: RuleField) => rules.some((r) => r.field === f);
+  const categories = useQuery({ ...orpc.admin.categories.list.queryOptions({ input: { status: "all" } }), enabled: needs("category") });
+  const collections = useQuery({ ...orpc.admin.collections.list.queryOptions({ input: { status: "all" } }), enabled: needs("collection") });
+  const brands = useQuery({ ...orpc.admin.brands.list.queryOptions({}), enabled: needs("brand") });
+  const pick = (rows: { id: string; label: string }[] | undefined) => [{ value: "", label: "Choose…" }, ...(rows ?? []).filter((r) => r.id !== selfId).map((r) => ({ value: r.id, label: r.label }))];
+  const currency = useStoreCurrency();
+
   const update = (index: number, patch: Partial<CollectionRule>) => onRulesChange(rules.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  const changeField = (index: number, field: RuleField) => {
+    const def = fieldDef(field);
+    update(index, { field, operator: def.operators[0]?.value ?? "equals", value: field === "in_stock" ? true : "" });
+  };
+
+  function valueEditor(rule: CollectionRule, idx: number) {
+    if (rule.operator === "is_set" || rule.operator === "is_not_set") return null;
+    switch (rule.field) {
+      case "category":
+        return <SimpleSelect ariaLabel="Category" value={String(rule.value ?? "")} onChange={(v) => update(idx, { value: v })} options={pick(categories.data?.map((c) => ({ id: c.id, label: c.name })))} />;
+      case "collection":
+        return <SimpleSelect ariaLabel="Collection" value={String(rule.value ?? "")} onChange={(v) => update(idx, { value: v })} options={pick(collections.data?.map((c) => ({ id: c.id, label: c.title })))} />;
+      case "brand":
+        return <SimpleSelect ariaLabel="Brand" value={String(rule.value ?? "")} onChange={(v) => update(idx, { value: v })} options={pick(brands.data?.map((b) => ({ id: b.id, label: b.name })))} />;
+      case "in_stock":
+        return <SimpleSelect ariaLabel="Stock" value="true" onChange={() => update(idx, { value: true })} options={[{ value: "true", label: "In stock" }]} />;
+      case "price":
+        return (
+          <Input
+            aria-label={`Price in ${currency}`}
+            inputMode="decimal"
+            placeholder={`Amount in ${currency}`}
+            className="min-w-[140px] flex-1"
+            // Saved in minor units (paise), shown in whole currency.
+            value={rule.value === "" || rule.value == null ? "" : String(Number(rule.value) / 100)}
+            onChange={(e) => update(idx, { value: e.target.value === "" || Number.isNaN(Number(e.target.value)) ? "" : Math.round(Number(e.target.value) * 100) })}
+          />
+        );
+      default:
+        return <Input aria-label="Condition value" placeholder="Value" value={String(rule.value ?? "")} onChange={(e) => update(idx, { value: e.target.value })} className="min-w-[140px] flex-1" />;
+    }
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -236,26 +290,33 @@ export function RulesBuilderCard({
             </div>
           </RadioGroup>
         </div>
+        {match === "all" && rules.length > 1 && rules.some((r) => r.field === "category" || r.field === "collection") ? (
+          <p className="text-xs text-muted-foreground">To gather products from several categories or collections into this one, choose “Any condition”.</p>
+        ) : null}
 
         <div className="space-y-3">
-          {rules.map((rule, idx) => (
-            <div key={idx} className="flex flex-wrap items-center gap-2">
-              <div className="w-36">
-                <SimpleSelect value={rule.field} options={RULE_FIELDS} onChange={(val: string) => update(idx, { field: val as CollectionRule["field"] })} />
+          {rules.map((rule, idx) => {
+            const def = fieldDef(rule.field);
+            return (
+              <div key={idx} className="grid gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="w-40">
+                    <SimpleSelect ariaLabel="Field" value={rule.field} options={RULE_FIELDS.map(({ value, label }) => ({ value, label }))} onChange={(val: string) => changeField(idx, val as RuleField)} />
+                  </div>
+                  <div className="w-36">
+                    <SimpleSelect ariaLabel="Condition" value={rule.operator} options={def.operators} onChange={(val: string) => update(idx, { operator: val as RuleOperator })} />
+                  </div>
+                  <div className="flex min-w-[160px] flex-1">{valueEditor(rule, idx)}</div>
+                  {rules.length > 1 && (
+                    <Button type="button" variant="ghost" size="sm" aria-label="Remove condition" onClick={() => onRulesChange(rules.filter((_, i) => i !== idx))}>
+                      <Trash2 className="size-4 text-destructive" />
+                    </Button>
+                  )}
+                </div>
+                {FIELD_HELP[rule.field] ? <p className="text-xs text-muted-foreground">{FIELD_HELP[rule.field]}</p> : null}
               </div>
-              <div className="w-36">
-                <SimpleSelect value={rule.operator} options={RULE_OPERATORS} onChange={(val: string) => update(idx, { operator: val as CollectionRule["operator"] })} />
-              </div>
-              {!["is_set", "is_not_set"].includes(rule.operator) && (
-                <Input placeholder="Condition value" value={String(rule.value ?? "")} onChange={(e) => update(idx, { value: e.target.value })} className="min-w-[140px] flex-1" />
-              )}
-              {rules.length > 1 && (
-                <Button type="button" variant="ghost" size="sm" aria-label="Remove condition" onClick={() => onRulesChange(rules.filter((_, i) => i !== idx))}>
-                  <Trash2 className="size-4 text-destructive" />
-                </Button>
-              )}
-            </div>
-          ))}
+            );
+          })}
           <Button type="button" variant="outline" size="sm" onClick={() => onRulesChange([...rules, { ...NEW_RULE }])}>
             <Plus className="mr-1.5 size-3.5" />
             Add another condition

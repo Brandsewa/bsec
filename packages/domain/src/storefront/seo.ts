@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, inArray, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, inArray, notInArray, sql } from "drizzle-orm";
 import { listBlogForSitemap } from "../blog/queries.ts";
 import { LISTED_PRODUCT_STATUSES } from "./product-status.ts";
 import { ALL_PRODUCTS_PATH } from "./catalog.ts";
@@ -19,7 +19,8 @@ import { withMarketScope } from "../markets/scope.ts";
 import { getStorefrontBuyingTerms } from "./buying-terms.ts";
 import {
   parseCollectionRules,
-  buildSingleRuleCondition,
+  buildRulesCondition,
+  loadRuleIndex,
   type StorefrontProductDetail,
 } from "./catalog.ts";
 
@@ -1265,9 +1266,7 @@ export async function getScopedCatalogForSitemap(
   const eligibleCollections: typeof collectionRows = [];
   for (const col of collectionRows) {
     if (col.type === "automated" && col.rules) {
-      const parsed = parseCollectionRules(col.rules);
-      const conds = parsed.map((r) => buildSingleRuleCondition(r, schema.products));
-      const combined = col.match === "any" ? (conds.length > 0 ? or(...conds) : undefined) : (conds.length > 0 ? and(...conds) : undefined);
+      const combined = buildRulesCondition(parseCollectionRules(col.rules), col.match, await loadRuleIndex(tx, tenantId), schema.products, new Set([`k:${col.id}`]));
       const [p] = await tx
         .select({ id: schema.products.id })
         .from(schema.products)

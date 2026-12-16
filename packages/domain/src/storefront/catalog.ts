@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { DIRECT_PRODUCT_STATUSES, LISTED_PRODUCT_STATUSES } from "./product-status.ts";
-import { schema, type withTenant } from "@bs/db";
+import { schema, type Db, type withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import type { TenantContext } from "../context.ts";
 import { isFeatureEnabled } from "../features.ts";
@@ -103,6 +103,109 @@ export function buildSingleRuleCondition(rule: CollectionRule, productsTable: ty
     default:
       return undefined;
   }
+}
+
+/** Is-set / is-not-set for the fields where "empty" means something. */
+function presenceCondition(rule: CollectionRule, productsTable: typeof schema.products): SQL | undefined {
+  if (rule.operator !== "is_set" && rule.operator !== "is_not_set") return undefined;
+  const set =
+    rule.field === "tag"
+      ? sql`cardinality(${productsTable.tags}) > 0`
+      : rule.field === "product_type"
+        ? sql`coalesce(${productsTable.productType}, '') <> ''`
+        : rule.field === "brand"
+          ? sql`${productsTable.brandId} IS NOT NULL`
+          : null;
+  if (!set) return undefined;
+  return rule.operator === "is_set" ? set : sql`NOT (${set})`;
+}
+
+interface RuleCategory { id: string; name: string; slug: string; parentId: string | null; type: string; match: string; rules: unknown }
+interface RuleCollection { id: string; name: string; slug: string; type: string; match: string; rules: unknown }
+interface RuleBrand { id: string; name: string; slug: string }
+/** What the rules of one store can point at, loaded once per request. */
+export interface RuleIndex {
+  categories: Map<string, RuleCategory>;
+  collections: Map<string, RuleCollection>;
+  brands: RuleBrand[];
+}
+
+export async function loadRuleIndex(db: Pick<Db, "select">, tenantId: string): Promise<RuleIndex> {
+  const cats = await db
+    .select({ id: schema.categories.id, name: schema.categories.name, slug: schema.categories.slug, parentId: schema.categories.parentId, type: schema.categories.type, match: schema.categories.match, rules: schema.categories.rules })
+    .from(schema.categories)
+    .where(eq(schema.categories.tenantId, tenantId));
+  const cols = await db
+    .select({ id: schema.collections.id, name: schema.collections.title, slug: schema.collections.slug, type: schema.collections.type, match: schema.collections.match, rules: schema.collections.rules })
+    .from(schema.collections)
+    .where(eq(schema.collections.tenantId, tenantId));
+  const brands = await db.select({ id: schema.brands.id, name: schema.brands.name, slug: schema.brands.slug }).from(schema.brands).where(eq(schema.brands.tenantId, tenantId));
+  return {
+    categories: new Map(cats.map((c) => [c.id, { ...c, slug: String(c.slug) }])),
+    collections: new Map(cols.map((c) => [c.id, { ...c, slug: String(c.slug) }])),
+    brands: brands.map((b) => ({ ...b, slug: String(b.slug) })),
+  };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Finds what a rule value means: an id, a slug, a page address such as https://shop.com/collections/black-tea, a path or a
+ * name (any letter case). The editor offers a list, but a pasted address or name must work too.
+ */
+export function resolveRuleRef<T extends { id: string; name: string; slug: string }>(value: unknown, items: Iterable<T>): T | null {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  const list = [...items];
+  if (UUID.test(raw)) return list.find((i) => i.id.toLowerCase() === raw.toLowerCase()) ?? null;
+  const lower = raw.toLowerCase();
+  const segment = (lower.split(/[?#]/)[0] ?? lower).split("/").filter(Boolean).pop() ?? lower;
+  return list.find((i) => i.slug.toLowerCase() === segment) ?? list.find((i) => i.name.toLowerCase() === lower) ?? null;
+}
+
+/**
+ * The condition for a list of rules, or undefined when there are none. Unlike buildSingleRuleCondition on its own it:
+ * - understands pasted addresses, slugs and names for category, collection and brand rules;
+ * - counts the products an automated category or collection pulls in by its own rules (not only assigned ones), so a
+ *   "Loose leaf tea" category can gather "Black tea" and "Green tea" however those are built;
+ * - never lets a rule it cannot evaluate match everything: it matches nothing instead.
+ */
+export function buildRulesCondition(rules: CollectionRule[], match: string, index: RuleIndex, productsTable: typeof schema.products, trail: ReadonlySet<string> = new Set()): SQL | undefined {
+  if (rules.length === 0) return undefined;
+  const conditions = rules.map((rule) => ruleCondition(rule, index, productsTable, trail));
+  return match === "any" ? or(...conditions) : and(...conditions);
+}
+
+function ruleCondition(rule: CollectionRule, index: RuleIndex, productsTable: typeof schema.products, trail: ReadonlySet<string>): SQL {
+  const negate = rule.operator === "not_equals" || rule.operator === "not_contains";
+  const wrap = (inside: SQL | null): SQL => (inside === null ? (negate ? sql`true` : sql`false`) : negate ? sql`NOT (${inside})` : inside);
+
+  if (rule.field === "category") {
+    const root = resolveRuleRef(rule.value, index.categories.values());
+    if (!root || trail.has(`c:${root.id}`)) return wrap(null);
+    // An automated category has no assigned products: it is the products its own rules pick, the same set its page lists.
+    if (root.type === "automated") {
+      const inner = buildRulesCondition(parseCollectionRules(root.rules), root.match, index, productsTable, new Set([...trail, `c:${root.id}`]));
+      return wrap(inner ?? null);
+    }
+    return wrap(sql`EXISTS (SELECT 1 FROM product_categories pc WHERE pc.tenant_id = ${productsTable.tenantId} AND pc.product_id = ${productsTable.id} AND pc.category_id = ${root.id}::uuid)`);
+  }
+  if (rule.field === "collection") {
+    const col = resolveRuleRef(rule.value, index.collections.values());
+    if (!col || trail.has(`k:${col.id}`)) return wrap(null);
+    if (col.type === "automated") {
+      const inner = buildRulesCondition(parseCollectionRules(col.rules), col.match, index, productsTable, new Set([...trail, `k:${col.id}`]));
+      return wrap(inner ?? null);
+    }
+    return wrap(sql`EXISTS (SELECT 1 FROM collection_products cp WHERE cp.tenant_id = ${productsTable.tenantId} AND cp.product_id = ${productsTable.id} AND cp.collection_id = ${col.id}::uuid)`);
+  }
+  if (rule.field === "brand" && (rule.operator === "equals" || rule.operator === "not_equals")) {
+    const brand = resolveRuleRef(rule.value, index.brands);
+    return wrap(brand ? sql`${productsTable.brandId} = ${brand.id}::uuid` : null);
+  }
+  const single = presenceCondition(rule, productsTable) ?? buildSingleRuleCondition(rule, productsTable);
+  // A rule that cannot be evaluated (an unknown field, or an operator the field does not have) matches nothing.
+  return single ?? sql`false`;
 }
 
 export interface StorefrontBrand {
@@ -858,11 +961,7 @@ async function listCollectionProducts(
     let total: number;
 
     const isAutomated = col.type === "automated" && col.rules;
-    const parsedRules = isAutomated ? parseCollectionRules(col.rules) : [];
-    const ruleConditions = parsedRules.map((rule) => buildSingleRuleCondition(rule, schema.products));
-    const combinedRules = isAutomated
-      ? (col.match === "any" ? (ruleConditions.length > 0 ? or(...ruleConditions) : undefined) : (ruleConditions.length > 0 ? and(...ruleConditions) : undefined))
-      : undefined;
+    const combinedRules = isAutomated ? buildRulesCondition(parseCollectionRules(col.rules), col.match, await loadRuleIndex(tx, ctx.tenantId), schema.products, new Set([`k:${col.id}`])) : undefined;
 
     const autoBaseWhere = and(
       eq(schema.products.tenantId, ctx.tenantId),
@@ -1468,8 +1567,7 @@ export async function getStorefrontCategory(
 
     if (cat.type === "automated") {
       // Every listed product that matches the category's rules; "manual" order has no meaning here, so newest first.
-      const ruleConditions = parseCollectionRules(cat.rules).map((rule) => buildSingleRuleCondition(rule, schema.products));
-      const combined = ruleConditions.length > 0 ? (cat.match === "any" ? or(...ruleConditions) : and(...ruleConditions)) : sql`false`;
+      const combined = buildRulesCondition(parseCollectionRules(cat.rules), cat.match, await loadRuleIndex(tx, ctx.tenantId), schema.products, new Set([`c:${cat.id}`])) ?? sql`false`;
       const autoWhere = and(
         eq(schema.products.tenantId, ctx.tenantId),
         inArray(schema.products.status, [...LISTED_PRODUCT_STATUSES]),
@@ -1576,10 +1674,10 @@ export async function listStorefrontCategories(rt: Runtime, ctx: TenantContext):
       .orderBy(asc(schema.categories.position), asc(schema.categories.name));
 
     // An automated category has no assigned products: its count is however many listed products match its rules.
+    const ruleIndex = rows.some((c) => c.type === "automated") ? await loadRuleIndex(tx, ctx.tenantId) : null;
     for (const c of rows) {
-      if (c.type !== "automated") continue;
-      const conditions = parseCollectionRules(c.rules).map((rule) => buildSingleRuleCondition(rule, schema.products));
-      const combined = conditions.length > 0 ? (c.match === "any" ? or(...conditions) : and(...conditions)) : sql`false`;
+      if (c.type !== "automated" || !ruleIndex) continue;
+      const combined = buildRulesCondition(parseCollectionRules(c.rules), c.match, ruleIndex, schema.products, new Set([`c:${c.id}`])) ?? sql`false`;
       const [row] = await tx
         .select({ n: sql<number>`count(*)::int` })
         .from(schema.products)

@@ -337,6 +337,58 @@ describe("Catalog Services (Real Postgres)", () => {
     });
   });
 
+  describe("Automated categories gather products from other categories", () => {
+    it("a parent category pulls in manual and automated categories, by id, slug, pasted address or name", async () => {
+      const black = await createCategory(rt, ctxA, { name: "Gather Black Tea" });
+      const green = await createCategory(rt, ctxA, { name: "Gather Green Tea" });
+      const tag = `herbal-${Math.random().toString(36).slice(2, 7)}`;
+      const herbal = await createCategory(rt, ctxA, { name: "Gather Herbal", type: "automated", rules: [{ field: "tag", operator: "equals", value: tag }] });
+      const pBlack = await createProduct(rt, ctxA, { title: "Gather Assam", status: "active", primaryCategoryId: black.id });
+      const pGreen = await createProduct(rt, ctxA, { title: "Gather Sencha", status: "active", primaryCategoryId: green.id });
+      const pHerbal = await createProduct(rt, ctxA, { title: "Gather Tulsi", status: "active", primaryCategoryId: black.id, tags: [tag] });
+      await createProduct(rt, ctxA, { title: "Gather Unrelated", status: "active", primaryCategoryId: black.id, tags: ["other"] });
+
+      const loose = await createCategory(rt, ctxA, {
+        name: "Gather Loose Leaf",
+        type: "automated",
+        match: "any",
+        rules: [
+          { field: "category", operator: "equals", value: black.id },
+          // A pasted storefront address and a plain name both work.
+          { field: "category", operator: "equals", value: `https://shop.example.com/categories/${green.slug}` },
+          { field: "category", operator: "equals", value: "gather herbal" },
+        ],
+      });
+      const page = await getStorefrontCategory(rt, ctxA, loose.slug);
+      const ids = page?.products.items.map((p) => p.id) ?? [];
+      expect(ids).toEqual(expect.arrayContaining([pBlack.id, pGreen.id, pHerbal.id]));
+      expect(page?.products.total).toBe(4);
+      expect((await listStorefrontCategories(rt, ctxA)).find((c) => c.id === loose.id)?.productCount).toBe(4);
+      expect(herbal.id).toBeTruthy();
+    });
+
+    it("a rule that points at nothing matches nothing instead of everything, and a bad id does not break the page", async () => {
+      const lost = await createCategory(rt, ctxA, { name: "Gather Lost", type: "automated", rules: [{ field: "category", operator: "equals", value: "no-such-category" }] });
+      expect((await getStorefrontCategory(rt, ctxA, lost.slug))?.products.total).toBe(0);
+      const unsupported = await createCategory(rt, ctxA, { name: "Gather Unsupported", type: "automated", rules: [{ field: "title", operator: "greater_than", value: "x" }] });
+      expect((await getStorefrontCategory(rt, ctxA, unsupported.slug))?.products.total).toBe(0);
+    });
+
+    it("two automated categories that include each other do not loop", async () => {
+      const a = await createCategory(rt, ctxA, { name: "Gather Loop A" });
+      const b = await createCategory(rt, ctxA, { name: "Gather Loop B", type: "automated", rules: [{ field: "category", operator: "equals", value: a.id }] });
+      await updateCategory(rt, ctxA, { id: a.id, type: "automated", rules: [{ field: "category", operator: "equals", value: b.id }] });
+      expect((await getStorefrontCategory(rt, ctxA, a.slug))?.products.total).toBe(0);
+    });
+
+    it("is-set works for tags", async () => {
+      const cat = await createCategory(rt, ctxA, { name: "Gather Shelf" });
+      const tagged = await createProduct(rt, ctxA, { title: "Gather Tagged", status: "active", primaryCategoryId: cat.id, tags: ["x-set"] });
+      const auto = await createCategory(rt, ctxA, { name: "Gather Has Tags", type: "automated", rules: [{ field: "tag", operator: "is_set", value: "" }, { field: "title", operator: "equals", value: "Gather Tagged" }] });
+      expect((await getStorefrontCategory(rt, ctxA, auto.slug))?.products.items.map((p) => p.id)).toEqual([tagged.id]);
+    });
+  });
+
   describe("Brand deletion", () => {
     it("deletes brand and unlinks it from products with affected count", async () => {
       const brand = await createBrand(rt, ctxA, { name: "Acme Corp" });

@@ -117,6 +117,8 @@ export async function getCompany(rt: Runtime, ctx: TenantContext, input: { id: s
       billingAddress: row.billingAddress as B2bAddress | null,
       note: row.note,
       outstanding: Number(owed.rows[0]?.owed ?? 0),
+      // A buyer sees nothing of B2B while the store has it switched off or its plan does not include it (findBuyer).
+      access: { enabled: (await readB2bSettings(tx, ctx.tenantId)).enabled, planIncluded: await b2bPlanIncluded(tx, ctx.tenantId) },
       contacts: contacts.map((c) => ({ ...c, email: String(c.email), verified: Boolean(c.verified) })),
       orders: recent,
     };
@@ -190,12 +192,15 @@ export async function addContact(rt: Runtime, ctx: TenantContext, input: { compa
   await assertB2bPlan(dbOf(rt), ctx.tenantId);
   const email = input.email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad("Enter a valid email address");
+  // An existing account that can already sign in only needs to be told; a new or never-activated one has to set a password first.
+  let ready = false;
   const companyName = await withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
     const company = await companyRow(tx, ctx.tenantId, input.companyId);
-    let [customer] = await tx.select({ id: schema.customers.id, status: schema.customers.status }).from(schema.customers).where(and(eq(schema.customers.tenantId, ctx.tenantId), eq(schema.customers.email, email))).limit(1);
+    let [customer] = await tx.select({ id: schema.customers.id, status: schema.customers.status, ready: sql<boolean>`(${schema.customers.emailVerified} or ${schema.customers.phoneVerified}) and ${schema.customers.passwordHash} is not null` }).from(schema.customers).where(and(eq(schema.customers.tenantId, ctx.tenantId), eq(schema.customers.email, email))).limit(1);
     if (!customer) {
-      [customer] = await tx.insert(schema.customers).values({ tenantId: ctx.tenantId, email, name: input.name.trim() }).returning({ id: schema.customers.id, status: schema.customers.status });
+      [customer] = await tx.insert(schema.customers).values({ tenantId: ctx.tenantId, email, name: input.name.trim() }).returning({ id: schema.customers.id, status: schema.customers.status, ready: sql<boolean>`false` });
     }
+    ready = Boolean(must(customer).ready);
     if (must(customer).status !== "active") throw bad("This customer is blocked or deleted");
     const [existing] = await tx.select({ companyId: schema.b2bContacts.companyId }).from(schema.b2bContacts).where(and(eq(schema.b2bContacts.tenantId, ctx.tenantId), eq(schema.b2bContacts.customerId, must(customer).id))).limit(1);
     if (existing) throw bad(existing.companyId === input.companyId ? "This person is already a contact" : "This person already buys for another company");
@@ -206,12 +211,11 @@ export async function addContact(rt: Runtime, ctx: TenantContext, input: { compa
   await emailBuyer(rt, ctx.tenantId, {
     toEmail: email,
     subject: `You can now order for ${companyName}`,
-    lines: [
-      `You have been added as a trade buyer for ${companyName}.`,
-      "Set your password with the button below (enter this email address), then sign in and open B2B orders in your account.",
-    ],
-    path: "/account/forgot-password",
-    ctaLabel: "Set your password",
+    lines: ready
+      ? [`You have been added as a trade buyer for ${companyName}.`, "Sign in with your existing account and open B2B orders to see your trade prices."]
+      : [`You have been added as a trade buyer for ${companyName}.`, "Set your password with the button below (enter this email address), then sign in and open B2B orders in your account."],
+    path: ready ? "/account/trade" : "/account/forgot-password",
+    ctaLabel: ready ? "Open B2B orders" : "Set your password",
     eventRef: `b2b_invite_${input.companyId}_${email}`,
   });
   return { ok: true as const };
