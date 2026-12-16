@@ -71,6 +71,10 @@ export async function placeB2bOrder(rt: Runtime, tenantId: string, id: string): 
       },
       {
         source: "b2b",
+        extraCharges: [
+          { label: "Packaging", amount: order.packagingAmount },
+          { label: order.otherLabel?.trim() || "Other charges", amount: order.otherAmount },
+        ],
         maxShippingPaise: 1_000_000_000,
         onCreated: async (tx, created) => {
           if (created.grandTotal !== order.grandTotal) throw bad("Tax or price settings changed since this sales order was sent. The seller needs to send it again.");

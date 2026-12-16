@@ -469,7 +469,14 @@ export function renderOrderInvoicePdf(d: OrderInvoicePdfData): Promise<Buffer> {
         ? Math.abs(t.shippingCgst + t.shippingSgst + t.shippingIgst)
         : Math.abs(t.totalTax) - d.lines.reduce((a, l) => a + Math.abs(l.totalTax), 0);
       const bps = gst ? shippingRateBps(t) : (t.shippingRateBps ?? (shippingTax > 0 ? marketBps : 0));
-      row(["", "Shipping and handling", "-", "", "", "", plain(t.shippingTaxable), `${bps / 100}%`, plain(Math.abs(t.shippingTaxable) + shippingTax)]);
+      const taxable = Math.abs(t.shippingTaxable);
+      const gross = taxable + shippingTax;
+      // Named charges (packaging, handling...) are taxed with shipping; each gets its share of the taxable value and tax.
+      const extras = (t.extraCharges ?? []).filter((c) => c.amount > 0);
+      const whole = Math.abs(t.shippingTotal);
+      const shares = whole > 0 ? extras.map((c) => ({ label: c.label, taxable: Math.round((taxable * c.amount) / whole), gross: Math.round((gross * c.amount) / whole) })) : [];
+      row(["", extras.length > 0 ? "Shipping" : "Shipping and handling", "-", "", "", "", plain(taxable - shares.reduce((n, s) => n + s.taxable, 0)), `${bps / 100}%`, plain(gross - shares.reduce((n, s) => n + s.gross, 0))]);
+      for (const s of shares) row(["", s.label, "-", "", "", "", plain(s.taxable), `${bps / 100}%`, plain(s.gross)]);
     }
 
     // Totals (right)

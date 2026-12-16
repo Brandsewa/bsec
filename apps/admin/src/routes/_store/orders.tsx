@@ -90,9 +90,10 @@ const STATUS_OPTIONS = [
   ["cancelled", "Cancelled"],
   ["returned", "Returned"],
 ] as const;
+// The same two channels as the sales channel on the order and on /orders/new.
 const CHANNEL_OPTIONS = [
-  ["web", "Online Store"],
-  ["admin", "Admin draft"],
+  ["online", "Online"],
+  ["offline", "POS / Offline"],
 ] as const;
 
 const labelOf = (opts: ReadonlyArray<readonly [string, string]>, v: string) => opts.find(([k]) => k === v)?.[1] ?? v;
@@ -143,7 +144,7 @@ export function ordersListInput(s: OrdersSearch, paging: { limit: number; offset
     ...(s.st ? { status: s.st } : {}),
     ...(s.pay ? { paymentStatus: s.pay } : {}),
     ...(s.ful ? { fulfillmentStatus: s.ful } : {}),
-    ...(s.src ? { source: s.src } : {}),
+    ...(s.src ? { channel: s.src as "online" | "offline" } : {}),
     ...(s.cod ? { cod: true } : {}),
     ...(s.from ? { placedFrom: dayStartIso(s.from) } : {}),
     ...(s.to ? { placedTo: dayAfterIso(s.to) } : {}),
@@ -455,11 +456,17 @@ export function OrdersPage() {
       cell: (o) => o.number,
     },
     {
-      id: "invoice",
-      header: "Invoice no.",
+      id: "date",
+      header: "Date",
+      sort: { asc: "placed_asc", desc: "placed_desc" },
       optional: true,
-      className: "whitespace-nowrap text-muted-foreground",
-      cell: (o) => o.invoiceNumber ?? <span aria-label="No invoice yet">—</span>,
+      className: "text-muted-foreground",
+      cell: (o) => {
+        const at = new Date(o.placedAt);
+        // Back-dated orders can be from an earlier year, so say which.
+        const year = at.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const };
+        return at.toLocaleString("en-IN", { day: "2-digit", month: "short", ...year, hour: "numeric", minute: "2-digit" });
+      },
     },
     {
       id: "products",
@@ -483,36 +490,16 @@ export function OrdersPage() {
       },
     },
     {
-      id: "date",
-      header: "Date",
-      sort: { asc: "placed_asc", desc: "placed_desc" },
-      optional: true,
-      className: "text-muted-foreground",
-      cell: (o) => {
-        const at = new Date(o.placedAt);
-        // Back-dated orders can be from an earlier year, so say which.
-        const year = at.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const };
-        return at.toLocaleString("en-IN", { day: "2-digit", month: "short", ...year, hour: "numeric", minute: "2-digit" });
-      },
-    },
-    {
       id: "customer",
       header: "Customer",
-      cell: (o) =>
-        o.customerName ? (
-          <div className="flex max-w-56 flex-col">
-            <span className="truncate font-medium text-foreground">{o.customerName}</span>
-            <span className="truncate text-muted-foreground">{o.customerEmail}</span>
-          </div>
-        ) : (
-          <span className="block max-w-56 truncate text-foreground">{o.customerEmail}</span>
-        ),
+      cell: (o) => <span className="block max-w-56 truncate font-medium text-foreground">{o.customerName || o.customerEmail}</span>,
     },
     { id: "phone", header: "Phone", optional: true, defaultHidden: true, className: "text-muted-foreground", cell: (o) => o.customerPhone },
     { id: "status", header: "Status", optional: true, defaultHidden: true, cell: (o) => <StatusBadge status={o.status} /> },
     { id: "payment", header: "Payment", cell: (o) => <StatusBadge status={o.paymentStatus} /> },
     { id: "fulfillment", header: "Fulfillment", cell: (o) => <StatusBadge status={o.fulfillmentStatus} /> },
     { id: "items", header: "Items", optional: true, className: "text-muted-foreground", cell: (o) => o.itemsCount },
+    { id: "type", header: "Order type", optional: true, className: "text-muted-foreground", cell: (o) => (o.isB2b ? "B2B" : "Retail") },
     {
       id: "total",
       header: "Total",

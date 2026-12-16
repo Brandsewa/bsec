@@ -31,6 +31,8 @@ export interface ListOrdersInput {
   paymentStatus?: string | undefined;
   fulfillmentStatus?: string | undefined;
   source?: string | undefined;
+  /** Sales channel: online, or POS / offline. */
+  channel?: "online" | "offline" | undefined;
   tag?: string | undefined;
   cod?: boolean | undefined;
   placedFrom?: string | undefined;
@@ -60,6 +62,10 @@ export interface OrderListItem {
   archivedAt?: string | null | undefined;
   /** The order's tax invoice number (a separate series from the order ID), once one is issued. */
   invoiceNumber?: string | null | undefined;
+  /** Sales channel: online, or POS / offline. */
+  channel: "online" | "offline";
+  /** Placed from a B2B sales order (shown as B2B in the orders list; every other order is retail). */
+  isB2b: boolean;
 }
 
 export interface OrderStatsRecord {
@@ -124,6 +130,7 @@ export async function listAdminOrders(
     }
 
     if (input.source) conditions.push(eq(schema.orders.source, input.source));
+    if (input.channel) conditions.push(eq(schema.orders.channel, input.channel));
     if (input.tag) conditions.push(sql`${input.tag} = ANY(${schema.orders.tags})`);
     if (input.status) conditions.push(eq(schema.orders.status, input.status));
     if (input.paymentStatus) conditions.push(eq(schema.orders.paymentStatus, input.paymentStatus));
@@ -175,6 +182,8 @@ export async function listAdminOrders(
         baseCurrency: schema.orders.baseCurrency,
         placedAt: schema.orders.placedAt,
         shipsOn: schema.orders.shipsOn,
+        channel: schema.orders.channel,
+        source: schema.orders.source,
         archivedAt: schema.orders.archivedAt,
       })
       .from(schema.orders)
@@ -244,6 +253,8 @@ export async function listAdminOrders(
         firstItemTitle: firstItemTitles.get(r.id) ?? null,
         archivedAt: r.archivedAt ? r.archivedAt.toISOString() : null,
         invoiceNumber: invoiceNumbers.get(r.id) ?? null,
+        channel: r.channel === "offline" ? "offline" : "online",
+        isB2b: r.source === "b2b",
       });
     }
 
@@ -391,6 +402,7 @@ export async function getAdminOrderDetail(
         subtotal: Number(order.subtotal),
         discountTotal: Number(order.discountTotal),
         shippingTotal: Number(order.shippingTotal),
+        extraCharges: order.extraCharges,
         taxTotal: Number(order.taxTotal),
         grandTotal: Number(order.grandTotal),
         currency: order.currency,
@@ -804,6 +816,8 @@ export interface OrderServiceOptions {
   /** B2B freight and packing can far exceed the retail shipping cap (ADR-062). */
   maxShippingPaise?: number | undefined;
   source?: string | undefined;
+  /** Named charges that are part of the shipping amount (packaging, handling...), kept as their own lines on the order. */
+  extraCharges?: Array<{ label: string; amount: number }> | undefined;
   /** Runs inside the order's own transaction, so a caller's records commit or roll back with it. */
   onCreated?: ((tx: Parameters<Parameters<typeof withTenant>[2]>[0], order: { id: string; number: string; grandTotal: number }) => Promise<void>) | undefined;
 }
@@ -1201,12 +1215,15 @@ export async function createAdminDraftOrder(
         paymentStatus,
         fulfillmentStatus: delivered ? "delivered" : "unfulfilled",
         source: opts.source ?? "admin",
-        channel: input.channel ?? "offline",
+        // Staff-typed orders are offline unless the merchant says otherwise; an order a buyer placed through the website
+        // (a B2B sales order) is online (owner decision 2026-12-16).
+        channel: input.channel ?? (opts.source === "b2b" ? "online" : "offline"),
         ...(orderDate ? { placedAt: orderDate } : {}),
         paidOn: orderDate && (moneyIn || delivered) ? orderDate : null,
         subtotal,
         discountTotal,
         shippingTotal,
+        extraCharges: (opts.extraCharges ?? []).filter((c) => c.amount > 0),
         taxTotal: grandTax,
         codFee,
         grandTotal,

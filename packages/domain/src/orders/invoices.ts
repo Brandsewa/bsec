@@ -63,6 +63,8 @@ export interface InvoiceTotals {
   shippingSgst: number;
   shippingIgst: number;
   shippingTotal: number;
+  /** Packaging, handling or other named charges inside shippingTotal, printed as their own rows (never on credit notes). */
+  extraCharges?: Array<{ label: string; amount: number }> | undefined;
   grandTotal: number;
   isInterState: boolean;
   /** Set on invoices taxed by a market's own rows (not GST): one row per tax name. Their cgst/sgst/igst are 0. */
@@ -535,6 +537,7 @@ export async function generateInvoice(
       shippingSgst: multiplier * shippingSgst,
       shippingIgst: multiplier * shippingIgst,
       shippingTotal: multiplier * shippingTotal,
+      ...(!isCreditNote && order.extraCharges.length > 0 ? { extraCharges: order.extraCharges } : {}),
       grandTotal: multiplier * grandTotal,
       isInterState,
       ...(tax.regime === "market"

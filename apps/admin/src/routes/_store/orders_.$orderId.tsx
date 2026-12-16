@@ -647,7 +647,8 @@ function OrderDetailPage() {
             <CardContent className="grid gap-2">
               <Row label="Subtotal" value={money(order.subtotal, order.currency ?? "INR")} />
               {order.discountTotal > 0 ? <Row label={`Discount${discounts.some((d) => d.amount > 0) ? ` (${discounts.filter((d) => d.amount > 0).map((d) => d.code ?? d.title).join(", ")})` : ""}`} value={`−${money(order.discountTotal, order.currency ?? "INR")}`} /> : null}
-              <Row label="Shipping" value={money(order.shippingTotal, order.currency ?? "INR")} />
+              <Row label="Shipping" value={money(order.shippingTotal - order.extraCharges.reduce((n, c) => n + c.amount, 0), order.currency ?? "INR")} />
+              {order.extraCharges.map((c, i) => <Row key={`${c.label}-${i}`} label={c.label} value={money(c.amount, order.currency ?? "INR")} />)}
               {order.codFee > 0 ? <Row label="COD fee" value={money(order.codFee, order.currency ?? "INR")} /> : null}
               <Row label="Tax" value={money(order.taxTotal, order.currency ?? "INR")} />
               <div className="border-t border-border pt-2">

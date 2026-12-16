@@ -61,6 +61,8 @@ export const orders = tenantTable(
     /** Where the sale happened (owner 2026-12-14): 'online' (storefront, old website) or 'offline' (POS, in person). Reports split on it. */
     channel: text("channel").notNull().default("online"),
     /** Internal only, signed, in the store currency: shipping really paid less what the customer was charged (migration 0150). */
+    /** Named charges (packaging, handling...) inside shipping_total, shown as their own lines: [{ label, amount }] (migration 0151). */
+    extraCharges: jsonb("extra_charges").$type<Array<{ label: string; amount: number }>>().notNull().default(sql`'[]'::jsonb`),
     shippingAdjustment: bigint("shipping_adjustment", { mode: "number" }).notNull().default(0),
     cartId: uuid("cart_id"),
     idempotencyKey: text("idempotency_key"),

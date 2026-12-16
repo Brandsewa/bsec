@@ -34,6 +34,8 @@ export interface EmailOrder {
   subtotal: number;
   discountTotal: number;
   shippingTotal: number;
+  /** Named charges inside shippingTotal (packaging, handling...), listed below shipping. */
+  extraCharges?: Array<{ label: string; amount: number }> | undefined;
   codFee: number;
   grandTotal: number;
   /** ISO currency the order was charged in; INR when absent (ADR-040). */
@@ -207,10 +209,12 @@ function orderBlock(o: EmailOrder): { html: string; text: string } {
     .join("");
   const line = (label: string, value: string, bold = false) =>
     `<tr><td style="padding:5px 0;font-size:%%fs%%;${bold ? "font-weight:700;" : "color:%%muted%%;"}">${escapeHtml(label)}</td><td align="right" style="padding:5px 0;font-size:%%fs%%;${bold ? "font-weight:700;" : ""}">${value}</td></tr>`;
+  const extrasSum = (o.extraCharges ?? []).reduce((n, c) => n + c.amount, 0);
   const totals = [
     line("Subtotal", formatInr(o.subtotal, o.currency)),
     o.discountTotal > 0 ? line("Discount", `−${formatInr(o.discountTotal, o.currency)}`) : "",
-    line("Shipping", o.shippingTotal === 0 ? "Free" : formatInr(o.shippingTotal, o.currency)),
+    line("Shipping", o.shippingTotal === 0 ? "Free" : formatInr(o.shippingTotal - extrasSum, o.currency)),
+    ...(o.extraCharges ?? []).map((c) => line(c.label, formatInr(c.amount, o.currency))),
     o.codFee > 0 ? line("Cash on delivery fee", formatInr(o.codFee, o.currency)) : "",
     line("Total", formatInr(o.grandTotal, o.currency), true),
   ].join("");
@@ -227,7 +231,8 @@ ${addr.length ? `<p style="margin:16px 0 0;font-size:%%fsSmall%%;color:%%muted%%
     ...o.items.map((it) => `- ${it.title}${it.variant && it.variant !== "Default" ? ` (${it.variant})` : ""} x ${it.quantity}: ${formatInr(it.total, o.currency)}`),
     `Subtotal: ${formatInr(o.subtotal, o.currency)}`,
     ...(o.discountTotal > 0 ? [`Discount: -${formatInr(o.discountTotal, o.currency)}`] : []),
-    `Shipping: ${o.shippingTotal === 0 ? "Free" : formatInr(o.shippingTotal, o.currency)}`,
+    `Shipping: ${o.shippingTotal === 0 ? "Free" : formatInr(o.shippingTotal - extrasSum, o.currency)}`,
+    ...(o.extraCharges ?? []).map((c) => `${c.label}: ${formatInr(c.amount, o.currency)}`),
     ...(o.codFee > 0 ? [`Cash on delivery fee: ${formatInr(o.codFee, o.currency)}`] : []),
     `Total: ${formatInr(o.grandTotal, o.currency)}`,
     paymentLine(o.paymentStatus),
@@ -414,12 +419,15 @@ const TEMPLATES: Record<string, Builder> = {
   },
   staff_email_change_code: (brand, data, subject) => {
     const code = escapeHtml(String(data.code ?? ""));
-    const html = layout(
-      brand,
-      subject,
-      `${heading("Confirm your new email address")}${para("Enter this code in your admin account to make this address your sign-in email. It expires in 15 minutes.")}<p style="margin:16px 0;font-size:28px;font-weight:700;letter-spacing:6px;">${code}</p>${para("If you did not ask for this, ignore this email. Nothing changes until the code is entered.")}`,
-    );
-    const text = `Confirm your new email address\n\nYour code: ${String(data.code ?? "")}\n\nEnter it in your admin account to make this address your sign-in email. It expires in 15 minutes.\n\nIf you did not ask for this, ignore this email. Nothing changes until the code is entered.${footerText(brand)}`;
+    const next = String(data.newEmail ?? "");
+    const current = data.forCurrent === true;
+    const title = current ? "Someone asked to change your sign-in email" : "Confirm your new email address";
+    const intro = current
+      ? `A request was made to change the sign-in email of your account to ${escapeHtml(next)}. If it was you, enter this code in your admin account together with the code sent to the new address. It expires in 15 minutes.`
+      : "Enter this code in your admin account, together with the code sent to your current address, to make this address your sign-in email. It expires in 15 minutes.";
+    const outro = current ? "If it was not you, do not share this code, and change your password now." : "If you did not ask for this, ignore this email. Nothing changes until both codes are entered.";
+    const html = layout(brand, subject, `${heading(title)}${para(intro)}<p style="margin:16px 0;font-size:28px;font-weight:700;letter-spacing:6px;">${code}</p>${para(outro)}`);
+    const text = `${title}\n\n${current ? `A request was made to change the sign-in email of your account to ${next}. If it was you, enter this code in your admin account together with the code sent to the new address. It expires in 15 minutes.` : intro}\n\nYour code: ${String(data.code ?? "")}\n\n${outro}${footerText(brand)}`;
     return { html, text };
   },
   staff_email_changed: (brand, data, subject) => {
