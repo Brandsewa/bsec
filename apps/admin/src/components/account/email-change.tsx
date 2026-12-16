@@ -15,6 +15,8 @@ export function ChangeEmailButton({ hasPassword }: { hasPassword: boolean }) {
   const [newEmail, setNewEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [oldCode, setOldCode] = useState("");
+  const [oldEmail, setOldEmail] = useState("");
 
   function close(next: boolean) {
     setOpen(next);
@@ -23,6 +25,7 @@ export function ChangeEmailButton({ hasPassword }: { hasPassword: boolean }) {
       setNewEmail("");
       setPassword("");
       setCode("");
+      setOldCode("");
     }
   }
 
@@ -30,13 +33,14 @@ export function ChangeEmailButton({ hasPassword }: { hasPassword: boolean }) {
     mutationFn: () => client.admin.account.requestEmailChange({ newEmail: newEmail.trim(), ...(hasPassword ? { currentPassword: password } : {}) }),
     onSuccess: (res) => {
       setNewEmail(res.newEmail);
+      setOldEmail(res.oldEmail);
       setStep("code");
-      toast.success(`We sent a code to ${res.newEmail}.`);
+      toast.success("We sent a code to each address.");
     },
     onError: (e: unknown) => toast.error(errorMessage(e)),
   });
   const confirm = useMutation({
-    mutationFn: () => client.admin.account.confirmEmailChange({ code: code.trim() }),
+    mutationFn: () => client.admin.account.confirmEmailChange({ code: code.trim(), oldCode: oldCode.trim() }),
     onSuccess: async (res) => {
       toast.success(`Your sign-in email is now ${res.email}. Your other devices were signed out.`);
       close(false);
@@ -65,8 +69,8 @@ export function ChangeEmailButton({ hasPassword }: { hasPassword: boolean }) {
             <DialogTitle>{step === "details" ? "Change your sign-in email" : "Enter the code"}</DialogTitle>
             <DialogDescription>
               {step === "details"
-                ? "We send a 6-digit code to the new address to confirm it is yours. Your old address is told when the change is made."
-                : `We sent a 6-digit code to ${newEmail}. It works for 15 minutes.`}
+                ? "We send a 6-digit code to the new address and another to your current one, so we know both are yours. The change happens when you enter both."
+                : `We sent a 6-digit code to ${newEmail} and another to ${oldEmail}. Both work for 15 minutes.`}
             </DialogDescription>
           </DialogHeader>
           <form className="grid gap-3" onSubmit={submit}>
@@ -85,10 +89,17 @@ export function ChangeEmailButton({ hasPassword }: { hasPassword: boolean }) {
                 ) : null}
               </>
             ) : (
-              <Field>
-                <FieldLabel htmlFor="email-change-code">6-digit code</FieldLabel>
-                <Input id="email-change-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
-              </Field>
+              <>
+                <Field>
+                  <FieldLabel htmlFor="email-change-code">Code sent to {newEmail}</FieldLabel>
+                  <Input id="email-change-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="email-change-old-code">Code sent to {oldEmail}</FieldLabel>
+                  <Input id="email-change-old-code" inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" maxLength={6} required value={oldCode} onChange={(e) => setOldCode(e.target.value.replace(/\D/g, ""))} />
+                  <FieldDescription>Lost access to this address? Ask Brand Sewa support to help.</FieldDescription>
+                </Field>
+              </>
             )}
             <DialogFooter>
               {step === "code" ? (
@@ -99,7 +110,7 @@ export function ChangeEmailButton({ hasPassword }: { hasPassword: boolean }) {
               <Button type="button" variant="outline" size="sm" onClick={() => close(false)}>
                 Cancel
               </Button>
-              <Button type="submit" size="sm" disabled={request.isPending || confirm.isPending || (step === "code" && code.length !== 6)}>
+              <Button type="submit" size="sm" disabled={request.isPending || confirm.isPending || (step === "code" && (code.length !== 6 || oldCode.length !== 6))}>
                 {step === "details" ? "Send code" : "Change email"}
               </Button>
             </DialogFooter>

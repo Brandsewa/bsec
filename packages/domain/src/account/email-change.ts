@@ -16,8 +16,9 @@ import { recordSecurityEvent } from "./security.ts";
  *
  * The email is the login identity of a global user, so the change is a two-step, verified flow:
  *  1. The person asks for a new address (and re-enters their password when they have one). A 6-digit code goes to the NEW
- *     address, which proves they control it.
- *  2. They enter the code. The email moves, the other devices are signed out and the OLD address is told.
+ *     address (they control it) and another to the CURRENT address (the real owner of the login agrees), so a stolen open
+ *     session cannot move the login on its own (owner decision 2026-12-16).
+ *  2. They enter both codes. The email moves, the other devices are signed out and the OLD address is told.
  * The pending request lives in Better Auth's `verifications` table (one row per user), so there is no migration. The code is
  * stored hashed, expires after 15 minutes and locks after 5 wrong tries.
  */
@@ -35,14 +36,17 @@ export interface EmailChangeRequestInfo {
 
 interface Pending {
   newEmail: string;
+  /** Hash of the code sent to the new address. */
   codeHash: string;
+  /** Hash of the code sent to the current address. */
+  oldCodeHash: string;
   tries: number;
 }
 
 function parsePending(value: string): Pending | null {
   try {
     const v = JSON.parse(value) as Partial<Pending>;
-    return typeof v.newEmail === "string" && typeof v.codeHash === "string" && typeof v.tries === "number" ? { newEmail: v.newEmail, codeHash: v.codeHash, tries: v.tries } : null;
+    return typeof v.newEmail === "string" && typeof v.codeHash === "string" && typeof v.oldCodeHash === "string" && typeof v.tries === "number" ? { newEmail: v.newEmail, codeHash: v.codeHash, oldCodeHash: v.oldCodeHash, tries: v.tries } : null;
   } catch {
     return null;
   }
@@ -52,13 +56,13 @@ async function brand(rt: Runtime) {
   return { storeName: "Brand Sewa Admin", baseUrl: adminBase(), branding: await loadPlatformBranding(rt._db.db) };
 }
 
-/** Sends the code to the new address. Returns the person-facing address they should look at. */
+/** Sends one code to the new address and one to the current address. */
 export async function requestEmailChange(
   rt: Runtime,
   userId: string,
   input: { newEmail: string; currentPassword?: string | undefined },
   req?: EmailChangeRequestInfo,
-): Promise<{ newEmail: string; expiresInMinutes: number }> {
+): Promise<{ newEmail: string; oldEmail: string; expiresInMinutes: number }> {
   const db = rt._db.db;
   const newEmail = input.newEmail.trim().toLowerCase();
   if (!EMAIL.test(newEmail) || newEmail.length > 254) throw new Error("Enter a valid email address");
@@ -86,8 +90,9 @@ export async function requestEmailChange(
   if (!limit.allowed) throw new Error(`Too many tries. Please wait ${Math.ceil(limit.retryAfter / 60)} minutes and try again`);
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const oldCode = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const identifier = identifierOf(userId);
-  const value = JSON.stringify({ newEmail, codeHash: hashCode(userId, code), tries: 0 } satisfies Pending);
+  const value = JSON.stringify({ newEmail, codeHash: hashCode(userId, `new:${code}`), oldCodeHash: hashCode(userId, `old:${oldCode}`), tries: 0 } satisfies Pending);
   const expiresAt = new Date(Date.now() + CODE_MINUTES * 60_000);
   await db.transaction(async (tx) => {
     await tx.delete(schema.verifications).where(eq(schema.verifications.identifier, identifier));
@@ -95,20 +100,24 @@ export async function requestEmailChange(
   });
 
   const subject = "Your Brand Sewa confirmation code";
-  const rendered = renderEmail("staff_email_change_code", await brand(rt), { code }, subject);
-  const sent = await sendPlatformEmail(db, { to: newEmail, subject, html: rendered.html, text: rendered.text, fromName: "Brand Sewa Admin", template: "staff_email_change_code" }, { ip: req?.ip ?? undefined });
-  if (sent.status !== "sent") {
+  const theBrand = await brand(rt);
+  const toNew = renderEmail("staff_email_change_code", theBrand, { code, newEmail }, subject);
+  const toOld = renderEmail("staff_email_change_code", theBrand, { code: oldCode, newEmail, forCurrent: true }, subject);
+  const oldEmail = String(user.email);
+  const sentNew = await sendPlatformEmail(db, { to: newEmail, subject, html: toNew.html, text: toNew.text, fromName: "Brand Sewa Admin", template: "staff_email_change_code" }, { ip: req?.ip ?? undefined });
+  const sentOld = sentNew.status === "sent" ? await sendPlatformEmail(db, { to: oldEmail, subject, html: toOld.html, text: toOld.text, fromName: "Brand Sewa Admin", template: "staff_email_change_code" }, { ip: req?.ip ?? undefined }) : sentNew;
+  if (sentNew.status !== "sent" || sentOld.status !== "sent") {
     await db.delete(schema.verifications).where(eq(schema.verifications.identifier, identifier));
-    throw new Error("We could not send the code. Check the address and try again");
+    throw new Error("We could not send the codes. Check the address and try again");
   }
-  return { newEmail, expiresInMinutes: CODE_MINUTES };
+  return { newEmail, oldEmail, expiresInMinutes: CODE_MINUTES };
 }
 
 /** Checks the code and moves the sign-in email. `currentSessionId` stays signed in; every other device is signed out. */
 export async function confirmEmailChange(
   rt: Runtime,
   userId: string,
-  input: { code: string },
+  input: { code: string; oldCode: string },
   currentSessionId: string | undefined,
   req?: EmailChangeRequestInfo,
 ): Promise<{ email: string }> {
@@ -122,11 +131,17 @@ export async function confirmEmailChange(
     throw new Error("Too many wrong codes. Ask for a new one");
   }
 
-  const given = Buffer.from(hashCode(userId, input.code.trim()));
-  const wanted = Buffer.from(pending.codeHash);
-  if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
+  const same = (a: string, b: string) => {
+    const x = Buffer.from(a);
+    const y = Buffer.from(b);
+    return x.length === y.length && timingSafeEqual(x, y);
+  };
+  // Both checks always run, so the answer does not say which code was wrong.
+  const newOk = same(hashCode(userId, `new:${input.code.trim()}`), pending.codeHash);
+  const oldOk = same(hashCode(userId, `old:${input.oldCode.trim()}`), pending.oldCodeHash);
+  if (!newOk || !oldOk) {
     await db.update(schema.verifications).set({ value: JSON.stringify({ ...pending, tries: pending.tries + 1 }), updatedAt: new Date() }).where(eq(schema.verifications.id, row.id));
-    throw new Error("That code is not right");
+    throw new Error("One or both codes are not right");
   }
 
   const [user] = await db.select({ email: schema.users.email }).from(schema.users).where(eq(schema.users.id, userId)).limit(1);

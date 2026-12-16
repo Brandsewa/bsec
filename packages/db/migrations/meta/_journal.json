@@ -1016,6 +1016,13 @@
       "when": 1798296000000,
       "tag": "0150_order_shipping_adjustment",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1798382400000,
+      "tag": "0151_order_extra_charges",
+      "breakpoints": true
     }
   ]
 }

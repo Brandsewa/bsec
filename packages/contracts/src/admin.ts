@@ -2515,15 +2515,15 @@ export const adminContract = {
   account: {
     get: oc.route({ method: "GET", path: "/admin/account" }).output(AccountProfile),
     update: oc.route({ method: "PUT", path: "/admin/account" }).input(AccountProfileInput).output(AccountProfile),
-    /** Step 1 of changing the sign-in email: sends a 6-digit code to the new address (re-enter the password if you have one). */
+    /** Step 1 of changing the sign-in email: sends a 6-digit code to the new address and another to the current one (re-enter the password if you have one). */
     requestEmailChange: oc
       .route({ method: "POST", path: "/admin/account/email/request" })
       .input(z.object({ newEmail: z.string().email().max(254), currentPassword: z.string().max(128).optional() }))
-      .output(z.object({ newEmail: z.string(), expiresInMinutes: z.number() })),
-    /** Step 2: the code from the new address moves the sign-in email and signs the other devices out. */
+      .output(z.object({ newEmail: z.string(), oldEmail: z.string(), expiresInMinutes: z.number() })),
+    /** Step 2: both codes (new and current address) move the sign-in email and sign the other devices out. */
     confirmEmailChange: oc
       .route({ method: "POST", path: "/admin/account/email/confirm" })
-      .input(z.object({ code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code") }))
+      .input(z.object({ code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code"), oldCode: z.string().regex(/^\d{6}$/, "Enter the 6-digit code") }))
       .output(z.object({ email: z.string() })),
     sessions: oc.route({ method: "GET", path: "/admin/account/sessions" }).output(z.array(AccountSession)),
     revokeSession: oc
@@ -4017,6 +4017,8 @@ export const adminContract = {
             paymentStatus: z.string().optional(),
             fulfillmentStatus: z.string().optional(),
             source: z.string().optional(),
+            /** Sales channel: online, or POS / offline. */
+            channel: z.enum(["online", "offline"]).optional(),
             tag: z.string().optional(),
             /** Cash-on-delivery orders only (payment status cod_*). */
             cod: z.boolean().optional(),
@@ -4052,6 +4054,9 @@ export const adminContract = {
               firstItemTitle: z.string().nullable().optional(),
               archivedAt: z.string().nullable().optional(),
               invoiceNumber: z.string().nullable().optional(),
+              channel: z.enum(["online", "offline"]),
+              /** Placed from a B2B sales order; every other order is retail. */
+              isB2b: z.boolean(),
             }),
           ),
           total: z.number(),
@@ -4085,6 +4090,8 @@ export const adminContract = {
             subtotal: z.number(),
             discountTotal: z.number(),
             shippingTotal: z.number(),
+            /** Packaging, handling or other named charges inside shippingTotal, shown as their own lines. */
+            extraCharges: z.array(z.object({ label: z.string(), amount: z.number() })),
             taxTotal: z.number(),
             grandTotal: z.number(),
             currency: z.string().optional(),

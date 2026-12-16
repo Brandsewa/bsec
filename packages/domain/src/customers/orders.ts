@@ -27,6 +27,8 @@ export interface CustomerOrderSummary {
   /** Goods discount from a code (0 when none). */
   discountTotal?: number | undefined;
   shippingTotal: number;
+  /** Packaging, handling or other named charges inside shippingTotal, shown as their own lines. */
+  extraCharges?: Array<{ label: string; amount: number }> | undefined;
   grandTotal: number;
   /** The currency the order was charged in (ADR-040). */
   currency: string;
@@ -316,6 +318,7 @@ export async function getCustomerOrderDetail(
       subtotal: order.subtotal,
       discountTotal: Number(order.discountTotal ?? 0),
       shippingTotal: order.shippingTotal,
+      extraCharges: order.extraCharges,
       grandTotal: order.grandTotal,
       currency: order.currency,
       placedAt: order.placedAt,
@@ -395,6 +398,7 @@ export async function getOrderByActionToken(
       subtotal: order.subtotal,
       discountTotal: Number(order.discountTotal ?? 0),
       shippingTotal: order.shippingTotal,
+      extraCharges: order.extraCharges,
       grandTotal: order.grandTotal,
       currency: order.currency,
       placedAt: order.placedAt,

@@ -178,30 +178,37 @@ export function buildRulesCondition(rules: CollectionRule[], match: string, inde
 
 function ruleCondition(rule: CollectionRule, index: RuleIndex, productsTable: typeof schema.products, trail: ReadonlySet<string>): SQL {
   const negate = rule.operator === "not_equals" || rule.operator === "not_contains";
-  const wrap = (inside: SQL | null): SQL => (inside === null ? (negate ? sql`true` : sql`false`) : negate ? sql`NOT (${inside})` : inside);
+  // One condition can name several categories, collections or brands ("any of these"; with "is not", "none of these").
+  const values = Array.isArray(rule.value) ? rule.value : [rule.value];
+  const anyOf = (build: (value: unknown) => SQL | null): SQL => {
+    const parts = values.map(build).filter((c): c is SQL => c !== null);
+    const inside = parts.length > 0 ? or(...parts) : undefined;
+    if (!inside) return negate ? sql`true` : sql`false`;
+    return negate ? sql`NOT (${inside})` : inside;
+  };
 
   if (rule.field === "category") {
-    const root = resolveRuleRef(rule.value, index.categories.values());
-    if (!root || trail.has(`c:${root.id}`)) return wrap(null);
-    // An automated category has no assigned products: it is the products its own rules pick, the same set its page lists.
-    if (root.type === "automated") {
-      const inner = buildRulesCondition(parseCollectionRules(root.rules), root.match, index, productsTable, new Set([...trail, `c:${root.id}`]));
-      return wrap(inner ?? null);
-    }
-    return wrap(sql`EXISTS (SELECT 1 FROM product_categories pc WHERE pc.tenant_id = ${productsTable.tenantId} AND pc.product_id = ${productsTable.id} AND pc.category_id = ${root.id}::uuid)`);
+    return anyOf((value) => {
+      const root = resolveRuleRef(value, index.categories.values());
+      if (!root || trail.has(`c:${root.id}`)) return null;
+      // An automated category has no assigned products: it is the products its own rules pick, the same set its page lists.
+      if (root.type === "automated") return buildRulesCondition(parseCollectionRules(root.rules), root.match, index, productsTable, new Set([...trail, `c:${root.id}`])) ?? null;
+      return sql`EXISTS (SELECT 1 FROM product_categories pc WHERE pc.tenant_id = ${productsTable.tenantId} AND pc.product_id = ${productsTable.id} AND pc.category_id = ${root.id}::uuid)`;
+    });
   }
   if (rule.field === "collection") {
-    const col = resolveRuleRef(rule.value, index.collections.values());
-    if (!col || trail.has(`k:${col.id}`)) return wrap(null);
-    if (col.type === "automated") {
-      const inner = buildRulesCondition(parseCollectionRules(col.rules), col.match, index, productsTable, new Set([...trail, `k:${col.id}`]));
-      return wrap(inner ?? null);
-    }
-    return wrap(sql`EXISTS (SELECT 1 FROM collection_products cp WHERE cp.tenant_id = ${productsTable.tenantId} AND cp.product_id = ${productsTable.id} AND cp.collection_id = ${col.id}::uuid)`);
+    return anyOf((value) => {
+      const col = resolveRuleRef(value, index.collections.values());
+      if (!col || trail.has(`k:${col.id}`)) return null;
+      if (col.type === "automated") return buildRulesCondition(parseCollectionRules(col.rules), col.match, index, productsTable, new Set([...trail, `k:${col.id}`])) ?? null;
+      return sql`EXISTS (SELECT 1 FROM collection_products cp WHERE cp.tenant_id = ${productsTable.tenantId} AND cp.product_id = ${productsTable.id} AND cp.collection_id = ${col.id}::uuid)`;
+    });
   }
   if (rule.field === "brand" && (rule.operator === "equals" || rule.operator === "not_equals")) {
-    const brand = resolveRuleRef(rule.value, index.brands);
-    return wrap(brand ? sql`${productsTable.brandId} = ${brand.id}::uuid` : null);
+    return anyOf((value) => {
+      const brand = resolveRuleRef(value, index.brands);
+      return brand ? sql`${productsTable.brandId} = ${brand.id}::uuid` : null;
+    });
   }
   const single = presenceCondition(rule, productsTable) ?? buildSingleRuleCondition(rule, productsTable);
   // A rule that cannot be evaluated (an unknown field, or an operator the field does not have) matches nothing.

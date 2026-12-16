@@ -381,6 +381,20 @@ describe("Catalog Services (Real Postgres)", () => {
       expect((await getStorefrontCategory(rt, ctxA, a.slug))?.products.total).toBe(0);
     });
 
+    it("one condition can name several categories: any of them, or none of them with is-not", async () => {
+      const x = await createCategory(rt, ctxA, { name: "Multi X" });
+      const y = await createCategory(rt, ctxA, { name: "Multi Y" });
+      const z = await createCategory(rt, ctxA, { name: "Multi Z" });
+      const px = await createProduct(rt, ctxA, { title: "Multi Px", status: "active", primaryCategoryId: x.id });
+      const py = await createProduct(rt, ctxA, { title: "Multi Py", status: "active", primaryCategoryId: y.id });
+      const pz = await createProduct(rt, ctxA, { title: "Multi Pz", status: "active", primaryCategoryId: z.id });
+      const either = await createCategory(rt, ctxA, { name: "Multi Either", type: "automated", rules: [{ field: "category", operator: "equals", value: [x.id, y.id] }] });
+      const ids = (await getStorefrontCategory(rt, ctxA, either.slug))?.products.items.map((p) => p.id) ?? [];
+      expect(ids.sort()).toEqual([px.id, py.id].sort());
+      const neither = await createCategory(rt, ctxA, { name: "Multi Neither", type: "automated", rules: [{ field: "category", operator: "not_equals", value: [x.id, y.id] }, { field: "title", operator: "contains", value: "Multi P" }] });
+      expect((await getStorefrontCategory(rt, ctxA, neither.slug))?.products.items.map((p) => p.id)).toEqual([pz.id]);
+    });
+
     it("is-set works for tags", async () => {
       const cat = await createCategory(rt, ctxA, { name: "Gather Shelf" });
       const tagged = await createProduct(rt, ctxA, { title: "Gather Tagged", status: "active", primaryCategoryId: cat.id, tags: ["x-set"] });

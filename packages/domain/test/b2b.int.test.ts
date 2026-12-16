@@ -5,6 +5,8 @@ import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import {
   addContact,
+  getAdminOrderDetail,
+  listAdminOrders,
   getAdminCustomerDetail,
   listAdminCustomers,
   confirmGoodsReceived,
@@ -516,6 +518,24 @@ describe("B2B vouchers and accounting", () => {
     expect(bad).toMatchObject({ applied: false, errors: [{ row: 2, message: 'Fixed price "abc" is not a number' }] });
     rule = (await getB2bCatalog(web, s.ctx.tenantId, s.buyer)).items.find((i) => i.variantId === variantId)!;
     expect(rule.price).toBe(65_000);
+  });
+});
+
+describe("B2B charges on the placed order", () => {
+  it("keeps packaging and the other charge as their own lines inside shipping, and marks the order online", async () => {
+    const created = await po(a);
+    const sent = await send(a, created.id, { packagingAmount: 10_000, otherAmount: 5_000, otherLabel: "Handling", termName: "Full advance", advancePercent: 100, balanceDue: "before_dispatch" });
+    await reportBankPayment(web, a.ctx.tenantId, a.buyer, { id: created.id, amount: sent.money.advanceAmount, reference: "UTR-CHG1" });
+    const view = await getB2bOrder(web, a.ctx, { id: created.id });
+    const row = await orderOf(a, view.orderId!);
+    expect(row).toMatchObject({ source: "b2b", extraCharges: [{ label: "Packaging", amount: 10_000 }, { label: "Handling", amount: 5_000 }] });
+    // Shipping 10 000 + packaging 10 000 + handling 5 000 stay in one shipping total, so tax and the books are unchanged.
+    expect(Number(row.shippingTotal)).toBe(25_000);
+    const detail = await getAdminOrderDetail(web, a.ctx, { id: view.orderId! });
+    expect(detail.order.channel).toBe("online");
+    expect(detail.order.extraCharges).toHaveLength(2);
+    const list = await listAdminOrders(web, a.ctx, { channel: "online" });
+    expect(list.items.find((o) => o.id === view.orderId)).toMatchObject({ isB2b: true, channel: "online" });
   });
 });
 

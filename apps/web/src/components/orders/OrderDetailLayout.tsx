@@ -121,8 +121,11 @@ export function OrderDetailLayout({
                 <div className="flex justify-between text-muted-foreground"><span>Discount</span><span>−<Money paise={order.discountTotal ?? 0} currency={order.currency} /></span></div>
               )}
               {order.shippingTotal > 0 && (
-                <div className="flex justify-between text-muted-foreground"><span>Shipping</span><span><Money paise={order.shippingTotal} currency={order.currency} /></span></div>
+                <div className="flex justify-between text-muted-foreground"><span>Shipping</span><span><Money paise={order.shippingTotal - (order.extraCharges ?? []).reduce((n, c) => n + c.amount, 0)} currency={order.currency} /></span></div>
               )}
+              {(order.extraCharges ?? []).map((c, i) => (
+                <div key={`${c.label}-${i}`} className="flex justify-between text-muted-foreground"><span>{c.label}</span><span><Money paise={c.amount} currency={order.currency} /></span></div>
+              ))}
               <div className="flex justify-between border-t border-border pt-2 text-base font-bold text-foreground"><span>Grand Total</span><span><Money paise={order.grandTotal} currency={order.currency} /></span></div>
             </div>
           </div>

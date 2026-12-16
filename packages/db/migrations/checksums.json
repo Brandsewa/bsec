@@ -143,5 +143,6 @@
   "0147_b2b_vouchers.sql": "ed3f6d616afcb2019e3d9f85bc528ef2416ebca2df973044b5d8e261fb86383a",
   "0148_b2b_design_updates.sql": "a172785518c058016e7152b1e86f0e2382c488c900694b9ccdf55942c1b7524e",
   "0149_order_channel.sql": "032c1392c5d28ed34f0930832cefe488912c672f744a14823c89259d301c2f90",
-  "0150_order_shipping_adjustment.sql": "6c320f4e2a70b8e0f00c7ef6c8155341dd60b1db96e9ef71feff15d9799809b7"
+  "0150_order_shipping_adjustment.sql": "6c320f4e2a70b8e0f00c7ef6c8155341dd60b1db96e9ef71feff15d9799809b7",
+  "0151_order_extra_charges.sql": "e9f58cbcccc6a3dfa452f9572dd0bb36adab175f57454158ddc938db49e6b895"
 }

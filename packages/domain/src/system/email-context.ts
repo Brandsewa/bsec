@@ -55,6 +55,7 @@ export async function loadEmailOrder(tx: Q, tenantId: string, orderId: string): 
     subtotal: Number(order.subtotal),
     discountTotal: Number(order.discountTotal ?? 0),
     shippingTotal: Number(order.shippingTotal),
+    extraCharges: order.extraCharges ?? [],
     codFee: Number(order.codFee ?? 0),
     grandTotal: Number(order.grandTotal),
     currency: order.currency,

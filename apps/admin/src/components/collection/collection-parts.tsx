@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
   Input,
+  MultiSelect,
   RadioGroup,
   RadioGroupItem,
   SimpleSelect,
@@ -189,8 +190,9 @@ const RULE_FIELDS: { value: RuleField; label: string; operators: { value: RuleOp
 const FALLBACK_FIELD = { value: "title" as RuleField, label: "Product title", operators: [OP_CONTAINS] };
 const fieldDef = (field: string) => RULE_FIELDS.find((f) => f.value === field) ?? RULE_FIELDS[0] ?? FALLBACK_FIELD;
 const FIELD_HELP: Partial<Record<RuleField, string>> = {
-  category: "Pulls in every product of that category. If it is an automated category, the products its own conditions pick come in too.",
-  collection: "Pulls in every product of that collection, manual or automated.",
+  category: "Pick one or more. A product matches if it is in any of them (with “is not”: in none of them). An automated category brings in the products its own conditions pick.",
+  collection: "Pick one or more. A product matches if it is in any of them, manual or automated.",
+  brand: "Pick one or more brands.",
   tag: "Matches the exact tag, such as black-tea.",
   price: "In your store currency. A product matches when any of its variants does.",
 };
@@ -233,24 +235,26 @@ export function RulesBuilderCard({
   const categories = useQuery({ ...orpc.admin.categories.list.queryOptions({ input: { status: "all" } }), enabled: needs("category") });
   const collections = useQuery({ ...orpc.admin.collections.list.queryOptions({ input: { status: "all" } }), enabled: needs("collection") });
   const brands = useQuery({ ...orpc.admin.brands.list.queryOptions({}), enabled: needs("brand") });
-  const pick = (rows: { id: string; label: string }[] | undefined) => [{ value: "", label: "Choose…" }, ...(rows ?? []).filter((r) => r.id !== selfId).map((r) => ({ value: r.id, label: r.label }))];
+  const pickMany = (rows: { id: string; label: string }[] | undefined) => (rows ?? []).filter((r) => r.id !== selfId).map((r) => ({ value: r.id, label: r.label }));
+  /** One condition can hold several picks. An older rule saved with one value still reads as a single pick. */
+  const picked = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []);
   const currency = useStoreCurrency();
 
   const update = (index: number, patch: Partial<CollectionRule>) => onRulesChange(rules.map((r, i) => (i === index ? { ...r, ...patch } : r)));
   const changeField = (index: number, field: RuleField) => {
     const def = fieldDef(field);
-    update(index, { field, operator: def.operators[0]?.value ?? "equals", value: field === "in_stock" ? true : "" });
+    update(index, { field, operator: def.operators[0]?.value ?? "equals", value: field === "in_stock" ? true : ["category", "collection", "brand"].includes(field) ? [] : "" });
   };
 
   function valueEditor(rule: CollectionRule, idx: number) {
     if (rule.operator === "is_set" || rule.operator === "is_not_set") return null;
     switch (rule.field) {
       case "category":
-        return <SimpleSelect ariaLabel="Category" value={String(rule.value ?? "")} onChange={(v) => update(idx, { value: v })} options={pick(categories.data?.map((c) => ({ id: c.id, label: c.name })))} />;
+        return <MultiSelect className="w-full" placeholder="Choose categories" searchPlaceholder="Search categories" options={pickMany(categories.data?.map((c) => ({ id: c.id, label: c.name })))} value={picked(rule.value)} onChange={(v) => update(idx, { value: v })} />;
       case "collection":
-        return <SimpleSelect ariaLabel="Collection" value={String(rule.value ?? "")} onChange={(v) => update(idx, { value: v })} options={pick(collections.data?.map((c) => ({ id: c.id, label: c.title })))} />;
+        return <MultiSelect className="w-full" placeholder="Choose collections" searchPlaceholder="Search collections" options={pickMany(collections.data?.map((c) => ({ id: c.id, label: c.title })))} value={picked(rule.value)} onChange={(v) => update(idx, { value: v })} />;
       case "brand":
-        return <SimpleSelect ariaLabel="Brand" value={String(rule.value ?? "")} onChange={(v) => update(idx, { value: v })} options={pick(brands.data?.map((b) => ({ id: b.id, label: b.name })))} />;
+        return <MultiSelect className="w-full" placeholder="Choose brands" searchPlaceholder="Search brands" options={pickMany(brands.data?.map((b) => ({ id: b.id, label: b.name })))} value={picked(rule.value)} onChange={(v) => update(idx, { value: v })} />;
       case "in_stock":
         return <SimpleSelect ariaLabel="Stock" value="true" onChange={() => update(idx, { value: true })} options={[{ value: "true", label: "In stock" }]} />;
       case "price":
@@ -290,9 +294,6 @@ export function RulesBuilderCard({
             </div>
           </RadioGroup>
         </div>
-        {match === "all" && rules.length > 1 && rules.some((r) => r.field === "category" || r.field === "collection") ? (
-          <p className="text-xs text-muted-foreground">To gather products from several categories or collections into this one, choose “Any condition”.</p>
-        ) : null}
 
         <div className="space-y-3">
           {rules.map((rule, idx) => {
