@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-16
 - **Agent:** claude
-- **Branch:** `fix/email-change-both-codes` (not merged yet)
+- **Branch:** `fix/email-change-both-codes` (merged in #443, 3221e0d0)
 - **Area:** db, contracts, domain, web, admin
 - **Type:** feature and fix
 - **Supersedes:** none

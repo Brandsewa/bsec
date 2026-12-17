@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-17
 - **Agent:** claude
-- **Branch:** `fix/pricelist-table-and-order-customer` (not merged yet)
+- **Branch:** `fix/pricelist-table-and-order-customer` (merged in #445, abb88d06)
 - **Area:** db, contracts, domain, admin
 - **Type:** feature and fix
 

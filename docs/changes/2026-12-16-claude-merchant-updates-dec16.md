@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-16
 - **Agent:** claude
-- **Branch:** `fix/merchant-updates-dec16` (not merged yet)
+- **Branch:** `fix/merchant-updates-dec16` (merged in #442, 15940a05)
 - **Area:** db, contracts, domain, web (API), admin
 - **Type:** feature and fix
 - **Supersedes:** none
