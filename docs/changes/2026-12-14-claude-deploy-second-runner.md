@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-14
 - **Agent:** claude
-- **Branch:** `claude/deploy-retry-window-1797251972` (not merged yet)
+- **Branch:** `claude/deploy-retry-window-1797251972` (merged in #435, cf8312f)
 - **Area:** ci
 - **Type:** ci
 - **Supersedes:** the retry part of `2026-12-14-claude-deploy-retry-and-shortcut-fix.md`
@@ -72,4 +72,4 @@ failure can be matched against those logs.
 ## Definition of done
 - [x] Gate steps for a CI-only change run (actionlint, docs:check, script test); no app code changed.
 - [x] No secrets, generated files or unrelated edits.
-- [ ] After merge: Branch line, in-flight line, branch deleted.
+- [x] After merge: Branch line, in-flight line, branch deleted. The first `main` run after the merge (run 49290454716, 12:52 to 13:07 UTC, 18:22 to 18:37 IST) deployed on the first runner; the retry job was skipped as expected.
