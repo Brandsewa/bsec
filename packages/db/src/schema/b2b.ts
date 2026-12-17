@@ -73,6 +73,8 @@ export const priceListItems = tenantTable(
     freeEvery: integer("free_every"),
     freeQty: integer("free_qty"),
     hidden: boolean("hidden").notNull().default(false),
+    /** Quantity override: buyers on this list may order any quantity; no stock check, reservation or deduction (migration 0153). */
+    ignoreStock: boolean("ignore_stock").notNull().default(false),
     updatedAt: updatedAt(),
   },
   (t) => [

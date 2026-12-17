@@ -8,6 +8,8 @@ Price lists, companies, purchase order to sales order, part payments, claims, cr
 
 ## In flight
 
+- Claude · `fix/pricelist-table-and-order-customer` · price list quantity override and compact table, create-order customer switch · 2026-12-17
+
 - Claude · `fix/order-adjustments` · one Adjustment card on the order page (shipping, damage and claims, other), sales channel card · 2026-12-17
 
 - Claude · `fix/email-change-both-codes` · B2B extra charges, orders list and channel filter, email change with two codes, multi-pick rule conditions · 2026-12-16

@@ -816,6 +816,8 @@ export interface OrderServiceOptions {
   /** B2B freight and packing can far exceed the retail shipping cap (ADR-062). */
   maxShippingPaise?: number | undefined;
   source?: string | undefined;
+  /** Variants that are never reserved or checked for stock on this order (a B2B price list's quantity override). */
+  unlimitedStockVariantIds?: ReadonlySet<string> | undefined;
   /** Named charges that are part of the shipping amount (packaging, handling...), kept as their own lines on the order. */
   extraCharges?: Array<{ label: string; amount: number }> | undefined;
   /** Runs inside the order's own transaction, so a caller's records commit or roll back with it. */
@@ -1146,7 +1148,7 @@ export async function createAdminDraftOrder(
     const reserveItems = [];
     for (const it of itemCalculations) {
       const v = it.variant;
-      if (takesStock && !v.preorderEnabled && !v.allowBackorder && v.trackInventory) {
+      if (takesStock && !v.preorderEnabled && !v.allowBackorder && v.trackInventory && !opts.unlimitedStockVariantIds?.has(v.id)) {
         reserveItems.push({
           variantId: v.id,
           locationId,

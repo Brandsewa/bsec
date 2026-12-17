@@ -152,6 +152,8 @@ export interface PriceListItemView {
   minQty: number | null;
   step: number | null;
   hidden: boolean;
+  /** Quantity override: any quantity can be ordered, whatever the stock. */
+  ignoreStock: boolean;
   breaks: Array<{ minQty: number; unitPrice: number }>;
 }
 
@@ -191,6 +193,7 @@ export async function listPriceListItems(rt: Runtime, ctx: TenantContext, input:
         freeEvery: item?.freeEvery ?? null,
         freeQty: item?.freeQty ?? null,
         hidden: item?.hidden ?? false,
+        ignoreStock: item?.ignoreStock ?? false,
         breaks: ownBreaks.filter((b) => b.variantId === r.variantId).map((b) => ({ minQty: b.minQty, unitPrice: b.unitPrice })),
       };
     });
@@ -204,6 +207,8 @@ export interface PriceListItemInput {
   minQty: number | null;
   step: number | null;
   hidden: boolean;
+  /** Left out = keep what the row has. */
+  ignoreStock?: boolean | undefined;
   breaks: Array<{ minQty: number; unitPrice: number }>;
   /** Left out = keep the scheme the row already has. */
   freeEvery?: number | null | undefined;
@@ -228,15 +233,16 @@ async function writeItem(tx: Tx, tenantId: string, priceListId: string, i: Price
   const where = and(eq(schema.priceListBreaks.tenantId, tenantId), eq(schema.priceListBreaks.priceListId, priceListId), eq(schema.priceListBreaks.variantId, i.variantId));
   await tx.delete(schema.priceListBreaks).where(where);
   if (i.breaks.length) await tx.insert(schema.priceListBreaks).values(i.breaks.map((b) => ({ tenantId, priceListId, variantId: i.variantId, minQty: b.minQty, unitPrice: b.unitPrice })));
-  const [before] = await tx.select({ freeEvery: schema.priceListItems.freeEvery, freeQty: schema.priceListItems.freeQty }).from(schema.priceListItems).where(and(eq(schema.priceListItems.tenantId, tenantId), eq(schema.priceListItems.priceListId, priceListId), eq(schema.priceListItems.variantId, i.variantId))).limit(1);
+  const [before] = await tx.select({ freeEvery: schema.priceListItems.freeEvery, freeQty: schema.priceListItems.freeQty, ignoreStock: schema.priceListItems.ignoreStock }).from(schema.priceListItems).where(and(eq(schema.priceListItems.tenantId, tenantId), eq(schema.priceListItems.priceListId, priceListId), eq(schema.priceListItems.variantId, i.variantId))).limit(1);
   const freeEvery = i.freeEvery === undefined ? (before?.freeEvery ?? null) : i.freeEvery;
   const freeQty = i.freeQty === undefined ? (before?.freeQty ?? null) : i.freeQty;
   // A row that changes nothing is removed, so "overrides" counts only real ones.
-  if (i.fixedPrice === null && i.minQty === null && i.step === null && !i.hidden && freeEvery === null) {
+  const ignoreStock = i.ignoreStock === undefined ? (before?.ignoreStock ?? false) : i.ignoreStock;
+  if (i.fixedPrice === null && i.minQty === null && i.step === null && !i.hidden && !ignoreStock && freeEvery === null) {
     await tx.delete(schema.priceListItems).where(and(eq(schema.priceListItems.tenantId, tenantId), eq(schema.priceListItems.priceListId, priceListId), eq(schema.priceListItems.variantId, i.variantId)));
     return;
   }
-  const values = { fixedPrice: i.fixedPrice, minQty: i.minQty, step: i.step, hidden: i.hidden, freeEvery, freeQty, updatedAt: new Date() };
+  const values = { fixedPrice: i.fixedPrice, minQty: i.minQty, step: i.step, hidden: i.hidden, ignoreStock, freeEvery, freeQty, updatedAt: new Date() };
   await tx.insert(schema.priceListItems).values({ tenantId, priceListId, variantId: i.variantId, ...values })
     .onConflictDoUpdate({ target: [schema.priceListItems.tenantId, schema.priceListItems.priceListId, schema.priceListItems.variantId], set: values });
 }
@@ -270,6 +276,7 @@ export interface PriceImportRow {
   minQty?: number | null | undefined;
   step?: number | null | undefined;
   hidden?: boolean | undefined;
+  ignoreStock?: boolean | undefined;
   breaks?: Array<{ minQty: number; unitPrice: number }> | undefined;
   /** A cell the reader of the file could not understand. */
   problem?: string | undefined;
@@ -314,6 +321,7 @@ export async function importPriceList(rt: Runtime, ctx: TenantContext, input: { 
         minQty: keep(r.minQty, old?.minQty ?? null),
         step: keep(r.step, old?.step ?? null),
         hidden: keep(r.hidden, old?.hidden ?? false),
+        ignoreStock: keep(r.ignoreStock, old?.ignoreStock ?? false),
         breaks: keep(r.breaks, oldBreaks),
       };
       const problem = itemProblem(item);
@@ -323,6 +331,7 @@ export async function importPriceList(rt: Runtime, ctx: TenantContext, input: { 
         old?.minQty != null && item.minQty === null ? "the minimum quantity" : null,
         old?.step != null && item.step === null ? "the step" : null,
         old?.hidden && !item.hidden ? "the hidden setting" : null,
+        old?.ignoreStock && !item.ignoreStock ? "the quantity override" : null,
         oldBreaks.length > item.breaks.length ? (item.breaks.length ? "some slabs" : "the slabs") : null,
       ].filter(Boolean);
       if (removed.length) warnings.push({ row: index + 2, sku: r.sku, message: `removes ${removed.join(", ")}` });

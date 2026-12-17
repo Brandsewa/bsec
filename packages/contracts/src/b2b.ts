@@ -53,6 +53,8 @@ const ItemRule = z.object({
   minQty: z.number().int().min(1).max(100_000).nullable(),
   step: z.number().int().min(1).max(100_000).nullable(),
   hidden: z.boolean(),
+  /** Quantity override: any quantity can be ordered, whatever the stock. */
+  ignoreStock: z.boolean().optional(),
   freeEvery: z.number().int().min(1).max(100_000).nullable().optional(),
   freeQty: z.number().int().min(1).max(100_000).nullable().optional(),
   breaks: z.array(Slab).max(10),
@@ -85,6 +87,7 @@ export interface B2bPriceListItems {
     freeEvery: number | null;
     freeQty: number | null;
     hidden: boolean;
+    ignoreStock: boolean;
     breaks: Array<{ minQty: number; unitPrice: number }>;
   }>;
   total: number;
