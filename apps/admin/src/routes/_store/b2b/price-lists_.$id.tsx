@@ -2,8 +2,8 @@ import { must } from "../../../components/b2b/b2b-parts.tsx";
 import { createFileRoute } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Download, Upload } from "lucide-react";
-import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, EmptyState, Field, FieldLabel, Input, PageContainer, PageHeader, PageSection, PageSkeleton, SectionCard, SimpleSelect, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast } from "@bs/ui";
+import { AlertTriangle, ChevronDown, ChevronRight, Download, Upload } from "lucide-react";
+import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, EmptyState, Field, FieldLabel, InfoTip, Input, PageContainer, PageHeader, PageSection, PageSkeleton, SectionCard, SimpleSelect, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast } from "@bs/ui";
 import type { B2bPriceList, B2bPriceListItems } from "@bs/contracts";
 import { useDebouncedValue } from "../../../components/data-table/use-table-state.ts";
 import { fromMinor, LabeledInput, Pager, toCount, toMinor } from "../../../components/b2b/b2b-parts.tsx";
@@ -222,6 +222,7 @@ interface Draft {
   min: string;
   step: string;
   hidden: boolean;
+  ignoreStock: boolean;
   slabs: string;
   scheme: string;
 }
@@ -231,6 +232,7 @@ const draftOf = (i: B2bPriceListItems["items"][number]): Draft => ({
   min: String(i.minQty ?? ""),
   step: String(i.step ?? ""),
   hidden: i.hidden,
+  ignoreStock: i.ignoreStock,
   slabs: i.breaks.map((b) => `${b.minQty}:${b.unitPrice / 100}`).join(", "),
   scheme: i.freeEvery ? `${i.freeEvery}+${i.freeQty}` : "",
 });
@@ -252,6 +254,9 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
   const queryClient = useQueryClient();
   const currency = useStoreCurrency();
   const [edits, setEdits] = useState<Record<string, Draft>>({});
+  // Products with variants start folded: one row each, so a long list stays easy to scan.
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (productId: string) => setOpen((all) => { const next = new Set(all); if (!next.delete(productId)) next.add(productId); return next; });
   const changed = Object.keys(edits).length;
 
   const save = useMutation({
@@ -266,7 +271,7 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
         if (!breaks || (d.fixed.trim() && fixedPrice === null) || (d.min.trim() && minQty === null) || (d.step.trim() && step === null)) throw new Error(`Check the numbers for ${name}`);
         const scheme = /^(\d+)\s*\+\s*(\d+)$/.exec(d.scheme.trim());
         if (d.scheme.trim() && !scheme) throw new Error(`Write the scheme for ${name} as 10+1`);
-        return { variantId, fixedPrice, minQty, step, hidden: d.hidden, breaks, freeEvery: scheme ? Number(scheme[1]) : null, freeQty: scheme ? Number(scheme[2]) : null };
+        return { variantId, fixedPrice, minQty, step, hidden: d.hidden, ignoreStock: d.ignoreStock, breaks, freeEvery: scheme ? Number(scheme[1]) : null, freeQty: scheme ? Number(scheme[2]) : null };
       });
       return client.admin.b2b.priceLists.saveItems({ id, items: rows });
     },
@@ -285,7 +290,6 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
     const high = Math.max(...values);
     return low === high ? money(low, currency) : `${money(low, currency)} – ${money(high, currency)}`;
   };
-  const sku = (value: string | null) => <span className="block truncate font-mono text-xs text-muted-foreground" title={value ?? ""}>{value}</span>;
   const cells = (i: (typeof items)[number], name: string) => {
     const d = edits[i.variantId] ?? draftOf(i);
     const set = (patch: Partial<Draft>) => setEdits((all) => ({ ...all, [i.variantId]: { ...d, ...patch } }));
@@ -298,6 +302,7 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
         <TableCell><Input aria-label={`Quantity step of ${name}`} inputMode="numeric" className="w-full" value={d.step} onChange={(e) => set({ step: e.target.value })} /></TableCell>
         <TableCell><Input aria-label={`Quantity slabs of ${name}`} className="w-full" value={d.slabs} onChange={(e) => set({ slabs: e.target.value })} /></TableCell>
         <TableCell><Input aria-label={`Scheme of ${name}, for example 10+1`} className="w-full" placeholder="e.g. 10+1" value={d.scheme} onChange={(e) => set({ scheme: e.target.value })} /></TableCell>
+        <TableCell className="text-center"><Checkbox aria-label={`Quantity override for ${name}: any quantity can be ordered`} checked={d.ignoreStock} onCheckedChange={(v) => set({ ignoreStock: v === true })} /></TableCell>
         <TableCell className="text-center"><Checkbox aria-label={`Hide ${name} from this list`} checked={d.hidden} onCheckedChange={(v) => set({ hidden: v === true })} /></TableCell>
       </>
     );
@@ -305,7 +310,7 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
 
   return (
     <>
-      <Table className="w-full min-w-[62rem] table-fixed">
+      <Table className="w-full min-w-[66rem] table-fixed">
         <colgroup>
           <col />
           <col className="w-28" />
@@ -315,6 +320,7 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
           <col className="w-20" />
           <col className="w-40" />
           <col className="w-24" />
+          <col className="w-28" />
           <col className="w-14" />
         </colgroup>
         <TableHeader>
@@ -323,10 +329,11 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
             <TableHead className="text-right">Product price</TableHead>
             <TableHead className="text-right">On this list</TableHead>
             <TableHead>Fixed price</TableHead>
-            <TableHead>Minimum</TableHead>
-            <TableHead>Step</TableHead>
-            <TableHead>Quantity slabs</TableHead>
-            <TableHead>Buy+free</TableHead>
+            <TableHead><Head tip="The smallest quantity a buyer can order of this product. Leave blank for no minimum.">Minimum</Head></TableHead>
+            <TableHead><Head tip="Quantities must go up in multiples of this number. A step of 6 allows 6, 12, 18 and so on. Leave blank to allow any quantity.">Step</Head></TableHead>
+            <TableHead><Head tip="Cheaper prices for bigger orders, written as quantity:price and separated by commas. 10:90, 50:85 means 90 each from 10 units and 85 each from 50.">Quantity slabs</Head></TableHead>
+            <TableHead><Head tip="A free-goods scheme written as buy+free. 10+1 gives 1 free for every 10 bought. Leave blank for none.">Buy+free</Head></TableHead>
+            <TableHead><Head tip="Tick to let buyers on this list order any quantity, whatever stock you hold. Stock is not checked, reserved or reduced for these products.">Quantity override</Head></TableHead>
             <TableHead className="text-center">Hide</TableHead>
           </TableRow>
         </TableHeader>
@@ -340,7 +347,7 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
                 <TableRow key={first.variantId}>
                   <TableCell className="max-w-0">
                     <span className="block truncate font-medium" title={title}>{title}</span>
-                    {sku([variant, first.sku].filter(Boolean).join(" · "))}
+                    {variant ? <span className="block truncate text-xs text-muted-foreground" title={variant}>{variant}</span> : null}
                   </TableCell>
                   {cells(first, `${title} ${variant}`.trim())}
                 </TableRow>
@@ -350,22 +357,28 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
               <Fragment key={first.productId}>
                 <TableRow className="bg-muted/40">
                   <TableCell className="max-w-0">
-                    <span className="block truncate font-medium" title={title}>{title}</span>
-                    <span className="block text-xs text-muted-foreground">{group.length} variants</span>
+                    <button type="button" className="flex w-full items-center gap-1.5 text-left" aria-expanded={open.has(first.productId)} onClick={() => toggle(first.productId)}>
+                      {open.has(first.productId) ? <ChevronDown className="size-4 shrink-0" aria-hidden /> : <ChevronRight className="size-4 shrink-0" aria-hidden />}
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium" title={title}>{title}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {group.length} variants{group.some((g) => edits[g.variantId]) ? `, ${group.filter((g) => edits[g.variantId]).length} changed` : ""}
+                        </span>
+                      </span>
+                    </button>
                   </TableCell>
                   <TableCell className="text-right text-muted-foreground tabular-nums">{priceRange(group.map((i) => i.basePrice))}</TableCell>
                   <TableCell className="text-right text-muted-foreground tabular-nums">{priceRange(group.map((i) => i.price))}</TableCell>
-                  <TableCell colSpan={6} />
+                  <TableCell colSpan={7} />
                 </TableRow>
-                {group.map((i) => (
+                {open.has(first.productId) ? group.map((i) => (
                   <TableRow key={i.variantId}>
-                    <TableCell className="max-w-0 pl-8">
+                    <TableCell className="max-w-0 pl-9">
                       <span className="block truncate" title={i.variantTitle}>{i.variantTitle}</span>
-                      {sku(i.sku)}
                     </TableCell>
                     {cells(i, `${title} (${i.variantTitle})`)}
                   </TableRow>
-                ))}
+                )) : null}
               </Fragment>
             );
           })}
@@ -379,5 +392,15 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
         </div>
       ) : null}
     </>
+  );
+}
+
+/** A column title with a small (i) that explains the field. */
+function Head({ tip, children }: { tip: string; children: string }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      {children}
+      <InfoTip>{tip}</InfoTip>
+    </span>
   );
 }

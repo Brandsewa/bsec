@@ -1030,6 +1030,13 @@
       "when": 1798468800000,
       "tag": "0152_order_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1798555200000,
+      "tag": "0153_price_list_item_ignore_stock",
+      "breakpoints": true
     }
   ]
 }

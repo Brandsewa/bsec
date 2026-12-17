@@ -521,6 +521,33 @@ describe("B2B vouchers and accounting", () => {
   });
 });
 
+describe("B2B price list quantity override", () => {
+  it("lets a buyer order more than the stock held once the item is marked, and reserves nothing", async () => {
+    const s = await makeStore("b2b-override");
+    const variantId = s.variants[0]!;
+    // Tracked, with nothing in stock.
+    await withTenant(web._db.db, s.ctx.tenantId, (tx) => tx.update(schema.variants).set({ trackInventory: true }).where(eq(schema.variants.id, variantId)));
+    const created = await po(s);
+    const sent = await send(s, created.id, { termName: "Full advance", advancePercent: 100, balanceDue: "before_dispatch" });
+    await expect(reportBankPayment(web, s.ctx.tenantId, s.buyer, { id: created.id, amount: sent.money.advanceAmount, reference: "UTR-OVR1" })).rejects.toThrow(/out of stock/);
+
+    await savePriceListItems(web, s.ctx, { id: s.listId, items: [{ variantId, fixedPrice: null, minQty: null, step: null, hidden: false, ignoreStock: true, breaks: [] }] });
+    const listed = await listPriceListItems(web, s.ctx, { id: s.listId });
+    expect(listed.items.find((i) => i.variantId === variantId)?.ignoreStock).toBe(true);
+    await reportBankPayment(web, s.ctx.tenantId, s.buyer, { id: created.id, amount: sent.money.advanceAmount, reference: "UTR-OVR2" });
+    const view = await getB2bOrder(web, s.ctx, { id: created.id });
+    expect(view.orderId).toBeTruthy();
+    const reservations = await withTenant(web._db.db, s.ctx.tenantId, (tx) => tx.select().from(schema.inventoryReservations).where(eq(schema.inventoryReservations.orderId, view.orderId!)));
+    expect(reservations).toHaveLength(0);
+
+    // A save that leaves the flag out keeps it; clearing it works.
+    await savePriceListItems(web, s.ctx, { id: s.listId, items: [{ variantId, fixedPrice: 80_000, minQty: null, step: null, hidden: false, breaks: [] }] });
+    expect((await listPriceListItems(web, s.ctx, { id: s.listId })).items.find((i) => i.variantId === variantId)?.ignoreStock).toBe(true);
+    await savePriceListItems(web, s.ctx, { id: s.listId, items: [{ variantId, fixedPrice: null, minQty: null, step: null, hidden: false, ignoreStock: false, breaks: [] }] });
+    expect((await listPriceListItems(web, s.ctx, { id: s.listId })).items.find((i) => i.variantId === variantId)?.ignoreStock).toBe(false);
+  });
+});
+
 describe("B2B charges on the placed order", () => {
   it("keeps packaging and the other charge as their own lines inside shipping, and marks the order online", async () => {
     const created = await po(a);

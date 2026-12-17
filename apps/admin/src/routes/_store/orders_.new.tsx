@@ -7,7 +7,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
 import { Alert } from "@bs/ui";
@@ -328,33 +328,44 @@ function CreateOrderPage() {
     setPincode(a.pincode);
   }
 
+  // Only the latest pick may fill the form: a slow answer for an earlier customer must not overwrite the new one.
+  const pickToken = useRef(0);
+
   async function selectCustomer(cust: SelectedCustomer) {
+    const token = ++pickToken.current;
     setSelectedCustomer(cust);
-    setEmail(cust.email);
-    if (cust.phone) setPhone(cust.phone);
-    if (cust.name) setFullName(cust.name);
     setShowCustomerSearch(false);
     setSavedAddresses([]);
+    // Owner, 2026-12-17: switching customer starts from a clean form, so nothing of the previous customer (phone, name or
+    // address) stays behind when the new one has none on file.
+    setEmail(cust.email);
+    setPhone(cust.phone ?? "");
+    applyShipping({ ...EMPTY_ADDRESS, fullName: cust.name ?? "" });
+    setBillingSame(true);
+    setBilling(EMPTY_ADDRESS);
     // Owner, 2026-12-14: picking a customer also fills the phone and their saved address, not only name and email.
     try {
       const detail = await queryClient.fetchQuery(orpc.admin.customers.get.queryOptions({ input: { id: cust.id } }));
+      if (token !== pickToken.current) return;
       const addresses = detail.addresses.toSorted((a, b) => Number(b.isDefault) - Number(a.isDefault));
       setSavedAddresses(addresses);
       const first = addresses[0];
       const phoneOnFile = detail.customer.phone || first?.phone;
       if (phoneOnFile) setPhone(phoneOnFile);
       if (first) {
-        applyShipping(addressFromSaved(first));
-        setBillingSame(true);
-        setBilling(EMPTY_ADDRESS);
+        const filled = addressFromSaved(first);
+        // The name on the saved address wins, then the customer's own.
+        applyShipping({ ...filled, fullName: filled.fullName.trim() || detail.customer.name || cust.name || "" });
       }
     } catch (e) {
+      if (token !== pickToken.current) return;
       // The order can still be typed in by hand.
       toast.error(`Could not load the customer's saved addresses: ${errorMessage(e)}`);
     }
   }
 
   function clearCustomer() {
+    pickToken.current++;
     setSelectedCustomer(null);
     setSavedAddresses([]);
   }

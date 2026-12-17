@@ -8,9 +8,23 @@ import { bad, dbOf, systemContext, type Tx } from "./common.ts";
 import { advanceOf, afterFullyPaid, computeMoney, loadPayments, syncOrderPayment } from "./money.ts";
 import { orderLines, orderRow } from "./views.ts";
 
-/** Refuses when a tracked product no longer has the quantity on the sales order (backorders and pre-orders may sell). */
+/** Variants the company's price list lets be ordered in any quantity (the quantity override), whatever the stock. */
+export async function unlimitedStockVariants(tx: Tx, tenantId: string, priceListId: string | null): Promise<Set<string>> {
+  if (!priceListId) return new Set();
+  const rows = await tx.select({ variantId: schema.priceListItems.variantId }).from(schema.priceListItems).where(and(eq(schema.priceListItems.tenantId, tenantId), eq(schema.priceListItems.priceListId, priceListId), eq(schema.priceListItems.ignoreStock, true)));
+  return new Set(rows.map((r) => r.variantId));
+}
+
+/** Refuses when a tracked product no longer has the quantity on the sales order (backorders, pre-orders and the quantity override may sell). */
 export async function assertInStock(tx: Tx, tenantId: string, id: string): Promise<void> {
-  const lines = (await orderLines(tx, tenantId, id)).filter((l) => l.quantity > 0 && l.variantId);
+  const [company] = await tx
+    .select({ priceListId: schema.b2bCompanies.priceListId })
+    .from(schema.b2bOrders)
+    .innerJoin(schema.b2bCompanies, and(eq(schema.b2bCompanies.tenantId, schema.b2bOrders.tenantId), eq(schema.b2bCompanies.id, schema.b2bOrders.companyId)))
+    .where(and(eq(schema.b2bOrders.tenantId, tenantId), eq(schema.b2bOrders.id, id)))
+    .limit(1);
+  const unlimited = await unlimitedStockVariants(tx, tenantId, company?.priceListId ?? null);
+  const lines = (await orderLines(tx, tenantId, id)).filter((l) => l.quantity > 0 && l.variantId && !unlimited.has(l.variantId));
   const wanted = new Map<string, number>();
   for (const line of lines) wanted.set(must(line.variantId), (wanted.get(must(line.variantId)) ?? 0) + line.quantity);
   for (const line of lines) {
@@ -48,7 +62,7 @@ export async function placeB2bOrder(rt: Runtime, tenantId: string, id: string): 
   const { order, lines, buyer } = ready;
   const shippingAddress = order.shippingAddress as Record<string, unknown>;
   const billing = (order.billingAddress as Record<string, unknown> | null) ?? shippingAddress;
-  const [company] = await withTenant(db, tenantId, (tx) => tx.select({ name: schema.b2bCompanies.name, gstin: schema.b2bCompanies.gstin }).from(schema.b2bCompanies).where(and(eq(schema.b2bCompanies.tenantId, tenantId), eq(schema.b2bCompanies.id, order.companyId))).limit(1));
+  const [company] = await withTenant(db, tenantId, (tx) => tx.select({ name: schema.b2bCompanies.name, gstin: schema.b2bCompanies.gstin, priceListId: schema.b2bCompanies.priceListId }).from(schema.b2bCompanies).where(and(eq(schema.b2bCompanies.tenantId, tenantId), eq(schema.b2bCompanies.id, order.companyId))).limit(1));
   const charges = order.shippingAmount + order.packagingAmount + order.otherAmount;
   let fullyPaid = false;
   let orderId = "";
@@ -71,6 +85,7 @@ export async function placeB2bOrder(rt: Runtime, tenantId: string, id: string): 
       },
       {
         source: "b2b",
+        unlimitedStockVariantIds: await withTenant(db, tenantId, (tx) => unlimitedStockVariants(tx, tenantId, company?.priceListId ?? null)),
         extraCharges: [
           { label: "Packaging", amount: order.packagingAmount },
           { label: order.otherLabel?.trim() || "Other charges", amount: order.otherAmount },
