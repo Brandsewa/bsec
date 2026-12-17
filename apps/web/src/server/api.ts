@@ -276,7 +276,8 @@ import {
   listAdminOrders,
   getAdminOrderStats,
   getAdminOrderProfit,
-  setOrderShippingAdjustment,
+  addOrderAdjustment,
+  removeOrderAdjustment,
   getAdminOrderDetail,
   estimateAdminDraftOrder,
   createAdminDraftOrder,
@@ -3027,12 +3028,19 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return getAdminOrderProfit(context.rt, context.tenantCtx, input);
         }),
-      setShippingAdjustment: os.admin.orders.setShippingAdjustment
+      addAdjustment: os.admin.orders.addAdjustment
         .use(requireAdmin)
         .use(requirePermission("finance.write"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return setOrderShippingAdjustment(context.rt, context.tenantCtx, input);
+          return addOrderAdjustment(context.rt, context.tenantCtx, input);
+        }),
+      removeAdjustment: os.admin.orders.removeAdjustment
+        .use(requireAdmin)
+        .use(requirePermission("finance.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return removeOrderAdjustment(context.rt, context.tenantCtx, input);
         }),
       get: os.admin.orders.get
         .use(requireAdmin)

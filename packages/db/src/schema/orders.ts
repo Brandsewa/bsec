@@ -160,6 +160,32 @@ export const orderItems = tenantTable(
  * Order Events (PLAN §5.7 / M4).
  * Immutable append-only audit trail and timeline for state transitions.
  */
+/**
+ * Internal, signed corrections to one order's economics: shipping, damage and claims, or anything else, each with remarks.
+ * Amounts are in the store currency; positive adds to the order's costs, negative takes away. Never shown to the customer
+ * (migration 0152). `posted` is true when the amount reached the books.
+ */
+export const orderAdjustments = tenantTable(
+  "order_adjustments",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    orderId: uuid("order_id").notNull(),
+    /** shipping | damage_claims | other */
+    type: text("type").notNull(),
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    remarks: text("remarks").notNull().default(""),
+    posted: boolean("posted").notNull().default(false),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [
+    index("order_adjustments_tenant_order_idx").on(t.tenantId, t.orderId, t.createdAt),
+    check("order_adjustments_type_chk", sql`${t.type} in ('shipping', 'damage_claims', 'other')`),
+    check("order_adjustments_amount_chk", sql`${t.amount} <> 0`),
+    tenantForeignKey({ tableTenantId: t.tenantId, column: t.orderId, target: orders, name: "order_adjustments_order_fk", onDelete: "cascade" }),
+  ],
+);
+
 export const orderEvents = tenantTable(
   "order_events",
   {

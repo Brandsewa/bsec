@@ -41,7 +41,7 @@ export function OrderProfitCard({ orderId }: { orderId: string }) {
               {/* Owner decisions 2026-12-14 and 2026-12-16: cost prices are tax-inclusive, and so is revenue, until tax is split out. */}
               <Line label="Product cost (incl. tax)" value={`−${money(data.productCost, data.currency)}`} />
               <Line label="Shipping cost" value={`−${money(data.shippingCost, data.currency)}`} />
-              <Line label="Additional costs" value={`−${money(data.extraCosts, data.currency)}`} />
+              <Line label="Adjustments" value={`${data.extraCosts < 0 ? "+" : "−"}${money(Math.abs(data.extraCosts), data.currency)}`} />
             </div>
             <div className="flex items-center justify-between gap-4 border-t border-border pt-3">
               <span className="text-muted-foreground">{data.marginPercent === null ? "No revenue on this order" : `${data.marginPercent}% margin`}</span>

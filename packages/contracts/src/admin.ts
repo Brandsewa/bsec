@@ -330,7 +330,10 @@ export const OrderProfit = z.object({
   missingCostItems: z.number(),
   /** Lines costed at the product's current cost because none was saved with the order. */
   estimatedCostItems: z.number(),
+  /** Costs recorded as expenses before adjustments existed; still counted, and listed beside the adjustments. */
   costs: z.array(z.object({ id: z.string().uuid(), category: z.string(), label: z.string().nullable(), amount: z.number() })),
+  /** Internal, signed adjustments (positive adds to the costs). Never shown to the customer. */
+  adjustments: z.array(z.object({ id: z.string().uuid(), type: z.enum(["shipping", "damage_claims", "other"]), amount: z.number(), remarks: z.string(), createdAt: z.string() })),
 });
 export type OrderProfit = z.infer<typeof OrderProfit>;
 
@@ -4069,10 +4072,14 @@ export const adminContract = {
       .route({ method: "GET", path: "/admin/orders/{id}/profit" })
       .input(z.object({ id: z.string().uuid() }))
       .output(OrderProfit),
-    /** Sets the internal shipping adjustment: add to the shipping cost or subtract from it. 0 clears it. */
-    setShippingAdjustment: oc
-      .route({ method: "POST", path: "/admin/orders/{id}/shipping-adjustment" })
-      .input(z.object({ id: z.string().uuid(), direction: z.enum(["add", "subtract"]), amount: z.number().int().min(0).max(1_000_000_000) }))
+    /** Adds an internal adjustment (shipping cost, damage and claims, or other) that adds to or subtracts from the order's costs. */
+    addAdjustment: oc
+      .route({ method: "POST", path: "/admin/orders/{id}/adjustments" })
+      .input(z.object({ id: z.string().uuid(), type: z.enum(["shipping", "damage_claims", "other"]), direction: z.enum(["add", "subtract"]), amount: z.number().int().min(1).max(1_000_000_000), remarks: z.string().max(500).optional() }))
+      .output(OrderProfit),
+    removeAdjustment: oc
+      .route({ method: "POST", path: "/admin/orders/{id}/adjustments/remove" })
+      .input(z.object({ id: z.string().uuid(), adjustmentId: z.string().uuid() }))
       .output(OrderProfit),
     get: oc
       .route({ method: "GET", path: "/admin/orders/{id}" })

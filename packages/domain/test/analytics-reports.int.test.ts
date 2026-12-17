@@ -29,7 +29,7 @@ let ctxB: TenantContext;
 let n = 0;
 async function order(
   tenantId: string,
-  o: { placedAt: string; subtotal: number; discount?: number; shipping?: number; tax?: number; adjustment?: number; status?: string; currency?: string; email?: string; source?: string; channel?: "online" | "offline" },
+  o: { placedAt: string; subtotal: number; discount?: number; shipping?: number; tax?: number; status?: string; currency?: string; email?: string; source?: string; channel?: "online" | "offline" },
 ): Promise<string> {
   n += 1;
   const discount = o.discount ?? 0;
@@ -47,7 +47,6 @@ async function order(
       discountTotal: discount,
       shippingTotal: shipping,
       taxTotal: tax,
-      shippingAdjustment: o.adjustment ?? 0,
       grandTotal: o.subtotal - discount + shipping + tax,
       shippingAddress: { state: "West Bengal", city: "Darjeeling" },
       source: o.source ?? "web",
@@ -288,10 +287,15 @@ describe("profit is tax-inclusive and uses the shipping adjustment (real databas
   const JULY = { from: "2026-07-01", to: "2026-07-31" };
   beforeAll(async () => {
     // Total 118 000 = 100 000 goods + 10 000 shipping + 8 000 tax. The courier cost 8 000, so the merchant subtracts 2 000.
-    const id = await order(ctxA.tenantId, { placedAt: "2026-07-05T06:00:00Z", subtotal: 100_000, shipping: 10_000, tax: 8_000, adjustment: -2_000 });
-    await withTenant(web._db.db, ctxA.tenantId, (tx) =>
-      tx.insert(schema.orderItems).values({ tenantId: ctxA.tenantId, orderId: id, productTitle: "Tea", quantity: 1, unitPrice: 100_000, total: 100_000, taxableValuePaise: 100_000, taxPaise: 8_000, costPrice: 30_000 }),
-    );
+    const id = await order(ctxA.tenantId, { placedAt: "2026-07-05T06:00:00Z", subtotal: 100_000, shipping: 10_000, tax: 8_000 });
+    await withTenant(web._db.db, ctxA.tenantId, async (tx) => {
+      await tx.insert(schema.orderItems).values({ tenantId: ctxA.tenantId, orderId: id, productTitle: "Tea", quantity: 1, unitPrice: 100_000, total: 100_000, taxableValuePaise: 100_000, taxPaise: 8_000, costPrice: 30_000 });
+      await tx.insert(schema.orderAdjustments).values([
+        { tenantId: ctxA.tenantId, orderId: id, type: "shipping", amount: -2_000, remarks: "Courier cheaper" },
+        // A claim is an order cost, not shipping.
+        { tenantId: ctxA.tenantId, orderId: id, type: "damage_claims", amount: 1_500, remarks: "Broken jar" },
+      ]);
+    });
   });
 
   it("gross profit is total sales less product cost and the adjusted shipping cost", async () => {
@@ -302,6 +306,9 @@ describe("profit is tax-inclusive and uses the shipping adjustment (real databas
     expect(o.profit.grossProfit.value).toBe(118_000 - 30_000 - 8_000);
     const r = await getAnalyticsReport(web, ctxA, { ...JULY, id: "sales_over_time" });
     expect(r.summary?.find((x) => x.key === "shipping_cost")?.value).toBe(8_000);
+    // Damage and claims come off net profit, not gross.
+    expect(o.profit.orderCosts).toBe(1_500);
+    expect(o.profit.netProfit?.value).toBe(118_000 - 30_000 - 8_000 - 1_500);
   });
 
   it("profit by product counts the line with its tax", async () => {
