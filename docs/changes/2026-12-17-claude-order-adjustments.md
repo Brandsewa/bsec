@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-17
 - **Agent:** claude
-- **Branch:** `fix/order-adjustments` (not merged yet)
+- **Branch:** `fix/order-adjustments` (merged in #444, 4ab97740)
 - **Area:** db, contracts, domain, web (API), admin
 - **Type:** feature
 - **Supersedes:** the Shipping adjustment card (2026-12-16) and the Additional costs card
