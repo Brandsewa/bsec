@@ -412,7 +412,8 @@ import {
   estimateAdminDraftOrder,
   getAdminOrderStats,
   getAdminOrderProfit,
-  setOrderShippingAdjustment,
+  addOrderAdjustment,
+  removeOrderAdjustment,
   changePreorderShipDate,
   listPreorders,
   releasePreorderNow,
@@ -2193,14 +2194,17 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         });
         return await getAdminOrderProfit(rt, ctx, { id: draft.orderId });
       }
-      case "orders.setShippingAdjustment": {
+      case "orders.addAdjustment":
+      case "orders.removeAdjustment": {
         const draft = await createAdminDraftOrder(rt, ctx, {
-          email: `shipadj-${Date.now()}@test.com`,
+          email: `adj-${Date.now()}@test.com`,
           phone: "+919876543210",
           shippingAddress: { line1: "123 MG Road", city: "Bengaluru", stateCode: "KA", pincode: "560001" },
           items: [{ variantId: testVariantA, quantity: 1 }],
         });
-        return await setOrderShippingAdjustment(rt, ctx, { id: draft.orderId, direction: "subtract", amount: 100 });
+        const added = await addOrderAdjustment(rt, ctx, { id: draft.orderId, type: "shipping", direction: "subtract", amount: 100 });
+        if (procPath === "orders.addAdjustment") return added;
+        return await removeOrderAdjustment(rt, ctx, { id: draft.orderId, adjustmentId: added.adjustments[0]!.id });
       }
 
       // --- Preorders ---

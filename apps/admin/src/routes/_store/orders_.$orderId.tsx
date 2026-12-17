@@ -20,7 +20,7 @@ import { StatusBadge, money } from "../../components/order-parts.tsx";
 import { DigitalDeliveryCard } from "../../components/order/digital-delivery-card.tsx";
 import { REFUND_STATUS_LABELS, RefundActions } from "../../components/refund-actions.tsx";
 import { REFUND_REASON_LABELS, refundCode } from "../../lib/refund-labels.ts";
-import { OrderAdditionalCosts, OrderShippingAdjustment } from "../../components/order-costs.tsx";
+import { OrderAdjustments } from "../../components/order-costs.tsx";
 import { OrderProfitCard } from "../../components/order-profit-card.tsx";
 
 export const Route = createFileRoute("/_store/orders_/$orderId")({
@@ -333,6 +333,23 @@ function OrderDetailPage() {
 
   const customerAndShipments = (
     <>
+      {/* Owner, 2026-12-14 and 2026-12-17: the channel is editable (orders moved from an old website or entered with the wrong one) and has its own card above the customer. */}
+      <Card>
+        <CardContent className="flex items-center justify-between gap-4 py-3 max-md:text-[12px]">
+          <label htmlFor="order-channel" className="font-medium text-foreground">Sales channel</label>
+          <SimpleSelect
+            id="order-channel"
+            className="w-40"
+            value={order.channel}
+            disabled={!can("orders.write") || setChannel.isPending}
+            onChange={(v) => setChannel.mutate({ id: orderId, channel: v === "offline" ? "offline" : "online" })}
+            options={[
+              { value: "online", label: "Online" },
+              { value: "offline", label: "POS / Offline" },
+            ]}
+          />
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>Customer</CardTitle>
@@ -657,21 +674,6 @@ function OrderDetailPage() {
               {order.baseGrandTotal != null && order.baseCurrency && (order.currency ?? "INR") !== order.baseCurrency ? (
                 <div className="text-right text-xs text-muted-foreground">Base total: ~{money(order.baseGrandTotal, order.baseCurrency)}</div>
               ) : null}
-              {/* Owner, 2026-12-14: the channel is editable, for orders moved from an old website or entered with the wrong one. */}
-              <div className="flex items-center justify-between gap-4 border-t border-border pt-2 max-md:text-[12px]">
-                <label htmlFor="order-channel" className="text-muted-foreground">Sales channel</label>
-                <SimpleSelect
-                  id="order-channel"
-                  className="w-40"
-                  value={order.channel}
-                  disabled={!can("orders.write") || setChannel.isPending}
-                  onChange={(v) => setChannel.mutate({ id: orderId, channel: v === "offline" ? "offline" : "online" })}
-                  options={[
-                    { value: "online", label: "Online" },
-                    { value: "offline", label: "POS / Offline" },
-                  ]}
-                />
-              </div>
             </CardContent>
           </Card>
 
@@ -707,8 +709,7 @@ function OrderDetailPage() {
             </Card>
           ) : null}
 
-          {can("finance.read") ? <OrderAdditionalCosts orderId={orderId} orderDate={order.placedAt} canEdit={can("finance.write")} /> : null}
-          {can("finance.read") ? <OrderShippingAdjustment orderId={orderId} canEdit={can("finance.write") && can("orders.write")} /> : null}
+          {can("finance.read") ? <OrderAdjustments orderId={orderId} canEdit={can("finance.write") && can("orders.write")} /> : null}
 
           <Card>
             <CardHeader>

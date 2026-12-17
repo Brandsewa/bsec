@@ -53,7 +53,7 @@ const MAX_RANGE_DAYS = 800;
 const ATTRIBUTION_NOTE =
   "A sale is credited to the visitor's last visit from another site or a campaign link on the same day they ordered. Orders from visitors who first came on an earlier day, who opted out of measurement, or whose browser blocked the page counter are shown as direct.";
 const NET_PROFIT_NOTE =
-  "Everything here includes tax (owner decision 2026-12-16). Gross profit is total sales (tax and shipping included, less returns) minus the cost price of the goods sold and the shipping cost, which is the shipping charged plus any shipping adjustment you set on the order. Cost prices are taken as entered on your products, which includes tax. Net profit also takes off the costs recorded on these orders and your store expenses dated in this period (stock purchases are left out, the goods are counted when sold).";
+  "Everything here includes tax (owner decision 2026-12-16). Gross profit is total sales (tax and shipping included, less returns) minus the cost price of the goods sold and the shipping cost, which is the shipping charged plus any shipping adjustments you add on the order. Cost prices are taken as entered on your products, which includes tax. Net profit also takes off the costs and other adjustments recorded on these orders and your store expenses dated in this period (stock purchases are left out, the goods are counted when sold).";
 const PROFIT_NOTE =
   "Sales here are after discounts and include tax. Only order lines that had a cost price when the order was placed are counted, so set cost prices on your products first. Shipping and returns are not included.";
 /** Revenue of an order line: after discounts and including tax (taxable value plus tax when the order recorded them). */
@@ -930,7 +930,8 @@ async function profitTotals(tx: Db, p: P, totalSales: number): Promise<ProfitTot
   // The adjustment is kept in the store currency, so it counts only on orders placed in that currency.
   const [ship] = await q(
     tx,
-    sql`SELECT COALESCE(sum(greatest(0, o.shipping_total + CASE WHEN coalesce(o.base_currency, o.currency) = o.currency THEN o.shipping_adjustment ELSE 0 END)), 0)::float8 AS total
+    sql`SELECT COALESCE(sum(greatest(0, o.shipping_total + CASE WHEN coalesce(o.base_currency, o.currency) = o.currency
+          THEN COALESCE((SELECT sum(a.amount) FROM order_adjustments a WHERE a.tenant_id = o.tenant_id AND a.order_id = o.id AND a.type = 'shipping'), 0) ELSE 0 END)), 0)::float8 AS total
         FROM orders o WHERE ${ordersIn(p)}`,
   );
   const shippingCost = num(ship?.total);
@@ -942,7 +943,14 @@ async function profitTotals(tx: Db, p: P, totalSales: number): Promise<ProfitTot
         FROM expenses e JOIN orders o ON o.tenant_id = e.tenant_id AND o.id = e.order_id
         WHERE e.tenant_id = ${p.tenantId} AND e.currency = ${p.currency} AND ${ordersIn(p)}`,
   );
-  const orderCosts = num(oc?.total);
+  // Damage and claims and other adjustments are order costs too (signed: a subtraction lowers them).
+  const [adj] = await q(
+    tx,
+    sql`SELECT COALESCE(sum(a.amount), 0)::float8 AS total
+        FROM order_adjustments a JOIN orders o ON o.tenant_id = a.tenant_id AND o.id = a.order_id
+        WHERE a.tenant_id = ${p.tenantId} AND a.type <> 'shipping' AND coalesce(o.base_currency, o.currency) = o.currency AND ${ordersIn(p)}`,
+  );
+  const orderCosts = num(oc?.total) + num(adj?.total);
   let storeExpenses: number | null = null;
   if (!p.channel) {
     const [se] = await q(

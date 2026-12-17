@@ -1905,7 +1905,9 @@ export async function deleteOrderRecords(tx: Db, rt: Runtime, ctx: TenantContext
   const returns = await tx.select({ id: schema.returns.id }).from(schema.returns).where(ofOrder(schema.returns));
   const items = await tx.select({ id: schema.orderItems.id }).from(schema.orderItems).where(ofOrder(schema.orderItems));
 
-  await reverseOrderLedger(tx, ctx.tenantId, id, order.number, [...refunds, ...shipments, ...returns].map((r) => r.id));
+  // Adjustments are deleted with the order, so what they put in the books is taken back with it.
+  const adjustments = await tx.select({ id: schema.orderAdjustments.id }).from(schema.orderAdjustments).where(ofOrder(schema.orderAdjustments));
+  await reverseOrderLedger(tx, ctx.tenantId, id, order.number, [...refunds, ...shipments, ...returns, ...adjustments].map((r) => r.id));
   // Stock still held for the order goes back on sale; stock already sold stays sold.
   await releaseReservation(tx, ctx.tenantId, { orderId: id, reason: "cancelled" });
   await tx.delete(schema.inventoryReservations).where(ofOrder(schema.inventoryReservations));

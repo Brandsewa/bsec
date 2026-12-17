@@ -8,6 +8,8 @@ Price lists, companies, purchase order to sales order, part payments, claims, cr
 
 ## In flight
 
+- Claude · `fix/order-adjustments` · one Adjustment card on the order page (shipping, damage and claims, other), sales channel card · 2026-12-17
+
 - Claude · `fix/email-change-both-codes` · B2B extra charges, orders list and channel filter, email change with two codes, multi-pick rule conditions · 2026-12-16
 
 - Claude · `fix/merchant-updates-dec16` · five merchant fixes: shipping adjustment and tax-inclusive profit, B2B buyer access and tag, automatic category conditions, admin email change · 2026-12-16
