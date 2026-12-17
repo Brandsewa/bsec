@@ -401,6 +401,7 @@ Drizzle schema files in `packages/db/src/schema/` (one Postgres database, `publi
 | 0151 | `order_extra_charges` | `orders.extra_charges` (jsonb `[{ label, amount }]`, default `[]`): named charges (packaging, handling...) that are part of `shipping_total` and are shown as their own lines. Expand-only |
 | 0152 | `order_adjustments` | New tenant table `order_adjustments` (RLS forced): internal signed adjustments per order (`shipping`, `damage_claims`, `other`, with remarks); copies existing `orders.shipping_adjustment` values in as shipping adjustments (old column kept, no longer read). Expand-only |
 | 0153 | `price_list_item_ignore_stock` | `price_list_items.ignore_stock` (boolean, default false): the quantity override. Buyers on the list may order any quantity of that variant; the B2B stock check, reservation and deduction are skipped. Expand-only |
+| 0154 | `order_adjustment_direction_fix` | Data fix: flips the sign of `order_adjustments` rows entered through the form (`posted = true`) and posts a correcting ledger entry for each. Stored amount: positive = cost to the store, negative = money in (claim or refund); the form's Subtract is a cost, Add is money in |
 | 0148 | `b2b_design_updates` | `b2b_messages`; `b2b_orders.archived_at` and status `draft`; readable ids (`code`, `entry_no`). Expand-only |
 
 How to write one (expand, migrate, contract; `forceRlsSql`): `docs/migrations.md`. **Never edit an applied migration.** Latest on disk: `0074` (the docs check keeps this list honest).

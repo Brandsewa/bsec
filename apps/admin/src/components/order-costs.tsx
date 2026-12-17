@@ -6,7 +6,7 @@ import { money } from "./order-parts.tsx";
 import { errorMessage } from "../lib/errors.ts";
 import { client, orpc } from "../lib/orpc.ts";
 
-/** The adjustment types (owner decision 2026-12-17). Each can add to or subtract from the order's costs. */
+/** The adjustment types (owner decision 2026-12-17). Each can be money in (add: a claim or refund) or money out (subtract: a cost). Stored positive = cost. */
 const TYPES = [
   { value: "shipping", label: "Shipping cost" },
   { value: "damage_claims", label: "Damage and claims" },
@@ -116,7 +116,7 @@ export function OrderAdjustments({ orderId, canEdit }: { orderId: string; canEdi
                   <X className="size-3.5" />
                 </Button>
               ) : null}
-              {signed(a.amount)}
+              {signed(-a.amount)}
             </span>
           </div>
         ))}
@@ -129,7 +129,7 @@ export function OrderAdjustments({ orderId, canEdit }: { orderId: string; canEdi
                   <X className="size-3.5" />
                 </Button>
               ) : null}
-              +{money(c.amount, data.currency)}
+              −{money(c.amount, data.currency)}
             </span>
           </div>
         ))}
@@ -141,7 +141,7 @@ export function OrderAdjustments({ orderId, canEdit }: { orderId: string; canEdi
           <DialogHeader>
             <DialogTitle>Add adjustment</DialogTitle>
             <DialogDescription>
-              Add raises this order's costs, subtract lowers them. Example: the customer paid {money(data.shippingCharged, data.currency)} for shipping and the courier cost less, so subtract the difference under Shipping cost.
+              Add means money in (a claim or a refund from the courier). Subtract means money out (a cost to you). Example: the courier charged you extra shipping, so subtract that amount under Shipping cost; the courier refunded a damage claim, so add it under Damage and claims.
             </DialogDescription>
           </DialogHeader>
           <form className="grid gap-3" onSubmit={submit}>
@@ -156,8 +156,8 @@ export function OrderAdjustments({ orderId, canEdit }: { orderId: string; canEdi
                 value={direction}
                 onChange={(v) => setDirection(v as "add" | "subtract")}
                 options={[
-                  { value: "add", label: "Add (cost more)" },
-                  { value: "subtract", label: "Subtract (cost less)" },
+                  { value: "add", label: "Add (money in)" },
+                  { value: "subtract", label: "Subtract (cost, money out)" },
                 ]}
               />
             </Field>

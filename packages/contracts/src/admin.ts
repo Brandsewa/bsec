@@ -4072,7 +4072,7 @@ export const adminContract = {
       .route({ method: "GET", path: "/admin/orders/{id}/profit" })
       .input(z.object({ id: z.string().uuid() }))
       .output(OrderProfit),
-    /** Adds an internal adjustment (shipping cost, damage and claims, or other) that adds to or subtracts from the order's costs. */
+    /** Adds an internal adjustment (shipping cost, damage and claims, or other) where add is money in (a claim or refund) and subtract is money out (a cost). */
     addAdjustment: oc
       .route({ method: "POST", path: "/admin/orders/{id}/adjustments" })
       .input(z.object({ id: z.string().uuid(), type: z.enum(["shipping", "damage_claims", "other"]), direction: z.enum(["add", "subtract"]), amount: z.number().int().min(1).max(1_000_000_000), remarks: z.string().max(500).optional() }))
