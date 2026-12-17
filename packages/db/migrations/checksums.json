@@ -146,5 +146,6 @@
   "0150_order_shipping_adjustment.sql": "6c320f4e2a70b8e0f00c7ef6c8155341dd60b1db96e9ef71feff15d9799809b7",
   "0151_order_extra_charges.sql": "e9f58cbcccc6a3dfa452f9572dd0bb36adab175f57454158ddc938db49e6b895",
   "0152_order_adjustments.sql": "2a9ffe18276b7d5a035e982c78b50137a6a61f6723fe5f014ccb02da2b36bb8b",
-  "0153_price_list_item_ignore_stock.sql": "91bbdb0c0e7987ab43304684aeda26b02a00399e76d960a50fe29731b0d0441b"
+  "0153_price_list_item_ignore_stock.sql": "91bbdb0c0e7987ab43304684aeda26b02a00399e76d960a50fe29731b0d0441b",
+  "0154_order_adjustment_direction_fix.sql": "d4ff8fab189c9fca8cc4b6eb5cad36b2a8923c76e045fffaaec541445a8cad73"
 }

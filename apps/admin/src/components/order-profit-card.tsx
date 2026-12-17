@@ -18,6 +18,14 @@ function Line({ label, value }: { label: string; value: string }) {
 export function OrderProfitCard({ orderId }: { orderId: string }) {
   const profit = useQuery(orpc.admin.orders.profit.queryOptions({ input: { id: orderId } }));
   const data = profit.data;
+  const typeNames: Record<string, string> = { damage_claims: "Damage and claims", other: "Other" };
+  // Shipping adjustments sit in the shipping line above; everything else, and the older recorded costs, is listed here.
+  const others = data
+    ? [
+        ...data.adjustments.filter((a) => a.type !== "shipping").map((a) => ({ key: a.id, label: typeNames[a.type] ?? a.type, remarks: a.remarks, amount: a.amount })),
+        ...data.costs.map((c) => ({ key: c.id, label: c.label || c.category.replace(/_/g, " "), remarks: "", amount: c.amount })),
+      ]
+    : [];
 
   return (
     <Card>
@@ -41,7 +49,26 @@ export function OrderProfitCard({ orderId }: { orderId: string }) {
               {/* Owner decisions 2026-12-14 and 2026-12-16: cost prices are tax-inclusive, and so is revenue, until tax is split out. */}
               <Line label="Product cost (incl. tax)" value={`−${money(data.productCost, data.currency)}`} />
               <Line label="Shipping cost" value={`−${money(data.shippingCost, data.currency)}`} />
-              <Line label="Adjustments" value={`${data.extraCosts < 0 ? "+" : "−"}${money(Math.abs(data.extraCosts), data.currency)}`} />
+              {data.shippingAdjustment !== 0 ? (
+                <p className="-mt-1 text-xs text-muted-foreground">
+                  {money(data.shippingCharged, data.currency)} charged to the customer {data.shippingAdjustment > 0 ? "+" : "−"} {money(Math.abs(data.shippingAdjustment), data.currency)} {data.shippingAdjustment > 0 ? "extra shipping cost" : "back from the courier"}
+                </p>
+              ) : null}
+              {others.length > 0 ? (
+                <>
+                  <div className="mt-1 text-muted-foreground">Adjustments</div>
+                  {others.map((l) => (
+                    <div key={l.key} className="flex items-start justify-between gap-4 pl-3">
+                      <span className="min-w-0">
+                        <span className="block text-foreground">{l.label}</span>
+                        {l.remarks ? <span className="block break-words text-xs text-muted-foreground">{l.remarks}</span> : null}
+                      </span>
+                      {/* Positive amounts are costs (money out), negative are claims or refunds (money in). */}
+                      <span className="shrink-0 text-foreground tabular-nums">{l.amount > 0 ? "−" : "+"}{money(Math.abs(l.amount), data.currency)}</span>
+                    </div>
+                  ))}
+                </>
+              ) : null}
             </div>
             <div className="flex items-center justify-between gap-4 border-t border-border pt-3">
               <span className="text-muted-foreground">{data.marginPercent === null ? "No revenue on this order" : `${data.marginPercent}% margin`}</span>
