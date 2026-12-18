@@ -242,7 +242,8 @@ export async function sendTransactionalEmail(
         if (order) {
           emailData.order = {
             ...order,
-            orderUrl: await mintOrderViewUrl(tx, tenantId, orderId, brand.baseUrl),
+            // A payment request opens the order in the customer's account (sign-in required), where Pay now lives.
+            orderUrl: template === "order_payment_request" ? `${brand.baseUrl}/account/orders/${orderId}` : await mintOrderViewUrl(tx, tenantId, orderId, brand.baseUrl),
           };
         }
       }

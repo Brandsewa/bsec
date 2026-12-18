@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { primaryCategory } from "./helpers/primary-category.ts";
@@ -11,6 +12,8 @@ import {
   estimateAdminDraftOrder,
   getAdminCustomerDetail,
   getAdminOrderDetail,
+  isOnlinePaymentAvailable,
+  startPaymentByToken,
   listAdminOrders,
   provisionTenant,
   type Runtime,
@@ -291,6 +294,23 @@ describe("Orders Phase 2 (Create Order Parity: D1 to D7)", () => {
     expect(due.paymentStatus).toBe("pending");
     const detail = await getAdminOrderDetail(rtWeb, ctxA, { id: due.orderId });
     expect(detail.events.some((e) => e.type === "order.payment_due")).toBe(true);
+  });
+
+  it("Pay now on an admin-made order asks for an online gateway instead of refusing the order", async () => {
+    const order = await createAdminDraftOrder(rtWeb, ctxA, {
+      email: "paynow@test.in",
+      phone: "9876543210",
+      shippingAddress: { fullName: "Test Customer", line1: "Street 1", city: "Delhi", state: "Delhi", pincode: "110001" },
+      items: [{ variantId: variantA1Id, quantity: 1 }],
+      paymentOutcome: "pending",
+    });
+    const raw = `ord_${"c".repeat(48)}`;
+    await withTenant(rtWeb._db.db, ctxA.tenantId, (tx) =>
+      tx.insert(schema.actionTokens).values({ tenantId: ctxA.tenantId, purpose: "order_view", targetId: order.orderId, tokenHash: createHash("sha256").update(raw).digest("hex"), expiresAt: new Date(Date.now() + 3_600_000) }),
+    );
+    // No gateway is set up for this store: the message is about the store, not "this order does not need an online payment".
+    await expect(startPaymentByToken(rtWeb, ctxA.tenantId, raw, { baseUrl: "https://shop.test" })).rejects.toThrow(/Online payment is not available/);
+    expect(await isOnlinePaymentAvailable(rtWeb._db.db, ctxA.tenantId, "INR")).toBe(false);
   });
 
   it("D3: a manual discount can have paise (Rs 731.11)", async () => {

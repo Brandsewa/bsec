@@ -12,6 +12,7 @@ export type EmailClass = "transactional" | "security" | "marketing";
 export const EMAIL_CLASS: Record<string, EmailClass> = {
   // Transactional
   order_confirmation: "transactional",
+  order_payment_request: "transactional",
   order_shipped: "transactional",
   order_delivered: "transactional",
   digital_delivery: "transactional",
