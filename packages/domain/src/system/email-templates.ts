@@ -330,6 +330,12 @@ const TEMPLATES: Record<string, Builder> = {
     title: "Thank you for your order!",
     intro: (d) => `We have received your order${d.order ? ` ${d.order.number}` : ""} and will let you know when it ships.`,
   }),
+  // The store's team created the order for the customer and is asking them to pay: the same summary as the confirmation.
+  order_payment_request: orderEmail({
+    title: "Complete your payment",
+    intro: (d) => `Your order${d.order ? ` ${d.order.number}` : ""} is held for you until it is paid. Sign in to your account and use Pay now on the order to pay online.`,
+    cta: "Pay now",
+  }),
   order_shipped: orderEmail({
     title: "Your order is on its way",
     intro: (d) => `Good news: order${d.order ? ` ${d.order.number}` : ""} has shipped.`,

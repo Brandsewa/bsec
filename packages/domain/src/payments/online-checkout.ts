@@ -4,7 +4,7 @@ import { PayPalProvider, STRIPE_JS_URL, StripeProvider } from "@bs/payments";
 import type { Runtime } from "../runtime.ts";
 import { readPlatformProviderState } from "../admin/payment-providers.ts";
 import { getTenantPaymentSecrets } from "./credentials.ts";
-import { orderTokenHash, settleProviderPayment, startRazorpayPaymentByToken, type SettleResult } from "./razorpay-checkout.ts";
+import { isRazorpayCheckoutReady, orderTokenHash, settleProviderPayment, startRazorpayPaymentByToken, type SettleResult } from "./razorpay-checkout.ts";
 
 /**
  * Stripe and PayPal at the storefront checkout (ADR-040 section 5, ADR-008).
@@ -258,6 +258,43 @@ export async function storePayPalMode(db: Db, tenantId: string): Promise<"sandbo
   return method?.mode === "live" ? "live" : "sandbox";
 }
 
+/** The gateway a store's own pay link would use: Razorpay for rupee orders, else Stripe, else PayPal; null when none is ready. */
+async function pickOnlineProvider(db: Db, tenantId: string, currency: string): Promise<"razorpay" | HostedProvider | null> {
+  if (currency.toUpperCase() === "INR" && (await isRazorpayCheckoutReady(db, tenantId))) return "razorpay";
+  if (await isHostedProviderReady(db, tenantId, "stripe")) return "stripe";
+  if (await isHostedProviderReady(db, tenantId, "paypal")) return "paypal";
+  if (await isRazorpayCheckoutReady(db, tenantId)) return "razorpay";
+  return null;
+}
+
+/** Whether "Pay now" could take a payment for an order of this currency right now. */
+export async function isOnlinePaymentAvailable(db: Db, tenantId: string, currency: string): Promise<boolean> {
+  return (await pickOnlineProvider(db, tenantId, currency)) !== null;
+}
+
+/**
+ * An order made by the store's team has a "manual" payment record, since nobody chose a gateway. When the customer pays it
+ * online, that record moves to the store's own online gateway. Only an unpaid, uncancelled order with a manual record moves.
+ */
+async function adoptManualIntent(db: Db, tenantId: string, orderId: string): Promise<void> {
+  await withTenant(db, tenantId, async (tx) => {
+    const [row] = await tx
+      .select({ intentId: schema.paymentIntents.id, provider: schema.paymentIntents.provider, currency: schema.paymentIntents.currency, status: schema.orders.status, paymentStatus: schema.orders.paymentStatus })
+      .from(schema.paymentIntents)
+      .innerJoin(schema.orders, and(eq(schema.orders.tenantId, schema.paymentIntents.tenantId), eq(schema.orders.id, schema.paymentIntents.orderId)))
+      .where(and(eq(schema.paymentIntents.tenantId, tenantId), eq(schema.paymentIntents.orderId, orderId)))
+      .orderBy(desc(schema.paymentIntents.createdAt))
+      .limit(1);
+    if (!row || row.provider !== "manual" || row.status === "cancelled" || row.paymentStatus !== "pending") return;
+    const chosen = await pickOnlineProvider(db, tenantId, row.currency);
+    if (!chosen) throw new Error("Bad Request: Online payment is not available for this store right now. Please contact the store.");
+    await tx
+      .update(schema.paymentIntents)
+      .set({ provider: chosen, status: "created", providerOrderId: null, updatedAt: new Date() })
+      .where(and(eq(schema.paymentIntents.tenantId, tenantId), eq(schema.paymentIntents.id, row.intentId)));
+  });
+}
+
 export type StartedPayment =
   | { kind: "razorpay"; razorpay: Awaited<ReturnType<typeof startRazorpayPaymentByToken>> }
   | { kind: "hosted"; checkoutUrl: string }
@@ -276,6 +313,7 @@ export async function startPaymentByToken(
   const db = rt._db.db;
   const orderId = await orderIdForToken(db, tenantId, orderToken);
   if (!orderId) throw new Error("Not Found: order not found");
+  await adoptManualIntent(db, tenantId, orderId);
   const [intent] = await withTenant(db, tenantId, (tx) =>
     tx
       .select({ provider: schema.paymentIntents.provider })

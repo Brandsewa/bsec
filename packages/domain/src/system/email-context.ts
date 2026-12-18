@@ -69,7 +69,7 @@ export async function loadEmailOrder(tx: Q, tenantId: string, orderId: string): 
  * A fresh, 30-day "view this order" link for an email. The raw token is only ever stored hashed, so an email job
  * cannot recover the one shown at checkout: it mints its own.
  */
-export async function mintOrderViewUrl(tx: Q, tenantId: string, orderId: string, baseUrl: string, page: "view" | "pay" = "view"): Promise<string> {
+export async function mintOrderViewUrl(tx: Q, tenantId: string, orderId: string, baseUrl: string): Promise<string> {
   const raw = `ord_${randomBytes(24).toString("hex")}`;
   await tx.insert(schema.actionTokens).values({
     tenantId,
@@ -78,6 +78,5 @@ export async function mintOrderViewUrl(tx: Q, tenantId: string, orderId: string,
     tokenHash: createHash("sha256").update(raw).digest("hex"),
     expiresAt: new Date(Date.now() + 30 * 86_400_000),
   });
-  // "pay" is the order's thank-you page, which carries the Pay now button for an unpaid order.
-  return page === "pay" ? `${baseUrl}/orders/${raw}/thank-you` : `${baseUrl}/o/${raw}`;
+  return `${baseUrl}/o/${raw}`;
 }

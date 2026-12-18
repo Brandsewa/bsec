@@ -16,7 +16,7 @@ type Started =
  * Shown on an order whose online payment was not completed. The server picks the gateway from the order's own payment, so the
  * button works the same for Razorpay (its window), Stripe (the form in this page) and PayPal (its page).
  */
-export function PayNowButton({ orderToken }: { orderToken: string }) {
+export function PayNowButton({ orderToken, label = "Pay now", compact = false }: { orderToken: string; label?: string; compact?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,9 +52,9 @@ export function PayNowButton({ orderToken }: { orderToken: string }) {
   }
 
   return (
-    <div className="mt-6">
+    <div className={compact ? undefined : "mt-6"}>
       <Button variant="primary" onClick={() => void pay()} disabled={busy}>
-        {busy ? "Opening payment…" : "Pay now"}
+        {busy ? "Opening payment…" : label}
       </Button>
       {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
       {/* Closing the form keeps the order: it stays held and this button opens the same payment again. */}

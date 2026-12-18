@@ -1,4 +1,4 @@
-import { loadEmailBrand, mintOrderViewUrl } from "./system/email-context.ts";
+import { loadEmailBrand } from "./system/email-context.ts";
 import { runB2bReminderSweep } from "./b2b/reminders.ts";
 import { PgBoss } from "pg-boss";
 import type { ImportImageJob } from "./catalog/bulk-io/import-images.ts";
@@ -114,15 +114,13 @@ export async function handleOrderCreatedJob(
     );
     // Paid or cancelled since it was queued: nothing to ask for.
     if (sent || !order.email || unpaid?.paymentStatus !== "pending" || unpaid.status === "cancelled") return;
-    const brand = await loadEmailBrand(db, tenantId);
-    const payUrl = await withTenant(db, tenantId, (tx) => mintOrderViewUrl(tx, tenantId, orderId, brand.baseUrl, "pay"));
     await dispatchTransactionalEmailOrThrow(db, log, {
       tenantId,
-      template: "notice",
+      template: "order_payment_request",
       toEmail: order.email,
       subject: `Complete your payment for order ${order.number}`,
       eventRef,
-      data: { heading: `Complete your payment for order ${order.number}`, lines: [`Your order ${order.number} is held for you until it is paid.`, "Use the button below to pay online."], ctaUrl: payUrl, ctaLabel: "Pay now" },
+      data: { orderId, orderNumber: order.number },
     });
     return;
   }
