@@ -382,7 +382,17 @@ export async function getAdminOrderDetail(
       .where(and(eq(schema.orderDiscountApplications.tenantId, ctx.tenantId), eq(schema.orderDiscountApplications.orderId, input.id)))
       .orderBy(asc(schema.orderDiscountApplications.createdAt));
 
+    // A manual discount is not a coded discount, so its reason is kept in the audit log; show it beside the discount total.
+    const [manualDiscountAudit] = await tx
+      .select({ diff: schema.auditLogs.diff })
+      .from(schema.auditLogs)
+      .where(and(eq(schema.auditLogs.tenantId, ctx.tenantId), eq(schema.auditLogs.targetType, "order"), eq(schema.auditLogs.targetId, input.id), eq(schema.auditLogs.action, "order.discount_applied")))
+      .orderBy(desc(schema.auditLogs.createdAt))
+      .limit(1);
+    const manualReason = (manualDiscountAudit?.diff as { reason?: unknown } | null | undefined)?.reason;
+
     return {
+      manualDiscountReason: typeof manualReason === "string" && manualReason.trim() ? manualReason.trim() : null,
       discounts: appliedDiscounts.map((a) => ({
         code: a.code,
         title: a.title,
@@ -1363,6 +1373,17 @@ export async function createAdminDraftOrder(
     await opts.onCreated?.(tx, { id: order.id, number: order.number, grandTotal: Number(order.grandTotal) });
 
     if (input.manualDiscount) {
+      // The timeline says what the discount was for, not just that there was one.
+      const d = input.manualDiscount;
+      const amountText = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(discountTotal / 100);
+      await tx.insert(schema.orderEvents).values({
+        tenantId: ctx.tenantId,
+        orderId: order.id,
+        type: "order.discount_applied",
+        message: `Manual discount of ${amountText}${d.type === "percent" ? ` (${d.value}%)` : ""} applied: ${d.reason?.trim() ?? ""}`.trim(),
+        actorType: "staff",
+        actorId: staffId,
+      });
       await tx.insert(schema.auditLogs).values({
         tenantId: ctx.tenantId,
         actorType: ctx.actor.type,

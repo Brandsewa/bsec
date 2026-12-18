@@ -770,6 +770,8 @@ function CreateOrderPage() {
                         id="discount-val"
                         type="number"
                         min="0"
+                        step="0.01"
+                        inputMode="decimal"
                         max={discountType === "percent" ? "100" : undefined}
                         value={discountValue}
                         onChange={(e) => setDiscountValue(e.target.value)}

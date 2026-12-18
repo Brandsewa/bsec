@@ -267,6 +267,22 @@ describe("Orders Phase 2 (Create Order Parity: D1 to D7)", () => {
     expect(actions).toContain("order.discount_applied");
     expect(actions).toContain("order.shipping_override");
     expect(actions).toContain("order.item_price_override");
+
+    // The timeline and the summary say what the discount was for.
+    const detail = await getAdminOrderDetail(rtWeb, ctxA, { id: order.orderId });
+    expect(detail.manualDiscountReason).toBe("Manager courtesy");
+    expect(detail.events.find((e) => e.type === "order.discount_applied")?.message).toBe("Manual discount of 300 applied: Manager courtesy");
+  });
+
+  it("D3: a manual discount can have paise (Rs 731.11)", async () => {
+    const order = await createAdminDraftOrder(rtWeb, ctxA, {
+      email: "paise@test.in",
+      phone: "9876543210",
+      shippingAddress: { fullName: "Test Customer", line1: "Street 1", city: "Delhi", state: "Delhi", pincode: "110001" },
+      items: [{ variantId: variantA1Id, quantity: 1 }],
+      manualDiscount: { type: "flat", value: 73111, reason: "Damaged goods" },
+    });
+    expect(order.discountTotal).toBe(73111);
   });
 
   it("D4 & D7: 'Payment received' commits inventory, confirms order, and updates customer spend", async () => {

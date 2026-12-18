@@ -4118,6 +4118,8 @@ export const adminContract = {
             /** Where the sale happened: online (storefront, old website) or offline (POS, in person). */
             channel: z.enum(["online", "offline"]).default("online"),
           }),
+          /** Why a manual discount was given (admin-created orders), or null. */
+          manualDiscountReason: z.string().nullable().default(null),
           /** What each discount did to this order (ADR-045): copied at checkout, so it survives later edits to the discount. */
           discounts: z
             .array(
