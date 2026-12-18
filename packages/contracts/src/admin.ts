@@ -4278,7 +4278,8 @@ export const adminContract = {
             })
             .optional(),
           shippingMethod: z.string().optional(),
-          paymentOutcome: z.enum(["paid", "pending", "cod"]).default("pending"),
+          /** pending: email the customer a pay link; due: record that payment is owed and send nothing; paid; cod. */
+          paymentOutcome: z.enum(["paid", "pending", "due", "cod"]).default("pending"),
           paymentReference: z.string().optional(),
           /** Online for an order moved from an old website, offline (POS) for a sale made in person. Defaults to offline. */
           channel: z.enum(["online", "offline"]).optional(),
@@ -4302,7 +4303,6 @@ export const adminContract = {
           shippingTotal: z.number(),
           taxTotal: z.number(),
           grandTotal: z.number(),
-          payLink: z.string().optional(),
         }),
       ),
     /** Corrects where an order was sold (owner 2026-12-14); reports split on it. */
