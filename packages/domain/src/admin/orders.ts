@@ -790,7 +790,7 @@ export interface CreateAdminDraftOrderInput {
     reason: string;
   } | undefined;
   shippingMethod?: string | undefined;
-  paymentOutcome?: "paid" | "pending" | "cod" | undefined;
+  paymentOutcome?: "paid" | "pending" | "due" | "cod" | undefined;
   paymentReference?: string | undefined;
   /** Where the sale happened; an order typed in by staff is offline unless they say it came from a website. */
   channel?: "online" | "offline" | undefined;
@@ -1343,6 +1343,18 @@ export async function createAdminDraftOrder(
       actorId: staffId,
     });
 
+    if (paymentOutcome === "due") {
+      // Payment is owed but no link goes out; the merchant marks it paid from the order page when the money arrives.
+      await tx.insert(schema.orderEvents).values({
+        tenantId: ctx.tenantId,
+        orderId: order.id,
+        type: "order.payment_due",
+        message: "Payment due. No pay link was sent; mark the order paid when the money arrives",
+        actorType: "staff",
+        actorId: staffId,
+      });
+    }
+
     if (paymentOutcome === "paid") {
       await tx.insert(schema.orderEvents).values({
         tenantId: ctx.tenantId,
@@ -1462,6 +1474,12 @@ export async function createAdminDraftOrder(
       });
     }
 
+    // "Payment pending (pay link)": the customer gets an email with a link to pay (ADR-006: queued, sent after commit).
+    // Back-dated and B2B orders never email the buyer from here.
+    if (paymentOutcome === "pending" && input.email && !orderDate && opts.source !== "b2b") {
+      await rt._jobs?.send(QUEUE_NAMES.ORDER_CREATED, { orderId: order.id, tenantId: ctx.tenantId, paymentRequest: true });
+    }
+
     return {
       orderId: order.id,
       orderNumber,
@@ -1472,7 +1490,6 @@ export async function createAdminDraftOrder(
       shippingTotal,
       taxTotal: grandTax,
       grandTotal,
-      payLink: `https://${ctx.tenantId}.bcom.si/checkout/pay/${order.id}`,
     };
   });
 }

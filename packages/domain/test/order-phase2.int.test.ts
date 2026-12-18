@@ -274,6 +274,25 @@ describe("Orders Phase 2 (Create Order Parity: D1 to D7)", () => {
     expect(detail.events.find((e) => e.type === "order.discount_applied")?.message).toBe("Manual discount of 300 applied: Manager courtesy");
   });
 
+  it("payment terms: pending queues a pay-link email, due records it and sends nothing", async () => {
+    const sent: Array<{ queue: string; data: Record<string, unknown> }> = [];
+    const rtJobs = { ...rtWeb, _jobs: { isRunning: () => true, stop: async () => {}, send: async (queue: string, data: object) => { sent.push({ queue, data: data as Record<string, unknown> }); return "job"; } } } as typeof rtWeb;
+    const base = {
+      email: "payterms@test.in",
+      phone: "9876543210",
+      shippingAddress: { fullName: "Test Customer", line1: "Street 1", city: "Delhi", state: "Delhi", pincode: "110001" },
+      items: [{ variantId: variantA1Id, quantity: 1 }],
+    };
+    const pending = await createAdminDraftOrder(rtJobs, ctxA, { ...base, paymentOutcome: "pending" });
+    expect(sent.filter((j) => j.data.orderId === pending.orderId && j.data.paymentRequest === true)).toHaveLength(1);
+
+    const due = await createAdminDraftOrder(rtJobs, ctxA, { ...base, paymentOutcome: "due" });
+    expect(sent.filter((j) => j.data.orderId === due.orderId)).toHaveLength(0);
+    expect(due.paymentStatus).toBe("pending");
+    const detail = await getAdminOrderDetail(rtWeb, ctxA, { id: due.orderId });
+    expect(detail.events.some((e) => e.type === "order.payment_due")).toBe(true);
+  });
+
   it("D3: a manual discount can have paise (Rs 731.11)", async () => {
     const order = await createAdminDraftOrder(rtWeb, ctxA, {
       email: "paise@test.in",
