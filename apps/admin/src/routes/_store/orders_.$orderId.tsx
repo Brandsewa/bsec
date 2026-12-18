@@ -294,7 +294,7 @@ function OrderDetailPage() {
     );
   }
 
-  const { order, items, fulfillments, invoices, events, notes, discounts } = detail.data;
+  const { order, items, fulfillments, invoices, events, notes, discounts, manualDiscountReason } = detail.data;
   const cancelled = order.status === "cancelled";
   const today = new Date().toISOString().slice(0, 10);
   const isPreorderHold = Boolean(order.shipsOn && order.shipsOn > today && !order.preorderReleasedAt);
@@ -663,7 +663,7 @@ function OrderDetailPage() {
             </CardHeader>
             <CardContent className="grid gap-2">
               <Row label="Subtotal" value={money(order.subtotal, order.currency ?? "INR")} />
-              {order.discountTotal > 0 ? <Row label={`Discount${discounts.some((d) => d.amount > 0) ? ` (${discounts.filter((d) => d.amount > 0).map((d) => d.code ?? d.title).join(", ")})` : ""}`} value={`−${money(order.discountTotal, order.currency ?? "INR")}`} /> : null}
+              {order.discountTotal > 0 ? <Row label={`Discount${discounts.some((d) => d.amount > 0) ? ` (${discounts.filter((d) => d.amount > 0).map((d) => d.code ?? d.title).join(", ")})` : manualDiscountReason ? ` (${manualDiscountReason})` : ""}`} value={`−${money(order.discountTotal, order.currency ?? "INR")}`} /> : null}
               <Row label="Shipping" value={money(order.shippingTotal - order.extraCharges.reduce((n, c) => n + c.amount, 0), order.currency ?? "INR")} />
               {order.extraCharges.map((c, i) => <Row key={`${c.label}-${i}`} label={c.label} value={money(c.amount, order.currency ?? "INR")} />)}
               {order.codFee > 0 ? <Row label="COD fee" value={money(order.codFee, order.currency ?? "INR")} /> : null}
