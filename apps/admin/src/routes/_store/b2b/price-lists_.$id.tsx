@@ -313,31 +313,31 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
 
   return (
     <>
-      <Table className="w-full min-w-[66rem] table-fixed">
+      <Table className="w-full min-w-[80rem] table-fixed">
         <colgroup>
           <col />
-          <col className="w-28" />
-          <col className="w-28" />
-          <col className="w-28" />
-          <col className="w-24" />
-          <col className="w-20" />
-          <col className="w-40" />
           <col className="w-24" />
           <col className="w-32" />
+          <col className="w-32" />
+          <col className="w-28" />
+          <col className="w-24" />
+          <col className="w-44" />
+          <col className="w-32" />
+          <col className="w-36" />
           <col className="w-16" />
         </colgroup>
         <TableHeader>
           <TableRow>
-            <TableHead className="whitespace-normal">Product</TableHead>
-            <TableHead className="whitespace-normal text-right">Product price</TableHead>
-            <TableHead className="whitespace-normal text-right">On this list</TableHead>
-            <TableHead className="whitespace-normal">Fixed price</TableHead>
-            <TableHead className="whitespace-normal"><Head tip="The smallest quantity a buyer can order of this product. Leave blank for no minimum.">Minimum</Head></TableHead>
-            <TableHead className="whitespace-normal"><Head tip="Quantities must go up in multiples of this number. A step of 6 allows 6, 12, 18 and so on. Leave blank to allow any quantity.">Step</Head></TableHead>
-            <TableHead className="whitespace-normal"><Head tip="Cheaper prices for bigger orders, written as quantity:price and separated by commas. 10:90, 50:85 means 90 each from 10 units and 85 each from 50.">Quantity slabs</Head></TableHead>
-            <TableHead className="whitespace-normal"><Head tip="A free-goods scheme written as buy+free. 10+1 gives 1 free for every 10 bought. Leave blank for none.">Buy+free</Head></TableHead>
-            <TableHead className="whitespace-normal"><Head tip="Tick to let buyers on this list order any quantity, whatever stock you hold. Stock is not checked, reserved or reduced for these products.">Quantity override</Head></TableHead>
-            <TableHead className="whitespace-normal text-center">Hide</TableHead>
+            <TableHead className="whitespace-nowrap">Product</TableHead>
+            <TableHead className="whitespace-nowrap text-right">Price</TableHead>
+            <TableHead className="whitespace-nowrap text-right">On this list</TableHead>
+            <TableHead className="whitespace-nowrap">Fixed price</TableHead>
+            <TableHead className="whitespace-nowrap"><Head tip="The smallest quantity a buyer can order of this product. Leave blank for no minimum.">Minimum</Head></TableHead>
+            <TableHead className="whitespace-nowrap"><Head tip="Quantities must go up in multiples of this number. A step of 6 allows 6, 12, 18 and so on. Leave blank to allow any quantity.">Step</Head></TableHead>
+            <TableHead className="whitespace-nowrap"><Head tip="Cheaper prices for bigger orders, written as quantity:price and separated by commas. 10:90, 50:85 means 90 each from 10 units and 85 each from 50.">Qty slabs</Head></TableHead>
+            <TableHead className="whitespace-nowrap"><Head tip="A free-goods scheme written as buy+free. 10+1 gives 1 free for every 10 bought. Leave blank for none.">Buy+free</Head></TableHead>
+            <TableHead className="whitespace-nowrap"><Head tip="Tick to let buyers on this list order any quantity, whatever stock you hold. Stock is not checked, reserved or reduced for these products.">Qty override</Head></TableHead>
+            <TableHead className="whitespace-nowrap text-center">Hide</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -401,7 +401,7 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
 /** A column title with a small (i) that explains the field. */
 function Head({ tip, children }: { tip: string; children: string }) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-1">
+    <span className="inline-flex items-center gap-1">
       {children}
       <InfoTip>{tip}</InfoTip>
     </span>
