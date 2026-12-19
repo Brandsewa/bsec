@@ -78,6 +78,8 @@ export const formSubmissions = tenantTable(
     /** The short id the merchant quotes ("#1A2B3C4D"). The database fills it, including for older rows. */
     reference: text("reference").notNull().default(sql`upper(substr(md5((gen_random_uuid())::text), 1, 8))`),
     message: text("message"),
+    /** Every answer of a saved form in field order: [{id, kind, label, value}]. Null for the older fixed-field rows. */
+    answers: jsonb("answers").$type<Array<{ id: string; kind: string; label: string; value: string }>>(),
     recipientEmail: text("recipient_email"),
     status: text("status").notNull().default("new"), // new, read, archived
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),

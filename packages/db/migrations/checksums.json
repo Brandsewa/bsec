@@ -148,5 +148,6 @@
   "0152_order_adjustments.sql": "2a9ffe18276b7d5a035e982c78b50137a6a61f6723fe5f014ccb02da2b36bb8b",
   "0153_price_list_item_ignore_stock.sql": "91bbdb0c0e7987ab43304684aeda26b02a00399e76d960a50fe29731b0d0441b",
   "0154_order_adjustment_direction_fix.sql": "d4ff8fab189c9fca8cc4b6eb5cad36b2a8923c76e045fffaaec541445a8cad73",
-  "0155_saved_forms.sql": "1d8540d5efcea987113b3634ed5d67127a34fd6b13fe7d088dc07324bf2ef481"
+  "0155_saved_forms.sql": "1d8540d5efcea987113b3634ed5d67127a34fd6b13fe7d088dc07324bf2ef481",
+  "0156_form_submission_answers.sql": "194b0a7d26216d82054bededf4a743429ea51569bc815e33763882e635ceef6e"
 }

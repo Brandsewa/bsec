@@ -32,6 +32,13 @@ be shown inline or as a pop-up opened by a button.
 - Admin: Forms list + editor (live preview), submissions page gets a form filter.
 - Cache: editing a form invalidates pages through the existing tenant tag mechanism.
 
+## Update 2026-12-19: form builder
+The first version had a fixed field set and a plain editor. The builder now follows the layout of the owner's CRM form builder
+(minus automated actions): 1 Fields and elements (palette, canvas, per-element label, placeholder, width, required), 2 Response and
+redirect (thank-you message, free download from the media library or a link, redirect), 3 Style and live preview (accent,
+container, field colours, borders, text sizes, desktop and mobile preview), 4 Notifications and newsletter. Config version 2 stores
+an element list; answers are kept in `form_submissions.answers`. Custom fields therefore exist already; "later" in decision 1 is done.
+
 ## Phases
 1. **This change**: table, services, API, admin screens, `Form` block, tests, Docker walk-through.
 2. **Trial** on a few stores beside the old forms.

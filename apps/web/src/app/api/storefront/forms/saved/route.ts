@@ -5,17 +5,14 @@ import { errorResponse, resolveStore, sameOrigin } from "@/server/customer-sessi
 
 const Body = z.object({
   handle: z.string().min(1).max(60),
-  name: z.string().max(120).nullish(),
-  email: z.string().min(3).max(254),
-  phone: z.string().max(40).nullish(),
-  choice: z.string().max(1300).nullish(),
-  message: z.string().max(4000).nullish(),
+  /** The visitor's answers by element id. */
+  values: z.record(z.string().max(60), z.string().max(4500)).refine((v) => Object.keys(v).length <= 60),
   honeypot: z.string().max(200).nullish(),
 });
 
 /**
  * A submission of a saved form (docs/FORMS-LIBRARY-PLAN.md). Only the visitor's answers come in: which fields exist, which are
- * required, the recipient, the newsletter and the download all come from the saved form on the server.
+ * required, the recipient, the newsletter and the response all come from the saved form on the server.
  */
 export async function POST(req: Request) {
   try {
@@ -29,11 +26,7 @@ export async function POST(req: Request) {
     const d = parsed.data;
     const res = await submitSavedForm(store.rt, store.tenantId, {
       handle: d.handle,
-      name: d.name ?? undefined,
-      email: d.email,
-      phone: d.phone ?? undefined,
-      choice: d.choice ?? undefined,
-      message: d.message ?? undefined,
+      values: d.values,
       honeypot: d.honeypot ?? undefined,
       ip: getClientIp(req.headers),
     });

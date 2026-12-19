@@ -25,20 +25,28 @@ export const Route = createFileRoute("/_store/form-submissions")({
 
 /** Everything the visitor sent, one labelled row per field. */
 function SubmissionDetail({ submission: s }: { submission: Row }) {
+  const answered: Array<[string, ReactNode]> | null = s.answers
+    ? s.answers.map((a): [string, ReactNode] => [
+        a.label,
+        a.kind === "email" ? <a key={a.id} className="underline" href={`mailto:${a.value}`}>{a.value}</a> : a.kind === "phone" ? <a key={a.id} className="underline" href={`tel:${a.value}`}>{a.value}</a> : <span key={a.id} className="whitespace-pre-wrap">{a.value}</span>,
+      ])
+    : null;
   const rows: Array<[string, ReactNode]> = [
-    ["Name", s.name || "Not asked"],
-    ["Email", <a key="e" className="underline" href={`mailto:${s.email}`}>{s.email}</a>],
-    ["Phone", s.phone ? <a key="p" className="underline" href={`tel:${s.phone}`}>{s.phone}</a> : "Not given"],
-    ...(s.choice ? ([[s.choiceLabel ?? "Choice", s.choice]] as Array<[string, ReactNode]>) : []),
-    ["Message", s.message ? <span key="m" className="whitespace-pre-wrap">{s.message}</span> : "No message"],
+    ...(answered ?? [
+      ["Name", s.name || "Not asked"] as [string, ReactNode],
+      ["Email", <a key="e" className="underline" href={`mailto:${s.email}`}>{s.email}</a>] as [string, ReactNode],
+      ["Phone", s.phone ? <a key="p" className="underline" href={`tel:${s.phone}`}>{s.phone}</a> : "Not given"] as [string, ReactNode],
+      ...(s.choice ? ([[s.choiceLabel ?? "Choice", s.choice]] as Array<[string, ReactNode]>) : []),
+      ["Message", s.message ? <span key="m" className="whitespace-pre-wrap">{s.message}</span> : "No message"] as [string, ReactNode],
+    ]),
     ["Form", s.formName],
     ["Received", new Date(s.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })],
     ...(s.recipientEmail ? ([["Also sent to", s.recipientEmail]] as Array<[string, ReactNode]>) : []),
   ];
   return (
     <dl className="grid gap-4 px-4 pb-6 text-sm">
-      {rows.map(([label, value]) => (
-        <div key={label} className="grid gap-1 border-b border-border pb-3 last:border-0">
+      {rows.map(([label, value], i) => (
+        <div key={`${label}-${i}`} className="grid gap-1 border-b border-border pb-3 last:border-0">
           <dt className="text-xs text-muted-foreground">{label}</dt>
           <dd className="break-words text-foreground">{value}</dd>
         </div>

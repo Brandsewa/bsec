@@ -271,20 +271,49 @@ export interface ProductShowcaseBehavior {
 }
 
 /** A saved form as the storefront may see it (docs/FORMS-LIBRARY-PLAN.md): no recipient address, no media ids. */
+export type BlockFormElement =
+  | {
+      id: string;
+      type: "field";
+      kind: "first_name" | "last_name" | "email" | "phone" | "company" | "job_title" | "address" | "short_text" | "long_text" | "dropdown" | "checkbox" | "consent";
+      label: string;
+      placeholder: string;
+      required: boolean;
+      width: "full" | "half";
+      options: string[];
+      multiple: boolean;
+    }
+  | { id: string; type: "heading"; text: string }
+  | { id: string; type: "paragraph"; text: string };
+
+/** Look settings of a saved form; empty colours follow the store's theme. */
+export interface BlockFormStyle {
+  accent: string;
+  containerBg: string;
+  padding: "none" | "sm" | "md" | "lg";
+  radius: "square" | "sm" | "md" | "lg";
+  outerBorder: boolean;
+  fieldBg: string;
+  inputText: string;
+  placeholderColor: string;
+  labelColor: string;
+  checkboxAccent: string;
+  fieldBorder: string;
+  borderSize: "none" | "thin" | "medium" | "thick";
+  inputSize: "sm" | "md" | "lg";
+  labelSize: "sm" | "md" | "lg";
+  buttonSize: "sm" | "md" | "lg";
+}
+
 export interface BlockFormData {
   handle: string;
   name: string;
   kind: "contact" | "subscribe" | "lead";
-  fields: {
-    name: { show: boolean; required: boolean; label: string };
-    emailLabel: string;
-    phone: { show: boolean; required: boolean; label: string };
-    dropdown: { show: boolean; label: string; multiple: boolean; options: string[] };
-    message: { show: boolean; required: boolean; label: string };
-  };
+  elements: BlockFormElement[];
   submitLabel: string;
-  successMessage: string;
   consentText: string;
+  response: { type: "message" | "download" | "redirect"; message: string; redirectUrl: string; downloadLabel: string };
+  style: BlockFormStyle;
 }
 
 /** What the storefront needs to draw one saved form: inline, or behind a button that opens it in a dialog. */

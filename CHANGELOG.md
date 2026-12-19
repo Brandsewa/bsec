@@ -12,6 +12,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 
 ### Added
 - **Forms library:** create contact forms, newsletter signups and lead forms (with a free download) once under Forms, then pick them on any page, inline or as a pop-up. The existing Contact form block keeps working.
+- **Form builder:** build each form from your own list of fields (name, phone, company, dropdown, checkbox, consent and more), choose what happens after sending (thank-you message, free download or redirect), and style the form with a live preview.
 - Orders: mark an unpaid order as paid (online or bank transfer, optional transaction ID); every order has a sales channel (Online or POS / Offline) that analytics can filter by; Analytics shows gross and net profit; a new order fills the picked customer's phone and saved address.
 - B2B: trade buyers confirm receipt of an order, see the public price beside theirs with minimum, case size and quantity prices, and sort and filter by their own prices. B2B ordering is now part of the Growth plan and above.
 - Slider arrows show on desktop again, auto scroll no longer sticks on the last page, and the image carousel can scroll continuously at a chosen speed.
