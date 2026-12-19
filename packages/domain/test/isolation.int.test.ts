@@ -150,7 +150,8 @@ import {
   createSavedForm,
   updateSavedForm,
   duplicateSavedForm,
-  deleteSavedForm,
+  deleteSavedForms,
+  setSavedFormsArchived,
   setAdminFormSubmissionStatus,
   deleteAdminFormSubmissions,
   listAdminLeads,
@@ -2559,12 +2560,15 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       case "savedForms.get":
       case "savedForms.update":
       case "savedForms.duplicate":
+      case "savedForms.setArchived":
       case "savedForms.delete": {
         const made = await createSavedForm(rt, ctx, { name: "Iso form", kind: "subscribe" });
         if (procPath === "savedForms.get") return await getSavedForm(rt, ctx, { id: made.id });
         if (procPath === "savedForms.update") return await updateSavedForm(rt, ctx, { id: made.id, name: "Iso form 2" });
         if (procPath === "savedForms.duplicate") return await duplicateSavedForm(rt, ctx, { id: made.id });
-        return await deleteSavedForm(rt, ctx, { id: made.id });
+        if (procPath === "savedForms.setArchived") return await setSavedFormsArchived(rt, ctx, { ids: [made.id], archived: true });
+        await setSavedFormsArchived(rt, ctx, { ids: [made.id], archived: true });
+        return await deleteSavedForms(rt, ctx, { ids: [made.id] });
       }
       case "leads.list":
         return await listAdminLeads(rt, ctx);

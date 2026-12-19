@@ -303,6 +303,8 @@ export interface BlockFormStyle {
   inputSize: "sm" | "md" | "lg";
   labelSize: "sm" | "md" | "lg";
   buttonSize: "sm" | "md" | "lg";
+  buttonWidth: "auto" | "full";
+  buttonAlign: "left" | "center" | "right";
 }
 
 export interface BlockFormData {

@@ -1557,8 +1557,9 @@ export type ContactFormProps = z.infer<typeof ContactFormSchema>;
  */
 export const FormSchema = z.object({
   tone: toneSchema.default("default"),
-  width: widthSchema.default("narrow"),
-  box: layoutSchema.default({ desktop: { paddingTop: "48px", paddingBottom: "48px" }, mobile: { paddingTop: "32px", paddingBottom: "32px" } }),
+  // A plain form widget: no extra padding or background of its own, it takes its look from the saved form (container, colours).
+  width: widthSchema.default("full"),
+  box: layoutSchema.default({ desktop: { paddingTop: "0px", paddingBottom: "0px" }, mobile: { paddingTop: "0px", paddingBottom: "0px" } }),
   /** The handle of the saved form; empty until one is picked. */
   formHandle: z.string().max(60).default(""),
   title: z.string().max(120).default(""),

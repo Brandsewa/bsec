@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import {
   SavedFormConfigSchema,
@@ -25,6 +25,9 @@ async function audit(tx: Tx, ctx: TenantContext, action: string, id: string, dif
     diff,
   });
 }
+
+/** The short ID shown in lists. */
+export const formReference = (id: string) => `FRM-${id.slice(-6).toUpperCase()}`;
 
 const slugify = (s: string) =>
   s
@@ -66,7 +69,8 @@ export async function listSavedForms(rt: Runtime, ctx: TenantContext) {
       handle: r.handle,
       name: r.name,
       kind: r.kind as SavedFormKind,
-      status: r.status as "active" | "off",
+      status: r.status as "active" | "off" | "archived",
+      reference: formReference(r.id),
       submissions: byForm.get(r.id) ?? 0,
       updatedAt: r.updatedAt.toISOString(),
     }));
@@ -79,7 +83,7 @@ export async function getSavedForm(rt: Runtime, ctx: TenantContext, input: { id:
     const [r] = await tx.select().from(schema.savedForms).where(and(eq(schema.savedForms.tenantId, ctx.tenantId), eq(schema.savedForms.id, input.id))).limit(1);
     if (!r) throw new Error("Not Found: Form not found.");
     const kind = r.kind as SavedFormKind;
-    return { id: r.id, handle: r.handle, name: r.name, kind, status: r.status as "active" | "off", updatedAt: r.updatedAt.toISOString(), config: parseSavedFormConfig(r.config, kind) };
+    return { id: r.id, handle: r.handle, name: r.name, kind, status: r.status as "active" | "off" | "archived", reference: formReference(r.id), updatedAt: r.updatedAt.toISOString(), config: parseSavedFormConfig(r.config, kind) };
   });
 }
 
@@ -154,13 +158,34 @@ export async function duplicateSavedForm(rt: Runtime, ctx: TenantContext, input:
   });
 }
 
-export async function deleteSavedForm(rt: Runtime, ctx: TenantContext, input: { id: string }) {
+export async function setSavedFormsArchived(rt: Runtime, ctx: TenantContext, input: { ids: string[]; archived: boolean }) {
   assertPermission(ctx, "content.write");
-  await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    const gone = await tx.delete(schema.savedForms).where(and(eq(schema.savedForms.tenantId, ctx.tenantId), eq(schema.savedForms.id, input.id))).returning({ id: schema.savedForms.id, name: schema.savedForms.name });
-    if (gone.length === 0) throw new Error("Not Found: Form not found.");
-    await audit(tx, ctx, "form.deleted", input.id, { name: gone[0]?.name });
+  const count = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    // A form coming back from the archive stays switched off until the merchant turns it on.
+    const done = await tx
+      .update(schema.savedForms)
+      .set({ status: input.archived ? "archived" : "off", updatedAt: new Date() })
+      .where(and(eq(schema.savedForms.tenantId, ctx.tenantId), inArray(schema.savedForms.id, input.ids), input.archived ? sql`${schema.savedForms.status} <> 'archived'` : eq(schema.savedForms.status, "archived")))
+      .returning({ id: schema.savedForms.id });
+    for (const r of done) await audit(tx, ctx, input.archived ? "form.archived" : "form.restored", r.id, {});
+    return done.length;
   });
+  if (count > 0) await invalidateCache(rt, ctx, { type: "forms_changed" });
+  return { count };
+}
+
+/** Only archived forms can be deleted; their submissions stay (`form_id` is cleared, `form_name` remains). */
+export async function deleteSavedForms(rt: Runtime, ctx: TenantContext, input: { ids: string[] }) {
+  assertPermission(ctx, "content.write");
+  const count = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const gone = await tx
+      .delete(schema.savedForms)
+      .where(and(eq(schema.savedForms.tenantId, ctx.tenantId), inArray(schema.savedForms.id, input.ids), eq(schema.savedForms.status, "archived")))
+      .returning({ id: schema.savedForms.id, name: schema.savedForms.name });
+    for (const r of gone) await audit(tx, ctx, "form.deleted", r.id, { name: r.name });
+    return gone.length;
+  });
+  if (count === 0) throw new Error("Bad Request: Archive a form before deleting it.");
   await invalidateCache(rt, ctx, { type: "forms_changed" });
-  return { success: true };
+  return { count };
 }
