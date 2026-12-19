@@ -226,16 +226,13 @@ export function FormPreview({ cfg, className }: { cfg: SavedFormConfig; classNam
                   </label>
                 );
               }
+              // The live form shows the label inside the field and shrinks it to the top edge on focus; the preview shows that state.
               return (
-                <div key={e.id} className={`${span} grid gap-1`}>
-                  <span style={label}>{labelOf(e)}{star}</span>
-                  {e.kind === "long_text" || e.kind === "address" ? (
-                    <textarea disabled rows={e.kind === "address" ? 2 : 3} placeholder={e.placeholder} style={field} className="placeholder:[color:var(--pv-ph)]" />
-                  ) : e.kind === "dropdown" ? (
-                    <div style={{ ...field, color: st.placeholderColor || "#6b7280" }}>{e.placeholder || "Choose..."}</div>
-                  ) : (
-                    <input disabled placeholder={e.placeholder} style={field} className="placeholder:[color:var(--pv-ph)]" />
-                  )}
+                <div key={e.id} className={`${span} relative`}>
+                  <div style={{ ...field, minHeight: e.kind === "long_text" ? 96 : e.kind === "address" ? 72 : 48, paddingTop: "1.4rem", paddingBottom: "0.35rem", color: st.placeholderColor || "#6b7280" }}>
+                    {e.placeholder || "\u00a0"}
+                  </div>
+                  <span className="absolute left-3 top-1.5" style={{ ...label, fontSize: "11px", fontWeight: 400, opacity: 0.75 }}>{labelOf(e)}{star}</span>
                 </div>
               );
             })}

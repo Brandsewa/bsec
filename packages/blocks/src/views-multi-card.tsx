@@ -145,10 +145,12 @@ function FormEditorSample({ form, popup, props }: { form: BlockFormData; popup: 
           if (e.type === "heading") return <strong key={e.id} style={{ gridColumn: "span 2" }}>{e.text}</strong>;
           if (e.type === "paragraph") return <span key={e.id} style={{ gridColumn: "span 2", opacity: 0.8 }}>{e.text}</span>;
           const span = e.width === "half" ? "span 1" : "span 2";
-          return (
-            <div key={e.id} style={{ gridColumn: span, display: "grid", gap: 4 }}>
-              <span style={{ color: st.labelColor || undefined, fontWeight: 500, fontSize: `${FORM_TEXT_REM[st.labelSize]}rem` }}>{e.label}{e.required ? " *" : ""}</span>
-              {e.kind === "checkbox" || e.kind === "consent" ? null : <div style={{ ...field, minHeight: e.kind === "long_text" ? 72 : undefined }}>{e.placeholder || "\u00a0"}</div>}
+          return e.kind === "checkbox" || e.kind === "consent" ? (
+            <div key={e.id} style={{ gridColumn: span, color: st.labelColor || undefined, fontSize: `${FORM_TEXT_REM[st.labelSize]}rem` }}>{"\u2610 "}{e.label}{e.required ? " *" : ""}</div>
+          ) : (
+            <div key={e.id} style={{ gridColumn: span, position: "relative" }}>
+              <div style={{ ...field, minHeight: e.kind === "long_text" ? 96 : 48, paddingTop: "1.4rem", paddingBottom: "0.35rem" }}>{e.placeholder || "\u00a0"}</div>
+              <span style={{ position: "absolute", left: 12, top: 6, fontSize: 11, color: st.labelColor || undefined, opacity: 0.75 }}>{e.label}{e.required ? " *" : ""}</span>
             </div>
           );
         })}
