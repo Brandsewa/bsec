@@ -203,24 +203,24 @@ export function FieldsTab({ cfg, onChange, problem }: { cfg: SavedFormConfig; on
             const title = el.type === "field" ? el.label || FORM_FIELD_DEFAULT_LABEL[el.kind] : el.text || (el.type === "heading" ? "Heading" : "Paragraph");
             return (
               <div key={el.id} className="rounded-lg border border-border bg-card">
-                <div className="flex items-center gap-1.5 px-2.5 py-1.5">
+                <div className="flex items-center gap-1 px-2.5 py-1">
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                     <span className="truncate text-xs font-medium text-foreground">{title}</span>
                     <Badge variant="secondary">{el.type === "field" ? KIND_TITLE[el.kind] : el.type === "heading" ? "Heading" : "Text"}</Badge>
                     {required ? <Badge>Required</Badge> : null}
                     {el.type === "field" && el.width === "half" ? <Badge variant="outline">Half</Badge> : null}
                   </div>
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move ${title} up`} disabled={i === 0} onClick={() => move(i, -1)}>
+                  <Button type="button" variant="ghost" size="icon-sm" className="size-6 [&_svg]:size-3" aria-label={`Move ${title} up`} disabled={i === 0} onClick={() => move(i, -1)}>
                     <ArrowUp />
                   </Button>
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move ${title} down`} disabled={i === els.length - 1} onClick={() => move(i, 1)}>
+                  <Button type="button" variant="ghost" size="icon-sm" className="size-6 [&_svg]:size-3" aria-label={`Move ${title} down`} disabled={i === els.length - 1} onClick={() => move(i, 1)}>
                     <ArrowDown />
                   </Button>
-                  <Button type="button" variant={isOpen ? "secondary" : "ghost"} size="icon-sm" aria-label={`Settings for ${title}`} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : el.id)}>
+                  <Button type="button" variant={isOpen ? "secondary" : "ghost"} size="icon-sm" className="size-6 [&_svg]:size-3" aria-label={`Settings for ${title}`} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : el.id)}>
                     <SlidersHorizontal />
                   </Button>
                   {el.type === "field" && el.kind === "email" ? null : (
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${title}`} className="text-destructive hover:text-destructive" onClick={() => set(els.filter((x) => x.id !== el.id))}>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${title}`} className="size-6 text-destructive hover:text-destructive [&_svg]:size-3" onClick={() => set(els.filter((x) => x.id !== el.id))}>
                       <Trash2 />
                     </Button>
                   )}
