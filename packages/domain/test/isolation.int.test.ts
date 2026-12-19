@@ -145,6 +145,12 @@ import {
   bulkDeleteAdminReviews,
   setAdminReviewStatus,
   listAdminFormSubmissions,
+  listSavedForms,
+  getSavedForm,
+  createSavedForm,
+  updateSavedForm,
+  duplicateSavedForm,
+  deleteSavedForm,
   setAdminFormSubmissionStatus,
   deleteAdminFormSubmissions,
   listAdminLeads,
@@ -2545,6 +2551,20 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
           id = r!.id;
         });
         return procPath === "forms.setStatus" ? await setAdminFormSubmissionStatus(rt, ctx, { ids: [id], status: "read" }) : await deleteAdminFormSubmissions(rt, ctx, { ids: [id] });
+      }
+      case "savedForms.list":
+        return await listSavedForms(rt, ctx);
+      case "savedForms.create":
+        return await createSavedForm(rt, ctx, { name: "Iso form", kind: "contact" });
+      case "savedForms.get":
+      case "savedForms.update":
+      case "savedForms.duplicate":
+      case "savedForms.delete": {
+        const made = await createSavedForm(rt, ctx, { name: "Iso form", kind: "subscribe" });
+        if (procPath === "savedForms.get") return await getSavedForm(rt, ctx, { id: made.id });
+        if (procPath === "savedForms.update") return await updateSavedForm(rt, ctx, { id: made.id, name: "Iso form 2" });
+        if (procPath === "savedForms.duplicate") return await duplicateSavedForm(rt, ctx, { id: made.id });
+        return await deleteSavedForm(rt, ctx, { id: made.id });
       }
       case "leads.list":
         return await listAdminLeads(rt, ctx);

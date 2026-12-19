@@ -80,6 +80,43 @@ export function ContactFormView({ props, ctx }: A<R.ContactFormProps>): ReactNod
   );
 }
 
+/**
+ * A saved form. The storefront draws the working form (inline or a button that opens a pop-up); the editor draws a sample.
+ * No form picked, or the form is off or deleted: nothing on the storefront, a hint in the editor.
+ */
+export function FormView({ props, ctx }: A<R.FormProps>): ReactNode {
+  const live = Boolean(ctx?.renderForm);
+  const data = ctx?.blockId ? ctx.data?.[ctx.blockId] : undefined;
+  const form = data?.kind === "form" ? data.form : null;
+  if (live && !form) return null;
+  const popup = props.display === "popup";
+  return (
+    <section className={cx("bsb bs-block-form bsb-lay", `bsb-tone-${props.tone}`)} style={layoutStyle(props.box)}>
+      <div className={cx("bsb-w", `bsb-w-${props.width}`)}>
+        {props.title ? <h2 className="bsb-heading bsb-lvl-h2">{props.title}</h2> : null}
+        {props.description ? <p className="bsb-muted">{props.description}</p> : null}
+        {ctx?.renderForm && form ? (
+          ctx.renderForm({ form, display: props.display, buttonLabel: props.buttonLabel, buttonStyle: props.buttonStyle, fieldAlign: props.fieldAlign, heading: props.title, description: props.description })
+        ) : (
+          <div className="bsb-cf-sample" style={{ textAlign: props.fieldAlign, "--cf-j": props.fieldAlign === "center" ? "center" : props.fieldAlign === "right" ? "flex-end" : "flex-start" } as CSSProperties}>
+            {popup ? (
+              <div className={cx("bsb-btn", props.buttonStyle === "outline" ? "bsb-btn-outline" : "bsb-btn-primary")}>{props.buttonLabel || "Open form"}</div>
+            ) : (
+              <>
+                <div className="bsb-ph-box" style={{ height: 48 }}><span>Email</span></div>
+                <div className="bsb-ph-box" style={{ height: 48 }}><span>More fields from the saved form</span></div>
+              </>
+            )}
+            <p className="bsb-muted" style={{ fontSize: "0.75rem" }}>
+              {props.formHandle ? `Saved form: ${props.formHandle}${popup ? " (opens in a pop-up)" : ""}. Edit its fields under Forms.` : "Choose a saved form for this block. Create forms under Forms in the admin."}
+            </p>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /** Custom text sizes as CSS variables plus a class per element and screen, so unset sizes keep the theme's own. */
 function textSizes(sizes: R.MultiCardProps["fontSizes"]): { classes: string[]; vars: Record<string, string> } {
   const classes: string[] = [];

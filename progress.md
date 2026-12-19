@@ -8,6 +8,7 @@ Price lists, companies, purchase order to sales order, part payments, claims, cr
 
 ## In flight
 
+- Claude · `feat/saved-forms` · saved forms library (Admin > Forms, `Form` block, pop-up, subscribe and lead forms; old Contact form untouched) · 2026-12-19 · plan `docs/FORMS-LIBRARY-PLAN.md`
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 

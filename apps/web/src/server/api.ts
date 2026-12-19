@@ -475,6 +475,12 @@ import {
   updateStoreEmailBranding,
   previewStoreEmailBranding,
   listStoreInbox,
+  listSavedForms,
+  getSavedForm,
+  createSavedForm,
+  updateSavedForm,
+  duplicateSavedForm,
+  deleteSavedForm,
   markStoreInbox,
   listStoreActivity,
   getPushConfig,
@@ -3873,6 +3879,50 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return deleteAdminFormSubmissions(context.rt, context.tenantCtx, input);
+        }),
+    },
+    savedForms: {
+      list: os.admin.savedForms.list
+        .use(requireAdmin)
+        .use(requirePermission("leads.read"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listSavedForms(context.rt, context.tenantCtx);
+        }),
+      get: os.admin.savedForms.get
+        .use(requireAdmin)
+        .use(requirePermission("leads.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getSavedForm(context.rt, context.tenantCtx, input);
+        }),
+      create: os.admin.savedForms.create
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return createSavedForm(context.rt, context.tenantCtx, input);
+        }),
+      update: os.admin.savedForms.update
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return updateSavedForm(context.rt, context.tenantCtx, input);
+        }),
+      duplicate: os.admin.savedForms.duplicate
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return duplicateSavedForm(context.rt, context.tenantCtx, input);
+        }),
+      delete: os.admin.savedForms.delete
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return deleteSavedForm(context.rt, context.tenantCtx, input);
         }),
     },
     leads: {

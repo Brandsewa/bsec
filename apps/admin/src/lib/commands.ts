@@ -108,6 +108,7 @@ export const NAV: readonly NavSection[] = [
       { label: "Discounts", href: "/discounts", icon: BadgePercent, perm: "discounts.read", key: "d", keywords: "coupons offers promo" },
       { label: "Leads", href: "/leads", icon: MailPlus, perm: "leads.read", keywords: "subscribers newsletter" },
       { label: "Form submissions", href: "/form-submissions", icon: Inbox, perm: "leads.read", keywords: "contact enquiries" },
+      { label: "Forms", href: "/forms", icon: Inbox, perm: "leads.read", keywords: "contact newsletter signup lead popup" },
     ],
   },
   {

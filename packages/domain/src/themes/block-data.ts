@@ -27,6 +27,7 @@ import { buildCloudflareImageUrl, publicMediaUrl } from "../media/storage.ts";
 import { getFreeShippingThresholdPaise } from "../orders/shipping-rates.ts";
 import { buildProductSummaries, type StorefrontProductSummary } from "../storefront/catalog.ts";
 import { LISTED_PRODUCT_STATUSES } from "../storefront/product-status.ts";
+import { loadFormsForBlocks } from "../storefront/saved-forms.ts";
 import { blogMenuTargetsTx, recentBlogPostsTx, type BlogPostSummary } from "../blog/queries.ts";
 
 type Tx = Parameters<Parameters<typeof withTenant>[2]>[0];
@@ -741,6 +742,7 @@ export async function resolveBlockData(
   const blogBlocks: BlockInstance[] = [];
   const reviewBlocks: BlockInstance[] = [];
   const bannerBlocks: BlockInstance[] = [];
+  const formBlocks: BlockInstance[] = [];
 
   walkBlocks(blocks, (b) => {
     if (b.hidden) return;
@@ -751,6 +753,7 @@ export async function resolveBlockData(
     else if (b.type === "SiteFooter") footerBlocks.push(b);
     else if (b.type === "BlogShowcase") blogBlocks.push(b);
     else if (b.type === "ReviewsMarquee") reviewBlocks.push(b);
+    else if (b.type === "Form") formBlocks.push(b);
   });
 
   if (
@@ -760,7 +763,8 @@ export async function resolveBlockData(
     footerBlocks.length === 0 &&
     blogBlocks.length === 0 &&
     reviewBlocks.length === 0 &&
-    bannerBlocks.length === 0
+    bannerBlocks.length === 0 &&
+    formBlocks.length === 0
   ) {
     return {};
   }
@@ -806,6 +810,16 @@ export async function resolveBlockData(
         posts: res.enabled ? res.posts.map(toBlockBlogPost) : [],
         viewAllHref: res.categoryPath ? `/blog/category/${res.categoryPath}` : "/blog",
       };
+    }
+
+    // Saved forms (docs/FORMS-LIBRARY-PLAN.md): the form's own settings, read with the page. A missing or switched-off form is null.
+    if (formBlocks.length > 0) {
+      const handles = formBlocks.map((b) => (typeof b.props["formHandle"] === "string" ? (b.props["formHandle"] as string) : "")).filter(Boolean);
+      const forms = await loadFormsForBlocks(tx, ctx.tenantId, handles);
+      for (const b of formBlocks) {
+        const handle = typeof b.props["formHandle"] === "string" ? (b.props["formHandle"] as string) : "";
+        out[b.id] = { kind: "form", form: forms.get(handle) ?? null };
+      }
     }
 
     // Announcement bars that quote the free-shipping amount read it from the shipping rates, so the bar and the cart never disagree.

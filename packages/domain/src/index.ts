@@ -59,6 +59,8 @@ export * from "./storefront/newsletter.ts";
 export * from "./storefront/coupons.ts";
 export * from "./storefront/forms.ts";
 export * from "./admin/inbox.ts";
+export * from "./admin/forms.ts";
+export * from "./storefront/saved-forms.ts";
 export * from "./storefront/seo.ts";
 export * from "./storefront/seo-offers.ts";
 export * from "./storefront/missing-pages.ts";
