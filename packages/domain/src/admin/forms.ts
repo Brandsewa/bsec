@@ -3,6 +3,7 @@ import { schema, withTenant } from "@bs/db";
 import {
   SavedFormConfigSchema,
   defaultSavedFormConfig,
+  normalizeSavedFormConfig,
   type SavedFormConfig,
   type SavedFormKind,
 } from "@bs/contracts";
@@ -47,8 +48,7 @@ async function uniqueHandle(tx: Tx, tenantId: string, wanted: string): Promise<s
 
 /** A stored config that cannot be read falls back to the kind's defaults instead of breaking the screen or the page. */
 export function parseSavedFormConfig(raw: unknown, kind: SavedFormKind): SavedFormConfig {
-  const parsed = SavedFormConfigSchema.safeParse(raw ?? {});
-  return parsed.success ? parsed.data : defaultSavedFormConfig(kind);
+  return normalizeSavedFormConfig(raw) ?? defaultSavedFormConfig(kind);
 }
 
 export async function listSavedForms(rt: Runtime, ctx: TenantContext) {
@@ -104,6 +104,11 @@ export async function updateSavedForm(
   input: { id: string; name?: string | undefined; handle?: string | undefined; status?: "active" | "off" | undefined; config?: SavedFormConfig | undefined },
 ) {
   assertPermission(ctx, "content.write");
+  // The service checks the whole config itself (one email field, safe redirect and download links), not only the API layer.
+  if (input.config) {
+    const checked = SavedFormConfigSchema.safeParse(input.config);
+    if (!checked.success) throw new Error(`Bad Request: ${checked.error.issues[0]?.message ?? "The form settings are not valid."}`);
+  }
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const [existing] = await tx.select().from(schema.savedForms).where(and(eq(schema.savedForms.tenantId, ctx.tenantId), eq(schema.savedForms.id, input.id))).limit(1);
     if (!existing) throw new Error("Not Found: Form not found.");
@@ -111,7 +116,7 @@ export async function updateSavedForm(
       const [dupe] = await tx.select({ id: schema.savedForms.id }).from(schema.savedForms).where(and(eq(schema.savedForms.tenantId, ctx.tenantId), eq(schema.savedForms.handle, input.handle))).limit(1);
       if (dupe) throw new Error("Bad Request: Another form already uses this handle.");
     }
-    const mediaId = input.config?.download.mediaId;
+    const mediaId = input.config?.response.download.mediaId;
     if (mediaId) {
       // The download must be a file of this store (RLS already scopes the read; a foreign id simply finds nothing).
       const [m] = await tx.select({ id: schema.media.id }).from(schema.media).where(and(eq(schema.media.tenantId, ctx.tenantId), eq(schema.media.id, mediaId))).limit(1);

@@ -10,6 +10,7 @@
     "./marketing.css": "./src/marketing.css",
     "./media-image": "./src/media-image.ts",
     "./native-dialog": "./src/native-dialog-client.tsx",
+    "./form-style": "./src/form-style.ts",
     "./svg-icon": "./src/svg-icon.tsx",
     "./svg-icon-lite": "./src/svg-icon-lite.tsx",
     "./theme-vars": "./src/theme-vars.ts"

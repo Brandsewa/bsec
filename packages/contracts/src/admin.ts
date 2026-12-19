@@ -3477,6 +3477,7 @@ export const adminContract = {
               choice: z.string().nullable(),
               choiceLabel: z.string().nullable(),
               message: z.string().nullable(),
+              answers: z.array(z.object({ id: z.string(), kind: z.string(), label: z.string(), value: z.string() })).nullable(),
               recipientEmail: z.string().nullable(),
               status: z.enum(["new", "read", "archived"]),
               createdAt: z.string(),
