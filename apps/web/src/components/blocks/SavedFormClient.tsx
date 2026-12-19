@@ -45,7 +45,11 @@ function FormBody({ options, onDone }: { options: FormRenderOptions; onDone?: ((
     borderRadius: RADIUS[st.radius === "square" ? "square" : "sm"],
   };
   const labelStyle: CSSProperties = { ...(st.labelColor ? { color: st.labelColor } : null), fontSize: TEXT[st.labelSize] };
-  const FIELD = "bs-field w-full border bg-background px-3 py-2.5 text-foreground [text-align:inherit] transition-colors placeholder:[color:var(--sf-ph,rgb(115_115_115))] focus:outline-none focus:ring-2 focus:ring-primary/20";
+  // The label sits inside the field like a placeholder and shrinks to the top edge on focus or once there is text, as in the checkout.
+  const FIELD = "bs-field peer w-full border bg-background px-3 text-foreground [text-align:inherit] transition-colors placeholder:text-transparent focus:placeholder:[color:var(--sf-ph,rgb(115_115_115))] focus:outline-none focus:ring-2 focus:ring-primary/20";
+  const BOX = `${FIELD} h-12 pb-1 pt-5`;
+  const FLOAT = "pointer-events-none absolute left-3 top-3.5 origin-left text-[length:var(--lbl)] text-muted-foreground transition-all peer-focus:top-1.5 peer-focus:text-[11px] peer-[:not(:placeholder-shown)]:top-1.5 peer-[:not(:placeholder-shown)]:text-[11px]";
+  const TOP = "pointer-events-none absolute left-3 top-1.5 text-[11px] text-muted-foreground";
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -118,27 +122,43 @@ function FormBody({ options, onDone }: { options: FormRenderOptions; onDone?: ((
             </label>
           );
         }
-        const common = { id, name: x.id, required: x.required, placeholder: x.placeholder || " ", className: FIELD, style: fieldStyle, "data-error": errId } as const;
+        const common = { id, name: x.id, required: x.required, placeholder: x.placeholder || " ", style: fieldStyle, "data-error": errId } as const;
+        const caption = `${x.label}${star}`;
+        const lblStyle: CSSProperties = { ...(st.labelColor ? { color: st.labelColor } : null), ["--lbl" as string]: TEXT[st.labelSize] };
         let control: ReactNode;
-        if (x.kind === "long_text" || x.kind === "address") control = <textarea {...common} rows={x.kind === "address" ? 3 : 5} maxLength={4000} />;
-        else if (x.kind === "dropdown" && x.multiple) control = <MultiSelectField name={x.id} label={x.label} choices={x.options} selected={picked[x.id] ?? []} onChange={(next) => setPicked({ ...picked, [x.id]: next })} fieldClassName={FIELD} />;
-        else if (x.kind === "dropdown") {
+        if (x.kind === "long_text" || x.kind === "address") {
           control = (
-            <select id={id} name={x.id} required={x.required} className={`${FIELD} bs-select appearance-none pr-8`} style={fieldStyle} defaultValue="">
-              <option value="" disabled>{x.placeholder || "Choose..."}</option>
-              {x.options.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
+            <>
+              <textarea {...common} className={`${FIELD} min-h-32 pb-2 pt-6`} rows={x.kind === "address" ? 3 : 5} maxLength={4000} />
+              <label htmlFor={id} className={FLOAT} style={lblStyle}>{caption}</label>
+            </>
+          );
+        } else if (x.kind === "dropdown" && x.multiple) {
+          control = <MultiSelectField name={x.id} label={caption} choices={x.options} selected={picked[x.id] ?? []} onChange={(next) => setPicked({ ...picked, [x.id]: next })} fieldClassName={BOX} />;
+        } else if (x.kind === "dropdown") {
+          control = (
+            <>
+              <select id={id} name={x.id} required={x.required} className={`${BOX} bs-select appearance-none pr-8`} style={fieldStyle} defaultValue="">
+                <option value="" disabled>{x.placeholder || "Choose..."}</option>
+                {x.options.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <label htmlFor={id} className={TOP} style={st.labelColor ? { color: st.labelColor } : undefined}>{caption}</label>
+            </>
           );
         } else {
           const type = x.kind === "email" ? "email" : x.kind === "phone" ? "tel" : "text";
           const auto = { first_name: "given-name", last_name: "family-name", email: "email", phone: "tel", company: "organization", job_title: "organization-title" }[x.kind as string];
-          control = <input {...common} type={type} inputMode={x.kind === "phone" ? "tel" : undefined} maxLength={x.kind === "email" ? 254 : 120} {...(auto ? { autoComplete: auto } : null)} />;
+          control = (
+            <>
+              <input {...common} className={BOX} type={type} inputMode={x.kind === "phone" ? "tel" : undefined} maxLength={x.kind === "email" ? 254 : 120} {...(auto ? { autoComplete: auto } : null)} />
+              <label htmlFor={id} className={FLOAT} style={lblStyle}>{caption}</label>
+            </>
+          );
         }
         return (
-          <div key={x.id} className={`${span} grid gap-1`}>
-            {x.kind === "dropdown" && x.multiple ? null : <label htmlFor={id} style={labelStyle} className="font-medium">{x.label}{star}</label>}
+          <div key={x.id} className={`${span} relative`}>
             {control}
             {x.kind === "email" ? (
               <p id={errId} className="bs-field-error">
