@@ -42,16 +42,23 @@ function FormEditor({ form }: { form: Detail }) {
   const [name, setName] = useState(form.name);
   const [handle, setHandle] = useState(form.handle);
   const [active, setActive] = useState(form.status === "active");
-  const [cfg, setCfg] = useState<SavedFormConfig>(form.config);
+  const [cfg, setCfgState] = useState<SavedFormConfig>(form.config);
+  // A problem is shown only after Save was pressed, on the tab it belongs to; changing the form clears it.
+  const [attempt, setAttempt] = useState<{ tab: Tab; message: string } | null>(null);
+  const setCfg = (next: SavedFormConfig) => {
+    setCfgState(next);
+    setAttempt(null);
+  };
 
   const archived = form.status === "archived";
   const initial = useMemo(() => JSON.stringify([form.name, form.handle, form.status === "active", form.config]), [form]);
   const dirty = JSON.stringify([name, handle, active, cfg]) !== initial;
 
-  // The same rules the server applies, so a problem shows here instead of after pressing Save.
+  // The same rules the server applies, checked when Save is pressed.
   const check = SavedFormConfigSchema.safeParse(cfg);
-  const problem = check.success ? null : (check.error.issues[0]?.message ?? "Check the form settings.");
-  const ready = name.trim() !== "" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(handle) && problem === null;
+  const issue = check.success ? null : check.error.issues[0];
+  const issueTab: Tab = issue?.path[0] === "elements" ? "fields" : issue?.path[0] === "response" ? "response" : "notify";
+  const detailsOk = name.trim() !== "" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(handle);
 
   const save = useMutation(
     orpc.admin.savedForms.update.mutationOptions({
@@ -63,7 +70,18 @@ function FormEditor({ form }: { form: Detail }) {
     }),
   );
   const submit = () => {
-    if (!ready || !canWrite || !dirty) return;
+    if (!canWrite || !dirty) return;
+    if (!detailsOk) {
+      toast.error("Give the form a name and a handle with lowercase letters, numbers and dashes.");
+      return;
+    }
+    if (issue) {
+      const message = issue.message || "Check the form settings.";
+      setAttempt({ tab: issueTab, message });
+      setTab(issueTab);
+      toast.error(message);
+      return;
+    }
     save.mutate({ id: form.id, name: name.trim(), handle, ...(archived ? {} : { status: active ? ("active" as const) : ("off" as const) }), config: cfg });
   };
 
@@ -80,7 +98,7 @@ function FormEditor({ form }: { form: Detail }) {
               {dirty ? "Discard" : "Close"}
             </Button>
             {canWrite ? (
-              <Button size="sm" disabled={!ready || !dirty || save.isPending} onClick={submit}>
+              <Button size="sm" disabled={!dirty || save.isPending} onClick={submit}>
                 {save.isPending ? "Saving..." : "Save form"}
               </Button>
             ) : null}
@@ -120,15 +138,15 @@ function FormEditor({ form }: { form: Detail }) {
           ]}
         />
 
-        {tab === "fields" ? <FieldsTab cfg={cfg} onChange={setCfg} problem={problem} /> : null}
-        {tab === "response" ? <ResponseTab cfg={cfg} onChange={setCfg} problem={problem} /> : null}
+        {tab === "fields" ? <FieldsTab cfg={cfg} onChange={setCfg} problem={attempt?.tab === tab ? attempt.message : null} /> : null}
+        {tab === "response" ? <ResponseTab cfg={cfg} onChange={setCfg} problem={attempt?.tab === tab ? attempt.message : null} /> : null}
         {tab === "style" ? (
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-            <FormStylePanel cfg={cfg} onChange={setCfg} problem={problem} />
+            <FormStylePanel cfg={cfg} onChange={setCfg} problem={attempt?.tab === tab ? attempt.message : null} />
             <FormPreview cfg={cfg} className="lg:sticky lg:top-4" />
           </div>
         ) : null}
-        {tab === "notify" ? <NotifyTab cfg={cfg} onChange={setCfg} problem={problem} /> : null}
+        {tab === "notify" ? <NotifyTab cfg={cfg} onChange={setCfg} problem={attempt?.tab === tab ? attempt.message : null} /> : null}
       </fieldset>
     </PageContainer>
   );
