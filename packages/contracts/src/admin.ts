@@ -10,6 +10,7 @@ import { analyticsContract } from "./analytics.ts";
 import { ConsentSettings } from "./consent.ts";
 import { blogContract } from "./blog.ts";
 import { adminWishlistContract } from "./wishlist.ts";
+import { adminSavedFormsContract } from "./saved-forms.ts";
 import { adminDigitalContract } from "./digital.ts";
 import { adminSearchContract } from "./search.ts";
 import { storeNotificationsContract } from "./notifications.ts";
@@ -3461,13 +3462,14 @@ export const adminContract = {
   forms: {
     list: oc
       .route({ method: "GET", path: "/admin/form-submissions" })
-      .input(z.object({ status: z.enum(["new", "read", "archived"]).optional(), search: z.string().optional(), limit: z.number().int().min(1).max(100).default(25), offset: z.number().int().min(0).default(0) }).optional())
+      .input(z.object({ status: z.enum(["new", "read", "archived"]).optional(), search: z.string().optional(), formId: z.string().uuid().optional(), limit: z.number().int().min(1).max(100).default(25), offset: z.number().int().min(0).default(0) }).optional())
       .output(
         z.object({
           items: z.array(
             z.object({
               id: z.string().uuid(),
               reference: z.string(),
+              formId: z.string().uuid().nullable(),
               formName: z.string(),
               name: z.string(),
               email: z.string(),
@@ -5829,6 +5831,7 @@ export const adminContract = {
   analytics: analyticsContract,
   blog: blogContract,
   wishlist: adminWishlistContract,
+  savedForms: adminSavedFormsContract,
   digital: adminDigitalContract,
   notifications: storeNotificationsContract,
 };

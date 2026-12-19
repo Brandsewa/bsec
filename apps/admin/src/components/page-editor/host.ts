@@ -16,6 +16,15 @@ export const storeHost: BlockEditorHost = {
     }
   },
 
+  async listForms() {
+    try {
+      const res = await client.admin.savedForms.list();
+      return res.map((f) => ({ handle: f.handle, title: f.status === "off" ? `${f.name} (off)` : f.name }));
+    } catch {
+      return [];
+    }
+  },
+
   async listCollections() {
     try {
       const res = await client.admin.collections.list();

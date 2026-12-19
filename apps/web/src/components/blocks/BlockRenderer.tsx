@@ -7,6 +7,7 @@ import { BannerClient } from "./BannerClient.tsx";
 import { ProductShowcaseClient } from "./ProductShowcaseClient.tsx";
 import { GalleryClient } from "./GalleryClient.tsx";
 import { ContactFormLazy } from "./ContactFormLazy.tsx";
+import { SavedFormLazy } from "./SavedFormLazy.tsx";
 import "@bs/blocks/blocks.css";
 
 export interface BlockRenderData {
@@ -48,6 +49,8 @@ export function BlockRenderer({ blocks, renderData, context }: BlockRendererProp
     renderProductShowcase: ({ options, children }) => <ProductShowcaseClient options={options}>{children}</ProductShowcaseClient>,
     // The contact form (posts to the store inbox).
     renderContactForm: (options) => <ContactFormLazy options={options} />,
+    // A saved form (Admin > Forms), inline or as a pop-up.
+    renderForm: (options) => <SavedFormLazy options={options} />,
     // The gallery's click-to-open viewer.
     renderGallery: ({ images, children }) => <GalleryClient images={images}>{children}</GalleryClient>,
     ...context,
