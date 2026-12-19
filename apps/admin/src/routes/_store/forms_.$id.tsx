@@ -44,6 +44,7 @@ function FormEditor({ form }: { form: Detail }) {
   const [active, setActive] = useState(form.status === "active");
   const [cfg, setCfg] = useState<SavedFormConfig>(form.config);
 
+  const archived = form.status === "archived";
   const initial = useMemo(() => JSON.stringify([form.name, form.handle, form.status === "active", form.config]), [form]);
   const dirty = JSON.stringify([name, handle, active, cfg]) !== initial;
 
@@ -63,7 +64,7 @@ function FormEditor({ form }: { form: Detail }) {
   );
   const submit = () => {
     if (!ready || !canWrite || !dirty) return;
-    save.mutate({ id: form.id, name: name.trim(), handle, status: active ? "active" : "off", config: cfg });
+    save.mutate({ id: form.id, name: name.trim(), handle, ...(archived ? {} : { status: active ? ("active" as const) : ("off" as const) }), config: cfg });
   };
 
   return (
@@ -88,6 +89,7 @@ function FormEditor({ form }: { form: Detail }) {
       />
 
       <fieldset disabled={!canWrite} className="grid min-w-0 gap-4">
+        {archived ? <Alert>This form is archived: it is hidden on your store and no longer receives submissions. Restore it from the Forms list to use it again.</Alert> : null}
         <Card>
           <CardContent className="grid gap-4 pt-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <Field>
@@ -102,12 +104,10 @@ function FormEditor({ form }: { form: Detail }) {
             </Field>
             <Field orientation="horizontal" className="pb-6">
               <FieldLabel htmlFor="form-active" className="cursor-pointer text-sm font-normal">Show on the store</FieldLabel>
-              <Switch id="form-active" checked={active} onCheckedChange={(c) => setActive(Boolean(c))} />
+              <Switch id="form-active" checked={active && !archived} disabled={archived} onCheckedChange={(c) => setActive(Boolean(c))} />
             </Field>
           </CardContent>
         </Card>
-
-        {problem ? <Alert>{problem}</Alert> : null}
 
         <ScrollTabs
           value={tab}
@@ -120,15 +120,15 @@ function FormEditor({ form }: { form: Detail }) {
           ]}
         />
 
-        {tab === "fields" ? <FieldsTab cfg={cfg} onChange={setCfg} /> : null}
-        {tab === "response" ? <ResponseTab cfg={cfg} onChange={setCfg} /> : null}
+        {tab === "fields" ? <FieldsTab cfg={cfg} onChange={setCfg} problem={problem} /> : null}
+        {tab === "response" ? <ResponseTab cfg={cfg} onChange={setCfg} problem={problem} /> : null}
         {tab === "style" ? (
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-            <FormStylePanel cfg={cfg} onChange={setCfg} />
+            <FormStylePanel cfg={cfg} onChange={setCfg} problem={problem} />
             <FormPreview cfg={cfg} className="lg:sticky lg:top-4" />
           </div>
         ) : null}
-        {tab === "notify" ? <NotifyTab cfg={cfg} onChange={setCfg} /> : null}
+        {tab === "notify" ? <NotifyTab cfg={cfg} onChange={setCfg} problem={problem} /> : null}
       </fieldset>
     </PageContainer>
   );

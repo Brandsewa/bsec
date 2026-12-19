@@ -10,7 +10,7 @@ import { startTestDb, type TestDb } from "@bs/db/test-env";
 import { defaultSavedFormConfig, normalizeSavedFormConfig, type FormFieldElement } from "@bs/contracts";
 import { createRuntime, type Runtime } from "../src/runtime.ts";
 import { provisionTenant } from "../src/saas/provisioning.ts";
-import { createSavedForm, deleteSavedForm, duplicateSavedForm, getSavedForm, listSavedForms, updateSavedForm } from "../src/admin/forms.ts";
+import { createSavedForm, deleteSavedForms, duplicateSavedForm, getSavedForm, listSavedForms, setSavedFormsArchived, updateSavedForm } from "../src/admin/forms.ts";
 import { submitSavedForm } from "../src/storefront/saved-forms.ts";
 import { resolveBlockData } from "../src/themes/block-data.ts";
 import type { TenantContext } from "../src/context.ts";
@@ -149,6 +149,18 @@ describe("saved forms (real DB)", () => {
     await expect(updateSavedForm(rt, ctxA, { id: f.id, config: cfg })).rejects.toThrow();
   });
 
+  it("sends each submission to every saved extra address, including the older single one", async () => {
+    const f = await createSavedForm(rt, ctxA, { name: "Many recipients", kind: "contact" });
+    const cfg = defaultSavedFormConfig("contact");
+    cfg.recipientEmails = ["Sales@Store.test", "ops@store.test"];
+    cfg.recipientEmail = "legacy@store.test";
+    await updateSavedForm(rt, ctxA, { id: f.id, config: cfg });
+    await submitSavedForm(rt, ctxA.tenantId, { handle: f.handle, values: { first_name: "R", email: "multi@buyer.test", message: "hi" } });
+    expect(jobs.at(-1)?.legacyExtraEmails).toEqual(["sales@store.test", "ops@store.test", "legacy@store.test"]);
+    cfg.recipientEmails = ["not-an-email"];
+    await expect(updateSavedForm(rt, ctxA, { id: f.id, config: cfg })).rejects.toThrow();
+  });
+
   it("an older fixed-field form still reads and submits", async () => {
     const f = await createSavedForm(rt, ctxA, { name: "Old style", kind: "contact" });
     const v1 = { version: 1, fields: { name: { show: true, required: true, label: "Name" }, emailLabel: "Email", phone: { show: false, required: false, label: "Phone number" }, dropdown: { show: true, label: "Topic", multiple: false, options: ["A", "B"] }, message: { show: true, required: true, label: "Message" } }, submitLabel: "Send", successMessage: "Thanks old", consentText: "", recipientEmail: "", subscribe: false, download: { mediaId: null, buttonLabel: "Download" } };
@@ -173,7 +185,14 @@ describe("saved forms (real DB)", () => {
     expect(data["blk1"]).toMatchObject({ kind: "form", form: { handle: f.handle } });
     expect(data["blk2"]).toMatchObject({ kind: "form", form: null });
     expect(JSON.stringify(data["blk1"])).not.toContain("recipientEmail");
-    await deleteSavedForm(rt, ctxA, { id: f.id });
+    await expect(deleteSavedForms(rt, ctxA, { ids: [f.id] })).rejects.toThrow(/Archive a form/);
+    expect((await setSavedFormsArchived(rt, ctxA, { ids: [f.id], archived: true })).count).toBe(1);
+    await expect(submitSavedForm(rt, ctxA.tenantId, { handle: f.handle, values: { first_name: "Z", email: "z@buyer.test", message: "hi" } })).rejects.toThrow(/Not Found/);
+    expect((await listSavedForms(rt, ctxA)).find((x) => x.id === f.id)).toMatchObject({ status: "archived", reference: expect.stringMatching(/^FRM-[0-9A-F]{6}$/) });
+    expect((await setSavedFormsArchived(rt, ctxA, { ids: [f.id], archived: false })).count).toBe(1);
+    expect((await getSavedForm(rt, ctxA, { id: f.id })).status).toBe("off");
+    await setSavedFormsArchived(rt, ctxA, { ids: [f.id], archived: true });
+    expect((await deleteSavedForms(rt, ctxA, { ids: [f.id] })).count).toBe(1);
     const [row] = await submissions(ctxA.tenantId, "kai@buyer.test");
     expect(row?.formId).toBeNull();
     expect(row?.formName).toBe("Short lived");

@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { schema, withTenant, QUEUE_NAMES } from "@bs/db";
-import { FORM_FIELD_DEFAULT_LABEL, type FormFieldElement, type SavedFormConfig, type SavedFormKind } from "@bs/contracts";
+import { FORM_FIELD_DEFAULT_LABEL, formRecipients, type FormFieldElement, type SavedFormConfig, type SavedFormKind } from "@bs/contracts";
 import type { BlockFormData } from "@bs/blocks";
 import type { Runtime } from "../runtime.ts";
 import type { TenantContext } from "../context.ts";
@@ -165,7 +165,7 @@ export async function submitSavedForm(rt: Runtime, tenantId: string, input: Subm
   const message = first("long_text")?.value ?? "";
   const dropdown = first("dropdown");
 
-  const recipient = config.recipientEmail && EMAIL.test(config.recipientEmail) ? config.recipientEmail.toLowerCase() : null;
+  const recipients = formRecipients(config).filter((e) => EMAIL.test(e));
 
   const saved = await withTenant(db, tenantId, async (tx) => {
     const [row] = await tx
@@ -181,7 +181,7 @@ export async function submitSavedForm(rt: Runtime, tenantId: string, input: Subm
         choiceLabel: dropdown?.label ?? null,
         message: message || null,
         answers,
-        recipientEmail: recipient,
+        recipientEmail: recipients.length > 0 ? recipients.join(", ") : null,
       })
       .returning({ id: schema.formSubmissions.id, reference: schema.formSubmissions.reference });
     return row;
@@ -212,7 +212,7 @@ export async function submitSavedForm(rt: Runtime, tenantId: string, input: Subm
         link: `/form-submissions?q=${saved.reference}`,
         ctaLabel: "View submission",
         emailLines: lines,
-        ...(recipient ? { legacyExtraEmails: [recipient] } : {}),
+        ...(recipients.length > 0 ? { legacyExtraEmails: recipients } : {}),
       } satisfies NotifyInput);
     } catch {
       // The submission is saved and in the inbox; a queue problem must not tell the visitor it failed.

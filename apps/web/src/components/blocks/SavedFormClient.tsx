@@ -100,7 +100,7 @@ function FormBody({ options, onDone }: { options: FormRenderOptions; onDone?: ((
     );
   }
 
-  const align = options.fieldAlign === "center" ? "justify-self-center" : options.fieldAlign === "right" ? "justify-self-end" : "justify-self-start";
+  const align = st.buttonWidth === "full" ? "w-full justify-center" : st.buttonAlign === "center" ? "justify-self-center" : st.buttonAlign === "right" ? "justify-self-end" : "justify-self-start";
   return (
     <form ref={formRef} onSubmit={(e) => void submit(e)} className="mt-4 grid grid-cols-2 gap-x-3 gap-y-4" style={{ textAlign: options.fieldAlign, ...(st.placeholderColor ? ({ "--sf-ph": st.placeholderColor } as CSSProperties) : null) }}>
       {form.elements.map((x) => {

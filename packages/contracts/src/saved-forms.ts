@@ -97,6 +97,9 @@ export const FormStyleSchema = z.object({
   inputSize: z.enum(["sm", "md", "lg"]).default("sm"),
   labelSize: z.enum(["sm", "md", "lg"]).default("sm"),
   buttonSize: z.enum(["sm", "md", "lg"]).default("md"),
+  /** The submit button: its own width and where it sits in the row. */
+  buttonWidth: z.enum(["auto", "full"]).default("auto"),
+  buttonAlign: z.enum(["left", "center", "right"]).default("left"),
 });
 export type FormStyle = z.infer<typeof FormStyleSchema>;
 
@@ -126,6 +129,8 @@ export const SavedFormConfigSchema = z
     style: FormStyleSchema.default(() => FormStyleSchema.parse({})),
     /** One more address that gets each submission (owner and admins always do). Saved here, never taken from the visitor. */
     recipientEmail: z.string().trim().max(254).email().or(z.literal("")).default(""),
+    /** More addresses that get each submission, saved here. Replaces the single `recipientEmail` of earlier saves (still read). */
+    recipientEmails: z.array(z.string().trim().toLowerCase().max(254).email()).max(10).default([]),
     /** Also subscribe the email to the newsletter (with a consent record). */
     subscribe: z.boolean().default(false),
   })
@@ -142,6 +147,11 @@ export const SavedFormConfigSchema = z
     if (c.response.type === "redirect" && !c.response.redirectUrl) ctx.addIssue({ code: "custom", message: "Enter the address to send visitors to", path: ["response", "redirectUrl"] });
   });
 export type SavedFormConfig = z.infer<typeof SavedFormConfigSchema>;
+
+/** Every extra address of a form: the list plus the single address of earlier saves, lower case, no duplicates. */
+export function formRecipients(c: Pick<SavedFormConfig, "recipientEmail" | "recipientEmails">): string[] {
+  return [...new Set([...c.recipientEmails, ...(c.recipientEmail ? [c.recipientEmail.toLowerCase()] : [])])];
+}
 
 const field = (id: string, kind: FormFieldKind, label: string, extra: Partial<FormFieldElement> = {}): FormFieldElement =>
   FormFieldElement.parse({ id, type: "field", kind, label, ...extra });
@@ -211,7 +221,9 @@ export const SavedFormSummary = z.object({
   handle: z.string(),
   name: z.string(),
   kind: z.enum(SAVED_FORM_KINDS),
-  status: z.enum(["active", "off"]),
+  status: z.enum(["active", "off", "archived"]),
+  /** The short ID shown in lists, like FRM-3F9A2C. */
+  reference: z.string(),
   submissions: z.number().int(),
   updatedAt: z.string(),
 });
@@ -247,8 +259,14 @@ export const adminSavedFormsContract = {
     .route({ method: "POST", path: "/admin/saved-forms/{id}/duplicate" })
     .input(z.object({ id: z.string().uuid() }))
     .output(z.object({ id: z.string().uuid(), handle: z.string() })),
+  /** Archive forms (they stop showing and receiving) or bring them back, switched off. */
+  setArchived: oc
+    .route({ method: "POST", path: "/admin/saved-forms/set-archived" })
+    .input(z.object({ ids: z.array(z.string().uuid()).min(1).max(100), archived: z.boolean() }))
+    .output(z.object({ count: z.number().int() })),
+  /** Delete archived forms for good. Their submissions are kept. */
   delete: oc
-    .route({ method: "DELETE", path: "/admin/saved-forms/{id}" })
-    .input(z.object({ id: z.string().uuid() }))
-    .output(z.object({ success: z.boolean() })),
+    .route({ method: "POST", path: "/admin/saved-forms/delete" })
+    .input(z.object({ ids: z.array(z.string().uuid()).min(1).max(100) }))
+    .output(z.object({ count: z.number().int() })),
 };

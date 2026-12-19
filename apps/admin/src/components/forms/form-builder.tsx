@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Building2, Briefcase, CheckSquare, ChevronDown, Heading, Mail, MapPin, Phone, Plus, ShieldCheck, SlidersHorizontal, TextCursorInput, Trash2, Type, User, AlignLeft } from "lucide-react";
-import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, FieldDescription, FieldGroup, FieldLabel, Input, SimpleSelect, Switch, Textarea } from "@bs/ui";
+import { ArrowDown, ArrowUp, Building2, Briefcase, CheckSquare, ChevronDown, Heading, Mail, MapPin, Phone, Plus, ShieldCheck, SlidersHorizontal, TextCursorInput, Trash2, Type, User, AlignLeft, X } from "lucide-react";
+import { Alert, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, FieldDescription, FieldGroup, FieldLabel, Input, SimpleSelect, Switch, Textarea } from "@bs/ui";
 import { MediaPickerDialog } from "@bs/content-admin/media/media-picker-dialog.tsx";
 import { FORM_FIELD_DEFAULT_LABEL, type FormElement, type FormFieldKind, type SavedFormConfig } from "@bs/contracts";
 
@@ -28,7 +28,7 @@ const field = (kind: FormFieldKind, extra: Partial<FieldEl> = {}): FieldEl => ({
   ...extra,
 });
 
-const ICON = "size-4 text-muted-foreground";
+const ICON = "size-3.5 shrink-0 text-muted-foreground";
 const PREMADE: PaletteItem[] = [
   { id: "first_name", title: "First name", hint: "Joins the name shown in your inbox", icon: <User className={ICON} aria-hidden />, make: () => field("first_name", { width: "half" }) },
   { id: "last_name", title: "Last name", hint: "Joins the name shown in your inbox", icon: <User className={ICON} aria-hidden />, make: () => field("last_name", { width: "half" }) },
@@ -65,6 +65,11 @@ const KIND_TITLE: Record<FormFieldKind, string> = {
   consent: "Consent",
 };
 
+/** A form problem shown inside the tab's own card, so it never pushes the layout. */
+function Problem({ text }: { text?: string | null | undefined }) {
+  return text ? <Alert variant="destructive" className="border border-destructive/40 py-2 text-xs">{text}</Alert> : null;
+}
+
 function Toggle({ id, label, hint, checked, onChange, disabled }: { id: string; label: string; hint?: string | undefined; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <Field orientation="horizontal" className="justify-between">
@@ -80,7 +85,8 @@ function Toggle({ id, label, hint, checked, onChange, disabled }: { id: string; 
 function Palette({ title, items, onAdd, hasEmail }: { title: string; items: PaletteItem[]; onAdd: (el: FormElement) => void; hasEmail: boolean }) {
   return (
     <div className="grid gap-1.5">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h4>
+      <h4 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</h4>
+      <div className="grid gap-1.5 xl:grid-cols-2">
       {items.map((it) => {
         const blocked = it.id === "email" && hasEmail;
         return (
@@ -89,17 +95,16 @@ function Palette({ title, items, onAdd, hasEmail }: { title: string; items: Pale
             type="button"
             disabled={blocked}
             onClick={() => onAdd(it.make())}
-            className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+            title={blocked ? "Already on the form" : it.hint}
+            className="flex items-center gap-2 rounded-md border border-border bg-card px-2 py-1.5 text-left transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
           >
             {it.icon}
-            <span className="grid min-w-0 flex-1">
-              <span className="text-sm font-medium text-foreground">{it.title}</span>
-              <span className="truncate text-xs text-muted-foreground">{blocked ? "Already on the form" : it.hint}</span>
-            </span>
-            <Plus className="size-4 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{it.title}</span>
+            <Plus className="size-3 shrink-0 text-muted-foreground" aria-hidden />
           </button>
         );
       })}
+      </div>
     </div>
   );
 }
@@ -144,8 +149,9 @@ function ElementSettings({ el, onChange }: { el: FormElement; onChange: (next: F
       ) : null}
       {tick ? null : (
         <Field>
-          <FieldLabel htmlFor={`${el.id}-width`}>Width</FieldLabel>
-          <SimpleSelect id={`${el.id}-width`} value={el.width} onChange={(v) => onChange({ ...el, width: v as "full" | "half" })} options={[{ value: "full", label: "Full width" }, { value: "half", label: "Half width (sits beside another half)" }]} />
+          <FieldLabel htmlFor={`${el.id}-width`}>Width on desktop and tablet</FieldLabel>
+          <SimpleSelect id={`${el.id}-width`} value={el.width} onChange={(v) => onChange({ ...el, width: v as "full" | "half" })} options={[{ value: "full", label: "Full row (100%)" }, { value: "half", label: "Half row (50%), sits beside another half" }]} />
+          <FieldDescription>On phones every field is full width.</FieldDescription>
         </Field>
       )}
       <Toggle id={`${el.id}-req`} label="Required" hint={isEmail ? "The email field is always required." : undefined} checked={isEmail ? true : el.required} disabled={isEmail} onChange={(v) => onChange({ ...el, required: v })} />
@@ -154,7 +160,7 @@ function ElementSettings({ el, onChange }: { el: FormElement; onChange: (next: F
 }
 
 /** Tab 1: add elements from the left, arrange and set them up on the canvas. */
-export function FieldsTab({ cfg, onChange }: { cfg: SavedFormConfig; onChange: (next: SavedFormConfig) => void }) {
+export function FieldsTab({ cfg, onChange, problem }: { cfg: SavedFormConfig; onChange: (next: SavedFormConfig) => void; problem?: string | null | undefined }) {
   const [open, setOpen] = useState<string | null>(null);
   const els = cfg.elements;
   const hasEmail = els.some((e) => e.type === "field" && e.kind === "email");
@@ -171,10 +177,10 @@ export function FieldsTab({ cfg, onChange }: { cfg: SavedFormConfig; onChange: (
     set(next);
   };
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <Card>
         <CardHeader>
-          <CardTitle>Form elements</CardTitle>
+          <CardTitle className="text-sm">Form elements</CardTitle>
           <CardDescription>Click an element to add it to the form.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
@@ -186,34 +192,35 @@ export function FieldsTab({ cfg, onChange }: { cfg: SavedFormConfig; onChange: (
 
       <Card>
         <CardHeader>
-          <CardTitle>Your form ({els.length} {els.length === 1 ? "element" : "elements"})</CardTitle>
+          <CardTitle className="text-sm">Your form ({els.length} {els.length === 1 ? "element" : "elements"})</CardTitle>
           <CardDescription>Use the arrows to reorder. Open the settings of an element to change its label, width and rules.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-2">
+          <Problem text={problem} />
           {els.map((el, i) => {
             const isOpen = open === el.id;
             const required = el.type === "field" && (el.kind === "email" || el.required);
             const title = el.type === "field" ? el.label || FORM_FIELD_DEFAULT_LABEL[el.kind] : el.text || (el.type === "heading" ? "Heading" : "Paragraph");
             return (
               <div key={el.id} className="rounded-lg border border-border bg-card">
-                <div className="flex items-center gap-2 px-3 py-2">
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-medium text-foreground">{title}</span>
+                <div className="flex items-center gap-1.5 px-2.5 py-1.5">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                    <span className="truncate text-xs font-medium text-foreground">{title}</span>
                     <Badge variant="secondary">{el.type === "field" ? KIND_TITLE[el.kind] : el.type === "heading" ? "Heading" : "Text"}</Badge>
                     {required ? <Badge>Required</Badge> : null}
                     {el.type === "field" && el.width === "half" ? <Badge variant="outline">Half</Badge> : null}
                   </div>
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Move ${title} up`} disabled={i === 0} onClick={() => move(i, -1)}>
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move ${title} up`} disabled={i === 0} onClick={() => move(i, -1)}>
                     <ArrowUp />
                   </Button>
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Move ${title} down`} disabled={i === els.length - 1} onClick={() => move(i, 1)}>
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move ${title} down`} disabled={i === els.length - 1} onClick={() => move(i, 1)}>
                     <ArrowDown />
                   </Button>
-                  <Button type="button" variant={isOpen ? "secondary" : "ghost"} size="icon" aria-label={`Settings for ${title}`} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : el.id)}>
+                  <Button type="button" variant={isOpen ? "secondary" : "ghost"} size="icon-sm" aria-label={`Settings for ${title}`} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : el.id)}>
                     <SlidersHorizontal />
                   </Button>
                   {el.type === "field" && el.kind === "email" ? null : (
-                    <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${title}`} className="text-destructive hover:text-destructive" onClick={() => set(els.filter((x) => x.id !== el.id))}>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${title}`} className="text-destructive hover:text-destructive" onClick={() => set(els.filter((x) => x.id !== el.id))}>
                       <Trash2 />
                     </Button>
                   )}
@@ -239,16 +246,16 @@ const OUTCOMES = [
 ] as const;
 
 /** Tab 2: what visitors see or get after sending. */
-export function ResponseTab({ cfg, onChange }: { cfg: SavedFormConfig; onChange: (next: SavedFormConfig) => void }) {
+export function ResponseTab({ cfg, onChange, problem }: { cfg: SavedFormConfig; onChange: (next: SavedFormConfig) => void; problem?: string | null | undefined }) {
   const [picker, setPicker] = useState(false);
   const r = cfg.response;
   const set = (p: Partial<SavedFormConfig["response"]>) => onChange({ ...cfg, response: { ...r, ...p } });
   const setDownload = (p: Partial<SavedFormConfig["response"]["download"]>) => set({ download: { ...r.download, ...p } });
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <Card>
         <CardHeader>
-          <CardTitle>After sending</CardTitle>
+          <CardTitle className="text-sm">After sending</CardTitle>
           <CardDescription>Choose what visitors see or receive straight after they send the form.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -272,10 +279,11 @@ export function ResponseTab({ cfg, onChange }: { cfg: SavedFormConfig; onChange:
 
       <Card>
         <CardHeader>
-          <CardTitle>{r.type === "download" ? "Free download" : r.type === "redirect" ? "Go to another page" : "Thank-you message"}</CardTitle>
+          <CardTitle className="text-sm">{r.type === "download" ? "Free download" : r.type === "redirect" ? "Go to another page" : "Thank-you message"}</CardTitle>
         </CardHeader>
         <CardContent>
           <FieldGroup>
+            <Problem text={problem} />
             <Field>
               <FieldLabel htmlFor="rs-message">{r.type === "download" ? "Message above the download button" : "Thank-you message"}</FieldLabel>
               <Textarea id="rs-message" value={r.message} maxLength={300} rows={3} onChange={(e) => set({ message: e.target.value })} />
@@ -347,21 +355,87 @@ export function ResponseTab({ cfg, onChange }: { cfg: SavedFormConfig; onChange:
   );
 }
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Extra addresses as pills: type one, press Enter, comma or Add. Saved with the form. */
+function RecipientPills({ emails, onChange }: { emails: string[]; onChange: (next: string[]) => void }) {
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const add = () => {
+    const parts = draft.split(/[,\s;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
+    if (parts.length === 0) return;
+    const bad = parts.find((e) => !EMAIL.test(e));
+    if (bad) {
+      setError(`"${bad}" is not a valid email address.`);
+      return;
+    }
+    const next = [...new Set([...emails, ...parts])];
+    if (next.length > 10) {
+      setError("You can add up to 10 addresses.");
+      return;
+    }
+    onChange(next);
+    setDraft("");
+    setError("");
+  };
+  return (
+    <Field>
+      <FieldLabel htmlFor="nt-recipient">Also email submissions to</FieldLabel>
+      <div className="flex gap-2">
+        <Input
+          id="nt-recipient"
+          type="email"
+          value={draft}
+          maxLength={254}
+          placeholder="sales@yourstore.com"
+          aria-invalid={error ? true : undefined}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setError("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === ",") {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <Button type="button" variant="outline" onClick={add} disabled={!draft.trim()}>
+          Add
+        </Button>
+      </div>
+      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+      {emails.length > 0 ? (
+        <ul className="flex flex-wrap gap-1.5" aria-label="Extra recipients">
+          {emails.map((e) => (
+            <li key={e} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-xs text-foreground">
+              {e}
+              <button type="button" aria-label={`Remove ${e}`} className="rounded text-muted-foreground hover:text-foreground" onClick={() => onChange(emails.filter((x) => x !== e))}>
+                <X className="size-3" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <FieldDescription>Optional. These addresses get every submission of this form, on top of you and your admins. More addresses for every form: Settings, Staff alerts. Press Save form to keep your changes.</FieldDescription>
+    </Field>
+  );
+}
+
 /** Tab 4: who is told, and whether the visitor joins the newsletter. */
-export function NotifyTab({ cfg, onChange }: { cfg: SavedFormConfig; onChange: (next: SavedFormConfig) => void }) {
+export function NotifyTab({ cfg, onChange, problem }: { cfg: SavedFormConfig; onChange: (next: SavedFormConfig) => void; problem?: string | null | undefined }) {
+  // The single address of earlier saves joins the list so it shows as a pill too.
+  const emails = [...new Set([...cfg.recipientEmails, ...(cfg.recipientEmail ? [cfg.recipientEmail.toLowerCase()] : [])])];
   return (
     <Card className="max-w-2xl">
       <CardHeader>
-        <CardTitle>Notifications and newsletter</CardTitle>
+        <CardTitle className="text-sm">Notifications and newsletter</CardTitle>
         <CardDescription>Every submission lands in Form submissions and alerts you and your admins.</CardDescription>
       </CardHeader>
       <CardContent>
         <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor="nt-recipient">Also email submissions to</FieldLabel>
-            <Input id="nt-recipient" type="email" value={cfg.recipientEmail} maxLength={254} placeholder="sales@yourstore.com" onChange={(e) => onChange({ ...cfg, recipientEmail: e.target.value })} />
-            <FieldDescription>Optional. One more address for this form only. More addresses for every form: Settings, Staff alerts.</FieldDescription>
-          </Field>
+          <Problem text={problem} />
+          <RecipientPills emails={emails} onChange={(next) => onChange({ ...cfg, recipientEmails: next, recipientEmail: "" })} />
           <Toggle id="nt-subscribe" label="Subscribe visitors to your newsletter" hint="Adds the email with a consent record. Say so in the small print under the button." checked={cfg.subscribe} onChange={(v) => onChange({ ...cfg, subscribe: v })} />
         </FieldGroup>
       </CardContent>

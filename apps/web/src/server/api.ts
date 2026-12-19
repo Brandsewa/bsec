@@ -480,7 +480,8 @@ import {
   createSavedForm,
   updateSavedForm,
   duplicateSavedForm,
-  deleteSavedForm,
+  deleteSavedForms,
+  setSavedFormsArchived,
   markStoreInbox,
   listStoreActivity,
   getPushConfig,
@@ -3917,12 +3918,19 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return duplicateSavedForm(context.rt, context.tenantCtx, input);
         }),
+      setArchived: os.admin.savedForms.setArchived
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return setSavedFormsArchived(context.rt, context.tenantCtx, input);
+        }),
       delete: os.admin.savedForms.delete
         .use(requireAdmin)
         .use(requirePermission("content.write"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return deleteSavedForm(context.rt, context.tenantCtx, input);
+          return deleteSavedForms(context.rt, context.tenantCtx, input);
         }),
     },
     leads: {

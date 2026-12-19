@@ -1,6 +1,6 @@
-import { useState, type CSSProperties } from "react";
-import { Monitor, Smartphone } from "lucide-react";
-import { Button, Card, CardContent, CardHeader, CardTitle, Field, FieldDescription, FieldGroup, FieldLabel, Input, SimpleSelect, Switch } from "@bs/ui";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { ChevronDown, Monitor, Smartphone } from "lucide-react";
+import { Alert, Button, Field, FieldDescription, FieldGroup, FieldLabel, Input, SimpleSelect, Switch } from "@bs/ui";
 import { FORM_BORDER_PX, FORM_BUTTON_PAD, FORM_PADDING_PX, FORM_RADIUS_PX, FORM_TEXT_REM } from "@bs/blocks/form-style";
 import { FORM_FIELD_DEFAULT_LABEL, type FormElement, type FormStyle, type SavedFormConfig } from "@bs/contracts";
 
@@ -50,109 +50,121 @@ function Toggle({ id, label, hint, checked, onChange }: { id: string; label: str
   );
 }
 
-/** Theme, container, field and type settings for a form. Changes show in the preview beside it at once. */
-export function FormStylePanel({ cfg, onChange }: { cfg: SavedFormConfig; onChange: (next: SavedFormConfig) => void }) {
+/** One collapsible group of settings. New groups can be added to the panel without changing its layout. */
+function StyleSection({ title, hint, defaultOpen, children }: { title: string; hint?: string; defaultOpen?: boolean; children: ReactNode }) {
+  return (
+    <details open={defaultOpen} className="group rounded-lg border border-border bg-card">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-foreground marker:hidden hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+        <span className="grid">
+          <span>{title}</span>
+          {hint ? <span className="text-xs font-normal text-muted-foreground">{hint}</span> : null}
+        </span>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="border-t border-border p-3">{children}</div>
+    </details>
+  );
+}
+
+/** Theme, button, container, field and type settings for a form, in collapsible groups. Changes show in the preview at once. */
+export function FormStylePanel({ cfg, onChange, problem }: { cfg: SavedFormConfig; onChange: (next: SavedFormConfig) => void; problem?: string | null | undefined }) {
   const st = cfg.style;
   const set = (p: Partial<FormStyle>) => onChange({ ...cfg, style: { ...st, ...p } });
   return (
-    <div className="grid gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>Theme and colours</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <ColorField id="st-accent" label="Accent colour" value={st.accent} onChange={(v) => set({ accent: v })} hint="Colours the button. Empty uses your store's brand colour." />
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Accent colour suggestions">
-              {SWATCHES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-label={`Use ${c}`}
-                  aria-pressed={st.accent.toLowerCase() === c}
-                  onClick={() => set({ accent: c })}
-                  style={{ background: c }}
-                  className="size-7 rounded-md border border-border aria-pressed:ring-2 aria-pressed:ring-foreground"
-                />
-              ))}
-            </div>
-            <Field>
-              <FieldLabel htmlFor="st-button">Button text</FieldLabel>
-              <Input id="st-button" value={cfg.submitLabel} maxLength={40} onChange={(e) => onChange({ ...cfg, submitLabel: e.target.value })} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="st-small">Small print under the button</FieldLabel>
-              <Input id="st-small" value={cfg.consentText} maxLength={200} onChange={(e) => onChange({ ...cfg, consentText: e.target.value })} />
-            </Field>
-          </FieldGroup>
-        </CardContent>
-      </Card>
+    <div className="grid gap-2">
+      {problem ? <Alert variant="destructive" className="border border-destructive/40 py-2 text-xs">{problem}</Alert> : null}
+      <StyleSection title="Theme and colours" hint="Accent colour" defaultOpen>
+        <FieldGroup>
+          <ColorField id="st-accent" label="Accent colour" value={st.accent} onChange={(v) => set({ accent: v })} hint="Colours the button. Empty uses your store's brand colour." />
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Accent colour suggestions">
+            {SWATCHES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-label={`Use ${c}`}
+                aria-pressed={st.accent.toLowerCase() === c}
+                onClick={() => set({ accent: c })}
+                style={{ background: c }}
+                className="size-6 rounded-md border border-border aria-pressed:ring-2 aria-pressed:ring-foreground"
+              />
+            ))}
+          </div>
+        </FieldGroup>
+      </StyleSection>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Container</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <ColorField id="st-bg" label="Background" value={st.containerBg} onChange={(v) => set({ containerBg: v })} hint="Empty is transparent and blends into the page." />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="st-pad">Inner padding</FieldLabel>
-                <SimpleSelect id="st-pad" value={st.padding} onChange={(v) => set({ padding: v as FormStyle["padding"] })} options={[{ value: "none", label: "None (0px)" }, { value: "sm", label: "Small (16px)" }, { value: "md", label: "Medium (24px)" }, { value: "lg", label: "Large (40px)" }]} />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="st-radius">Corner rounding</FieldLabel>
-                <SimpleSelect id="st-radius" value={st.radius} onChange={(v) => set({ radius: v as FormStyle["radius"] })} options={[{ value: "square", label: "Square (0px)" }, { value: "sm", label: "Small (6px)" }, { value: "md", label: "Medium (12px)" }, { value: "lg", label: "Large (20px)" }]} />
-              </Field>
-            </div>
-            <Toggle id="st-outer" label="Show an outer border" checked={st.outerBorder} onChange={(v) => set({ outerBorder: v })} />
-          </FieldGroup>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Field colours and borders</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <ColorField id="st-fbg" label="Field background" value={st.fieldBg} onChange={(v) => set({ fieldBg: v })} />
-              <ColorField id="st-text" label="Input text" value={st.inputText} onChange={(v) => set({ inputText: v })} />
-              <ColorField id="st-ph" label="Placeholder" value={st.placeholderColor} onChange={(v) => set({ placeholderColor: v })} />
-              <ColorField id="st-label" label="Labels and headings" value={st.labelColor} onChange={(v) => set({ labelColor: v })} />
-              <ColorField id="st-check" label="Checkbox accent" value={st.checkboxAccent} onChange={(v) => set({ checkboxAccent: v })} hint="Empty follows the accent colour." />
-              <ColorField id="st-border" label="Field border" value={st.fieldBorder} onChange={(v) => set({ fieldBorder: v })} />
-            </div>
-            <Field>
-              <FieldLabel htmlFor="st-bsize">Field border size</FieldLabel>
-              <SimpleSelect id="st-bsize" value={st.borderSize} onChange={(v) => set({ borderSize: v as FormStyle["borderSize"] })} options={[{ value: "none", label: "None" }, { value: "thin", label: "Thin (1px)" }, { value: "medium", label: "Medium (2px)" }, { value: "thick", label: "Thick (3px)" }]} />
-            </Field>
-          </FieldGroup>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Text sizes</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <StyleSection title="Button" hint="Text, size, width and position">
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="st-button">Button text</FieldLabel>
+            <Input id="st-button" value={cfg.submitLabel} maxLength={40} onChange={(e) => onChange({ ...cfg, submitLabel: e.target.value })} />
+          </Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field>
-              <FieldLabel htmlFor="st-in">Input text</FieldLabel>
-              <SimpleSelect id="st-in" value={st.inputSize} onChange={(v) => set({ inputSize: v as FormStyle["inputSize"] })} options={SIZES} />
+              <FieldLabel htmlFor="st-bw">Button width</FieldLabel>
+              <SimpleSelect id="st-bw" value={st.buttonWidth} onChange={(v) => set({ buttonWidth: v as FormStyle["buttonWidth"] })} options={[{ value: "auto", label: "Normal" }, { value: "full", label: "Full width" }]} />
             </Field>
             <Field>
-              <FieldLabel htmlFor="st-lb">Labels</FieldLabel>
-              <SimpleSelect id="st-lb" value={st.labelSize} onChange={(v) => set({ labelSize: v as FormStyle["labelSize"] })} options={SIZES} />
+              <FieldLabel htmlFor="st-ba">Alignment</FieldLabel>
+              <SimpleSelect id="st-ba" value={st.buttonAlign} onChange={(v) => set({ buttonAlign: v as FormStyle["buttonAlign"] })} options={[{ value: "left", label: "Left" }, { value: "center", label: "Middle" }, { value: "right", label: "Right" }]} />
             </Field>
             <Field>
-              <FieldLabel htmlFor="st-bt">Button</FieldLabel>
+              <FieldLabel htmlFor="st-bt">Button size</FieldLabel>
               <SimpleSelect id="st-bt" value={st.buttonSize} onChange={(v) => set({ buttonSize: v as FormStyle["buttonSize"] })} options={SIZES} />
             </Field>
           </div>
-        </CardContent>
-      </Card>
+          <Field>
+            <FieldLabel htmlFor="st-small">Small print under the button</FieldLabel>
+            <Input id="st-small" value={cfg.consentText} maxLength={200} onChange={(e) => onChange({ ...cfg, consentText: e.target.value })} />
+          </Field>
+        </FieldGroup>
+      </StyleSection>
+
+      <StyleSection title="Container" hint="Background, padding, corners and border">
+        <FieldGroup>
+          <ColorField id="st-bg" label="Background" value={st.containerBg} onChange={(v) => set({ containerBg: v })} hint="Empty is transparent and blends into the page." />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="st-pad">Inner padding</FieldLabel>
+              <SimpleSelect id="st-pad" value={st.padding} onChange={(v) => set({ padding: v as FormStyle["padding"] })} options={[{ value: "none", label: "None (0px)" }, { value: "sm", label: "Small (16px)" }, { value: "md", label: "Medium (24px)" }, { value: "lg", label: "Large (40px)" }]} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="st-radius">Corner rounding</FieldLabel>
+              <SimpleSelect id="st-radius" value={st.radius} onChange={(v) => set({ radius: v as FormStyle["radius"] })} options={[{ value: "square", label: "Square (0px)" }, { value: "sm", label: "Small (6px)" }, { value: "md", label: "Medium (12px)" }, { value: "lg", label: "Large (20px)" }]} />
+            </Field>
+          </div>
+          <Toggle id="st-outer" label="Show an outer border" checked={st.outerBorder} onChange={(v) => set({ outerBorder: v })} />
+        </FieldGroup>
+      </StyleSection>
+
+      <StyleSection title="Field colours and borders" hint="Backgrounds, text, placeholders and borders">
+        <FieldGroup>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <ColorField id="st-fbg" label="Field background" value={st.fieldBg} onChange={(v) => set({ fieldBg: v })} />
+            <ColorField id="st-text" label="Input text" value={st.inputText} onChange={(v) => set({ inputText: v })} />
+            <ColorField id="st-ph" label="Placeholder" value={st.placeholderColor} onChange={(v) => set({ placeholderColor: v })} />
+            <ColorField id="st-label" label="Labels and headings" value={st.labelColor} onChange={(v) => set({ labelColor: v })} />
+            <ColorField id="st-check" label="Checkbox accent" value={st.checkboxAccent} onChange={(v) => set({ checkboxAccent: v })} hint="Empty follows the accent colour." />
+            <ColorField id="st-border" label="Field border" value={st.fieldBorder} onChange={(v) => set({ fieldBorder: v })} />
+          </div>
+          <Field>
+            <FieldLabel htmlFor="st-bsize">Field border size</FieldLabel>
+            <SimpleSelect id="st-bsize" value={st.borderSize} onChange={(v) => set({ borderSize: v as FormStyle["borderSize"] })} options={[{ value: "none", label: "None" }, { value: "thin", label: "Thin (1px)" }, { value: "medium", label: "Medium (2px)" }, { value: "thick", label: "Thick (3px)" }]} />
+          </Field>
+        </FieldGroup>
+      </StyleSection>
+
+      <StyleSection title="Text sizes" hint="Input text and labels">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="st-in">Input text</FieldLabel>
+            <SimpleSelect id="st-in" value={st.inputSize} onChange={(v) => set({ inputSize: v as FormStyle["inputSize"] })} options={SIZES} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="st-lb">Labels</FieldLabel>
+            <SimpleSelect id="st-lb" value={st.labelSize} onChange={(v) => set({ labelSize: v as FormStyle["labelSize"] })} options={SIZES} />
+          </Field>
+        </div>
+      </StyleSection>
     </div>
   );
 }
@@ -227,10 +239,10 @@ export function FormPreview({ cfg, className }: { cfg: SavedFormConfig; classNam
                 </div>
               );
             })}
-            <div className="col-span-2">
+            <div className="col-span-2" style={{ textAlign: st.buttonAlign }}>
               <span
-                className="inline-block font-semibold text-white"
-                style={{ background: accent, padding: FORM_BUTTON_PAD[st.buttonSize], borderRadius: FORM_RADIUS_PX[st.radius === "square" ? "square" : "sm"] }}
+                className="inline-block text-center font-semibold text-white"
+                style={{ background: accent, padding: FORM_BUTTON_PAD[st.buttonSize], borderRadius: FORM_RADIUS_PX[st.radius === "square" ? "square" : "sm"], width: st.buttonWidth === "full" ? "100%" : undefined }}
               >
                 {cfg.submitLabel || "Submit"}
               </span>
