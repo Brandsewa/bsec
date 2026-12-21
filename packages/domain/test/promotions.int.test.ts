@@ -14,6 +14,7 @@ import {
   quotePromotionTerm,
   updatePromotion,
   setPromotionArchived,
+  listPromotionStores,
   deletePromotion,
   createRuntime,
   type Runtime,
@@ -225,5 +226,18 @@ describe("promotions", () => {
     await rt._db.db.update(schema.subscriptions).set({ providerSubscriptionId: "sub_paid_life", status: "active" }).where(eq(schema.subscriptions.tenantId, paying.tenantId));
     expect(await errorOf(grantPromotion(rt, owner, { tenantId: paying.tenantId, termMonths: 12, custom: { kind: "lifetime_free", durationMonths: 12 } }))).toMatch(/Cancel that subscription first/);
     expect(await listTenantPromotions(rt, admin, paying.tenantId)).toHaveLength(0); // nothing was half-granted
+  });
+  it("lists the stores a promotion was given to, active first", async () => {
+    const promo = await createPromotion(rt, owner, { code: "IN-USE", name: "In use", kind: "free_months", durationMonths: 2 });
+    const a = await makeStore("growth");
+    const b = await makeStore();
+    const gb = await grantPromotion(rt, owner, { tenantId: b.tenantId, promotionId: promo.id, termMonths: 12 });
+    await cancelTenantPromotion(rt, owner, { id: gb.id });
+    await grantPromotion(rt, owner, { tenantId: a.tenantId, promotionId: promo.id, termMonths: 12 });
+    const stores = await listPromotionStores(rt, admin, promo.id);
+    expect(stores.map((s) => [s.tenantId, s.status])).toEqual([[a.tenantId, "active"], [b.tenantId, "cancelled"]]);
+    expect(stores[0]).toMatchObject({ planCode: "growth", source: "staff" });
+    expect(stores[0]!.storeName).toBeTruthy();
+    expect(await listPromotionStores(rt, admin, "00000000-0000-4000-8000-000000000000")).toEqual([]);
   });
 });

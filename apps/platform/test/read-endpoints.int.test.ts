@@ -73,6 +73,7 @@ const INPUTS: Record<string, () => unknown> = {
   "marketplace.pincodeStatus": () => undefined,
   "promotions.list": () => undefined,
   "promotions.listForTenant": () => ({ tenantId }),
+  "promotions.listStores": () => ({ id: tenantId }),
   "promotions.quote": () => ({ planCode: "growth", termMonths: 12 }),
 };
 

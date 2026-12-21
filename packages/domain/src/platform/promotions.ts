@@ -320,6 +320,42 @@ export async function listTenantPromotions(rt: Runtime, staffUserId: string, ten
   }));
 }
 
+export interface PromotionStoreView {
+  grantId: string;
+  tenantId: string;
+  storeName: string;
+  slug: string;
+  planCode: string | null;
+  source: "code" | "staff";
+  status: "active" | "ended" | "cancelled";
+  startsAt: string;
+  /** Null for lifetime free, which never ends. */
+  endsAt: string | null;
+}
+
+/** The stores that received this promotion, active ones first, for the "In use" tab. Any staff can read. */
+export async function listPromotionStores(rt: Runtime, staffUserId: string, promotionId: string): Promise<PromotionStoreView[]> {
+  await assertPlatformStaff(rt, staffUserId);
+  const rows = await rt._db.db
+    .select({ tp: schema.tenantPromotions, name: schema.tenants.name, slug: schema.tenants.slug })
+    .from(schema.tenantPromotions)
+    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.tenantPromotions.tenantId))
+    .where(eq(schema.tenantPromotions.promotionId, promotionId))
+    .orderBy(desc(schema.tenantPromotions.createdAt));
+  const views = rows.map(({ tp, name, slug }): PromotionStoreView => ({
+    grantId: tp.id,
+    tenantId: tp.tenantId,
+    storeName: name,
+    slug: String(slug),
+    planCode: tp.planCode,
+    source: tp.source as "code" | "staff",
+    status: tp.status as PromotionStoreView["status"],
+    startsAt: tp.startsAt.toISOString(),
+    endsAt: tp.kind === "lifetime_free" ? null : tp.endsAt.toISOString(),
+  }));
+  return [...views.filter((v) => v.status === "active"), ...views.filter((v) => v.status !== "active")];
+}
+
 /** Whether a promotion can be redeemed with its code right now for this plan. Throws a plain message when it cannot. */
 export function assertPromotionRedeemable(p: PromotionRow, planCode: string | null, now: Date): void {
   if (p.archivedAt) throw new Error("Bad Request: this promo code is not valid");

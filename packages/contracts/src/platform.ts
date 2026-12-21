@@ -886,6 +886,19 @@ export const PromotionView = z.object({
 });
 export type PromotionView = z.infer<typeof PromotionView>;
 
+export const PromotionStoreView = z.object({
+  grantId: z.string().uuid(),
+  tenantId: z.string().uuid(),
+  storeName: z.string(),
+  slug: z.string(),
+  planCode: z.string().nullable(),
+  source: z.enum(["code", "staff"]),
+  status: z.enum(["active", "ended", "cancelled"]),
+  startsAt: z.string(),
+  endsAt: z.string().nullable(),
+});
+export type PromotionStoreView = z.infer<typeof PromotionStoreView>;
+
 export const TenantPromotionView = z.object({
   id: z.string().uuid(),
   promotionId: z.string().uuid().nullable(),
@@ -971,6 +984,11 @@ export const platformPromotionsContract = {
     .route({ method: "DELETE", path: "/platform/promotions/{id}" })
     .input(z.object({ id: z.string().uuid() }))
     .output(z.object({ ok: z.boolean() })),
+  /** The stores that received a promotion (active first), for the "In use" tab. */
+  listStores: oc
+    .route({ method: "GET", path: "/platform/promotions/{id}/stores" })
+    .input(z.object({ id: z.string().uuid() }))
+    .output(z.array(PromotionStoreView)),
   listForTenant: oc
     .route({ method: "GET", path: "/platform/tenants/{tenantId}/promotions" })
     .input(z.object({ tenantId: z.string().uuid() }))
