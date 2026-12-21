@@ -63,6 +63,15 @@ const CSS = `
 .gs-choice input{width:1.1rem;height:1.1rem;accent-color:currentColor}
 .gs-choice span{display:grid}
 .gs-choice small{opacity:.65}
+.gs-plan{align-items:flex-start}
+.gs-plan input{margin-top:.2rem}
+.gs-plan>span:nth-of-type(1){flex:1}
+.gs-plan-price{margin-left:auto;font-weight:600;white-space:nowrap;text-align:right}
+.gs-plan-bullets{margin:.5rem 0 0;padding-left:1.1rem;font-size:.8rem;opacity:.8;list-style:disc}
+.gs-badge-inline{margin-left:.5rem;font-size:.7rem;font-style:normal;font-weight:600;padding:.1rem .45rem;border-radius:999px;background:color-mix(in srgb,currentColor 12%,transparent)}
+.gs-trial{display:grid;gap:.25rem;padding:1rem;border-radius:.9rem;background:color-mix(in srgb,currentColor 7%,transparent);font-size:.9rem}
+.gs-promo-row{display:flex;gap:.5rem;align-items:stretch}
+.gs-promo-row .bm-input{flex:1}
 .gs-spin{width:2rem;height:2rem;margin:0 auto;border-radius:50%;border:3px solid color-mix(in srgb,currentColor 20%,transparent);border-top-color:currentColor;animation:gs-r .8s linear infinite}
 @keyframes gs-r{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.gs-spin{animation:none}}
