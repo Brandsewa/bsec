@@ -290,7 +290,7 @@ describe("connections, revoke and lifecycle", () => {
     const { tokens } = await connect(ctxA);
     await updateAiSettings(rtWeb, ctxA, { matrix: { products: { read: true, write: true }, media: {} }, allowPublishing: true });
     const s = await authenticateAgent(rtWeb, tokens.access_token, "r");
-    expect(s.settings.matrix).toEqual({ products: { read: true, write: true } });
+    expect(s.settings.matrix).toEqual({ products: { read: true, write: true }, media: {} });
     expect(s.settings.allowPublishing).toBe(true);
     await updateAiSettings(rtWeb, ctxA, { readOnlyPreset: true, allowPublishing: false });
   });

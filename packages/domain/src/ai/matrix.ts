@@ -59,6 +59,8 @@ export function normalizeMatrix(input: unknown): AiMatrix {
     }
   }
   if (legacyMediaRead) (out.media ??= {}).read = true;
+  // A media row that was sent but is all off stays as an empty row, so the carry-over above applies only once, to stores that never had one.
+  else if ("media" in record) out.media ??= {};
   return out;
 }
 

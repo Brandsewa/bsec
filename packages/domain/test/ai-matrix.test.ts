@@ -15,6 +15,12 @@ describe("AI permission matrix", () => {
     expect(m).toEqual({ products: { read: true, delete: true }, media: { read: true }, collections: { read: true, delete: true }, pages: { delete: true }, finance: { read: true } });
   });
 
+  it("carries media read over once for stores that never had a media row, and keeps an explicit off row off", () => {
+    expect(normalizeMatrix({ products: { read: true } })).toEqual({ products: { read: true }, media: { read: true } });
+    expect(normalizeMatrix({ products: { read: true }, media: { read: false } })).toEqual({ products: { read: true }, media: {} });
+    expect(normalizeMatrix(normalizeMatrix({ products: { read: true }, media: {} }))).toEqual({ products: { read: true }, media: {} });
+  });
+
   it("treats anything that is not an object as an empty matrix", () => {
     expect(normalizeMatrix(null)).toEqual({});
     expect(normalizeMatrix("x")).toEqual({});
