@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   Button,
@@ -34,7 +35,7 @@ import {
   Textarea,
   toast,
 } from "@bs/ui";
-import type { PromotionView } from "@bs/contracts";
+import type { PromotionStoreView, PromotionView } from "@bs/contracts";
 import { client } from "../lib/orpc.ts";
 import { SearchBox } from "../components/search-box.tsx";
 import { useCreateIntent, useSearchText } from "../lib/url-intents.ts";
@@ -163,17 +164,16 @@ export function Promotions() {
         }
       />
 
-      <ScrollTabs
-        value={tab}
-        onChange={(v) => setTab(v as "live" | "archived")}
-        tabs={[
-          { id: "live", label: "Promotions", count: all.length - archivedCount },
-          { id: "archived", label: "Archived", count: archivedCount },
-        ]}
-      />
-
-      <div className="my-4">
+      <div className="my-4 flex flex-wrap items-center justify-between gap-3">
         <SearchBox value={search} onChange={setSearch} label="Search promotions" placeholder="Code or name" />
+        <ScrollTabs
+          value={tab}
+          onChange={(v) => setTab(v as "live" | "archived")}
+          tabs={[
+            { id: "live", label: "Promotions", count: all.length - archivedCount },
+            { id: "archived", label: "Archived", count: archivedCount },
+          ]}
+        />
       </div>
 
       {shown.length === 0 ? (
@@ -283,6 +283,13 @@ function PromotionDrawer({ promo, isOwner, onClose, onSaved }: { promo: Promotio
   const [validUntil, setValidUntil] = useState<Date | undefined>(toDay(promo?.validUntil ?? null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pane, setPane] = useState<"settings" | "stores">("settings");
+  const stores = useQuery({
+    queryKey: ["platform", "promotion-stores", promo?.id],
+    queryFn: () => (promo ? client.promotions.listStores({ id: promo.id }) : Promise.resolve<PromotionStoreView[]>([])),
+    enabled: promo !== null,
+  });
+  const activeStores = (stores.data ?? []).filter((s) => s.status === "active").length;
 
   async function submit() {
     const m = Number(months);
@@ -330,9 +337,61 @@ function PromotionDrawer({ promo, isOwner, onClose, onSaved }: { promo: Promotio
               ? "Stores can enter the code at signup, or you can grant it from a store's Billing tab. Terms can be edited until a store uses it."
               : promo.name}
           </SheetDescription>
+          {promo ? (
+            <div className="mt-3 -mb-5">
+              <ScrollTabs
+                value={pane}
+                onChange={(v) => setPane(v as "settings" | "stores")}
+                tabs={[
+                  { id: "settings", label: "Settings" },
+                  { id: "stores", label: "In use", count: activeStores },
+                ]}
+              />
+            </div>
+          ) : null}
         </SheetHeader>
 
-        <div className="grid flex-1 content-start gap-6 overflow-y-auto p-5 text-xs sm:p-8">
+        {pane === "stores" && promo ? (
+          <div className="flex-1 overflow-y-auto p-5 text-xs sm:p-8">
+            {stores.isLoading ? (
+              <p className="text-muted-foreground">Loading...</p>
+            ) : (stores.data ?? []).length === 0 ? (
+              <EmptyState title="No stores yet" description="Stores that redeem this code, or that you grant it to from their Billing tab, show up here." />
+            ) : (
+              <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/40 hover:bg-muted/40">
+                      <TableHead className="px-4">Store</TableHead>
+                      <TableHead>Plan</TableHead>
+                      <TableHead>Since</TableHead>
+                      <TableHead>Ends</TableHead>
+                      <TableHead className="px-4 text-right">Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(stores.data ?? []).map((s) => (
+                      <TableRow key={s.grantId} className="hover:bg-muted/30">
+                        <TableCell className="px-4">
+                          <Link to={`/tenants/${s.tenantId}`} className="font-medium text-foreground hover:underline">{s.storeName}</Link>
+                          <div className="text-[11px] text-muted-foreground">{s.slug} · {s.source === "code" ? "code at signup" : "granted by staff"}</div>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground capitalize">{s.planCode ?? "-"}</TableCell>
+                        <TableCell className="text-muted-foreground">{shortDate(s.startsAt)}</TableCell>
+                        <TableCell className="text-muted-foreground">{s.endsAt ? shortDate(s.endsAt) : "Never"}</TableCell>
+                        <TableCell className="px-4 text-right">
+                          <span className={s.status === "active" ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400" : "rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium capitalize text-muted-foreground"}>{s.status}</span>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        <div className={`grid flex-1 content-start gap-6 overflow-y-auto p-5 text-xs sm:p-8${pane === "stores" && promo ? " hidden" : ""}`}>
           {promo && used ? (
             <p className="rounded-md bg-muted/50 p-3 text-muted-foreground">
               {promo.redeemedCount} store{promo.redeemedCount === 1 ? " has" : "s have"} used this promotion, so its terms are locked: stores were promised them. You can switch it off from the list. To change the terms, archive and delete it, then create a new promotion.
@@ -370,12 +429,18 @@ function PromotionDrawer({ promo, isOwner, onClose, onSaved }: { promo: Promotio
                 <Input id="promo-pct" type="number" min={1} max={100} value={percent} disabled={locked} onChange={(e) => setPercent(e.target.value)} />
               </div>
             ) : null}
+          </div>
+          <div className="grid grid-cols-2 gap-4">
             {kind !== "lifetime_free" ? (
               <div className="grid gap-1.5">
                 <Label htmlFor="promo-months" className="text-xs font-semibold">Lasts (months, max 12)</Label>
                 <Input id="promo-months" type="number" min={1} max={12} value={months} disabled={locked} onChange={(e) => setMonths(e.target.value)} />
               </div>
             ) : null}
+            <div className="grid gap-1.5">
+              <Label htmlFor="promo-max" className="text-xs font-semibold">Redemption limit (optional)</Label>
+              <Input id="promo-max" type="number" min={1} value={max} disabled={locked} onChange={(e) => setMax(e.target.value)} placeholder="No limit" />
+            </div>
           </div>
           {kind === "lifetime_free" ? (
             <p className="rounded-md bg-muted/50 p-3 text-muted-foreground">
@@ -383,9 +448,9 @@ function PromotionDrawer({ promo, isOwner, onClose, onSaved }: { promo: Promotio
             </p>
           ) : null}
 
-          <div className="grid gap-2">
+          <div className="grid gap-3">
             <span className="font-semibold">Plans it applies to</span>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <div className="flex flex-wrap gap-x-6 gap-y-3">
               {PLAN_CODES.map((p) => (
                 <label key={p.code} className="flex items-center gap-2">
                   <Checkbox
@@ -397,13 +462,9 @@ function PromotionDrawer({ promo, isOwner, onClose, onSaved }: { promo: Promotio
                 </label>
               ))}
             </div>
-            <p className="text-muted-foreground">None ticked means every plan.</p>
+            <p className="mt-1 text-muted-foreground">None ticked means every plan.</p>
           </div>
 
-          <div className="grid gap-1.5">
-            <Label htmlFor="promo-max" className="text-xs font-semibold">Redemption limit (optional)</Label>
-            <Input id="promo-max" type="number" min={1} value={max} disabled={locked} onChange={(e) => setMax(e.target.value)} placeholder="No limit" className="sm:max-w-[calc(50%-0.5rem)]" />
-          </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-1.5">
               <Label htmlFor="promo-from" className="text-xs font-semibold">Valid from (optional)</Label>
@@ -424,9 +485,9 @@ function PromotionDrawer({ promo, isOwner, onClose, onSaved }: { promo: Promotio
 
         <div className="flex items-center justify-end gap-2 border-t border-border/60 p-4 sm:px-8">
           <Button variant="outline" size="sm" onClick={onClose} disabled={busy}>
-            {locked ? "Close" : "Cancel"}
+            {locked || pane === "stores" ? "Close" : "Cancel"}
           </Button>
-          {!locked ? (
+          {!locked && pane === "settings" ? (
             <Button size="sm" onClick={() => void submit()} disabled={busy || !code.trim() || !name.trim()}>
               {busy ? "Saving..." : creating ? "Create promotion" : "Save changes"}
             </Button>
