@@ -11,6 +11,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 ## 2026-12
 
 ### Added
+- **AI apps can upload images** (Claude, ChatGPT, Google Antigravity and others): a new Media library row in Settings > AI access lets them add images to your library and use them on blog posts, products and pages. Details: [`docs/changes/2026-12-21-claude-ai-media-upload.md`](docs/changes/2026-12-21-claude-ai-media-upload.md).
 - **ChatGPT and Codex can connect** to a store from Settings > AI access, like Claude. Details: [`docs/changes/2026-12-21-claude-ai-chatgpt.md`](docs/changes/2026-12-21-claude-ai-chatgpt.md).
 - **Forms library:** create contact forms, newsletter signups and lead forms (with a free download) once under Forms, then pick them on any page, inline or as a pop-up. The existing Contact form block keeps working.
 - **Forms list:** every form has an ID, you can tick several forms to archive them, and delete archived forms for good. Forms can email several extra addresses, the submit button can be full width or aligned left, middle or right, and the Form widget in the page builder now has no extra spacing of its own.

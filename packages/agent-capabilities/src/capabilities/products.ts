@@ -9,7 +9,6 @@ import {
   listCategories,
   listInventoryLevels,
   listLocations,
-  listMedia,
   listProducts,
   listTaxClasses,
   setResourceCustomFields,
@@ -191,22 +190,6 @@ export const listTaxClassesCap = defineCapability({
   async handler({ rt, session }) {
     const rows = await listTaxClasses(rt, session.ctx);
     return rows.map((t) => ({ id: t.id, name: t.name, rateBps: t.rateBps, isDefault: t.isDefault }));
-  },
-});
-
-export const listMediaCap = defineCapability({
-  name: "list_media",
-  title: "List library images",
-  description: "Images already in the store's media library, with ids. Use these ids to attach images to products (add_product_image) or variants.",
-  resource: "products",
-  action: "read",
-  kind: "read",
-  userText: true,
-  annotations: { readOnly: true, destructive: false, idempotent: true },
-  input: z.object({ search: z.string().max(100).optional().describe("Text to look for in the file name."), limit: z.number().int().min(1).max(50).optional() }),
-  async handler({ rt, session }, input) {
-    const r = await listMedia(rt, session.ctx, { q: input.search, kinds: ["image"], limit: input.limit ?? 20 });
-    return r.items.map((m) => ({ id: m.id, name: (m as { filename?: string; name?: string }).filename ?? (m as { name?: string }).name, url: (m as { url?: string }).url, alt: (m as { alt?: string | null }).alt }));
   },
 });
 
@@ -515,7 +498,6 @@ export const productCapabilities = [
   listCategoriesCap,
   listBrandsCap,
   listTaxClassesCap,
-  listMediaCap,
   getProductCustomFieldsCap,
   createProductCap,
   updateProductCap,

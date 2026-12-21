@@ -206,6 +206,8 @@ const ABILITY_TEXT: Record<string, string> = {
   "pages.read": "View website pages, their text and links, and the menus",
   "pages.write": "Edit website page text, links and sections (changes are saved as drafts) and edit menus",
   "pages.delete": "Delete website pages that are not published, and menus",
+  "media.read": "Find images in the media library",
+  "media.write": "Upload images to the media library and edit their alt text and titles",
   "redirects.read": "View the redirect manager",
   "redirects.write": "Add and edit redirects",
   "redirects.delete": "Delete redirects",

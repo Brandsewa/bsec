@@ -11,6 +11,7 @@ import { financeCapabilities } from "./capabilities/finance.ts";
 import { orderCapabilities } from "./capabilities/orders.ts";
 import { overviewCapabilities } from "./capabilities/overview.ts";
 import { mediaCapabilities } from "./capabilities/product-media.ts";
+import { mediaLibraryCapabilities } from "./capabilities/media-library.ts";
 import { variantCapabilities } from "./capabilities/product-variants.ts";
 import { productCapabilities } from "./capabilities/products.ts";
 import { toToolError } from "./errors.ts";
@@ -24,6 +25,7 @@ export const ALL_CAPABILITIES: readonly AnyCapability[] = [
   ...productCapabilities,
   ...variantCapabilities,
   ...mediaCapabilities,
+  ...mediaLibraryCapabilities,
   ...categoryCapabilities,
   ...collectionCapabilities,
   ...blogCapabilities,

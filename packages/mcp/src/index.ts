@@ -46,12 +46,13 @@ function buildServer(rt: Runtime, session: AgentSession): McpServer {
         title: cap.title,
         description: cap.description,
         inputSchema: shape,
+        ...(cap.meta ? { _meta: cap.meta } : {}),
         annotations: {
           title: cap.title,
           readOnlyHint: cap.annotations.readOnly,
           destructiveHint: cap.annotations.destructive,
           idempotentHint: cap.annotations.idempotent,
-          openWorldHint: false,
+          openWorldHint: cap.annotations.openWorld ?? false,
         },
       },
       async (args: unknown) => {

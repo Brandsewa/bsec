@@ -166,6 +166,8 @@ export const WRITE_TOOL_NAMES = [
   "set_product_custom_fields",
   "add_product_image",
   "update_product_image",
+  "upload_media",
+  "update_media_details",
   "reorder_product_images",
   "remove_product_image",
   "set_inventory",
