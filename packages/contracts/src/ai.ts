@@ -36,6 +36,7 @@ export const AiSettings = z.object({
       checkbox: z.string(),
     }),
   }),
+  identity: z.object({ name: z.string(), storeName: z.string(), domain: z.string().nullable() }),
   /** The address merchants paste into their AI app. */
   mcpUrl: z.string(),
 });

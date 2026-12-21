@@ -35,6 +35,7 @@ export const getStoreOverviewCap = defineCapability({
     }
     return {
       store: session.storeName,
+      domain: session.storeDomain,
       currency: session.currency,
       timezone: session.timezone,
       connectedApp: session.connection.clientName,

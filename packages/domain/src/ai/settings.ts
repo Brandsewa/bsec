@@ -13,6 +13,7 @@ import { listAgentCalls, type AgentCallEntry } from "./call-log.ts";
 import { getAuthorizationRequestView, type AuthorizationRequestView } from "./oauth.ts";
 import { readAiUsage, type AiUsage } from "./limits.ts";
 import { revokeConnectionTokens } from "./tokens.ts";
+import { mcpServerName } from "./identity.ts";
 
 function fail(kind: "Conflict" | "Bad Request" | "Not Found" | "Forbidden", message: string): never {
   throw new Error(`${kind}: ${message}`);
@@ -38,6 +39,8 @@ export interface AiSettingsView {
   enabled: boolean;
   matrix: AiMatrix;
   allowPublishing: boolean;
+  /** What to call this store in an AI app (the same name the server reports), plus the store name and domain for the setup screen. */
+  identity: { name: string; storeName: string; domain: string | null };
   cells: typeof AI_CELLS;
   consent: { currentVersion: number; acceptedVersion: number | null; acceptedAt: string | null; accepted: boolean; text: typeof AI_CONSENT_TEXT };
 }
@@ -46,9 +49,17 @@ export async function getAiSettings(rt: Runtime, ctx: TenantContext): Promise<Ai
   assertPermission(ctx, "ai.manage");
   const db = rt._db.db;
   const [entitled, available] = await Promise.all([aiAccessEntitled(db, ctx.tenantId), aiFlagEnabled(db, ctx.tenantId)]);
-  const row = await withTenant(db, ctx.tenantId, async (tx) => {
+  const { row, identity } = await withTenant(db, ctx.tenantId, async (tx) => {
     const [r] = await tx.select().from(schema.storeAiSettings).where(eq(schema.storeAiSettings.tenantId, ctx.tenantId)).limit(1);
-    return r;
+    const [t] = await tx.select({ slug: schema.tenants.slug }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId)).limit(1);
+    const [s] = await tx.select({ storeName: schema.storeSettings.storeName }).from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, ctx.tenantId)).limit(1);
+    const [d] = await tx
+      .select({ hostname: schema.domains.hostname })
+      .from(schema.domains)
+      .where(and(eq(schema.domains.tenantId, ctx.tenantId), eq(schema.domains.status, "active")))
+      .orderBy(desc(schema.domains.isPrimary), schema.domains.createdAt)
+      .limit(1);
+    return { row: r, identity: { name: mcpServerName(t?.slug ?? "store"), storeName: s?.storeName ?? "Store", domain: d?.hostname ?? null } };
   });
   const acceptedVersion = row?.consentVersion ?? null;
   return {
@@ -57,6 +68,7 @@ export async function getAiSettings(rt: Runtime, ctx: TenantContext): Promise<Ai
     enabled: row?.enabled ?? false,
     matrix: normalizeMatrix(row?.matrix),
     allowPublishing: row?.allowPublishing ?? false,
+    identity,
     cells: AI_CELLS,
     consent: {
       currentVersion: AI_CONSENT_VERSION,

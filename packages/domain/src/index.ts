@@ -296,4 +296,5 @@ export * from "./ai/call-log.ts";
 export * from "./ai/settings.ts";
 export * from "./ai/audit.ts";
 export * from "./ai/media-upload.ts";
+export * from "./ai/identity.ts";
 export * from "./ai/page-blocks.ts";
