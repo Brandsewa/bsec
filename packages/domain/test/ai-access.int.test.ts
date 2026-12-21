@@ -288,7 +288,7 @@ describe("connections, revoke and lifecycle", () => {
 
   it("a changed matrix applies on the very next call", async () => {
     const { tokens } = await connect(ctxA);
-    await updateAiSettings(rtWeb, ctxA, { matrix: { products: { read: true, write: true } }, allowPublishing: true });
+    await updateAiSettings(rtWeb, ctxA, { matrix: { products: { read: true, write: true }, media: {} }, allowPublishing: true });
     const s = await authenticateAgent(rtWeb, tokens.access_token, "r");
     expect(s.settings.matrix).toEqual({ products: { read: true, write: true } });
     expect(s.settings.allowPublishing).toBe(true);
