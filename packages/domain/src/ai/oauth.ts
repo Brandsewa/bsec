@@ -17,12 +17,19 @@ import { OAuthError, issueTokenPair, newToken, revokeConnectionAsCompromised, ha
 import { aiAccessEntitled, aiFlagEnabled } from "./access.ts";
 
 /**
- * Hosted callbacks and client metadata hosts of the AI apps we support (ADR-050). Claude (claude.ai, claude.com) and
+ * Hosted callbacks and client metadata hosts of the AI apps we support (ADR-050). Claude (claude.ai, claude.com), ChatGPT/Codex (chatgpt.com) and
  * Google Antigravity (antigravity.google: CIMD client https://antigravity.google/oauth/client-metadata.json, hosted callback
  * where the App shows the code to paste). Loopback addresses are always allowed for local apps.
  */
-const DEFAULT_REDIRECT_URIS = ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback", "https://antigravity.google/oauth-callback"];
-const DEFAULT_CIMD_HOSTS = ["claude.ai", "claude.com", "antigravity.google"];
+const CHATGPT_STABLE_REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect";
+const DEFAULT_REDIRECT_URIS = ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback", "https://antigravity.google/oauth-callback", CHATGPT_STABLE_REDIRECT];
+const DEFAULT_CIMD_HOSTS = ["claude.ai", "claude.com", "antigravity.google", "chatgpt.com"];
+/**
+ * ChatGPT and Codex (developers.openai.com/apps-sdk/build/auth): a stable callback, or a per-connector callback
+ * https://chatgpt.com/connector/oauth/{callback_id} when the server does not advertise RFC 9207. Fixed host, fixed path shape.
+ */
+const CHATGPT_CALLBACK_RE = /^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/;
+const isChatGptRedirect = (uri: string): boolean => uri === CHATGPT_STABLE_REDIRECT || CHATGPT_CALLBACK_RE.test(uri);
 const REQUEST_TTL_MS = 10 * 60 * 1000;
 const CODE_TTL_MS = 60 * 1000;
 
@@ -51,12 +58,14 @@ export function isAllowedRedirectUri(uri: string): boolean {
   } catch {
     return false;
   }
-  return listFromEnv("AI_OAUTH_REDIRECT_URIS", DEFAULT_REDIRECT_URIS).includes(uri) || isLoopbackRedirect(uri);
+  return listFromEnv("AI_OAUTH_REDIRECT_URIS", DEFAULT_REDIRECT_URIS).includes(uri) || isLoopbackRedirect(uri) || CHATGPT_CALLBACK_RE.test(uri);
 }
 
 /** Exact match, except loopback URIs ignore the port (RFC 8252: local apps pick a free port at run time). */
 function redirectMatches(registered: string[], requested: string): boolean {
   if (registered.includes(requested)) return true;
+  // ChatGPT's metadata document does not list its callbacks; any ChatGPT callback is accepted for a client on that host.
+  if (CHATGPT_CALLBACK_RE.test(requested) && registered.some(isChatGptRedirect)) return true;
   if (!isLoopbackRedirect(requested)) return false;
   const r = new URL(requested);
   return registered.some((reg) => {
@@ -89,6 +98,8 @@ export function authorizationServerMetadata(base: string) {
     token_endpoint_auth_methods_supported: ["none"],
     scopes_supported: ["offline_access"],
     client_id_metadata_document_supported: true,
+    // RFC 9207: every authorization response carries iss = issuer. ChatGPT and Codex require it for their stable callback.
+    authorization_response_iss_parameter_supported: true,
   };
 }
 
@@ -135,9 +146,14 @@ async function fetchClientMetadataDocument(url: string): Promise<{ name: string;
     const text = await res.text();
     if (text.length > 64 * 1024) throw new OAuthError("invalid_client", "The client metadata document is too large.", 401);
     const doc = JSON.parse(text) as Record<string, unknown>;
-    if (doc.client_id !== url) throw new OAuthError("invalid_client", "The client metadata document does not match its address.", 401);
+    if (doc.client_id !== undefined && doc.client_id !== url) throw new OAuthError("invalid_client", "The client metadata document does not match its address.", 401);
     const uris = Array.isArray(doc.redirect_uris) ? (doc.redirect_uris as unknown[]).filter((x): x is string => typeof x === "string") : [];
     const allowed = uris.filter(isAllowedRedirectUri);
+    // ChatGPT's published document has no redirect_uris (its callbacks are fixed by OpenAI): use the stable one, the
+    // per-connector form is matched by pattern at /authorize.
+    if (allowed.length === 0 && u.hostname === "chatgpt.com" && u.pathname.startsWith("/oauth/")) {
+      return { name: "ChatGPT", redirectUris: [CHATGPT_STABLE_REDIRECT] };
+    }
     if (allowed.length === 0) throw new OAuthError("invalid_client", "The client metadata document has no allowed redirect address.", 401);
     return { name: cleanName(doc.client_name), redirectUris: allowed };
   } catch (err) {
@@ -229,9 +245,10 @@ export async function getAuthorizationRequestView(rt: Runtime, requestId: string
   return { clientName, redirectHost: new URL(row.redirectUri).host, loopback: isLoopbackRedirect(row.redirectUri), expiresAt: row.expiresAt.toISOString() };
 }
 
-function withParams(redirectUri: string, params: Record<string, string | undefined>): string {
+function withParams(redirectUri: string, params: Record<string, string | undefined>, issuer?: string): string {
   const u = new URL(redirectUri);
   for (const [k, v] of Object.entries(params)) if (v !== undefined) u.searchParams.set(k, v);
+  if (issuer) u.searchParams.set("iss", issuer); // RFC 9207, on success and error responses alike
   return u.toString();
 }
 
@@ -240,7 +257,7 @@ function withParams(redirectUri: string, params: Record<string, string | undefin
  * app carrying a single-use code. Only a signed-in staff user with `ai.manage` can approve, and only when the store is entitled,
  * AI access is on and the current consent is accepted.
  */
-export async function approveAuthorizationRequest(rt: Runtime, ctx: TenantContext, requestId: string): Promise<{ redirectTo: string }> {
+export async function approveAuthorizationRequest(rt: Runtime, ctx: TenantContext, requestId: string, issuer?: string): Promise<{ redirectTo: string }> {
   assertPermission(ctx, "ai.manage");
   if (ctx.actor.type !== "staff") throw new Error("Forbidden: only a signed-in store user can approve an AI app");
   const userId = ctx.actor.userId;
@@ -293,14 +310,14 @@ export async function approveAuthorizationRequest(rt: Runtime, ctx: TenantContex
     .where(and(eq(schema.oauthAuthorizationRequests.id, requestId), isNull(schema.oauthAuthorizationRequests.codeHash), isNull(schema.oauthAuthorizationRequests.usedAt)))
     .returning({ id: schema.oauthAuthorizationRequests.id });
   if (claimed.length === 0) throw new Error("Not Found: This link expired. Go back to the AI app and press Connect again.");
-  return { redirectTo: withParams(row.redirectUri, { code, state: row.state ?? undefined }) };
+  return { redirectTo: withParams(row.redirectUri, { code, state: row.state ?? undefined }, issuer) };
 }
 
-export async function denyAuthorizationRequest(rt: Runtime, ctx: TenantContext, requestId: string): Promise<{ redirectTo: string }> {
+export async function denyAuthorizationRequest(rt: Runtime, ctx: TenantContext, requestId: string, issuer?: string): Promise<{ redirectTo: string }> {
   assertPermission(ctx, "ai.manage");
   const { row } = await loadPendingRequest(rt._db.db, requestId);
   await rt._db.db.delete(schema.oauthAuthorizationRequests).where(eq(schema.oauthAuthorizationRequests.id, requestId));
-  return { redirectTo: withParams(row.redirectUri, { error: "access_denied", state: row.state ?? undefined }) };
+  return { redirectTo: withParams(row.redirectUri, { error: "access_denied", state: row.state ?? undefined }, issuer) };
 }
 
 function pkceMatches(verifier: string, challenge: string): boolean {

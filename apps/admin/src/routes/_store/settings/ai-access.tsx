@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_store/settings/ai-access")({
 });
 
 const TITLE = "AI access";
-const DESCRIPTION = "Let an AI assistant such as Claude or Google Antigravity help run your store. You choose what it can see and change.";
+const DESCRIPTION = "Let an AI assistant such as Claude, ChatGPT or Google Antigravity help run your store. You choose what it can see and change.";
 const KEY = ["admin", "ai", "settings"] as const;
 
 const RESOURCES: Array<{ id: string; label: string; hint: string }> = [
@@ -346,6 +346,7 @@ function ConnectionTab({ settings }: { settings: AiSettings }) {
           <Tabs defaultValue="claude">
             <TabsList>
               <TabsTrigger value="claude">Claude</TabsTrigger>
+              <TabsTrigger value="chatgpt">ChatGPT</TabsTrigger>
               <TabsTrigger value="antigravity">Google Antigravity</TabsTrigger>
             </TabsList>
             <TabsContent value="claude" className="mt-3 grid gap-4">
@@ -366,6 +367,26 @@ function ConnectionTab({ settings }: { settings: AiSettings }) {
                     Claude Code: <code className="rounded bg-muted px-1 py-0.5 font-mono">claude mcp add --transport http store {settings.mcpUrl}</code>
                   </p>
                   <p>If sign-in fails, note the reference starting with &ldquo;ofid_&rdquo; that Claude shows and send it to support.</p>
+                </div>
+              </details>
+            </TabsContent>
+            <TabsContent value="chatgpt" className="mt-3 grid gap-4">
+              <ol className="list-decimal space-y-1.5 pl-5 text-sm text-foreground">
+                <li>In ChatGPT open Settings, then Apps (or Connectors), turn on Developer mode under Advanced, and press Create app.</li>
+                <li>Paste the store connector address above as the MCP server URL and choose OAuth as the sign-in. Leave the client ID and secret empty.</li>
+                <li>Press Create, then Connect, sign in to your store here and approve.</li>
+              </ol>
+              <details className="group rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-foreground">
+                  Using Codex, or a Business or Enterprise workspace?
+                  <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
+                </summary>
+                <div className="mt-2 space-y-1.5">
+                  <p>
+                    Codex: <code className="rounded bg-muted px-1 py-0.5 font-mono">codex mcp add store --url {settings.mcpUrl}</code>, then <code className="rounded bg-muted px-1 py-0.5 font-mono">codex mcp login store</code>.
+                  </p>
+                  <p>On Business and Enterprise plans a workspace admin may need to allow Developer mode or the custom app first.</p>
+                  <p>ChatGPT signs in with its own published identity; no key or secret is shared. Everything it can do follows the access table above.</p>
                 </div>
               </details>
             </TabsContent>
