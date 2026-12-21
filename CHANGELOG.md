@@ -11,6 +11,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 ## 2026-12
 
 ### Added
+- **ChatGPT and Codex can connect** to a store from Settings > AI access, like Claude. Details: [`docs/changes/2026-12-21-claude-ai-chatgpt.md`](docs/changes/2026-12-21-claude-ai-chatgpt.md).
 - Orders: mark an unpaid order as paid (online or bank transfer, optional transaction ID); every order has a sales channel (Online or POS / Offline) that analytics can filter by; Analytics shows gross and net profit; a new order fills the picked customer's phone and saved address.
 - B2B: trade buyers confirm receipt of an order, see the public price beside theirs with minimum, case size and quantity prices, and sort and filter by their own prices. B2B ordering is now part of the Growth plan and above.
 - Slider arrows show on desktop again, auto scroll no longer sticks on the last page, and the image carousel can scroll continuously at a chosen speed.

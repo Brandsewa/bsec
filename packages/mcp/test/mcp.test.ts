@@ -19,6 +19,7 @@ describe("MCP adapter helpers", () => {
     expect(isOriginAllowed(null)).toBe(true);
     expect(isOriginAllowed("https://claude.ai")).toBe(true);
     expect(isOriginAllowed("https://claude.com")).toBe(true);
+    expect(isOriginAllowed("https://chatgpt.com")).toBe(true);
     expect(isOriginAllowed("https://evil.example")).toBe(false);
     expect(isOriginAllowed("https://claude.ai.evil.example")).toBe(false);
   });

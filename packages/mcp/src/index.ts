@@ -10,7 +10,7 @@ import { capabilitiesFor, findCapability, refusalFor, runCapability } from "@bs/
 import type { AgentSession, Runtime } from "@bs/domain";
 
 /** Origins allowed to call the endpoint from a browser context. Calls with no Origin (server to server, as Claude's are) always pass. */
-const ALLOWED_ORIGINS = ["https://claude.ai", "https://claude.com"];
+const ALLOWED_ORIGINS = ["https://claude.ai", "https://claude.com", "https://chatgpt.com"];
 
 export function isOriginAllowed(origin: string | null): boolean {
   if (!origin) return true;

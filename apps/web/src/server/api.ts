@@ -997,7 +997,7 @@ export const storeRouter = os.router({
           .use(requirePermission("ai.manage"))
           .handler(({ context, input }) => {
             if (!context.tenantCtx) throw new Error("Missing tenant context");
-            return approveAuthorizationRequest(context.rt, context.tenantCtx, input.requestId).catch((e) => {
+            return approveAuthorizationRequest(context.rt, context.tenantCtx, input.requestId, aiBase() ?? undefined).catch((e) => {
               throw mapAuthError(e);
             });
           }),
@@ -1006,7 +1006,7 @@ export const storeRouter = os.router({
           .use(requirePermission("ai.manage"))
           .handler(({ context, input }) => {
             if (!context.tenantCtx) throw new Error("Missing tenant context");
-            return denyAuthorizationRequest(context.rt, context.tenantCtx, input.requestId).catch((e) => {
+            return denyAuthorizationRequest(context.rt, context.tenantCtx, input.requestId, aiBase() ?? undefined).catch((e) => {
               throw mapAuthError(e);
             });
           }),

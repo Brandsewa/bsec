@@ -764,7 +764,7 @@ A merchant on the Growth plan or above connects an AI app (Claude first) to thei
 
 **Store admin.** `/settings/ai-access` (Connection and Permissions tabs; `routes/_store/settings/ai-access.tsx`; nav item "AI access"); `/oauth/authorize` (the approve screen, `routes/oauth.authorize.tsx`, built on `AuthShell`). `/login` accepts a safe `returnTo` (internal paths only, `lib/return-to.ts`).
 
-**Config.** Optional env vars `AI_ADMIN_ORIGIN` (where the authorize screen lives; default the first admin origin), `AI_OAUTH_REDIRECT_URIS` and `AI_OAUTH_CIMD_HOSTS` (allowlists; defaults are Claude's). Needs `BETTER_AUTH_URL` (the issuer). Cloudflare must not challenge Anthropic's address ranges on `/api/mcp`, `/api/oauth/*` and `/.well-known/*` (owner action, see `infra/coolify/RUNBOOK.md`).
+**Config.** Optional env vars `AI_ADMIN_ORIGIN` (where the authorize screen lives; default the first admin origin), `AI_OAUTH_REDIRECT_URIS` and `AI_OAUTH_CIMD_HOSTS` (allowlists; defaults cover Claude, Antigravity and ChatGPT/Codex, see `docs/MCP-CHATGPT.md`). Needs `BETTER_AUTH_URL` (the issuer). Cloudflare must not challenge Anthropic's address ranges on `/api/mcp`, `/api/oauth/*` and `/.well-known/*` (owner action, see `infra/coolify/RUNBOOK.md`).
 
 **Tests.** `packages/domain/test/ai-matrix.test.ts` and `ai-access.int.test.ts` (OAuth, lifecycle, limits, RLS, grants), `packages/agent-capabilities/test/*` (registry, policy, real-database capability runs), `packages/mcp/test/mcp.test.ts`, plus the `admin.ai.*` mapping in `isolation.int.test.ts`. `packages/domain/test-support` lets packages that may not import `@bs/db` start a test database.
 

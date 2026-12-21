@@ -14,6 +14,7 @@ import {
   AgentAccessError,
   AgentRateLimitError,
   approveAuthorizationRequest,
+  denyAuthorizationRequest,
   authenticateAgent,
   createAuthorizationRequest,
   createRuntime,
@@ -218,6 +219,38 @@ describe("OAuth connect flow", () => {
       expect(session.connection.clientName).toBe("Google Antigravity");
       // Another redirect address under the same client is refused.
       await expect(createAuthorizationRequest(db, BASE, { responseType: "code", clientId, redirectUri: "https://antigravity.google/elsewhere", codeChallenge: challenge, codeChallengeMethod: "S256", state: undefined, scope: undefined, resource })).rejects.toThrow(/redirect_uri/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("connects ChatGPT and Codex: CIMD with no redirect_uris, stable and per-connector callbacks, iss on every response", async () => {
+    const db = rtWeb._db.db;
+    const clientId = "https://chatgpt.com/oauth/client.json";
+    // OpenAI's documented document lists only token auth methods; stubbed so the test needs no network.
+    const doc = { token_endpoint_auth_methods_supported: ["none", "private_key_jwt"], token_endpoint_auth_method: "private_key_jwt" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url === clientId ? new Response(JSON.stringify(doc), { status: 200 }) : new Response("no", { status: 404 }))));
+    try {
+      const resource = mcpResourceUrl(BASE);
+      for (const callback of ["https://chatgpt.com/connector_platform_oauth_redirect", "https://chatgpt.com/connector/oauth/abc_DEF-123"]) {
+        const { verifier, challenge } = pkce();
+        const { requestId } = await createAuthorizationRequest(db, BASE, { responseType: "code", clientId, redirectUri: callback, codeChallenge: challenge, codeChallengeMethod: "S256", state: "s1", scope: undefined, resource });
+        const { redirectTo } = await approveAuthorizationRequest(rtWeb, ctxA, requestId, BASE);
+        const url = new URL(redirectTo);
+        expect(`${url.origin}${url.pathname}`).toBe(callback);
+        expect(url.searchParams.get("iss")).toBe(BASE);
+        const tokens = await exchangeAuthorizationCode(db, BASE, { code: url.searchParams.get("code")!, clientId, redirectUri: callback, codeVerifier: verifier, resource });
+        expect((await authenticateAgent(rtWeb, tokens.access_token, "r-gpt")).connection.clientName).toBe("ChatGPT");
+      }
+      const { challenge } = pkce();
+      for (const bad of ["https://chatgpt.com/elsewhere", "https://chatgpt.com/connector/oauth/a/b", "https://chatgpt.com.evil.example/connector/oauth/x"]) {
+        await expect(createAuthorizationRequest(db, BASE, { responseType: "code", clientId, redirectUri: bad, codeChallenge: challenge, codeChallengeMethod: "S256", state: undefined, scope: undefined, resource })).rejects.toThrow(/redirect_uri/);
+      }
+      // A denial carries iss too.
+      const { requestId } = await createAuthorizationRequest(db, BASE, { responseType: "code", clientId, redirectUri: "https://chatgpt.com/connector_platform_oauth_redirect", codeChallenge: challenge, codeChallengeMethod: "S256", state: "s2", scope: undefined, resource });
+      const denied = new URL((await denyAuthorizationRequest(rtWeb, ctxA, requestId, BASE)).redirectTo);
+      expect(denied.searchParams.get("error")).toBe("access_denied");
+      expect(denied.searchParams.get("iss")).toBe(BASE);
     } finally {
       vi.unstubAllGlobals();
     }
