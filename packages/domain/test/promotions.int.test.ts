@@ -13,6 +13,8 @@ import {
   provisionTenant,
   quotePromotionTerm,
   updatePromotion,
+  setPromotionArchived,
+  deletePromotion,
   createRuntime,
   type Runtime,
 } from "../src/index.ts";
@@ -148,5 +150,80 @@ describe("promotions", () => {
     expect(await endDuePromotions(rt, new Date("2021-02-01T00:00:00Z"))).toEqual({ ended: 0, suspended: 0 });
     const actions = (await rt._db.db.select().from(schema.platformAuditLogs).where(eq(schema.platformAuditLogs.tenantId, free.tenantId))).map((r) => r.action);
     expect(actions).toContain("promotion.ended");
+  });
+  it("edits an unused promotion freely, and locks the terms once a store has used it", async () => {
+    const promo = await createPromotion(rt, owner, { code: "EDIT-ME", name: "Edit me", kind: "percent_off", percentOff: 10, durationMonths: 3 });
+    const edited = await updatePromotion(rt, owner, { id: promo.id, code: "edited-code", name: "Edited", kind: "free_months", durationMonths: 6, appliesToPlanCodes: ["growth"], maxRedemptions: 5 });
+    expect(edited).toMatchObject({ code: "EDITED-CODE", name: "Edited", kind: "free_months", percentOff: null, durationMonths: 6, appliesToPlanCodes: ["growth"], maxRedemptions: 5 });
+    expect(await errorOf(updatePromotion(rt, owner, { id: promo.id, code: "LAUNCH2026" }))).toMatch(/already exists/);
+    expect(await errorOf(updatePromotion(rt, owner, { id: promo.id, kind: "percent_off", percentOff: 0 }))).toMatch(/1 to 100/);
+    expect(await errorOf(updatePromotion(rt, owner, { id: promo.id, validFrom: "2027-02-01T00:00:00Z", validUntil: "2027-01-01T00:00:00Z" }))).toMatch(/end date must be after/);
+
+    await grantPromotion(rt, owner, { tenantId: (await makeStore("growth")).tenantId, promotionId: promo.id, termMonths: 12 });
+    expect(await errorOf(updatePromotion(rt, owner, { id: promo.id, name: "Too late" }))).toMatch(/already used this promotion/);
+    expect(await errorOf(updatePromotion(rt, owner, { id: promo.id, durationMonths: 2 }))).toMatch(/already used this promotion/);
+    // switching it off is still allowed
+    await expect(updatePromotion(rt, owner, { id: promo.id, isActive: false })).resolves.toMatchObject({ isActive: false, name: "Edited" });
+  });
+
+  it("archives before deleting; archived promotions cannot be used or edited; delete keeps the grants and their code", async () => {
+    const promo = await createPromotion(rt, owner, { code: "ARCH-ME", name: "Archive me", kind: "free_months", durationMonths: 2 });
+    expect(await errorOf(deletePromotion(rt, owner, { id: promo.id }))).toMatch(/archive the promotion before deleting/i);
+    expect(await errorOf(setPromotionArchived(rt, admin, { id: promo.id, archived: true }))).toMatch(/platform_owner|Forbidden/i);
+
+    const store = await makeStore();
+    const grant = await grantPromotion(rt, owner, { tenantId: store.tenantId, promotionId: promo.id, termMonths: 12 });
+    const archived = await setPromotionArchived(rt, owner, { id: promo.id, archived: true });
+    expect(archived).toMatchObject({ isActive: false });
+    expect(archived.archivedAt).not.toBeNull();
+    expect(await errorOf(updatePromotion(rt, owner, { id: promo.id, isActive: true }))).toMatch(/archived/);
+    expect(await errorOf(grantPromotion(rt, owner, { tenantId: (await makeStore()).tenantId, promotionId: promo.id, termMonths: 12 }))).toMatch(/archived/);
+    const s = slug();
+    expect(await errorOf(provisionTenant(rt, { storeName: s, slug: s, owner: { email: `o-${s}@test.com`, name: "O" }, planCode: "starter", source: "platform_admin", promoCode: "ARCH-ME" }))).toMatch(/not valid/);
+
+    // a store is still on it: delete is refused until the grant ends
+    expect(await errorOf(deletePromotion(rt, owner, { id: promo.id }))).toMatch(/still on this promotion/);
+    await cancelTenantPromotion(rt, owner, { id: grant.id });
+    await expect(deletePromotion(rt, owner, { id: promo.id })).resolves.toEqual({ ok: true });
+    expect((await listPromotions(rt, owner)).some((p) => p.id === promo.id)).toBe(false);
+    expect((await listTenantPromotions(rt, owner, store.tenantId))[0]).toMatchObject({ promotionId: null, promotionCode: "ARCH-ME", kind: "free_months", durationMonths: 2, status: "cancelled" });
+
+    const unused = await createPromotion(rt, owner, { code: "RESTORE-ME", name: "Restore me", kind: "free_months", durationMonths: 1 });
+    await setPromotionArchived(rt, owner, { id: unused.id, archived: true });
+    expect(await setPromotionArchived(rt, owner, { id: unused.id, archived: false })).toMatchObject({ archivedAt: null, isActive: false }); // back, but still off
+    const actions = (await rt._db.db.select().from(schema.platformAuditLogs).where(eq(schema.platformAuditLogs.targetId, promo.id))).map((r) => r.action);
+    expect(actions).toEqual(expect.arrayContaining(["promotion.archived", "promotion.deleted"]));
+  });
+
+  it("lifetime free: the store's subscription becomes comped with no end, and cancelling puts it back in the lapsed state", async () => {
+    const life = await createPromotion(rt, owner, { code: "FREE-FOR-LIFE", name: "Lifetime", kind: "lifetime_free", durationMonths: 3, percentOff: 40 });
+    expect(life).toMatchObject({ kind: "lifetime_free", percentOff: null, durationMonths: 12 }); // length and percent are ignored
+
+    const store = await makeStore("growth", "free-for-life");
+    const [sub] = await rt._db.db.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, store.tenantId));
+    expect(sub).toMatchObject({ status: "active", provider: "comped", currentPeriodEnd: null, paymentRequired: false });
+    const [grant] = await listTenantPromotions(rt, admin, store.tenantId);
+    expect(grant).toMatchObject({ kind: "lifetime_free", source: "code", status: "active", promotionCode: "FREE-FOR-LIFE" });
+    expect(new Date(grant!.endsAt).getUTCFullYear()).toBe(9999);
+
+    await cancelTenantPromotion(rt, owner, { id: grant!.id });
+    const [after] = await rt._db.db.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, store.tenantId));
+    expect(after).toMatchObject({ status: "past_due", paymentRequired: true });
+    expect(after!.pastDueSince).not.toBeNull();
+
+    // granted from the store's Billing tab, with custom terms; the quote shows the whole term free
+    const q = await quotePromotionTerm(rt, admin, { planCode: "growth", termMonths: 12, custom: { kind: "lifetime_free", durationMonths: 12 } });
+    expect(q).toMatchObject({ totalPaise: 0 });
+    const other = await makeStore();
+    await rt._db.db.update(schema.subscriptions).set({ status: "past_due", paymentRequired: true, pastDueSince: new Date() }).where(eq(schema.subscriptions.tenantId, other.tenantId));
+    await grantPromotion(rt, owner, { tenantId: other.tenantId, termMonths: 12, custom: { kind: "lifetime_free", durationMonths: 12 } });
+    expect((await rt._db.db.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, other.tenantId)))[0]).toMatchObject({ status: "active", provider: "comped", paymentRequired: false, pastDueSince: null });
+  });
+
+  it("lifetime free is refused for a store that pays through a gateway subscription", async () => {
+    const paying = await makeStore();
+    await rt._db.db.update(schema.subscriptions).set({ providerSubscriptionId: "sub_paid_life", status: "active" }).where(eq(schema.subscriptions.tenantId, paying.tenantId));
+    expect(await errorOf(grantPromotion(rt, owner, { tenantId: paying.tenantId, termMonths: 12, custom: { kind: "lifetime_free", durationMonths: 12 } }))).toMatch(/Cancel that subscription first/);
+    expect(await listTenantPromotions(rt, admin, paying.tenantId)).toHaveLength(0); // nothing was half-granted
   });
 });

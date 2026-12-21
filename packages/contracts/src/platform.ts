@@ -864,7 +864,8 @@ export const platformFeaturesContract = {
 };
 
 // --- Promotions and free periods (ADR-035) ---
-export const PromotionKind = z.enum(["percent_off", "free_months"]);
+/** `lifetime_free`: the store never pays, on any plan, until staff end the grant. */
+export const PromotionKind = z.enum(["percent_off", "free_months", "lifetime_free"]);
 
 export const PromotionView = z.object({
   id: z.string().uuid(),
@@ -880,6 +881,7 @@ export const PromotionView = z.object({
   validFrom: z.string().nullable(),
   validUntil: z.string().nullable(),
   isActive: z.boolean(),
+  archivedAt: z.string().nullable(),
   createdAt: z.string(),
 });
 export type PromotionView = z.infer<typeof PromotionView>;
@@ -939,11 +941,16 @@ export const platformPromotionsContract = {
       }),
     )
     .output(PromotionView),
+  /** Platform owner only. Terms (code, kind, percent, length, and the rest) change only while no store has used the promotion; once used, only `isActive` may change. */
   update: oc
     .route({ method: "PATCH", path: "/platform/promotions/{id}" })
     .input(
       z.object({
         id: z.string().uuid(),
+        code: z.string().min(3).max(32).optional(),
+        kind: PromotionKind.optional(),
+        percentOff: z.number().int().min(1).max(100).nullable().optional(),
+        durationMonths: z.number().int().min(1).max(12).optional(),
         name: z.string().min(1).max(80).optional(),
         description: z.string().max(300).nullable().optional(),
         appliesToPlanCodes: z.array(z.string().max(30)).max(10).optional(),
@@ -954,6 +961,16 @@ export const platformPromotionsContract = {
       }),
     )
     .output(PromotionView),
+  /** Platform owner only: moves a promotion to the Archive tab (switched off) or restores it. */
+  setArchived: oc
+    .route({ method: "POST", path: "/platform/promotions/{id}/archive" })
+    .input(z.object({ id: z.string().uuid(), archived: z.boolean() }))
+    .output(PromotionView),
+  /** Platform owner only: deletes an archived promotion; refused while a store is still on it. */
+  delete: oc
+    .route({ method: "DELETE", path: "/platform/promotions/{id}" })
+    .input(z.object({ id: z.string().uuid() }))
+    .output(z.object({ ok: z.boolean() })),
   listForTenant: oc
     .route({ method: "GET", path: "/platform/tenants/{tenantId}/promotions" })
     .input(z.object({ tenantId: z.string().uuid() }))

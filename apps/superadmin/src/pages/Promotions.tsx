@@ -1,19 +1,28 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Archive, ArchiveRestore, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  Checkbox,
+  ConfirmDialog,
+  DatePicker,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   EmptyState,
   Input,
+  Label,
   PageContainer,
   PageHeader,
   PageSkeleton,
+  ScrollTabs,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
   SimpleSelect,
   Switch,
   Table,
@@ -22,6 +31,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Textarea,
   toast,
 } from "@bs/ui";
 import type { PromotionView } from "@bs/contracts";
@@ -37,57 +47,140 @@ const PLAN_CODES = [
   { code: "pro", label: "Pro" },
 ];
 
+type Kind = PromotionView["kind"];
+const KIND_OPTIONS: Array<{ value: Kind; label: string }> = [
+  { value: "percent_off", label: "Percent off" },
+  { value: "free_months", label: "Free months" },
+  { value: "lifetime_free", label: "Lifetime free" },
+];
+
 export function describePromotion(p: Pick<PromotionView, "kind" | "percentOff" | "durationMonths">): string {
-  return p.kind === "free_months" ? `Free for ${p.durationMonths} month${p.durationMonths === 1 ? "" : "s"}` : `${p.percentOff}% off for ${p.durationMonths} month${p.durationMonths === 1 ? "" : "s"}`;
+  if (p.kind === "lifetime_free") return "Free for life";
+  const months = `${p.durationMonths} month${p.durationMonths === 1 ? "" : "s"}`;
+  return p.kind === "free_months" ? `Free for ${months}` : `${p.percentOff}% off for ${months}`;
 }
+
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-IN");
+
+/** A promotion can be edited only while no store has used it; a used one keeps the terms stores were promised. */
+const isUsed = (p: PromotionView) => p.redeemedCount > 0;
+
+type Drawer = { kind: "create" } | { kind: "open"; promo: PromotionView } | null;
 
 export function Promotions() {
   const isOwner = useHasRole("platform_owner");
-  const [creating, setCreating] = useState(false);
+  const [drawer, setDrawer] = useState<Drawer>(null);
+  const [tab, setTab] = useState<"live" | "archived">("live");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<PromotionView | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const { data, isLoading, refetch } = useQuery({ queryKey: ["platform", "promotions"], queryFn: () => client.promotions.list() });
   const [search, setSearch] = useSearchText();
-  useCreateIntent(isOwner, () => setCreating(true));
+  useCreateIntent(isOwner, () => setDrawer({ kind: "create" }));
   const q = search.trim().toLowerCase();
+  const all = data ?? [];
+  const archivedCount = all.filter((p) => p.archivedAt).length;
   // The list is complete (not capped), so filtering here finds everything.
-  const shown = (data ?? []).filter((p) => !q || `${p.code} ${p.name}`.toLowerCase().includes(q));
+  const shown = all.filter((p) => (tab === "archived" ? Boolean(p.archivedAt) : !p.archivedAt)).filter((p) => !q || `${p.code} ${p.name}`.toLowerCase().includes(q));
 
-  async function setActive(p: PromotionView, isActive: boolean) {
+  async function run(p: PromotionView, action: () => Promise<unknown>, done: string, fail: string) {
     setBusyId(p.id);
     try {
-      await client.promotions.update({ id: p.id, isActive });
-      toast.success(`${p.code} ${isActive ? "turned on" : "turned off"}`);
+      await action();
+      toast.success(done);
       void refetch();
     } catch (err) {
-      toast.error(messageOf(err, "Could not update the promotion"));
+      toast.error(messageOf(err, fail));
     } finally {
       setBusyId(null);
     }
   }
 
+  const setActive = (p: PromotionView, isActive: boolean) =>
+    run(p, () => client.promotions.update({ id: p.id, isActive }), `${p.code} ${isActive ? "turned on" : "turned off"}`, "Could not update the promotion");
+  const setArchived = (p: PromotionView, archived: boolean) =>
+    run(p, () => client.promotions.setArchived({ id: p.id, archived }), archived ? `${p.code} archived` : `${p.code} restored. Turn it on when you are ready.`, archived ? "Could not archive the promotion" : "Could not restore the promotion");
+
+  async function confirmDelete() {
+    if (!toDelete) return;
+    setDeleting(true);
+    try {
+      await client.promotions.delete({ id: toDelete.id });
+      toast.success(`${toDelete.code} deleted`);
+      setToDelete(null);
+      void refetch();
+    } catch (err) {
+      toast.error(messageOf(err, "Could not delete the promotion"));
+      setToDelete(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   if (isLoading) return <PageSkeleton />;
+
+  const rowMenu = (p: PromotionView) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`Actions for ${p.code}`} disabled={busyId === p.id} onClick={(e) => e.stopPropagation()} />}>
+        <MoreHorizontal />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuItem onClick={() => setDrawer({ kind: "open", promo: p })}>
+          <Pencil /> {isOwner && !isUsed(p) && !p.archivedAt ? "Edit" : "View details"}
+        </DropdownMenuItem>
+        {isOwner ? <DropdownMenuSeparator /> : null}
+        {isOwner && !p.archivedAt ? (
+          <DropdownMenuItem onClick={() => void setArchived(p, true)}>
+            <Archive /> Archive
+          </DropdownMenuItem>
+        ) : null}
+        {isOwner && p.archivedAt ? (
+          <DropdownMenuItem onClick={() => void setArchived(p, false)}>
+            <ArchiveRestore /> Restore
+          </DropdownMenuItem>
+        ) : null}
+        {isOwner && p.archivedAt ? (
+          <DropdownMenuItem variant="destructive" onClick={() => setToDelete(p)}>
+            <Trash2 /> Delete
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
   return (
     <PageContainer size="full">
       <PageHeader
         title="Promotions"
-        description="Discounts and free periods for new and existing stores. A promotion lasts at most 12 months. Only the platform owner can create or grant them."
+        description="Discounts and free periods for new and existing stores. A promotion lasts at most 12 months, or is free for life. Only the platform owner can create or grant them."
         aside={
           isOwner ? (
-            <Button size="sm" onClick={() => setCreating(true)}>
+            <Button size="sm" onClick={() => setDrawer({ kind: "create" })}>
               <Plus className="mr-1.5 h-3.5 w-3.5" /> New promotion
             </Button>
           ) : undefined
         }
       />
 
-      <div className="mb-4">
+      <ScrollTabs
+        value={tab}
+        onChange={(v) => setTab(v as "live" | "archived")}
+        tabs={[
+          { id: "live", label: "Promotions", count: all.length - archivedCount },
+          { id: "archived", label: "Archived", count: archivedCount },
+        ]}
+      />
+
+      <div className="my-4">
         <SearchBox value={search} onChange={setSearch} label="Search promotions" placeholder="Code or name" />
       </div>
 
       {shown.length === 0 ? (
-        <EmptyState title={q ? "No promotions match your search" : "No promotions yet"} description="Create a promo code for signups, or grant a free period to a store from its Billing tab." />
+        <EmptyState
+          title={q ? "No promotions match your search" : tab === "archived" ? "Nothing archived" : "No promotions yet"}
+          description={tab === "archived" ? "Archived promotions wait here until you restore or delete them." : "Create a promo code for signups, or grant a free period to a store from its Billing tab."}
+        />
       ) : (
         <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
           <Table>
@@ -98,32 +191,37 @@ export function Promotions() {
                 <TableHead>Plans</TableHead>
                 <TableHead>Used</TableHead>
                 <TableHead>Valid</TableHead>
-                <TableHead className="px-4 text-right">On</TableHead>
+                <TableHead className="text-right">{tab === "archived" ? "Archived" : "On"}</TableHead>
+                <TableHead className="w-12 px-4"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {shown.map((p) => (
-                <TableRow key={p.id} className="hover:bg-muted/30">
+                <TableRow key={p.id} className="cursor-pointer hover:bg-muted/30" onClick={() => setDrawer({ kind: "open", promo: p })}>
                   <TableCell className="px-4">
                     <div className="font-mono text-xs font-semibold text-foreground">{p.code}</div>
                     <div className="text-[11px] text-muted-foreground">{p.name}</div>
                   </TableCell>
-                  <TableCell className="text-xs text-foreground">{describePromotion(p)}</TableCell>
+                  <TableCell className="text-xs text-foreground">
+                    {describePromotion(p)}
+                  </TableCell>
                   <TableCell className="text-xs text-muted-foreground">{p.appliesToPlanCodes.length === 0 ? "All plans" : p.appliesToPlanCodes.join(", ")}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">
                     {p.redeemedCount}
                     {p.maxRedemptions ? ` / ${p.maxRedemptions}` : ""}
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {p.validFrom ? new Date(p.validFrom).toLocaleDateString("en-IN") : "Now"} to {p.validUntil ? new Date(p.validUntil).toLocaleDateString("en-IN") : "No end"}
+                    {p.validFrom ? shortDate(p.validFrom) : "Now"} to {p.validUntil ? shortDate(p.validUntil) : "No end"}
                   </TableCell>
-                  <TableCell className="px-4 text-right">
-                    <Switch
-                      checked={p.isActive}
-                      disabled={!isOwner || busyId === p.id}
-                      onCheckedChange={(c) => void setActive(p, Boolean(c))}
-                      aria-label={`${p.code} active`}
-                    />
+                  <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                    {p.archivedAt ? (
+                      <span className="text-xs text-muted-foreground">{shortDate(p.archivedAt)}</span>
+                    ) : (
+                      <Switch checked={p.isActive} disabled={!isOwner || busyId === p.id} onCheckedChange={(c) => void setActive(p, Boolean(c))} aria-label={`${p.code} active`} />
+                    )}
+                  </TableCell>
+                  <TableCell className="px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                    {rowMenu(p)}
                   </TableCell>
                 </TableRow>
               ))}
@@ -132,135 +230,209 @@ export function Promotions() {
         </div>
       )}
 
-      <CreateDialog
-        open={creating}
-        onClose={() => setCreating(false)}
-        onCreated={() => {
-          setCreating(false);
-          void refetch();
-        }}
+      {drawer ? (
+        <PromotionDrawer
+          key={drawer.kind === "open" ? drawer.promo.id : "new"}
+          promo={drawer.kind === "open" ? drawer.promo : null}
+          isOwner={isOwner}
+          onClose={() => setDrawer(null)}
+          onSaved={() => {
+            setDrawer(null);
+            void refetch();
+          }}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        onOpenChange={(o) => !o && setToDelete(null)}
+        title={`Delete ${toDelete?.code ?? "promotion"}?`}
+        description={
+          toDelete && isUsed(toDelete)
+            ? `This cannot be undone. ${toDelete.redeemedCount} store${toDelete.redeemedCount === 1 ? "" : "s"} used it; their promotions keep their terms and the code, but the promo code itself stops existing.`
+            : "This cannot be undone. Nobody has used this promotion."
+        }
+        confirmLabel="Delete"
+        cancelLabel="Keep"
+        destructive
+        pending={deleting}
+        onConfirm={() => void confirmDelete()}
       />
     </PageContainer>
   );
 }
 
-function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
-  const [code, setCode] = useState("");
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<"percent_off" | "free_months">("percent_off");
-  const [percent, setPercent] = useState("20");
-  const [months, setMonths] = useState("12");
-  const [plans, setPlans] = useState<string[]>([]);
-  const [max, setMax] = useState("");
-  const [validUntil, setValidUntil] = useState("");
+const toDay = (iso: string | null): Date | undefined => (iso ? new Date(iso) : undefined);
+
+function PromotionDrawer({ promo, isOwner, onClose, onSaved }: { promo: PromotionView | null; isOwner: boolean; onClose: () => void; onSaved: () => void }) {
+  const creating = promo === null;
+  const used = promo ? isUsed(promo) : false;
+  const archived = Boolean(promo?.archivedAt);
+  // Read-only once a store has used it, once archived, and for anyone but the platform owner.
+  const locked = !isOwner || used || archived;
+
+  const [code, setCode] = useState(promo?.code ?? "");
+  const [name, setName] = useState(promo?.name ?? "");
+  const [description, setDescription] = useState(promo?.description ?? "");
+  const [kind, setKind] = useState<Kind>(promo?.kind ?? "percent_off");
+  const [percent, setPercent] = useState(String(promo?.percentOff ?? 20));
+  const [months, setMonths] = useState(String(promo?.durationMonths ?? 12));
+  const [plans, setPlans] = useState<string[]>(promo?.appliesToPlanCodes ?? []);
+  const [max, setMax] = useState(promo?.maxRedemptions ? String(promo.maxRedemptions) : "");
+  const [validFrom, setValidFrom] = useState<Date | undefined>(toDay(promo?.validFrom ?? null));
+  const [validUntil, setValidUntil] = useState<Date | undefined>(toDay(promo?.validUntil ?? null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
     const m = Number(months);
-    if (!Number.isInteger(m) || m < 1 || m > 12) return setError("A promotion lasts 1 to 12 months.");
+    if (kind !== "lifetime_free" && (!Number.isInteger(m) || m < 1 || m > 12)) return setError("A promotion lasts 1 to 12 months.");
     if (kind === "percent_off" && !(Number.isInteger(Number(percent)) && Number(percent) >= 1 && Number(percent) <= 100)) return setError("Enter a whole percentage from 1 to 100.");
+    if (max.trim() && !(Number.isInteger(Number(max)) && Number(max) >= 1)) return setError("The redemption limit is a whole number of 1 or more.");
+    if (validFrom && validUntil && validUntil < validFrom) return setError("The end date must be after the start date.");
     setError(null);
     setBusy(true);
+    const body = {
+      code,
+      name,
+      description: description.trim() || null,
+      kind,
+      percentOff: kind === "percent_off" ? Number(percent) : null,
+      durationMonths: kind === "lifetime_free" ? 12 : m,
+      appliesToPlanCodes: plans,
+      maxRedemptions: max.trim() ? Number(max) : null,
+      validFrom: validFrom ? new Date(validFrom.getFullYear(), validFrom.getMonth(), validFrom.getDate(), 0, 0, 0).toISOString() : null,
+      validUntil: validUntil ? new Date(validUntil.getFullYear(), validUntil.getMonth(), validUntil.getDate(), 23, 59, 59).toISOString() : null,
+    };
     try {
-      await client.promotions.create({
-        code,
-        name,
-        kind,
-        ...(kind === "percent_off" ? { percentOff: Number(percent) } : {}),
-        durationMonths: m,
-        appliesToPlanCodes: plans,
-        maxRedemptions: max.trim() ? Number(max) : null,
-        validUntil: validUntil ? new Date(`${validUntil}T23:59:59`).toISOString() : null,
-      });
-      toast.success(`Promotion ${code.toUpperCase()} created`);
-      setCode("");
-      setName("");
-      onCreated();
+      if (promo) {
+        await client.promotions.update({ id: promo.id, ...body });
+        toast.success(`Promotion ${body.code.toUpperCase()} saved`);
+      } else {
+        await client.promotions.create(body);
+        toast.success(`Promotion ${body.code.toUpperCase()} created`);
+      }
+      onSaved();
     } catch (err) {
-      setError(messageOf(err, "Could not create the promotion"));
+      setError(messageOf(err, creating ? "Could not create the promotion" : "Could not save the promotion"));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>New promotion</DialogTitle>
-          <DialogDescription>Stores can enter the code at signup, or you can grant it from a store's Billing tab. The terms cannot be changed afterwards.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-3 py-2 text-xs">
-          <div className="grid grid-cols-2 gap-3">
+    <Sheet open onOpenChange={(o) => (o ? undefined : onClose())}>
+      <SheetContent className="flex w-full flex-col gap-0 p-0 data-[side=right]:sm:w-[40vw] data-[side=right]:sm:min-w-[480px] data-[side=right]:sm:max-w-[760px]">
+        <SheetHeader className="border-b border-border/60 p-5 sm:p-8 sm:pb-5">
+          <SheetTitle className="text-base font-semibold">{creating ? "New promotion" : locked ? promo.code : `Edit ${promo.code}`}</SheetTitle>
+          <SheetDescription>
+            {creating
+              ? "Stores can enter the code at signup, or you can grant it from a store's Billing tab. Terms can be edited until a store uses it."
+              : promo.name}
+          </SheetDescription>
+        </SheetHeader>
+
+        <div className="grid flex-1 content-start gap-6 overflow-y-auto p-5 text-xs sm:p-8">
+          {promo && used ? (
+            <p className="rounded-md bg-muted/50 p-3 text-muted-foreground">
+              {promo.redeemedCount} store{promo.redeemedCount === 1 ? " has" : "s have"} used this promotion, so its terms are locked: stores were promised them. You can switch it off from the list. To change the terms, archive and delete it, then create a new promotion.
+            </p>
+          ) : null}
+          {promo && archived && !used ? <p className="rounded-md bg-muted/50 p-3 text-muted-foreground">This promotion is archived. Restore it from the list to edit it.</p> : null}
+          {!isOwner && !creating ? <p className="rounded-md bg-muted/50 p-3 text-muted-foreground">Only the platform owner can change promotions.</p> : null}
+
+          <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-1.5">
-              <label htmlFor="promo-code" className="font-semibold">Code</label>
-              <Input id="promo-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="LAUNCH2026" maxLength={32} />
+              <Label htmlFor="promo-code" className="text-xs font-semibold">Code</Label>
+              <Input id="promo-code" value={code} disabled={locked} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="LAUNCH2026" maxLength={32} className="font-mono" />
             </div>
             <div className="grid gap-1.5">
-              <label htmlFor="promo-name" className="font-semibold">Name</label>
-              <Input id="promo-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Launch offer" maxLength={80} />
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="grid gap-1.5">
-              <span className="font-semibold">Type</span>
-              <SimpleSelect ariaLabel="Promotion type" value={kind} onChange={(v) => setKind(v as typeof kind)} options={[{ value: "percent_off", label: "Percent off" }, { value: "free_months", label: "Free months" }]} />
-            </div>
-            {kind === "percent_off" ? (
-              <div className="grid gap-1.5">
-                <label htmlFor="promo-pct" className="font-semibold">Percent off</label>
-                <Input id="promo-pct" type="number" min={1} max={100} value={percent} onChange={(e) => setPercent(e.target.value)} />
-              </div>
-            ) : (
-              <div />
-            )}
-            <div className="grid gap-1.5">
-              <label htmlFor="promo-months" className="font-semibold">Lasts (months, max 12)</label>
-              <Input id="promo-months" type="number" min={1} max={12} value={months} onChange={(e) => setMonths(e.target.value)} />
+              <Label htmlFor="promo-name" className="text-xs font-semibold">Name</Label>
+              <Input id="promo-name" value={name} disabled={locked} onChange={(e) => setName(e.target.value)} placeholder="Launch offer" maxLength={80} />
             </div>
           </div>
           <div className="grid gap-1.5">
+            <Label htmlFor="promo-desc" className="text-xs font-semibold">Description (optional)</Label>
+            <Textarea id="promo-desc" rows={2} value={description} disabled={locked} onChange={(e) => setDescription(e.target.value)} maxLength={300} placeholder="Only you see this" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-1.5">
+              <span className="font-semibold">Type</span>
+              <SimpleSelect ariaLabel="Promotion type" value={kind} disabled={locked} onChange={(v) => {
+                  setKind(v as Kind);
+                  setError(null);
+                }} options={KIND_OPTIONS} />
+            </div>
+            {kind === "percent_off" ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="promo-pct" className="text-xs font-semibold">Percent off</Label>
+                <Input id="promo-pct" type="number" min={1} max={100} value={percent} disabled={locked} onChange={(e) => setPercent(e.target.value)} />
+              </div>
+            ) : null}
+            {kind !== "lifetime_free" ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="promo-months" className="text-xs font-semibold">Lasts (months, max 12)</Label>
+                <Input id="promo-months" type="number" min={1} max={12} value={months} disabled={locked} onChange={(e) => setMonths(e.target.value)} />
+              </div>
+            ) : null}
+          </div>
+          {kind === "lifetime_free" ? (
+            <p className="rounded-md bg-muted/50 p-3 text-muted-foreground">
+              A store that redeems or is granted this never pays, on any plan it picks, until you cancel the grant. Cancelling gives the store the usual grace period to choose a plan, then it is paused until it pays. A store already paying through a payment subscription must cancel that first.
+            </p>
+          ) : null}
+
+          <div className="grid gap-2">
             <span className="font-semibold">Plans it applies to</span>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
               {PLAN_CODES.map((p) => (
-                <label key={p.code} className="flex items-center gap-1.5">
-                  <input
-                    type="checkbox"
+                <label key={p.code} className="flex items-center gap-2">
+                  <Checkbox
                     checked={plans.includes(p.code)}
-                    onChange={(e) => setPlans((prev) => (e.target.checked ? [...prev, p.code] : prev.filter((c) => c !== p.code)))}
+                    disabled={locked}
+                    onCheckedChange={(c) => setPlans((prev) => (c ? [...new Set([...prev, p.code])] : prev.filter((x) => x !== p.code)))}
                   />
                   {p.label}
                 </label>
               ))}
-              <span className="text-muted-foreground">None ticked means every plan.</span>
+            </div>
+            <p className="text-muted-foreground">None ticked means every plan.</p>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="promo-max" className="text-xs font-semibold">Redemption limit (optional)</Label>
+            <Input id="promo-max" type="number" min={1} value={max} disabled={locked} onChange={(e) => setMax(e.target.value)} placeholder="No limit" className="sm:max-w-[calc(50%-0.5rem)]" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-1.5">
+              <Label htmlFor="promo-from" className="text-xs font-semibold">Valid from (optional)</Label>
+              <DatePicker id="promo-from" value={validFrom} disabled={locked} onChange={setValidFrom} placeholder="Now" className="w-full" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="promo-until" className="text-xs font-semibold">Valid until (optional)</Label>
+              <DatePicker id="promo-until" value={validUntil} disabled={locked} onChange={setValidUntil} placeholder="No end" className="w-full" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
-              <label htmlFor="promo-max" className="font-semibold">Redemption limit (optional)</label>
-              <Input id="promo-max" type="number" min={1} value={max} onChange={(e) => setMax(e.target.value)} placeholder="No limit" />
-            </div>
-            <div className="grid gap-1.5">
-              <label htmlFor="promo-until" className="font-semibold">Valid until (optional)</label>
-              <Input id="promo-until" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
-            </div>
-          </div>
+
           {error ? (
             <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-2.5 font-medium text-destructive">
               {error}
             </p>
           ) : null}
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
+
+        <div className="flex items-center justify-end gap-2 border-t border-border/60 p-4 sm:px-8">
+          <Button variant="outline" size="sm" onClick={onClose} disabled={busy}>
+            {locked ? "Close" : "Cancel"}
           </Button>
-          <Button onClick={() => void submit()} disabled={busy || !code.trim() || !name.trim()}>
-            {busy ? "Creating..." : "Create promotion"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          {!locked ? (
+            <Button size="sm" onClick={() => void submit()} disabled={busy || !code.trim() || !name.trim()}>
+              {busy ? "Saving..." : creating ? "Create promotion" : "Save changes"}
+            </Button>
+          ) : null}
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
