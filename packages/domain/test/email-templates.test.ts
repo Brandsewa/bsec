@@ -72,6 +72,17 @@ describe("order confirmation email", () => {
   });
 });
 
+describe("payment request email", () => {
+  it("shows the order summary with a Pay now button to the order", () => {
+    const r = renderEmail("order_payment_request", brand, { order: { ...order, orderUrl: "https://shop.test/account/orders/abc" } }, "Complete your payment for order ORD-00007");
+    expect(r.html).toContain("Complete your payment");
+    expect(r.html).toContain("Dalle Timboor Chok Pickle | Powder");
+    expect(r.html).toContain("Pay now");
+    expect(r.text).toContain("Pay now: https://shop.test/account/orders/abc");
+    expect(r.text).toContain("ORD-00007");
+  });
+});
+
 describe("other emails", () => {
   it("shipped: carrier and tracking number, and a Track link", () => {
     const r = renderEmail("order_shipped", brand, { order, carrier: "Delhivery", awb: "AWB12345" }, "Shipped");
@@ -134,6 +145,7 @@ describe("other emails", () => {
   it("every template used by the job handlers exists", () => {
     for (const t of [
       "order_confirmation",
+      "order_payment_request",
       "order_shipped",
       "order_delivered",
       "order_rto",

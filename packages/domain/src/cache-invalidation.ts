@@ -48,6 +48,10 @@ export type CacheChange =
       type: "nav_updated";
     }
   | {
+      // A saved form was edited, switched off or deleted: every page that shows one must re-render (docs/FORMS-LIBRARY-PLAN.md).
+      type: "forms_changed";
+    }
+  | {
       type: "collection_updated";
       collectionId: string;
       isHomeFeatured?: boolean | undefined;
@@ -180,6 +184,11 @@ export function computeInvalidationTags(
         tags.push(tenantTag(tenantId, "page", s));
       }
       tags.push(tenantTag(tenantId, "nav"));
+      break;
+    }
+    case "forms_changed": {
+      tags.push(tenantTag(tenantId, "theme"));
+      tags.push(tenantTag(tenantId, "store-shell"));
       break;
     }
     case "nav_updated": {

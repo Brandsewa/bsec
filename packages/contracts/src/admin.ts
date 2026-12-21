@@ -10,6 +10,7 @@ import { analyticsContract } from "./analytics.ts";
 import { ConsentSettings } from "./consent.ts";
 import { blogContract } from "./blog.ts";
 import { adminWishlistContract } from "./wishlist.ts";
+import { adminSavedFormsContract } from "./saved-forms.ts";
 import { adminDigitalContract } from "./digital.ts";
 import { adminSearchContract } from "./search.ts";
 import { storeNotificationsContract } from "./notifications.ts";
@@ -3461,13 +3462,14 @@ export const adminContract = {
   forms: {
     list: oc
       .route({ method: "GET", path: "/admin/form-submissions" })
-      .input(z.object({ status: z.enum(["new", "read", "archived"]).optional(), search: z.string().optional(), limit: z.number().int().min(1).max(100).default(25), offset: z.number().int().min(0).default(0) }).optional())
+      .input(z.object({ status: z.enum(["new", "read", "archived"]).optional(), search: z.string().optional(), formId: z.string().uuid().optional(), limit: z.number().int().min(1).max(100).default(25), offset: z.number().int().min(0).default(0) }).optional())
       .output(
         z.object({
           items: z.array(
             z.object({
               id: z.string().uuid(),
               reference: z.string(),
+              formId: z.string().uuid().nullable(),
               formName: z.string(),
               name: z.string(),
               email: z.string(),
@@ -3475,6 +3477,7 @@ export const adminContract = {
               choice: z.string().nullable(),
               choiceLabel: z.string().nullable(),
               message: z.string().nullable(),
+              answers: z.array(z.object({ id: z.string(), kind: z.string(), label: z.string(), value: z.string() })).nullable(),
               recipientEmail: z.string().nullable(),
               status: z.enum(["new", "read", "archived"]),
               createdAt: z.string(),
@@ -4072,7 +4075,7 @@ export const adminContract = {
       .route({ method: "GET", path: "/admin/orders/{id}/profit" })
       .input(z.object({ id: z.string().uuid() }))
       .output(OrderProfit),
-    /** Adds an internal adjustment (shipping cost, damage and claims, or other) that adds to or subtracts from the order's costs. */
+    /** Adds an internal adjustment (shipping cost, damage and claims, or other) where add is money in (a claim or refund) and subtract is money out (a cost). */
     addAdjustment: oc
       .route({ method: "POST", path: "/admin/orders/{id}/adjustments" })
       .input(z.object({ id: z.string().uuid(), type: z.enum(["shipping", "damage_claims", "other"]), direction: z.enum(["add", "subtract"]), amount: z.number().int().min(1).max(1_000_000_000), remarks: z.string().max(500).optional() }))
@@ -4118,6 +4121,8 @@ export const adminContract = {
             /** Where the sale happened: online (storefront, old website) or offline (POS, in person). */
             channel: z.enum(["online", "offline"]).default("online"),
           }),
+          /** Why a manual discount was given (admin-created orders), or null. */
+          manualDiscountReason: z.string().nullable().default(null),
           /** What each discount did to this order (ADR-045): copied at checkout, so it survives later edits to the discount. */
           discounts: z
             .array(
@@ -4276,7 +4281,8 @@ export const adminContract = {
             })
             .optional(),
           shippingMethod: z.string().optional(),
-          paymentOutcome: z.enum(["paid", "pending", "cod"]).default("pending"),
+          /** pending: email the customer a pay link; due: record that payment is owed and send nothing; paid; cod. */
+          paymentOutcome: z.enum(["paid", "pending", "due", "cod"]).default("pending"),
           paymentReference: z.string().optional(),
           /** Online for an order moved from an old website, offline (POS) for a sale made in person. Defaults to offline. */
           channel: z.enum(["online", "offline"]).optional(),
@@ -4300,7 +4306,6 @@ export const adminContract = {
           shippingTotal: z.number(),
           taxTotal: z.number(),
           grandTotal: z.number(),
-          payLink: z.string().optional(),
         }),
       ),
     /** Corrects where an order was sold (owner 2026-12-14); reports split on it. */
@@ -5827,6 +5832,7 @@ export const adminContract = {
   analytics: analyticsContract,
   blog: blogContract,
   wishlist: adminWishlistContract,
+  savedForms: adminSavedFormsContract,
   digital: adminDigitalContract,
   notifications: storeNotificationsContract,
 };

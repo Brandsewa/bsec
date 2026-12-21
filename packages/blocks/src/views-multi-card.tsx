@@ -1,7 +1,8 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
 import type { CSSProperties, ReactNode } from "react";
-import type { BlockRenderArgs, ContactFormOptions, ProductCouponsOptions, RenderContext } from "./types.ts";
+import type { BlockFormData, BlockRenderArgs, ContactFormOptions, ProductCouponsOptions, RenderContext } from "./types.ts";
+import { FORM_BORDER_PX, FORM_BUTTON_PAD, FORM_PADDING_PX, FORM_RADIUS_PX, FORM_TEXT_REM } from "./form-style.ts";
 import { layoutStyle } from "./layout.ts";
 import { imgSizeAttrs, responsiveImgAttrs } from "./media-image.ts";
 import { SvgIcon } from "./svg-icon.tsx";
@@ -77,6 +78,87 @@ export function ContactFormView({ props, ctx }: A<R.ContactFormProps>): ReactNod
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * A saved form. The storefront draws the working form (inline or a button that opens a pop-up); the editor draws a sample.
+ * No form picked, or the form is off or deleted: nothing on the storefront, a hint in the editor.
+ */
+export function FormView({ props, ctx }: A<R.FormProps>): ReactNode {
+  const live = Boolean(ctx?.renderForm);
+  const data = ctx?.blockId ? ctx.data?.[ctx.blockId] : undefined;
+  const form = data?.kind === "form" ? data.form : null;
+  if (live && !form) return null;
+  const popup = props.display === "popup";
+  return (
+    <section className={cx("bsb bs-block-form bsb-lay", `bsb-tone-${props.tone}`)} style={layoutStyle(props.box)}>
+      <div className={cx("bsb-w", `bsb-w-${props.width}`)}>
+        {props.title ? <h2 className="bsb-heading bsb-lvl-h2">{props.title}</h2> : null}
+        {props.description ? <p className="bsb-muted">{props.description}</p> : null}
+        {ctx?.renderForm && form ? (
+          ctx.renderForm({ form, display: props.display, buttonLabel: props.buttonLabel, buttonStyle: props.buttonStyle, fieldAlign: props.fieldAlign, heading: props.title, description: props.description })
+        ) : form ? (
+          <FormEditorSample form={form} popup={popup} props={props} />
+        ) : (
+          <div className="bsb-cf-sample" style={{ textAlign: props.fieldAlign, "--cf-j": props.fieldAlign === "center" ? "center" : props.fieldAlign === "right" ? "flex-end" : "flex-start" } as CSSProperties}>
+            {popup ? (
+              <div className={cx("bsb-btn", props.buttonStyle === "outline" ? "bsb-btn-outline" : "bsb-btn-primary")}>{props.buttonLabel || "Open form"}</div>
+            ) : (
+              <>
+                <div className="bsb-ph-box" style={{ height: 48 }}><span>Email</span></div>
+                <div className="bsb-ph-box" style={{ height: 48 }}><span>More fields from the saved form</span></div>
+              </>
+            )}
+            <p className="bsb-muted" style={{ fontSize: "0.75rem" }}>
+              {props.formHandle ? `Saved form: ${props.formHandle}${popup ? " (opens in a pop-up)" : ""}. Edit its fields under Forms.` : "Choose a saved form for this block. Create forms under Forms in the admin."}
+            </p>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The editor's picture of a chosen saved form: its fields and look, not working. The live form draws itself on the storefront.
+ * Draws only what the form says; a pop-up shows its button.
+ */
+function FormEditorSample({ form, popup, props }: { form: BlockFormData; popup: boolean; props: R.FormProps }): ReactNode {
+  const st = form.style;
+  const radius = FORM_RADIUS_PX[st.radius];
+  const box: CSSProperties = { background: st.containerBg || undefined, padding: FORM_PADDING_PX[st.padding], borderRadius: radius, border: st.outerBorder ? "1px solid rgba(0,0,0,0.2)" : undefined, textAlign: props.fieldAlign };
+  const field: CSSProperties = { background: st.fieldBg || undefined, borderColor: st.fieldBorder || undefined, borderWidth: FORM_BORDER_PX[st.borderSize], borderStyle: "solid", borderRadius: FORM_RADIUS_PX[st.radius === "square" ? "square" : "sm"], padding: "0.55rem 0.7rem", color: st.placeholderColor || undefined, fontSize: `${FORM_TEXT_REM[st.inputSize]}rem`, opacity: 0.85 };
+  const button: CSSProperties = { background: st.accent || undefined, padding: FORM_BUTTON_PAD[st.buttonSize], borderRadius: FORM_RADIUS_PX[st.radius === "square" ? "square" : "sm"], width: st.buttonWidth === "full" ? "100%" : undefined, display: st.buttonWidth === "full" ? "block" : "inline-block", textAlign: "center" };
+  if (popup) {
+    return (
+      <div style={{ textAlign: props.fieldAlign }}>
+        <span className={cx("bsb-btn", props.buttonStyle === "outline" ? "bsb-btn-outline" : "bsb-btn-primary")}>{props.buttonLabel || "Open form"}</span>
+        <p className="bsb-muted" style={{ fontSize: "0.75rem" }}>Opens "{form.name}" in a pop-up.</p>
+      </div>
+    );
+  }
+  return (
+    <div style={box}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "1rem 0.75rem" }}>
+        {form.elements.map((e) => {
+          if (e.type === "heading") return <strong key={e.id} style={{ gridColumn: "span 2" }}>{e.text}</strong>;
+          if (e.type === "paragraph") return <span key={e.id} style={{ gridColumn: "span 2", opacity: 0.8 }}>{e.text}</span>;
+          const span = e.width === "half" ? "span 1" : "span 2";
+          return e.kind === "checkbox" || e.kind === "consent" ? (
+            <div key={e.id} style={{ gridColumn: span, color: st.labelColor || undefined, fontSize: `${FORM_TEXT_REM[st.labelSize]}rem` }}>{"\u2610 "}{e.label}{e.required ? " *" : ""}</div>
+          ) : (
+            <div key={e.id} style={{ gridColumn: span, position: "relative" }}>
+              <div style={{ ...field, minHeight: e.kind === "long_text" ? 96 : 48, paddingTop: "1.4rem", paddingBottom: "0.35rem" }}>{e.placeholder || "\u00a0"}</div>
+              <span style={{ position: "absolute", left: 12, top: 6, fontSize: 11, color: st.labelColor || undefined, opacity: 0.75 }}>{e.label}{e.required ? " *" : ""}</span>
+            </div>
+          );
+        })}
+        <div style={{ gridColumn: "span 2", textAlign: st.buttonAlign }}>
+          <span className="bsb-btn bsb-btn-primary" style={button}>{form.submitLabel}</span>
+        </div>
+      </div>
+    </div>
   );
 }
 

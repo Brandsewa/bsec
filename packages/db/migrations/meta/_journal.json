@@ -1037,6 +1037,34 @@
       "when": 1798555200000,
       "tag": "0153_price_list_item_ignore_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1798641600000,
+      "tag": "0154_order_adjustment_direction_fix",
+      "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1798728000000,
+      "tag": "0155_saved_forms",
+      "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1798814400000,
+      "tag": "0156_form_submission_answers",
+      "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1798900800000,
+      "tag": "0157_forms_archived_status",
+      "breakpoints": true
     }
   ]
 }

@@ -20,7 +20,7 @@ export async function AccountGate({ children }: { children: React.ReactNode }) {
         variant="store"
         brand={{ name: storeName }}
         title="Sign in"
-        description="Access your orders, addresses, and account details."
+        description="Sign in to view your orders, make a payment and manage your account details."
       >
         <LoginForm />
       </AuthShell>

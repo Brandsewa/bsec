@@ -169,7 +169,7 @@ function CreateOrderPage() {
   const [shippingMethod, setShippingMethod] = useState<string>("");
 
   // Payment Outcome (D4)
-  const [paymentOutcome, setPaymentOutcome] = useState<"paid" | "pending" | "cod">("pending");
+  const [paymentOutcome, setPaymentOutcome] = useState<"paid" | "pending" | "due" | "cod">("pending");
   const [paymentReference, setPaymentReference] = useState("");
 
   // Owner, 2026-12-14: where the sale happened; staff-entered orders are usually in person.
@@ -770,6 +770,8 @@ function CreateOrderPage() {
                         id="discount-val"
                         type="number"
                         min="0"
+                        step="0.01"
+                        inputMode="decimal"
                         max={discountType === "percent" ? "100" : undefined}
                         value={discountValue}
                         onChange={(e) => setDiscountValue(e.target.value)}
@@ -870,10 +872,12 @@ function CreateOrderPage() {
             <CardContent className="grid gap-3">
               <RadioGroup
                 value={paymentOutcome}
-                onValueChange={(v) => setPaymentOutcome(v as "paid" | "pending" | "cod")}
+                onValueChange={(v) => setPaymentOutcome(v as "paid" | "pending" | "due" | "cod")}
                 className="gap-3"
               >
                 <PaymentOption value="pending" title="Payment pending (pay link)" info="Creates the order as pending and reserves stock. The customer receives a link to pay online." />
+
+                <PaymentOption value="due" title="Payment due (no link sent)" info="Creates the order with payment marked as due and reserves stock. Nothing is sent to the customer. Mark it paid from the order page when the money arrives." />
 
                 <PaymentOption value="paid" title="Payment received (mark paid now)" info="Mark it as already paid (cash, bank transfer, external POS). Commits stock and updates the customer's spend.">
                   {paymentOutcome === "paid" ? (

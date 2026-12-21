@@ -88,8 +88,9 @@ export function AddressFields({ value, onChange }: { value: AddressDraft; onChan
 }
 
 /** Previous and next for lists with a fixed page size. */
-export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (page: number) => void }) {
-  if (total <= pageSize) return null;
+export function Pager({ page, pageSize, total, onPage, alwaysShow = false }: { page: number; pageSize: number; total: number; onPage: (page: number) => void; /** Show the count and buttons even when everything fits on one page. */ alwaysShow?: boolean }) {
+  if (total <= pageSize && !alwaysShow) return null;
+  if (total === 0) return null;
   return (
     <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
       <p aria-live="polite">{`${(page - 1) * pageSize + 1} to ${Math.min(total, page * pageSize)} of ${total}`}</p>

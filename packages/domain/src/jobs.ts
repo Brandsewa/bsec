@@ -90,7 +90,7 @@ export async function handleB2bEmailJob(
 export async function handleOrderCreatedJob(
   db: Db,
   log: Logger,
-  data: { tenantId: string; orderId: string; paymentAfterCancel?: boolean | undefined },
+  data: { tenantId: string; orderId: string; paymentAfterCancel?: boolean | undefined; paymentRequest?: boolean | undefined },
 ): Promise<void> {
   const { tenantId, orderId } = data;
   const [order] = await withTenant(db, tenantId, async (tx) => {
@@ -102,6 +102,28 @@ export async function handleOrderCreatedJob(
   });
   // The job is queued while the order is still being committed: if it is not visible yet, fail so pg-boss retries.
   if (!order) throw new Error(`Order ${orderId} not visible yet; retrying`);
+
+  // An order made by the store's team that waits for payment: email the customer a link to pay, once.
+  if (data.paymentRequest) {
+    const eventRef = `order_pay_link_${orderId}`;
+    const [sent] = await withTenant(db, tenantId, (tx) =>
+      tx.select({ id: schema.emailLog.id }).from(schema.emailLog).where(and(eq(schema.emailLog.tenantId, tenantId), eq(schema.emailLog.eventRef, eventRef), eq(schema.emailLog.status, "sent"))).limit(1),
+    );
+    const [unpaid] = await withTenant(db, tenantId, (tx) =>
+      tx.select({ paymentStatus: schema.orders.paymentStatus, status: schema.orders.status }).from(schema.orders).where(and(eq(schema.orders.tenantId, tenantId), eq(schema.orders.id, orderId))).limit(1),
+    );
+    // Paid or cancelled since it was queued: nothing to ask for.
+    if (sent || !order.email || unpaid?.paymentStatus !== "pending" || unpaid.status === "cancelled") return;
+    await dispatchTransactionalEmailOrThrow(db, log, {
+      tenantId,
+      template: "order_payment_request",
+      toEmail: order.email,
+      subject: `Complete your payment for order ${order.number}`,
+      eventRef,
+      data: { orderId, orderNumber: order.number },
+    });
+    return;
+  }
 
   // A payment arrived for an order that was already cancelled (audit A4-01): tell the store, send no confirmation to the shopper.
   if (data.paymentAfterCancel) {
@@ -860,7 +882,7 @@ export async function startJobs(opts: {
   });
 
   // Handle order.created domain event (send the order confirmation)
-  await boss.work<{ tenantId: string; orderId: string; paymentAfterCancel?: boolean }>(
+  await boss.work<{ tenantId: string; orderId: string; paymentAfterCancel?: boolean; paymentRequest?: boolean }>(
     QUEUE_NAMES.ORDER_CREATED,
     { localConcurrency: 2 },
     async (batch) => {
@@ -870,7 +892,7 @@ export async function startJobs(opts: {
             await handleOrderCreatedJob(db, opts.log, job.data);
             opts.log.info({ job_id: job.id, orderId: job.data.orderId }, "order.created processed");
             // A late payment on a cancelled order is not a purchase: no conversion event.
-            if (job.data.paymentAfterCancel) return;
+            if (job.data.paymentAfterCancel || job.data.paymentRequest) return;
             // The order is confirmed (COD placed, or online payment settled): send its Purchase to Meta and GA4 if the visitor allowed it.
             const tracked = await withTenant(db, job.data.tenantId, (tx) =>
               tx

@@ -28,6 +28,7 @@ export type BlockType =
   | "ProductCustomField"
   | "ProductCoupons"
   | "ContactForm"
+  | "Form"
   | "CollectionListing"
   | "CartContents"
   | "HeroSlider"
@@ -162,6 +163,7 @@ export type BlockData =
   | { kind: "plans"; plans: Array<{ code: string; name: string; priceMonthlyPaise: number; priceYearlyPaise: number; tagline: string | null; badge: string | null; bullets: string[] }> }
   | { kind: "footer-menus"; columns: Array<ResolvedMenuItem[] | null> }
   | { kind: "banner"; freeShippingThresholdPaise: number | null }
+  | { kind: "form"; form: BlockFormData | null }
   | { kind: "file"; filename: string; mime: string; bytes: number; url?: string | undefined };
 
 export interface RenderMediaDetail {
@@ -215,6 +217,8 @@ export interface RenderContext {
   /** The store's coupon cards with the "view all" drawer (needs the store's discounts, so the storefront draws it). */
   /** The live contact form (posts to the store); the editor draws a static sample. */
   renderContactForm?: ((opts: ContactFormOptions) => ReactNode) | undefined;
+  /** The live saved form (docs/FORMS-LIBRARY-PLAN.md). The editor leaves it out and draws a sample. */
+  renderForm?: ((opts: FormRenderOptions) => ReactNode) | undefined;
   renderProductCoupons?: ((opts: ProductCouponsOptions) => ReactNode) | undefined;
   /** The live reviews of the product being viewed. The product page supplies it so the theme's "Reviews" block can sit anywhere. */
   renderProductReviews?: (() => ReactNode) | undefined;
@@ -264,6 +268,65 @@ export interface ProductShowcaseBehavior {
   interval: number;
   loop: boolean;
   pauseOnHover: boolean;
+}
+
+/** A saved form as the storefront may see it (docs/FORMS-LIBRARY-PLAN.md): no recipient address, no media ids. */
+export type BlockFormElement =
+  | {
+      id: string;
+      type: "field";
+      kind: "first_name" | "last_name" | "email" | "phone" | "company" | "job_title" | "address" | "short_text" | "long_text" | "dropdown" | "checkbox" | "consent";
+      label: string;
+      placeholder: string;
+      required: boolean;
+      width: "full" | "half";
+      options: string[];
+      multiple: boolean;
+    }
+  | { id: string; type: "heading"; text: string }
+  | { id: string; type: "paragraph"; text: string };
+
+/** Look settings of a saved form; empty colours follow the store's theme. */
+export interface BlockFormStyle {
+  accent: string;
+  containerBg: string;
+  padding: "none" | "sm" | "md" | "lg";
+  radius: "square" | "sm" | "md" | "lg";
+  outerBorder: boolean;
+  fieldBg: string;
+  inputText: string;
+  placeholderColor: string;
+  labelColor: string;
+  checkboxAccent: string;
+  fieldBorder: string;
+  borderSize: "none" | "thin" | "medium" | "thick";
+  inputSize: "sm" | "md" | "lg";
+  labelSize: "sm" | "md" | "lg";
+  buttonSize: "sm" | "md" | "lg";
+  buttonWidth: "auto" | "full";
+  buttonAlign: "left" | "center" | "right";
+}
+
+export interface BlockFormData {
+  handle: string;
+  name: string;
+  kind: "contact" | "subscribe" | "lead";
+  elements: BlockFormElement[];
+  submitLabel: string;
+  consentText: string;
+  response: { type: "message" | "download" | "redirect"; message: string; redirectUrl: string; downloadLabel: string };
+  style: BlockFormStyle;
+}
+
+/** What the storefront needs to draw one saved form: inline, or behind a button that opens it in a dialog. */
+export interface FormRenderOptions {
+  form: BlockFormData;
+  display: "inline" | "popup";
+  buttonLabel: string;
+  buttonStyle: "primary" | "outline";
+  fieldAlign: "left" | "center" | "right";
+  heading: string;
+  description: string;
 }
 
 export interface ContactFormOptions {

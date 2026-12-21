@@ -42,6 +42,7 @@ export * from "./finance.ts";
 export * from "./analytics.ts";
 export * from "./consent.ts";
 export * from "./blog.ts";
+export * from "./saved-forms.ts";
 export * from "./notifications.ts";
 export * from "./friendly-ids.ts";
 export * from "./platform.ts";

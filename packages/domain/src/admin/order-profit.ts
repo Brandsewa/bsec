@@ -22,7 +22,7 @@ export interface ProfitInput {
   productCost: number;
   /** Shipping charged on the order (tax included), the starting point for what the store pays to ship it. */
   shippingTotal: number;
-  /** Internal, signed, in the store currency: added to the shipping charged to get what shipping really cost. */
+  /** Internal, signed, in the store currency: positive is extra shipping cost, negative is money back from the courier. */
   shippingAdjustment: number;
   /** Cost of goods that came back to stock. */
   restockedCost: number;
@@ -144,8 +144,9 @@ export async function getAdminOrderProfit(rt: Runtime, ctx: TenantContext, input
 export const ADJUSTMENT_LABELS = { shipping: "Shipping cost", damage_claims: "Damage and claims", other: "Other" } as const;
 
 /**
- * Adds an internal adjustment to an order: "add" raises the order's costs, "subtract" lowers them (the customer paid Rs 100
- * shipping, the courier took Rs 80: subtract Rs 20 from Shipping cost). Never shown to the customer. It feeds the order's
+ * Adds an internal adjustment to an order, from the merchant's point of view (owner decision 2026-12-17): "subtract" is money
+ * out, a cost (the courier charged Rs 900 extra), "add" is money in, a claim or refund (the courier paid back Rs 1,362).
+ * Stored as the order's cost: positive for a cost, negative for money in. Never shown to the customer. It feeds the order's
  * profit, analytics and the books (cost against operating expenses, paid from bank, like the order costs before it).
  */
 export async function addOrderAdjustment(
@@ -158,7 +159,8 @@ export async function addOrderAdjustment(
   if (!Number.isInteger(input.amount) || input.amount <= 0) throw new Error("Bad Request: Enter an amount above zero");
   const remarks = (input.remarks ?? "").trim().slice(0, 500);
   if (input.type === "other" && !remarks) throw new Error("Bad Request: Say what this adjustment is for");
-  const signed = input.direction === "subtract" ? -input.amount : input.amount;
+  // Stored positive = a cost to the store; "subtract" is money out (a cost), "add" is money in (a claim or refund).
+  const signed = input.direction === "subtract" ? input.amount : -input.amount;
 
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const [order] = await tx
@@ -179,7 +181,7 @@ export async function addOrderAdjustment(
       tenantId: ctx.tenantId,
       orderId: input.id,
       type: "order.adjustment_added",
-      message: `Adjustment: ${input.direction === "subtract" ? "subtracted" : "added"} ${money} (${ADJUSTMENT_LABELS[input.type]})${remarks ? `. ${remarks}` : ""}`,
+      message: `Adjustment: ${input.direction === "subtract" ? "cost" : "money in"} ${money} (${ADJUSTMENT_LABELS[input.type]})${remarks ? `. ${remarks}` : ""}`,
       actorType: ctx.actor.type,
       actorId,
     });

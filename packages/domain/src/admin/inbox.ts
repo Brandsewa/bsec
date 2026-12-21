@@ -22,6 +22,8 @@ async function audit(tx: Parameters<Parameters<typeof withTenant>[2]>[0], ctx: T
 export interface ListFormSubmissionsInput {
   status?: "new" | "read" | "archived" | undefined;
   search?: string | undefined;
+  /** Only submissions of this saved form. */
+  formId?: string | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 }
@@ -33,6 +35,7 @@ export async function listAdminFormSubmissions(rt: Runtime, ctx: TenantContext, 
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const where = and(
       eq(schema.formSubmissions.tenantId, ctx.tenantId),
+      input.formId ? eq(schema.formSubmissions.formId, input.formId) : undefined,
       input.status ? eq(schema.formSubmissions.status, input.status) : sql`${schema.formSubmissions.status} <> 'archived'`,
       input.search?.trim()
         ? sql`(${schema.formSubmissions.name} ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.email}::text ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.message} ILIKE ${`%${input.search.trim()}%`} OR ${schema.formSubmissions.reference} ILIKE ${`%${input.search.trim().replace(/^#/, "")}%`})`
@@ -48,6 +51,8 @@ export async function listAdminFormSubmissions(rt: Runtime, ctx: TenantContext, 
       items: rows.map((r) => ({
         id: r.id,
         reference: r.reference,
+        formId: r.formId,
+        answers: r.answers ?? null,
         formName: r.formName,
         name: r.name,
         email: r.email as string,

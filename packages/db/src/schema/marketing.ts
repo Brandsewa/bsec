@@ -39,10 +39,35 @@ export const newsletterSubscribers = tenantTable(
  * Storefront contact-form submissions (theme "Contact form" block). Kept in the admin inbox; `recipientEmail` is where the form
  * was configured to send them (empty = the store's admin email).
  */
+/**
+ * Saved forms (docs/FORMS-LIBRARY-PLAN.md): a form is made once in Admin > Forms and picked in the theme builder on any page.
+ * `config` is a versioned JSON document (fields, labels, texts, recipient, newsletter and download options) validated by
+ * `SavedFormConfigSchema` in @bs/contracts; custom fields will extend it later without a new column.
+ */
+export const savedForms = tenantTable(
+  "forms",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    handle: text("handle").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind").notNull().default("contact"), // contact, subscribe, lead
+    status: text("status").notNull().default("active"), // active, off
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [
+    unique("forms_tenant_id_uniq").on(t.tenantId, t.id),
+    unique("forms_tenant_handle_uniq").on(t.tenantId, t.handle),
+  ],
+);
+
 export const formSubmissions = tenantTable(
   "form_submissions",
   {
     id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    /** The saved form this came from; null for the older Contact form block and after the form was deleted. */
+    formId: uuid("form_id"),
     formName: text("form_name").notNull().default("Contact form"),
     name: text("name").notNull(),
     email: citext("email").notNull(),
@@ -53,6 +78,8 @@ export const formSubmissions = tenantTable(
     /** The short id the merchant quotes ("#1A2B3C4D"). The database fills it, including for older rows. */
     reference: text("reference").notNull().default(sql`upper(substr(md5((gen_random_uuid())::text), 1, 8))`),
     message: text("message"),
+    /** Every answer of a saved form in field order: [{id, kind, label, value}]. Null for the older fixed-field rows. */
+    answers: jsonb("answers").$type<Array<{ id: string; kind: string; label: string; value: string }>>(),
     recipientEmail: text("recipient_email"),
     status: text("status").notNull().default("new"), // new, read, archived
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
@@ -60,6 +87,9 @@ export const formSubmissions = tenantTable(
   (t) => [
     unique("form_submissions_tenant_id_uniq").on(t.tenantId, t.id),
     index("form_submissions_tenant_status_idx").on(t.tenantId, t.status, t.createdAt),
+    index("form_submissions_tenant_form_idx").on(t.tenantId, t.formId, t.createdAt),
+    // Migration 0155 writes this as ON DELETE SET NULL ("form_id") so deleting a form keeps its submissions.
+    tenantForeignKey({ tableTenantId: t.tenantId, column: t.formId, target: savedForms, name: "form_submissions_form_fk" }),
   ],
 );
 

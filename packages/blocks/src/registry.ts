@@ -1550,6 +1550,35 @@ export const ContactFormSchema = z.object({
   consentText: z.string().max(200).default(""),
 });
 export type ContactFormProps = z.infer<typeof ContactFormSchema>;
+/**
+ * A saved form (Admin > Forms) placed on a page: inline, or as a button that opens it in a pop-up. The fields, texts, recipient
+ * and what happens after sending belong to the form, so one form can sit on many pages and is edited in one place. Only the
+ * look and the pop-up button are set here.
+ */
+export const FormSchema = z.object({
+  tone: toneSchema.default("default"),
+  // A plain form widget: no extra padding or background of its own, it takes its look from the saved form (container, colours).
+  width: widthSchema.default("full"),
+  box: layoutSchema.default({ desktop: { paddingTop: "0px", paddingBottom: "0px" }, mobile: { paddingTop: "0px", paddingBottom: "0px" } }),
+  /** The handle of the saved form; empty until one is picked. */
+  formHandle: z.string().max(60).default(""),
+  title: z.string().max(120).default(""),
+  description: z.string().max(300).default(""),
+  display: z.enum(["inline", "popup"]).default("inline"),
+  /** The pop-up opener's text. */
+  buttonLabel: z.string().max(40).default("Open form"),
+  buttonStyle: z.enum(["primary", "outline"]).default("primary"),
+  fieldAlign: z.enum(["left", "center", "right"]).default("left"),
+});
+export type FormProps = z.infer<typeof FormSchema>;
+export const FormBlock: BlockDefinition<FormProps> = {
+  type: "Form",
+  version: 1,
+  schema: FormSchema,
+  defaultProps: FormSchema.parse({}),
+  render: VM.FormView,
+};
+
 export const ContactFormBlock: BlockDefinition<ContactFormProps> = {
   type: "ContactForm",
   version: 1,
@@ -1682,6 +1711,7 @@ export const BLOCK_DEFINITIONS: Record<BlockType, AnyBlockDefinition> = {
   ProductCustomField: ProductCustomFieldBlock,
   ProductCoupons: ProductCouponsBlock,
   ContactForm: ContactFormBlock,
+  Form: FormBlock,
   CollectionListing: CollectionListingBlock,
   CartContents: CartContentsBlock,
   HeroSlider: HeroSliderBlock,

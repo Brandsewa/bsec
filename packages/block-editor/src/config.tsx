@@ -5,6 +5,7 @@ import { imageLinkField, mediaField, videoMediaField } from "./MediaField.tsx";
 import { galleryImagesField } from "./GalleryImagesField.tsx";
 import { iconField } from "./IconField.tsx";
 import { menuField } from "./MenuField.tsx";
+import { formField } from "./FormField.tsx";
 import { collectionsField } from "./CollectionsField.tsx";
 import { productsField } from "./ProductsField.tsx";
 import { trustStylesField } from "./TrustStripField.tsx";
@@ -524,6 +525,21 @@ export const BLOCK_SPECS: Record<BlockType, Spec> = {
       submitLabel: text("Button text"),
       successMessage: text("Thank-you message"),
       consentText: text("Small print under the button (optional)"),
+      width: rsel("Content width", WIDTH),
+      tone: rsel("Background", TONE),
+    },
+  },
+  Form: {
+    label: "Form",
+    category: "bcom",
+    fields: {
+      formHandle: formField("Saved form") as Field,
+      title: text("Heading (also the pop-up's title)"),
+      description: area("Text under the heading"),
+      display: rsel("Show the form", { inline: "On the page", popup: "In a pop-up (button opens it)" }),
+      buttonLabel: text("Pop-up button text"),
+      buttonStyle: rsel("Pop-up button style", { primary: "Solid", outline: "Outline" }),
+      fieldAlign: rsel("Text alignment", { left: "Left", center: "Middle", right: "Right" }),
       width: rsel("Content width", WIDTH),
       tone: rsel("Background", TONE),
     },

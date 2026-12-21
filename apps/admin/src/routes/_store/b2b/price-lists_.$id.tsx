@@ -47,13 +47,16 @@ function PriceListPage() {
   const data = query.data;
 
   return (
-    <PageContainer>
+    <PageContainer size="full">
       <PageHeader title={data.list.name} description="Prices follow your store's tax setting (with or without GST), like product prices." aside={<ImportExport id={id} name={data.list.name} />} />
       <PageSection>
         <B2bPlanNotice />
         <ListRule list={data.list} lists={lists.data} />
         <SectionCard title="Item prices" description="Leave a field blank to use the list rule. Slabs are written as quantity:price, for example 10:90, 50:85.">
-          <Input type="search" aria-label="Search products" placeholder="Search by product or SKU" value={text} onChange={(e) => setText(e.target.value)} className="mb-3 max-w-sm" />
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <Input type="search" aria-label="Search products" placeholder="Search by product or SKU" value={text} onChange={(e) => setText(e.target.value)} className="max-w-sm" />
+            <Pager page={page} pageSize={PAGE} total={data.total} onPage={setPage} alwaysShow />
+          </div>
           <Items key={`${page}:${q}:${query.dataUpdatedAt}`} id={id} items={data.items} />
           <div className="mt-3">
             <Pager page={page} pageSize={PAGE} total={data.total} onPage={setPage} />
@@ -310,31 +313,31 @@ function Items({ id, items }: { id: string; items: B2bPriceListItems["items"] })
 
   return (
     <>
-      <Table className="w-full min-w-[66rem] table-fixed">
+      <Table className="w-full min-w-[80rem] table-fixed">
         <colgroup>
           <col />
-          <col className="w-28" />
-          <col className="w-28" />
+          <col className="w-24" />
+          <col className="w-32" />
+          <col className="w-32" />
           <col className="w-28" />
           <col className="w-24" />
-          <col className="w-20" />
-          <col className="w-40" />
-          <col className="w-24" />
-          <col className="w-28" />
-          <col className="w-14" />
+          <col className="w-44" />
+          <col className="w-32" />
+          <col className="w-36" />
+          <col className="w-16" />
         </colgroup>
         <TableHeader>
           <TableRow>
-            <TableHead>Product</TableHead>
-            <TableHead className="text-right">Product price</TableHead>
-            <TableHead className="text-right">On this list</TableHead>
-            <TableHead>Fixed price</TableHead>
-            <TableHead><Head tip="The smallest quantity a buyer can order of this product. Leave blank for no minimum.">Minimum</Head></TableHead>
-            <TableHead><Head tip="Quantities must go up in multiples of this number. A step of 6 allows 6, 12, 18 and so on. Leave blank to allow any quantity.">Step</Head></TableHead>
-            <TableHead><Head tip="Cheaper prices for bigger orders, written as quantity:price and separated by commas. 10:90, 50:85 means 90 each from 10 units and 85 each from 50.">Quantity slabs</Head></TableHead>
-            <TableHead><Head tip="A free-goods scheme written as buy+free. 10+1 gives 1 free for every 10 bought. Leave blank for none.">Buy+free</Head></TableHead>
-            <TableHead><Head tip="Tick to let buyers on this list order any quantity, whatever stock you hold. Stock is not checked, reserved or reduced for these products.">Quantity override</Head></TableHead>
-            <TableHead className="text-center">Hide</TableHead>
+            <TableHead className="whitespace-nowrap">Product</TableHead>
+            <TableHead className="whitespace-nowrap text-right">Price</TableHead>
+            <TableHead className="whitespace-nowrap text-right">On this list</TableHead>
+            <TableHead className="whitespace-nowrap">Fixed price</TableHead>
+            <TableHead className="whitespace-nowrap"><Head tip="The smallest quantity a buyer can order of this product. Leave blank for no minimum.">Minimum</Head></TableHead>
+            <TableHead className="whitespace-nowrap"><Head tip="Quantities must go up in multiples of this number. A step of 6 allows 6, 12, 18 and so on. Leave blank to allow any quantity.">Step</Head></TableHead>
+            <TableHead className="whitespace-nowrap"><Head tip="Cheaper prices for bigger orders, written as quantity:price and separated by commas. 10:90, 50:85 means 90 each from 10 units and 85 each from 50.">Qty slabs</Head></TableHead>
+            <TableHead className="whitespace-nowrap"><Head tip="A free-goods scheme written as buy+free. 10+1 gives 1 free for every 10 bought. Leave blank for none.">Buy+free</Head></TableHead>
+            <TableHead className="whitespace-nowrap"><Head tip="Tick to let buyers on this list order any quantity, whatever stock you hold. Stock is not checked, reserved or reduced for these products.">Qty override</Head></TableHead>
+            <TableHead className="whitespace-nowrap text-center">Hide</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
