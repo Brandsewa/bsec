@@ -9,7 +9,13 @@ export const TERM_OPTIONS = [6, 12, 36] as const;
 export type TermMonths = (typeof TERM_OPTIONS)[number];
 export const MAX_PROMO_MONTHS = 12;
 
-export type PromotionKind = "percent_off" | "free_months";
+/** `lifetime_free`: the store never pays, on any plan, until staff end the grant (owner decision 2026-12-21; ADR-035 addendum). */
+export type PromotionKind = "percent_off" | "free_months" | "lifetime_free";
+
+/** A lifetime promotion stores this many months, only to satisfy the 1 to 12 check on `duration_months`. It is never shown or used. */
+export const LIFETIME_PLACEHOLDER_MONTHS = 12;
+/** When a lifetime grant "ends": far enough away that every `ends_at > now()` check keeps treating it as running. */
+export const LIFETIME_ENDS_AT = new Date("9999-12-31T00:00:00.000Z");
 
 export interface PromotionTerms {
   kind: PromotionKind;
@@ -45,6 +51,7 @@ export function isValidTerm(months: number): months is TermMonths {
 
 /** Checks a promotion's terms; returns a plain-language problem or null. */
 export function promotionProblem(p: PromotionTerms): string | null {
+  if (p.kind === "lifetime_free") return null; // the length is not used
   if (!Number.isInteger(p.durationMonths) || p.durationMonths < 1 || p.durationMonths > MAX_PROMO_MONTHS) {
     return `A promotion can last 1 to ${MAX_PROMO_MONTHS} months`;
   }
@@ -60,7 +67,7 @@ export function promotionProblem(p: PromotionTerms): string | null {
 
 /** What one promoted month costs. */
 export function promotedMonthlyPaise(listMonthlyPaise: number, p: PromotionTerms): number {
-  if (p.kind === "free_months") return 0;
+  if (p.kind === "free_months" || p.kind === "lifetime_free") return 0;
   return Math.round((listMonthlyPaise * (100 - (p.percentOff ?? 0))) / 100);
 }
 
@@ -74,7 +81,8 @@ export function quoteTerm(input: { monthlyPricePaise: number; termMonths: number
     const problem = promotionProblem(promo);
     if (problem) throw new Error(`Bad Request: ${problem}`);
   }
-  const promoMonths = promo ? Math.min(promo.durationMonths, MAX_PROMO_MONTHS, termMonths) : 0;
+  // Lifetime free covers the whole term; every other promotion covers at most 12 months of it.
+  const promoMonths = promo ? (promo.kind === "lifetime_free" ? termMonths : Math.min(promo.durationMonths, MAX_PROMO_MONTHS, termMonths)) : 0;
   const lines: QuoteLine[] = [];
   if (promo && promoMonths > 0) {
     const monthly = promotedMonthlyPaise(monthlyPricePaise, promo);
@@ -83,7 +91,7 @@ export function quoteTerm(input: { monthlyPricePaise: number; termMonths: number
       toMonth: promoMonths,
       months: promoMonths,
       monthlyPaise: monthly,
-      label: promo.kind === "free_months" ? "Free" : `${promo.percentOff}% off`,
+      label: promo.kind === "lifetime_free" ? "Lifetime free" : promo.kind === "free_months" ? "Free" : `${promo.percentOff}% off`,
     });
   }
   const listMonths = termMonths - promoMonths;

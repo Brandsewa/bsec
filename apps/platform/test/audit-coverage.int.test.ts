@@ -321,6 +321,22 @@ const CASES: Record<string, Case> = {
       return { id: p!.id, name: "Renamed" };
     },
   },
+  "promotions.setArchived": {
+    role: "platform_owner",
+    action: "promotion.archived",
+    input: async () => {
+      const [p] = await rt._db.db.insert(schema.promotions).values({ code: `ARC-${++seq}-${Date.now() % 100000}`, name: "Arc", kind: "free_months", durationMonths: 2 }).returning({ id: schema.promotions.id });
+      return { id: p!.id, archived: true };
+    },
+  },
+  "promotions.delete": {
+    role: "platform_owner",
+    action: "promotion.deleted",
+    input: async () => {
+      const [p] = await rt._db.db.insert(schema.promotions).values({ code: `DEL-${++seq}-${Date.now() % 100000}`, name: "Del", kind: "free_months", durationMonths: 2, isActive: false, archivedAt: new Date() }).returning({ id: schema.promotions.id });
+      return { id: p!.id };
+    },
+  },
   "promotions.grant": {
     role: "platform_owner",
     action: "promotion.granted",

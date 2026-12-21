@@ -695,6 +695,14 @@ export async function subscribeToPlan(
     throw new Error("Bad Request: this store already has an active subscription. Cancel it before choosing another plan.");
   }
 
+  // Lifetime free: nothing to pay, ever, until staff end it (then the store gets the lapsed-trial grace period).
+  const [lifetime] = await saasDb(rt)
+    .select({ id: schema.tenantPromotions.id })
+    .from(schema.tenantPromotions)
+    .where(and(eq(schema.tenantPromotions.tenantId, ctx.tenantId), eq(schema.tenantPromotions.status, "active"), eq(schema.tenantPromotions.kind, "lifetime_free")))
+    .limit(1);
+  if (lifetime) throw new Error("Bad Request: this store has lifetime free access, so there is nothing to pay.");
+
   // Never charge before the trial or a free-months promotion ends.
   const candidates: number[] = [];
   if (sub?.status === "trialing" && sub.currentPeriodEnd) candidates.push(sub.currentPeriodEnd.getTime());

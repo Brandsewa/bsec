@@ -32,7 +32,7 @@ export function TenantPromotions({ tenantId, planCode }: { tenantId: string; pla
   async function cancel(g: TenantPromotionView) {
     try {
       await client.promotions.cancelGrant({ id: g.id });
-      toast.success("Promotion cancelled. The store is back on list price.");
+      toast.success(g.kind === "lifetime_free" ? "Lifetime free ended. The store has the usual grace period to choose a plan." : "Promotion cancelled. The store is back on list price.");
       void refetch();
     } catch (err) {
       toast.error(messageOf(err, "Could not cancel the promotion"));
@@ -64,7 +64,7 @@ export function TenantPromotions({ tenantId, planCode }: { tenantId: string; pla
                   {g.promotionCode ? <span className="ml-2 font-mono text-muted-foreground">{g.promotionCode}</span> : <span className="ml-2 text-muted-foreground">custom</span>}
                 </div>
                 <div className="text-muted-foreground">
-                  {g.source === "code" ? "Redeemed at signup" : "Granted by staff"} · {g.termMonths}-month prepaid term · {new Date(g.startsAt).toLocaleDateString("en-IN")} to {new Date(g.endsAt).toLocaleDateString("en-IN")}
+                  {g.source === "code" ? "Redeemed at signup" : "Granted by staff"}{g.kind === "lifetime_free" ? "" : ` · ${g.termMonths}-month prepaid term`} · {new Date(g.startsAt).toLocaleDateString("en-IN")} to {g.kind === "lifetime_free" ? "no end" : new Date(g.endsAt).toLocaleDateString("en-IN")}
                   {g.note ? ` · ${g.note}` : ""}
                 </div>
               </div>
@@ -82,6 +82,9 @@ export function TenantPromotions({ tenantId, planCode }: { tenantId: string; pla
           ))}
         </ul>
       )}
+      {active?.kind === "lifetime_free" ? (
+        <p className="mt-3 text-[11px] text-muted-foreground">This store never pays and keeps this on any plan it chooses. If you cancel it, the store gets the usual grace period to choose a plan, then is paused until it pays.</p>
+      ) : null}
       {active?.kind === "free_months" ? (
         <p className="mt-3 text-[11px] text-muted-foreground">
           When the free period ends on {new Date(active.endsAt).toLocaleDateString("en-IN")}, the store is suspended until its owner chooses a plan, unless it has started paying.
@@ -105,7 +108,7 @@ export function TenantPromotions({ tenantId, planCode }: { tenantId: string; pla
 function GrantDialog({ open, tenantId, planCode, onClose, onGranted }: { open: boolean; tenantId: string; planCode: string; onClose: () => void; onGranted: () => void }) {
   const [mode, setMode] = useState<"promotion" | "custom">("custom");
   const [promotionId, setPromotionId] = useState("");
-  const [kind, setKind] = useState<"free_months" | "percent_off">("free_months");
+  const [kind, setKind] = useState<"free_months" | "percent_off" | "lifetime_free">("free_months");
   const [percent, setPercent] = useState("50");
   const [months, setMonths] = useState("12");
   const [term, setTerm] = useState("12");
@@ -114,10 +117,11 @@ function GrantDialog({ open, tenantId, planCode, onClose, onGranted }: { open: b
   const [error, setError] = useState<string | null>(null);
 
   const promos = useQuery({ queryKey: ["platform", "promotions"], queryFn: () => client.promotions.list(), enabled: open });
-  const activePromos = (promos.data ?? []).filter((p) => p.isActive);
+  const activePromos = (promos.data ?? []).filter((p) => p.isActive && !p.archivedAt);
 
-  const terms = (): { promotionId: string } | { custom: { kind: "free_months" | "percent_off"; percentOff?: number; durationMonths: number } } | null => {
+  const terms = (): { promotionId: string } | { custom: { kind: "free_months" | "percent_off" | "lifetime_free"; percentOff?: number; durationMonths: number } } | null => {
     if (mode === "promotion") return promotionId ? { promotionId } : null;
+    if (kind === "lifetime_free") return { custom: { kind, durationMonths: 12 } };
     const m = Number(months);
     if (!Number.isInteger(m) || m < 1 || m > 12) return null;
     if (kind === "percent_off") {
@@ -175,7 +179,7 @@ function GrantDialog({ open, tenantId, planCode, onClose, onGranted }: { open: b
             <div className="grid grid-cols-3 gap-3">
               <div className="grid gap-1.5">
                 <span className="font-semibold">Type</span>
-                <SimpleSelect ariaLabel="Type" value={kind} onChange={(v) => setKind(v as typeof kind)} options={[{ value: "free_months", label: "Free months" }, { value: "percent_off", label: "Percent off" }]} />
+                <SimpleSelect ariaLabel="Type" value={kind} onChange={(v) => setKind(v as typeof kind)} options={[{ value: "free_months", label: "Free months" }, { value: "percent_off", label: "Percent off" }, { value: "lifetime_free", label: "Lifetime free" }]} />
               </div>
               {kind === "percent_off" ? (
                 <div className="grid gap-1.5">
@@ -185,10 +189,14 @@ function GrantDialog({ open, tenantId, planCode, onClose, onGranted }: { open: b
               ) : (
                 <div />
               )}
-              <div className="grid gap-1.5">
-                <label htmlFor="grant-months" className="font-semibold">Months (max 12)</label>
-                <Input id="grant-months" type="number" min={1} max={12} value={months} onChange={(e) => setMonths(e.target.value)} />
-              </div>
+              {kind === "lifetime_free" ? (
+                <div />
+              ) : (
+                <div className="grid gap-1.5">
+                  <label htmlFor="grant-months" className="font-semibold">Months (max 12)</label>
+                  <Input id="grant-months" type="number" min={1} max={12} value={months} onChange={(e) => setMonths(e.target.value)} />
+                </div>
+              )}
             </div>
           )}
           <div className="grid gap-1.5">

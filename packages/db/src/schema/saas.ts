@@ -133,7 +133,7 @@ export const promotions = pgTable("promotions", {
   code: text("code").notNull().unique(),
   name: text("name").notNull(),
   description: text("description"),
-  /** percent_off | free_months */
+  /** percent_off | free_months | lifetime_free (duration_months is a placeholder of 12 for lifetime_free) */
   kind: text("kind").notNull(),
   percentOff: integer("percent_off"),
   durationMonths: integer("duration_months").notNull(),
@@ -144,6 +144,8 @@ export const promotions = pgTable("promotions", {
   validFrom: timestamp("valid_from", { withTimezone: true }),
   validUntil: timestamp("valid_until", { withTimezone: true }),
   isActive: boolean("is_active").notNull().default(true),
+  /** Set while the promotion is in the Archive tab (always switched off then); only an archived promotion can be deleted. */
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
@@ -157,6 +159,8 @@ export const tenantPromotions = pgTable("tenant_promotions", {
   id: uuid("id").default(sql`uuidv7()`).primaryKey(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "restrict" }),
   promotionId: uuid("promotion_id").references(() => promotions.id, { onDelete: "set null" }),
+  /** The code when it was granted, so history still names it after the promotion is deleted. */
+  promotionCode: text("promotion_code"),
   kind: text("kind").notNull(),
   percentOff: integer("percent_off"),
   durationMonths: integer("duration_months").notNull(),
@@ -172,6 +176,8 @@ export const tenantPromotions = pgTable("tenant_promotions", {
   endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
   endedAt: timestamp("ended_at", { withTimezone: true }),
   grantedBy: uuid("granted_by"),
+  /** True when this grant moved the store's subscription to "comped" (lifetime free); ending it moves it back. */
+  compedSubscription: boolean("comped_subscription").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
 });
 

@@ -116,7 +116,7 @@ const SPECS: Record<PlatformSearchType, Spec> = {
     id: sql`p.id`,
     title: sql`p.code`,
     subtitle: sql`p.name`,
-    status: sql`CASE WHEN p.is_active THEN 'on' ELSE 'off' END`,
+    status: sql`CASE WHEN p.archived_at IS NOT NULL THEN 'archived' WHEN p.is_active THEN 'on' ELSE 'off' END`,
     recency: sql`p.created_at`,
     columns: [sql`p.code`, sql`p.name`],
   },

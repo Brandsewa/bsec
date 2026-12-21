@@ -29,6 +29,14 @@ describe("term quotes", () => {
     expect(quoteTerm({ monthlyPricePaise: 99_901, termMonths: 6, promotion: { kind: "percent_off", percentOff: 33, durationMonths: 3 } }).lines[0]!.monthlyPaise).toBe(66_934);
   });
 
+  it("lifetime free makes the whole term free, whatever its length", () => {
+    const life = { kind: "lifetime_free" as const, durationMonths: 12 };
+    const q = quoteTerm({ monthlyPricePaise: monthly, termMonths: 36, promotion: life });
+    expect(q).toMatchObject({ totalPaise: 0, discountPaise: monthly * 36 });
+    expect(q.lines).toEqual([{ fromMonth: 1, toMonth: 36, months: 36, monthlyPaise: 0, label: "Lifetime free" }]);
+    expect(promotionProblem({ kind: "lifetime_free", durationMonths: 99 })).toBeNull(); // the length is not used
+  });
+
   it("rejects bad terms and promotions", () => {
     expect(() => quoteTerm({ monthlyPricePaise: monthly, termMonths: 9 })).toThrow(/6, 12 or 36/);
     expect(() => quoteTerm({ monthlyPricePaise: -1, termMonths: 6 })).toThrow(/zero or more/);
