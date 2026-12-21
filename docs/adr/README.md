@@ -71,5 +71,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [062](062-b2b-ordering.md) | B2B ordering: price lists, sales orders, part payments, claims | Accepted |
 | [063](063-mobile-admin-app-and-push.md) | Merchant mobile app: the admin as an installable web app, with web push | Proposed |
 | [064](064-android-app-shell.md) | Android shell around the live admin, with Firebase alerts and our own order sound | Proposed |
+| [065](065-ai-media-upload.md) | AI apps can upload images to the media library | Accepted |
 
-**Next number: 064.**
+**Next number: 066.**

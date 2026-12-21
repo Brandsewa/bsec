@@ -12,7 +12,13 @@ describe("AI permission matrix", () => {
       customers: { write: true }, // n/a
       bogus: { read: true },
     });
-    expect(m).toEqual({ products: { read: true, delete: true }, collections: { read: true, delete: true }, pages: { delete: true }, finance: { read: true } });
+    expect(m).toEqual({ products: { read: true, delete: true }, media: { read: true }, collections: { read: true, delete: true }, pages: { delete: true }, finance: { read: true } });
+  });
+
+  it("carries media read over once for stores that never had a media row, and keeps an explicit off row off", () => {
+    expect(normalizeMatrix({ products: { read: true } })).toEqual({ products: { read: true }, media: { read: true } });
+    expect(normalizeMatrix({ products: { read: true }, media: { read: false } })).toEqual({ products: { read: true }, media: {} });
+    expect(normalizeMatrix(normalizeMatrix({ products: { read: true }, media: {} }))).toEqual({ products: { read: true }, media: {} });
   });
 
   it("treats anything that is not an object as an empty matrix", () => {
@@ -39,7 +45,7 @@ describe("AI permission matrix", () => {
   it("maps each cell to the store permission the approving user must hold", () => {
     expect(storePermissionFor("products", "read")).toBe("products.read");
     expect(storePermissionFor("categories", "write")).toBe("products.write");
-    for (const r of ["blog", "pages", "redirects"] as const) for (const a of ["read", "write", "delete"] as const) expect(storePermissionFor(r, a)).toBe("content.write");
+    for (const r of ["blog", "pages", "redirects", "media"] as const) for (const a of ["read", "write", "delete"] as const) expect(storePermissionFor(r, a)).toBe("content.write");
     expect(storePermissionFor("products", "delete")).toBe("products.write");
     expect(storePermissionFor("collections", "write")).toBe("products.write");
     expect(storePermissionFor("customers", "read")).toBe("customers.read");

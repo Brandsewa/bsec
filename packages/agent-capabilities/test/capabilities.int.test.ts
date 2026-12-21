@@ -99,7 +99,7 @@ describe("read capabilities", () => {
   });
 
   it("the overview lists only what is allowed", async () => {
-    await matrix({ products: { read: true }, finance: { read: true } });
+    await matrix({ products: { read: true }, media: {}, finance: { read: true } });
     const s = await sessionFor(ctxA);
     const r = (await run(s, "get_store_overview")) as { ok: true; data: { allowed: Record<string, string[]>; canPublish: boolean; counts: Record<string, unknown> } };
     expect(r.data.allowed).toEqual({ products: ["read"], finance: ["read"] });

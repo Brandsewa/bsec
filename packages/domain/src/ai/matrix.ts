@@ -4,7 +4,7 @@
  * Pure data, no protocol knowledge, so any later adapter (not only MCP) reads the same rows.
  */
 
-export const AI_RESOURCES = ["products", "categories", "collections", "blog", "pages", "redirects", "customers", "orders", "analytics", "finance"] as const;
+export const AI_RESOURCES = ["products", "categories", "collections", "blog", "pages", "redirects", "media", "customers", "orders", "analytics", "finance"] as const;
 export type AiResource = (typeof AI_RESOURCES)[number];
 
 export const AI_ACTIONS = ["read", "write", "delete"] as const;
@@ -29,6 +29,8 @@ export const AI_CELLS: Readonly<Record<AiResource, Readonly<Record<AiAction, AiC
   blog: { read: "toggle", write: "toggle", delete: "toggle" },
   pages: { read: "toggle", write: "toggle", delete: "toggle" },
   redirects: { read: "toggle", write: "toggle", delete: "toggle" },
+  // Images in the media library: look up, upload, edit alt text. Removing images stays an admin task (delete is not offered).
+  media: { read: "toggle", write: "toggle", delete: "na" },
   customers: { read: "toggle", write: "na", delete: "na" },
   orders: { read: "toggle", write: "soon", delete: "na" },
   analytics: { read: "toggle", write: "na", delete: "na" },
@@ -43,6 +45,8 @@ export function normalizeMatrix(input: unknown): AiMatrix {
   const out: AiMatrix = {};
   if (!input || typeof input !== "object") return out;
   const record = input as Record<string, unknown>;
+  // Stores set up before the media row existed: finding library images used to come with product read access, keep that.
+  const legacyMediaRead = !("media" in record) && (record.products as Record<string, unknown> | undefined)?.read === true;
   for (const resource of AI_RESOURCES) {
     const row = record[resource];
     if (!row || typeof row !== "object") continue;
@@ -54,6 +58,9 @@ export function normalizeMatrix(input: unknown): AiMatrix {
       }
     }
   }
+  if (legacyMediaRead) (out.media ??= {}).read = true;
+  // A media row that was sent but is all off stays as an empty row, so the carry-over above applies only once, to stores that never had one.
+  else if ("media" in record) out.media ??= {};
   return out;
 }
 
@@ -83,6 +90,7 @@ export function storePermissionFor(resource: AiResource, action: AiAction): stri
     case "blog":
     case "pages":
     case "redirects":
+    case "media":
       // The store's own services guard even reads of these with content.write (there is no separate content.read).
       return "content.write";
     case "customers":

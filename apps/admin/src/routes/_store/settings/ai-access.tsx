@@ -26,6 +26,7 @@ const RESOURCES: Array<{ id: string; label: string; hint: string }> = [
   { id: "collections", label: "Collections", hint: "Delete works only for a collection that is not published." },
   { id: "blog", label: "Blog posts", hint: "Includes blog categories. New posts are drafts. Delete works only for drafts." },
   { id: "pages", label: "Website pages", hint: "Page text, links and sections (saved as drafts) and menus. Delete works only for unpublished pages." },
+  { id: "media", label: "Media library", hint: "Find and upload images (JPEG, PNG, WebP, AVIF, GIF up to 10 MB) and edit their alt text. Uploaded images are not shown to shoppers until used. The AI cannot delete images." },
   { id: "redirects", label: "Redirects", hint: "Old address to a new address on your store." },
   { id: "customers", label: "Customers", hint: "Includes names, email addresses, phone numbers and addresses." },
   { id: "orders", label: "Orders", hint: "" },
@@ -343,6 +344,9 @@ function ConnectionTab({ settings }: { settings: AiSettings }) {
               </Button>
             </div>
           </div>
+          <p className="text-xs text-muted-foreground">
+            Every connected app, whether Claude, ChatGPT or Google Antigravity, gets the same tools. Allow only what you want in Permissions below: for example turn on Media library (write) so an app can upload images, and Allow publishing so it can make a post live.
+          </p>
           <Tabs defaultValue="claude">
             <TabsList>
               <TabsTrigger value="claude">Claude</TabsTrigger>

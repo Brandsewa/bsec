@@ -9,3 +9,7 @@ Built 2026-12-21. Same endpoint, permissions matrix and audit as Claude and Anti
 - `resource` is validated on authorize and token; tokens are audience-bound to `/api/mcp`.
 - Merchant steps: ChatGPT Settings > Apps > Developer mode > Create app > MCP URL + OAuth. Codex: `codex mcp add store --url <address>` then `codex mcp login store`.
 - Env: an explicit `AI_OAUTH_CIMD_HOSTS` / `AI_OAUTH_REDIRECT_URIS` replaces defaults; include `chatgpt.com` and the stable callback.
+
+## Images and publishing (2026-12-21)
+- `upload_media` is a normal tool for every app (ADR-065). ChatGPT passes an attached image in `file` (declared with `_meta["openai/fileParams"]`); Claude and Antigravity use `url` or `base64`.
+- It needs Settings > AI access > Permissions > **Media library > Write**. A post that uses the image can be created as a draft; making it live also needs the store's **Allow publishing** switch (otherwise the AI says it has no access to publish).

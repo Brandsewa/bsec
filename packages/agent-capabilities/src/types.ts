@@ -27,7 +27,9 @@ export interface Capability<S extends z.ZodType = z.ZodType> {
   alsoNeeds?: { permission: string; text: string };
   /** The result contains text written by the store or its shoppers (names, notes, reviews): marked as data for the AI. */
   userText?: boolean;
-  annotations: { readOnly: boolean; destructive: boolean; idempotent: boolean };
+  annotations: { readOnly: boolean; destructive: boolean; idempotent: boolean; /** Reaches outside the store (fetches an address a person or the AI supplied). Adapters mark it so the client can ask first. */ openWorld?: boolean };
+  /** Adapter hints that are not part of the input (for example which input fields are files). Passed through untouched. */
+  meta?: Record<string, unknown>;
   input: S;
   handler: (env: CapabilityEnv, input: z.infer<S>) => Promise<unknown>;
 }
