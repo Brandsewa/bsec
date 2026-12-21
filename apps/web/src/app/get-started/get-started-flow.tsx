@@ -13,7 +13,20 @@ import { useUserInvalidAria } from "@/lib/user-invalid-aria.ts";
  * or a brand new store with a placeholder name. Offer, payment and the one-question step slot in before the final redirect.
  */
 
-type Screen = "email" | "signin" | "create" | "forgot" | "stores" | "about" | "creating";
+type Screen = "email" | "signin" | "create" | "forgot" | "stores" | "about" | "plan" | "creating";
+interface PlanOption {
+  code: string;
+  name: string;
+  priceMonthlyPaise: number;
+  priceMonthlyUsdCents: number | null;
+  tagline: string | null;
+  badge: string | null;
+  bullets: string[];
+}
+interface TrialInfo {
+  enabled: boolean;
+  days: number;
+}
 interface CountryOption {
   iso2: string;
   name: string;
@@ -45,12 +58,18 @@ async function postJson(path: string, body: unknown): Promise<{ ok: boolean; sta
   return { ok: res.ok, status: res.status, data: (await res.json().catch(() => ({}))) as Record<string, unknown> };
 }
 
+/** Whole-unit price for the plan cards: paise and cents are both hundredths. */
+function formatPrice(minor: number, currency: "INR" | "USD"): string {
+  return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(minor / 100);
+}
+
 function Steps({ screen }: { screen: Screen }) {
-  const at = screen === "email" || screen === "signin" || screen === "create" || screen === "forgot" || screen === "stores" ? 1 : 2;
+  const at = screen === "email" || screen === "signin" || screen === "create" || screen === "forgot" || screen === "stores" ? 1 : screen === "about" ? 2 : 3;
   return (
     <ol className="gs-steps" aria-label="Progress">
       <li aria-current={at === 1 ? "step" : undefined} className={at >= 1 ? "on" : ""}>Account</li>
       <li aria-current={at === 2 ? "step" : undefined} className={at >= 2 ? "on" : ""}>About your store</li>
+      <li aria-current={at === 3 ? "step" : undefined} className={at >= 3 ? "on" : ""}>Choose a plan</li>
     </ol>
   );
 }
@@ -70,6 +89,10 @@ export function GetStartedFlow() {
   const [leadId, setLeadId] = useState<string | undefined>(undefined);
   const [promoCode, setPromoCode] = useState(params.get("promo") ?? "");
   const [promoStatus, setPromoStatus] = useState<{ checking?: boolean; valid?: boolean; message?: string } | null>(null);
+  const [plans, setPlans] = useState<PlanOption[]>([]);
+  const [trial, setTrial] = useState<TrialInfo | null>(null);
+  // The plan chosen on the last step. It decides which promo codes apply, so the code is entered and checked there.
+  const [planCode, setPlanCode] = useState(wantedPlan);
   const [screen, setScreen] = useState<Screen>("email");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -107,6 +130,22 @@ export function GetStartedFlow() {
         if (rows && rows.length > 0) setCountries(rows);
       })
       .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/saas/plans")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rows: PlanOption[] | null) => {
+        if (!rows || rows.length === 0) return;
+        setPlans(rows);
+        // The plan from a pricing-page link, else the middle one (the usual pick), else the first.
+        setPlanCode((cur) => (rows.some((p) => p.code === cur) ? cur : (rows.find((p) => p.code === "growth") ?? rows[0])?.code ?? ""));
+      })
+      .catch(() => undefined);
+    fetch("/api/saas/trial")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((t: TrialInfo | null) => setTrial(t))
+      .catch(() => setTrial(null));
   }, []);
 
   // Someone who is already signed in skips straight to their stores.
@@ -162,7 +201,7 @@ export function GetStartedFlow() {
     return () => clearTimeout(timer);
   }, [slug]);
 
-  async function checkPromo(code: string) {
+  async function checkPromo(code: string, plan: string = planCode) {
     const trimmed = code.trim();
     if (!trimmed) {
       setPromoStatus(null);
@@ -170,7 +209,7 @@ export function GetStartedFlow() {
     }
     setPromoStatus({ checking: true });
     try {
-      const res = await postJson("/api/saas/promo/check", { code: trimmed, planCode: wantedPlan || null });
+      const res = await postJson("/api/saas/promo/check", { code: trimmed, planCode: plan || null });
       const valid = Boolean(res.data.valid);
       setPromoStatus({ valid, message: typeof res.data.message === "string" ? res.data.message : "Could not check this code." });
       return valid;
@@ -187,15 +226,16 @@ export function GetStartedFlow() {
       country,
       sellsPhysical,
       sellsDigital,
-      ...(wantedPlan ? { planCode: wantedPlan } : {}),
+      ...(planCode ? { planCode } : {}),
       ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
       slug,
       storeName: storeName.trim(),
       ...(leadId ? { leadId } : {}),
     });
     if (!res.ok) {
-      setError(typeof res.data.error === "string" ? res.data.error : "We could not create your store. Please try again.");
-      setScreen("about");
+      const message = typeof res.data.error === "string" ? res.data.error : "We could not create your store. Please try again.";
+      setError(message);
+      setScreen(/promo/i.test(message) ? "plan" : "about");
       return;
     }
     const adminUrl = typeof res.data.adminUrl === "string" ? res.data.adminUrl : (o?.adminUrl ?? "");
@@ -513,11 +553,8 @@ export function GetStartedFlow() {
                 setError("Choose at least one: physical products or digital products.");
                 return;
               }
-              void (async () => {
-                // A code that does not work stops the store from being created, so it is checked here, before anything is made.
-                if (promoCode.trim() && !(await checkPromo(promoCode))) return;
-                await createStore();
-              })();
+              setError(null);
+              setScreen("plan");
             }}
           >
             <div>
@@ -566,32 +603,116 @@ export function GetStartedFlow() {
               />
               <p className="bm-dim mt-1 text-xs">Sets your currency, timezone and first shipping zone.</p>
             </div>
-            <details className="gs-promo" open={Boolean(promoCode)}>
-              <summary>Have a promo code?</summary>
-              <input
-                id="gs-promo"
-                name="promo"
-                type="text"
-                aria-label="Promo code"
-                autoComplete="off"
-                maxLength={32}
-                className="bm-input mt-2"
-                value={promoCode}
-                onChange={(e) => {
-                  setPromoCode(e.target.value);
-                  setPromoStatus(null);
-                }}
-                onBlur={() => void checkPromo(promoCode)}
-              />
-              {promoStatus ? (
-                <p className="mt-1 text-xs" role="status" style={{ color: promoStatus.checking ? undefined : promoStatus.valid ? "var(--ok)" : "var(--bad)" }}>
-                  {promoStatus.checking ? "Checking code..." : promoStatus.message}
-                </p>
-              ) : null}
-            </details>
-            <button type="submit" className="bm-pill w-full">Create my store</button>
+            <button type="submit" className="bm-pill w-full">Continue</button>
             <p className="bm-dim text-center text-sm">
               <button type="button" className="gs-link" onClick={() => setScreen(owner && owner.stores.length > 0 ? "stores" : "email")}>Back</button>
+            </p>
+          </form>
+        ) : null}
+
+        {screen === "plan" ? (
+          <form
+            className="gs-form"
+            aria-labelledby="gs-h"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!planCode) {
+                setError("Choose a plan to continue.");
+                return;
+              }
+              void (async () => {
+                // A code that does not work for the chosen plan stops the store from being created, so it is checked before anything is made.
+                if (promoCode.trim() && !(await checkPromo(promoCode, planCode))) return;
+                await createStore();
+              })();
+            }}
+          >
+            <div>
+              <h2 id="gs-h" className="gs-h">Choose your plan</h2>
+              <p className="bm-dim text-sm">You can change your plan any time from your dashboard.</p>
+            </div>
+            <div className="gs-trial" role="note">
+              <strong>{trial && trial.enabled && trial.days > 0 ? `${trial.days}-day free trial` : "Nothing to pay today"}</strong>
+              <span>
+                {trial && trial.enabled && trial.days > 0
+                  ? `You will not be charged today. Use everything free for ${trial.days} days. Before it ends, confirm your plan and you are charged only then. Cancel any time.`
+                  : "You will not be charged today. You pay for your plan when you activate your store. Cancel any time."}
+              </span>
+            </div>
+            <fieldset className="gs-choices">
+              <legend className="bm-label">Plan</legend>
+              {plans.length === 0 ? <p className="bm-dim text-sm">Loading plans...</p> : null}
+              {plans.map((pl) => {
+                const price = country === "IN" || pl.priceMonthlyUsdCents === null ? formatPrice(pl.priceMonthlyPaise, "INR") : formatPrice(pl.priceMonthlyUsdCents, "USD");
+                return (
+                  <label key={pl.code} className={`gs-choice gs-plan ${planCode === pl.code ? "on" : ""}`}>
+                    <input
+                      type="radio"
+                      name="plan"
+                      value={pl.code}
+                      checked={planCode === pl.code}
+                      onChange={() => {
+                        setPlanCode(pl.code);
+                        // The same code may or may not apply to another plan, so it is checked again.
+                        if (promoCode.trim()) void checkPromo(promoCode, pl.code);
+                      }}
+                    />
+                    <span>
+                      <strong>
+                        {pl.name}
+                        {pl.badge ? <em className="gs-badge-inline">{pl.badge}</em> : null}
+                      </strong>
+                      {pl.tagline ? <small>{pl.tagline}</small> : null}
+                      {planCode === pl.code && pl.bullets.length > 0 ? (
+                        <ul className="gs-plan-bullets">
+                          {pl.bullets.slice(0, 4).map((b) => (
+                            <li key={b}>{b}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </span>
+                    <span className="gs-plan-price">{price}<small>/month</small></span>
+                  </label>
+                );
+              })}
+            </fieldset>
+            <div>
+              <label className="bm-label" htmlFor="gs-promo">Promo code (optional)</label>
+              <div className="gs-promo-row">
+                <input
+                  id="gs-promo"
+                  name="promo"
+                  type="text"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  maxLength={32}
+                  className="bm-input"
+                  value={promoCode}
+                  onChange={(e) => {
+                    setPromoCode(e.target.value);
+                    setPromoStatus(null);
+                  }}
+                  onKeyDown={(e) => {
+                    // Enter applies the code instead of creating the store (and never fires while an Indic or CJK keyboard is composing).
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing && promoCode.trim()) {
+                      e.preventDefault();
+                      void checkPromo(promoCode);
+                    }
+                  }}
+                  aria-describedby="gs-promo-status"
+                />
+                <button type="button" className="bm-outline" disabled={!promoCode.trim() || promoStatus?.checking} onClick={() => void checkPromo(promoCode)}>Apply</button>
+              </div>
+              <p id="gs-promo-status" className="mt-1 text-xs" role="status" style={{ color: promoStatus?.checking ? undefined : promoStatus?.valid ? "var(--ok)" : "var(--bad)" }}>
+                {promoStatus ? (promoStatus.checking ? "Checking code..." : promoStatus.message) : ""}
+              </p>
+            </div>
+            <button type="submit" className="bm-pill w-full" disabled={plans.length === 0}>
+              {trial && trial.enabled && trial.days > 0 ? "Start my free trial" : "Create my store"}
+            </button>
+            <p className="bm-dim text-center text-sm">
+              <button type="button" className="gs-link" onClick={() => { setError(null); setScreen("about"); }}>Back</button>
             </p>
           </form>
         ) : null}
