@@ -9,6 +9,8 @@ const session = (matrix: AgentSession["settings"]["matrix"] = {}): AgentSession 
   timezone: "Asia/Kolkata",
   currency: "INR",
   storeName: "Test",
+  storeSlug: "test-shop",
+  storeDomain: "test.example.com",
 });
 // These requests are answered before the database is touched, so no runtime is needed.
 const rt = {} as Runtime;
@@ -75,5 +77,13 @@ describe("MCP request handling", () => {
     expect(names).not.toContain("create_product");
     expect(names).not.toContain("list_orders");
     expect(body.result.tools.every((t) => t.annotations.readOnlyHint === true)).toBe(true);
+  });
+  it("reports this store's own name, title and domain so several stores in one app can be told apart", async () => {
+    const init = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "t", version: "1" } } };
+    const r = await handleMcpRequest(rt, session(), post(JSON.stringify(init)));
+    const body = (await r.json()) as { result: { serverInfo: { name: string; title?: string }; instructions: string } };
+    expect(body.result.serverInfo.name).toBe("test-shop-store");
+    expect(body.result.serverInfo.title).toBe("Test (test.example.com)");
+    expect(body.result.instructions).toContain('"Test" (test.example.com)');
   });
 });

@@ -10,6 +10,8 @@ function session(over: { matrix?: AgentSession["settings"]["matrix"]; allowPubli
     timezone: "Asia/Kolkata",
     currency: "INR",
     storeName: "Test",
+  storeSlug: "test-shop",
+  storeDomain: "test.example.com",
   };
 }
 

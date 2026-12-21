@@ -36,8 +36,8 @@ const RESOURCES: Array<{ id: string; label: string; hint: string }> = [
 const ACTIONS = ["read", "write", "delete"] as const;
 
 /** The Antigravity mcp_config.json entry: a remote server needs only its address; sign-in uses Antigravity's published identity (CIMD). */
-function antigravityConfig(url: string): string {
-  return JSON.stringify({ mcpServers: { "my-store": { serverUrl: url } } }, null, 2);
+function antigravityConfig(url: string, name: string): string {
+  return JSON.stringify({ mcpServers: { [name]: { serverUrl: url } } }, null, 2);
 }
 const CHANGE_LABELS: Record<string, string> = {
   "product.created": "Created a product (draft)",
@@ -344,6 +344,20 @@ function ConnectionTab({ settings }: { settings: AiSettings }) {
               </Button>
             </div>
           </div>
+          <div>
+            <label htmlFor="ai-name" className="mb-1 block text-xs font-medium text-foreground">
+              Name for this store in your AI app
+            </label>
+            <div className="flex items-center gap-2">
+              <input id="ai-name" readOnly value={settings.identity.name} onFocus={(e) => e.currentTarget.select()} className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 font-mono text-xs text-foreground" />
+              <Button variant="outline" onClick={() => void copyText(settings.identity.name, "Name copied")}>
+                <Copy /> Copy
+              </Button>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Every store uses the same address, so use this name when your app asks for one. If you connect more than one store, each keeps its own name and your AI can tell them apart.
+            </p>
+          </div>
           <p className="text-xs text-muted-foreground">
             Every connected app, whether Claude, ChatGPT or Google Antigravity, gets the same tools. Allow only what you want in Permissions below: for example turn on Media library (write) so an app can upload images, and Allow publishing so it can make a post live.
           </p>
@@ -356,7 +370,7 @@ function ConnectionTab({ settings }: { settings: AiSettings }) {
             <TabsContent value="claude" className="mt-3 grid gap-4">
               <ol className="list-decimal space-y-1.5 pl-5 text-sm text-foreground">
                 <li>In Claude, open Customize, then Connectors, then Add custom connector.</li>
-                <li>Paste the address above and press Add.</li>
+                <li>Use the name above, paste the address above and press Add.</li>
                 <li>Press Connect, sign in to your store here and approve.</li>
               </ol>
               <details className="group rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
@@ -368,7 +382,7 @@ function ConnectionTab({ settings }: { settings: AiSettings }) {
                   <p>On Claude Team and Enterprise plans, a workspace Owner adds the connector under Organization settings, then each person presses Connect.</p>
                   <p>In the OAuth step keep &ldquo;Use Claude&rsquo;s published identity&rdquo;. A Free Claude account allows one custom connector.</p>
                   <p>
-                    Claude Code: <code className="rounded bg-muted px-1 py-0.5 font-mono">claude mcp add --transport http store {settings.mcpUrl}</code>
+                    Claude Code: <code className="rounded bg-muted px-1 py-0.5 font-mono">claude mcp add --transport http {settings.identity.name} {settings.mcpUrl}</code>
                   </p>
                   <p>If sign-in fails, note the reference starting with &ldquo;ofid_&rdquo; that Claude shows and send it to support.</p>
                 </div>
@@ -377,7 +391,7 @@ function ConnectionTab({ settings }: { settings: AiSettings }) {
             <TabsContent value="chatgpt" className="mt-3 grid gap-4">
               <ol className="list-decimal space-y-1.5 pl-5 text-sm text-foreground">
                 <li>In ChatGPT open Settings, then Apps (or Connectors), turn on Developer mode under Advanced, and press Create app.</li>
-                <li>Paste the store connector address above as the MCP server URL and choose OAuth as the sign-in. Leave the client ID and secret empty.</li>
+                <li>Use the name above, paste the store connector address as the MCP server URL and choose OAuth as the sign-in. Leave the client ID and secret empty.</li>
                 <li>Press Create, then Connect, sign in to your store here and approve.</li>
               </ol>
               <details className="group rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
@@ -387,8 +401,9 @@ function ConnectionTab({ settings }: { settings: AiSettings }) {
                 </summary>
                 <div className="mt-2 space-y-1.5">
                   <p>
-                    Codex: <code className="rounded bg-muted px-1 py-0.5 font-mono">codex mcp add store --url {settings.mcpUrl}</code>, then <code className="rounded bg-muted px-1 py-0.5 font-mono">codex mcp login store</code>.
+                    Codex: <code className="rounded bg-muted px-1 py-0.5 font-mono">codex mcp add {settings.identity.name} --url {settings.mcpUrl}</code>, then <code className="rounded bg-muted px-1 py-0.5 font-mono">codex mcp login {settings.identity.name}</code>.
                   </p>
+                  <p>If you change what the app may do here, press Refresh on the app in ChatGPT&rsquo;s settings so it loads the new tool list.</p>
                   <p>On Business and Enterprise plans a workspace admin may need to allow Developer mode or the custom app first.</p>
                   <p>ChatGPT signs in with its own published identity; no key or secret is shared. Everything it can do follows the access table above.</p>
                 </div>
@@ -401,8 +416,8 @@ function ConnectionTab({ settings }: { settings: AiSettings }) {
                 <li>Press Authenticate on the new server, sign in to your store here and approve. Antigravity then shows a code: paste it where Antigravity asks for the authorization code.</li>
               </ol>
               <div className="relative">
-                <pre className="overflow-x-auto rounded-md border border-border bg-muted/40 p-3 font-mono text-xs text-foreground">{antigravityConfig(settings.mcpUrl)}</pre>
-                <Button variant="outline" size="sm" className="absolute right-2 top-2" onClick={() => void copyText(antigravityConfig(settings.mcpUrl), "Configuration copied")}>
+                <pre className="overflow-x-auto rounded-md border border-border bg-muted/40 p-3 font-mono text-xs text-foreground">{antigravityConfig(settings.mcpUrl, settings.identity.name)}</pre>
+                <Button variant="outline" size="sm" className="absolute right-2 top-2" onClick={() => void copyText(antigravityConfig(settings.mcpUrl, settings.identity.name), "Configuration copied")}>
                   <Copy /> Copy
                 </Button>
               </div>

@@ -11,6 +11,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 ## 2026-12
 
 ### Added
+- **Tell your stores apart in AI apps:** each store reports its own name and domain, and Settings > AI access suggests a name to use when adding it to Claude, ChatGPT or Google Antigravity. Details: [`docs/changes/2026-12-21-claude-mcp-store-identity.md`](docs/changes/2026-12-21-claude-mcp-store-identity.md).
 - **AI apps can upload images** (Claude, ChatGPT, Google Antigravity and others): a new Media library row in Settings > AI access lets them add images to your library and use them on blog posts, products and pages. Details: [`docs/changes/2026-12-21-claude-ai-media-upload.md`](docs/changes/2026-12-21-claude-ai-media-upload.md).
 - **ChatGPT and Codex can connect** to a store from Settings > AI access, like Claude. Details: [`docs/changes/2026-12-21-claude-ai-chatgpt.md`](docs/changes/2026-12-21-claude-ai-chatgpt.md).
 - **Forms library:** create contact forms, newsletter signups and lead forms (with a free download) once under Forms, then pick them on any page, inline or as a pop-up. The existing Contact form block keeps working.

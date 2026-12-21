@@ -7,7 +7,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { z } from "zod";
 import { capabilitiesFor, findCapability, refusalFor, runCapability } from "@bs/agent-capabilities";
-import type { AgentSession, Runtime } from "@bs/domain";
+import { mcpServerName, mcpServerTitle, type AgentSession, type Runtime } from "@bs/domain";
 
 /** Origins allowed to call the endpoint from a browser context. Calls with no Origin (server to server, as Claude's are) always pass. */
 const ALLOWED_ORIGINS = ["https://claude.ai", "https://claude.com", "https://chatgpt.com"];
@@ -35,8 +35,9 @@ export function unauthorizedResponse(base: string, description?: string): Respon
 
 function buildServer(rt: Runtime, session: AgentSession): McpServer {
   const server = new McpServer(
-    { name: "brand-sewa-store", version: "1.0.0" },
-    { instructions: `You are connected to the store "${session.storeName}". Call get_store_overview first. Money is in minor units (paise). Changes are recorded in the store's activity log as made by this app.` },
+    // Per-store name and title so an app with several stores connected can tell them apart (ADR-050; the sign-in, not this name, decides the store).
+    { name: mcpServerName(session.storeSlug), title: mcpServerTitle(session.storeName, session.storeDomain), version: "1.0.0" },
+    { instructions: `You are connected to the store "${session.storeName}"${session.storeDomain ? ` (${session.storeDomain})` : ""}. Every tool in this connection acts on that one store only; if the user means another store, use that store's own connection. Call get_store_overview first. Money is in minor units (paise). Changes are recorded in the store's activity log as made by this app.` },
   );
   for (const cap of capabilitiesFor(session)) {
     const shape = (cap.input as unknown as z.ZodObject<z.ZodRawShape>).shape;

@@ -3,7 +3,7 @@
  * store's AI settings. Everything is re-read on every call, so revoking a connection, removing the user, switching AI access
  * off, changing the matrix or a plan downgrade takes effect on the very next call. The store comes only from the connection.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { systemRoleDefinedPermissions } from "@bs/auth";
 import type { Runtime } from "../runtime.ts";
@@ -54,6 +54,9 @@ export interface AgentSession {
   timezone: string;
   currency: string;
   storeName: string;
+  /** The store's short name (tenant slug) and its primary live domain: how an AI app tells several stores apart (ADR-050). */
+  storeSlug: string;
+  storeDomain: string | null;
 }
 
 export async function authenticateAgent(rt: Runtime, rawToken: string, requestId: string): Promise<AgentSession> {
@@ -80,7 +83,7 @@ export async function authenticateAgent(rt: Runtime, rawToken: string, requestId
     if (settings.consentVersion !== AI_CONSENT_VERSION) return { kind: "denied" as const, reason: "consent_required" as const };
 
     const [member] = await tx
-      .select({ roleName: schema.roles.name, permissions: schema.roles.permissions, tenantStatus: schema.tenants.status })
+      .select({ roleName: schema.roles.name, permissions: schema.roles.permissions, tenantStatus: schema.tenants.status, slug: schema.tenants.slug })
       .from(schema.memberships)
       .innerJoin(schema.roles, and(eq(schema.roles.id, schema.memberships.roleId), eq(schema.roles.tenantId, schema.memberships.tenantId)))
       .innerJoin(schema.tenants, eq(schema.tenants.id, schema.memberships.tenantId))
@@ -91,14 +94,21 @@ export async function authenticateAgent(rt: Runtime, rawToken: string, requestId
 
     const [store] = await tx.select({ timezone: schema.storeSettings.timezone, currency: schema.storeSettings.currency, storeName: schema.storeSettings.storeName }).from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, tenantId)).limit(1);
 
+    const [dom] = await tx
+      .select({ hostname: schema.domains.hostname })
+      .from(schema.domains)
+      .where(and(eq(schema.domains.tenantId, tenantId), eq(schema.domains.status, "active")))
+      .orderBy(desc(schema.domains.isPrimary), schema.domains.createdAt)
+      .limit(1);
+
     if (!conn.lastUsedAt || Date.now() - conn.lastUsedAt.getTime() > 60_000) {
       await tx.update(schema.agentConnections).set({ lastUsedAt: sql`now()` }).where(and(eq(schema.agentConnections.tenantId, tenantId), eq(schema.agentConnections.id, conn.id)));
     }
-    return { kind: "ok" as const, conn, settings, member, store };
+    return { kind: "ok" as const, conn, settings, member, store, dom };
   });
 
   if (loaded.kind === "denied") throw new AgentAccessError(loaded.reason);
-  const { conn, settings, member, store } = loaded;
+  const { conn, settings, member, store, dom } = loaded;
 
   let permissions: string[] = [...(member.permissions ?? [])];
   const defined = systemRoleDefinedPermissions(member.roleName);
@@ -120,5 +130,7 @@ export async function authenticateAgent(rt: Runtime, rawToken: string, requestId
     timezone: store?.timezone ?? "Asia/Kolkata",
     currency: store?.currency ?? "INR",
     storeName: store?.storeName ?? "Store",
+    storeSlug: member.slug,
+    storeDomain: dom?.hostname ?? null,
   };
 }
