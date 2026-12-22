@@ -52,6 +52,9 @@ export interface PromotionView {
   validFrom: string | null;
   validUntil: string | null;
   isActive: boolean;
+  /** Razorpay Dashboard offer ids for a percent-off promotion, per mode. */
+  razorpayOfferIdTest: string | null;
+  razorpayOfferIdLive: string | null;
   /** When it was moved to the Archive tab; null while it is in the main list. */
   archivedAt: string | null;
   createdAt: string;
@@ -74,9 +77,18 @@ function toView(r: PromotionRow): PromotionView {
     validFrom: r.validFrom ? r.validFrom.toISOString() : null,
     validUntil: r.validUntil ? r.validUntil.toISOString() : null,
     isActive: r.isActive,
+    razorpayOfferIdTest: r.razorpayOfferIdTest,
+    razorpayOfferIdLive: r.razorpayOfferIdLive,
     archivedAt: r.archivedAt ? r.archivedAt.toISOString() : null,
     createdAt: r.createdAt.toISOString(),
   };
+}
+
+function offerId(value: string | null | undefined): string | null {
+  const v = value?.trim();
+  if (!v) return null;
+  if (!/^offer_[A-Za-z0-9]{14}$/.test(v)) throw new Error("Bad Request: a Razorpay offer ID looks like offer_ followed by 14 letters and numbers");
+  return v;
 }
 
 /** What is stored for the chosen kind: a lifetime promotion has no percentage and a placeholder length. */
@@ -107,6 +119,8 @@ export interface CreatePromotionInput {
   maxRedemptions?: number | null | undefined;
   validFrom?: string | null | undefined;
   validUntil?: string | null | undefined;
+  razorpayOfferIdTest?: string | null | undefined;
+  razorpayOfferIdLive?: string | null | undefined;
 }
 
 function parseDate(value: string | null | undefined, label: string): Date | null {
@@ -145,6 +159,8 @@ export async function createPromotion(rt: Runtime, staffUserId: string, input: C
         maxRedemptions: input.maxRedemptions ?? null,
         validFrom,
         validUntil,
+        razorpayOfferIdTest: input.kind === "percent_off" ? offerId(input.razorpayOfferIdTest) : null,
+        razorpayOfferIdLive: input.kind === "percent_off" ? offerId(input.razorpayOfferIdLive) : null,
         createdBy: staffUserId,
       })
       .returning();
@@ -168,6 +184,9 @@ export interface UpdatePromotionInput {
   validFrom?: string | null | undefined;
   validUntil?: string | null | undefined;
   isActive?: boolean | undefined;
+  /** Payment set-up, not a term: may be added or corrected even after stores have used the promotion. */
+  razorpayOfferIdTest?: string | null | undefined;
+  razorpayOfferIdLive?: string | null | undefined;
 }
 
 /** Whether any store has used this promotion (a code redemption or a grant from the store's Billing tab). */
@@ -188,8 +207,10 @@ export async function updatePromotion(rt: Runtime, staffUserId: string, input: U
     const [existing] = await tx.select().from(schema.promotions).where(eq(schema.promotions.id, input.id)).for("update").limit(1);
     if (!existing) throw new Error("Not Found: promotion not found");
 
-    const contentKeys = Object.keys(input).filter((k) => k !== "id" && k !== "isActive" && input[k as keyof UpdatePromotionInput] !== undefined);
-    if (existing.archivedAt && (contentKeys.length > 0 || input.isActive)) throw new Error("Conflict: this promotion is archived. Restore it first");
+    const setUpKeys = ["razorpayOfferIdTest", "razorpayOfferIdLive"];
+    const given = Object.keys(input).filter((k) => k !== "id" && k !== "isActive" && input[k as keyof UpdatePromotionInput] !== undefined);
+    const contentKeys = given.filter((k) => !setUpKeys.includes(k));
+    if (existing.archivedAt && (given.length > 0 || input.isActive)) throw new Error("Conflict: this promotion is archived. Restore it first");
     const used = await promotionIsUsed(tx, existing);
     if (used && contentKeys.length > 0) {
       throw new Error("Conflict: stores have already used this promotion, so it can no longer be edited. Switch it off, or archive and delete it and create a new one");
@@ -234,6 +255,8 @@ export async function updatePromotion(rt: Runtime, staffUserId: string, input: U
     if (input.validFrom !== undefined) patch.validFrom = validFrom;
     if (input.validUntil !== undefined) patch.validUntil = validUntil;
     if (input.isActive !== undefined) patch.isActive = input.isActive;
+    if (input.razorpayOfferIdTest !== undefined) patch.razorpayOfferIdTest = offerId(input.razorpayOfferIdTest);
+    if (input.razorpayOfferIdLive !== undefined) patch.razorpayOfferIdLive = offerId(input.razorpayOfferIdLive);
 
     const [row] = await tx.update(schema.promotions).set(patch).where(eq(schema.promotions.id, input.id)).returning();
     if (!row) throw new Error("Not Found: promotion not found");

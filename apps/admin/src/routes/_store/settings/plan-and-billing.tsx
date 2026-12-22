@@ -261,7 +261,7 @@ export function PlanAndBillingPage() {
           </SettingsCard>
 
           {isOwner && billing.promotion?.kind !== "lifetime_free" ? (
-            <SettingsCard title="Promotion" description="A free period replaces your trial. A discount comes off your first payment.">
+            <SettingsCard title="Promotion" description="A free period replaces your trial. A discount comes off your plan payments.">
               {billing.promotion ? (
                 <div className="flex flex-wrap items-center gap-2" data-testid="active-promotion">
                   <Badge>Active</Badge>

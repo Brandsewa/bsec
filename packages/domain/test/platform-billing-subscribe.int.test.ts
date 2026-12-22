@@ -18,6 +18,9 @@ import {
   syncBillingPlans,
   updatePlatformBillingSettings,
   createPromotion,
+  updatePromotion,
+  changeTenantPlan,
+  type SubscriptionBillingProvider,
   type Runtime,
   type TenantContext,
 } from "../src/index.ts";
@@ -181,6 +184,44 @@ describe("B3 subscribe and cancel", () => {
     const call = calls.find((c) => c.url.endsWith("/v1/subscriptions"))!;
     const [grant] = await rt._db.db.select().from(schema.tenantPromotions).where(eq(schema.tenantPromotions.tenantId, s.tenantId));
     expect(call.body.start_at).toBe(Math.floor(grant!.endsAt.getTime() / 1000));
+  });
+
+  it("sends the promotion's Razorpay offer with a discounted subscription, and never charges list price without one", async () => {
+    await enableBilling();
+    const s = await makeStore();
+    const promo = await createPromotion(rt, owner, { code: "B3PCT", name: "Twenty off", kind: "percent_off", percentOff: 20, durationMonths: 6 });
+    await grantPromotion(rt, owner, { tenantId: s.tenantId, promotionId: promo.id, termMonths: 12 });
+    fakeRazorpay();
+    expect(await errorOf(subscribeToPlan(rt, s.ctx, { planCode: "starter", interval: "monthly" }))).toMatch(/discount is not set up/);
+    expect(calls.some((c) => c.url.endsWith("/v1/subscriptions"))).toBe(false);
+
+    // The offer id can be added although a store has used the promotion; a malformed one is refused.
+    expect(await errorOf(updatePromotion(rt, owner, { id: promo.id, razorpayOfferIdTest: "nope" }))).toMatch(/offer_/);
+    await updatePromotion(rt, owner, { id: promo.id, razorpayOfferIdTest: "offer_ABCDEFGH123456" });
+    expect(await errorOf(subscribeToPlan(rt, s.ctx, { planCode: "starter", interval: "yearly" }))).toMatch(/monthly billing/);
+    await subscribeToPlan(rt, s.ctx, { planCode: "starter", interval: "monthly" });
+    expect(calls.find((c) => c.url.endsWith("/v1/subscriptions"))!.body.offer_id).toBe("offer_ABCDEFGH123456");
+  });
+
+  it("asks PayPal for the discounted amount: all of a monthly order, the promoted months of a yearly one", async () => {
+    const s = await makeStore();
+    await grantPromotion(rt, owner, { tenantId: s.tenantId, custom: { kind: "percent_off", percentOff: 50, durationMonths: 6 }, termMonths: 12 });
+    const asked: number[] = [];
+    const paypal = {
+      name: "paypal",
+      isConfigured: () => true,
+      createSubscription: async (p: { amountUsdCents?: number }) => {
+        asked.push(p.amountUsdCents!);
+        return { providerSubscriptionId: `order_${++seq}`, status: "created" };
+      },
+      cancelSubscription: async () => ({ status: "cancelled" }),
+    } as unknown as SubscriptionBillingProvider;
+    await rt._db.db.update(schema.plans).set({ priceMonthlyUsdCents: 2000, priceYearlyUsdCents: 20000 }).where(eq(schema.plans.code, "starter"));
+    const base = { tenantId: s.tenantId, planCode: "starter", customerEmail: "a@b.test", provider: paypal };
+    await changeTenantPlan(rt, { ...base, interval: "monthly" });
+    await changeTenantPlan(rt, { ...base, interval: "yearly" });
+    expect(asked).toEqual([1000, 15000]); // half price; a quarter off a year when 6 of 12 months are half price
+    await rt._db.db.update(schema.plans).set({ priceMonthlyUsdCents: null, priceYearlyUsdCents: null }).where(eq(schema.plans.code, "starter"));
   });
 
   it("refuses a second subscription while one is active, and cancels at the end of the paid period", async () => {

@@ -1072,6 +1072,13 @@
       "when": 1798987200000,
       "tag": "0158_promotion_archive_lifetime",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1799073600000,
+      "tag": "0159_promotion_razorpay_offer",
+      "breakpoints": true
     }
   ]
 }

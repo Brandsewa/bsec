@@ -881,6 +881,8 @@ export const PromotionView = z.object({
   validFrom: z.string().nullable(),
   validUntil: z.string().nullable(),
   isActive: z.boolean(),
+  razorpayOfferIdTest: z.string().nullable(),
+  razorpayOfferIdLive: z.string().nullable(),
   archivedAt: z.string().nullable(),
   createdAt: z.string(),
 });
@@ -951,6 +953,8 @@ export const platformPromotionsContract = {
         maxRedemptions: z.number().int().min(1).nullable().optional(),
         validFrom: z.string().nullable().optional(),
         validUntil: z.string().nullable().optional(),
+        razorpayOfferIdTest: z.string().max(40).nullable().optional(),
+        razorpayOfferIdLive: z.string().max(40).nullable().optional(),
       }),
     )
     .output(PromotionView),
@@ -971,6 +975,8 @@ export const platformPromotionsContract = {
         validFrom: z.string().nullable().optional(),
         validUntil: z.string().nullable().optional(),
         isActive: z.boolean().optional(),
+        razorpayOfferIdTest: z.string().max(40).nullable().optional(),
+        razorpayOfferIdLive: z.string().max(40).nullable().optional(),
       }),
     )
     .output(PromotionView),

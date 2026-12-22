@@ -146,6 +146,9 @@ export const promotions = pgTable("promotions", {
   isActive: boolean("is_active").notNull().default(true),
   /** Set while the promotion is in the Archive tab (always switched off then); only an archived promotion can be deleted. */
   archivedAt: timestamp("archived_at", { withTimezone: true }),
+  /** The Razorpay Dashboard offer that takes a percent_off promotion off subscription charges, one per mode. */
+  razorpayOfferIdTest: text("razorpay_offer_id_test"),
+  razorpayOfferIdLive: text("razorpay_offer_id_live"),
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
