@@ -14,7 +14,7 @@ import { confirmAdminOrder } from "../orders/manual-lifecycle.ts";
 import { carrierTrackingUrl } from "../admin/order-settings-config.ts";
 import { readTrackingConfig } from "../admin/order-settings.ts";
 import { readStoreConfig } from "../admin/store-config.ts";
-import { PROVIDER, courierAudit, courierCall, indianPhone, readSettings, readToken, requireCourier, type CourierDeps } from "./common.ts";
+import { PROVIDER, clientNameFor, courierAudit, courierCall, indianPhone, readSettings, readToken, requireCourier, type CourierDeps } from "./common.ts";
 import { readAddress } from "./delhivery.ts";
 import { releaseUnits } from "./progress.ts";
 
@@ -102,11 +102,18 @@ export async function getDelhiveryOrderPanel(rt: Runtime, ctx: TenantContext, or
     const active = (await readActiveApp(tx, ctx.tenantId, PROVIDER)).active;
     const bookings = await bookingsOf(tx, ctx.tenantId, orderId);
     const settings = await readSettings(tx, ctx.tenantId);
-    const connected = (await readToken(tx, ctx.tenantId)) !== null && settings.clientName !== "";
+    const { environment } = settings;
+    const connected = (await readToken(tx, ctx.tenantId, environment)) !== null && clientNameFor(settings, environment) !== "";
     const points = await tx
       .select({ id: schema.courierPickupPoints.id, name: schema.courierPickupPoints.name })
       .from(schema.courierPickupPoints)
-      .where(and(eq(schema.courierPickupPoints.tenantId, ctx.tenantId), eq(schema.courierPickupPoints.provider, PROVIDER)))
+      .where(
+        and(
+          eq(schema.courierPickupPoints.tenantId, ctx.tenantId),
+          eq(schema.courierPickupPoints.provider, PROVIDER),
+          eq(schema.courierPickupPoints.environment, environment),
+        ),
+      )
       .orderBy(asc(schema.courierPickupPoints.createdAt));
     const [order] = await tx.select().from(schema.orders).where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, orderId)));
     if (!order) throw new Error("Not Found: Order not found");
@@ -129,6 +136,7 @@ export async function getDelhiveryOrderPanel(rt: Runtime, ctx: TenantContext, or
     return {
       active,
       connected,
+      environment,
       problem: await blocker(tx, ctx.tenantId, order),
       destinationPincode: readAddress(order.shippingAddress).pincode,
       paymentMode: payment?.mode ?? null,
@@ -145,6 +153,7 @@ export async function getDelhiveryOrderPanel(rt: Runtime, ctx: TenantContext, or
       bookings: bookings.map((b) => ({
         id: b.id,
         status: (b.status === "booking" && Date.now() - b.createdAt.getTime() > STALE_MS ? "unknown" : b.status) as "booking" | "unknown" | "booked" | "failed" | "cancelled",
+        environment: b.environment as "test" | "live",
         reference: b.reference,
         waybill: b.waybill,
         parcelStatus: b.fulfillmentId ? (statusOf.get(b.fulfillmentId) ?? null) : null,
@@ -174,8 +183,8 @@ export interface BookParcelInput {
 
 export async function bookDelhiveryParcel(rt: Runtime, ctx: TenantContext, input: BookParcelInput, deps: CourierDeps = {}) {
   assertPermission(ctx, "orders.write");
-  const { client, settings } = await requireCourier(rt, ctx, deps);
-  if (!settings.clientName) throw new Error("Precondition: Add your Delhivery client name first");
+  const { client, clientName, environment } = await requireCourier(rt, ctx, deps);
+  if (!clientName) throw new Error("Precondition: Add your Delhivery client name first");
   const wanted = input.items.filter((i) => i.quantity > 0);
   if (wanted.length === 0) throw new Error("Bad Request: Choose at least one item to ship");
 
@@ -201,6 +210,7 @@ export async function bookDelhiveryParcel(rt: Runtime, ctx: TenantContext, input
           eq(schema.courierPickupPoints.tenantId, ctx.tenantId),
           eq(schema.courierPickupPoints.provider, PROVIDER),
           eq(schema.courierPickupPoints.id, input.pickupPointId),
+          eq(schema.courierPickupPoints.environment, environment),
         ),
       );
     if (!point) throw new Error("Not Found: Pickup address not found");
@@ -225,6 +235,7 @@ export async function bookDelhiveryParcel(rt: Runtime, ctx: TenantContext, input
       .values({
         tenantId: ctx.tenantId,
         provider: PROVIDER,
+        environment,
         orderId: input.orderId,
         reference: `${order.number}-P${earlier.length + 1}`,
         pickupName: point.name,
@@ -256,7 +267,7 @@ export async function bookDelhiveryParcel(rt: Runtime, ctx: TenantContext, input
   // Step 2: the tracking number first, so a lost reply can be looked up by it.
   let waybill: string;
   try {
-    waybill = await client.fetchWaybill(settings.clientName);
+    waybill = await client.fetchWaybill(clientName);
   } catch (err) {
     await setBooking(rt, ctx.tenantId, row.id, { status: "failed", lastError: message(err) });
     throw new Error(`Precondition: ${message(err)}`, { cause: err });
@@ -319,7 +330,13 @@ export async function completeBooking(rt: Runtime, ctx: TenantContext, bookingId
     const [location] = await tx
       .select({ id: schema.courierPickupPoints.locationId })
       .from(schema.courierPickupPoints)
-      .where(and(eq(schema.courierPickupPoints.tenantId, ctx.tenantId), eq(schema.courierPickupPoints.name, row.pickupName)));
+      .where(
+        and(
+          eq(schema.courierPickupPoints.tenantId, ctx.tenantId),
+          eq(schema.courierPickupPoints.environment, row.environment),
+          eq(schema.courierPickupPoints.name, row.pickupName),
+        ),
+      );
     const [fallback] = location
       ? [location]
       : await tx.select({ id: schema.locations.id }).from(schema.locations).where(eq(schema.locations.tenantId, ctx.tenantId)).limit(1);
@@ -372,7 +389,7 @@ async function unfinished(rt: Runtime, ctx: TenantContext, id: string): Promise<
 export async function checkDelhiveryBooking(rt: Runtime, ctx: TenantContext, id: string, deps: CourierDeps = {}) {
   assertPermission(ctx, "orders.write");
   const row = await unfinished(rt, ctx, id);
-  const { client } = await requireCourier(rt, ctx, deps);
+  const { client } = await requireCourier(rt, ctx, deps, row.environment);
   const { waybill } = row;
   if (!waybill || !(await courierCall(() => client.track([waybill]))).some((t) => t.waybill === waybill)) return { found: false };
   await completeBooking(rt, ctx, id, { waybill, sortCode: null });
@@ -409,7 +426,7 @@ export async function cancelDelhiveryParcel(rt: Runtime, ctx: TenantContext, id:
     return { row, fulfillmentId: row.fulfillmentId, waybill: row.waybill };
   };
   const before = await withTenant(rt._db.db, ctx.tenantId, check);
-  const { client } = await requireCourier(rt, ctx, deps);
+  const { client } = await requireCourier(rt, ctx, deps, before.row.environment);
   await courierCall(() => client.cancelShipment(before.waybill));
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const { row, fulfillmentId } = await check(tx);
@@ -436,7 +453,7 @@ export async function requestDelhiveryPickup(
   const row = await withTenant(rt._db.db, ctx.tenantId, (tx) => loadBooking(tx, ctx.tenantId, input.bookingId));
   if (row.status !== "booked") throw new Error("Precondition: Book the parcel first");
   if (row.pickupId) throw new Error("Conflict: A pickup is already requested for this parcel");
-  const { client } = await requireCourier(rt, ctx, deps);
+  const { client } = await requireCourier(rt, ctx, deps, row.environment);
   const pickupId = await courierCall(() =>
     client.requestPickup({ warehouseName: row.pickupName, date: input.date, time: `${input.time}:00`, packageCount: 1 }),
   );
@@ -462,7 +479,13 @@ export async function getDelhiveryLabel(rt: Runtime, ctx: TenantContext, booking
       .select({ address: schema.locations.address, pincode: schema.locations.pincode })
       .from(schema.courierPickupPoints)
       .innerJoin(schema.locations, and(eq(schema.locations.tenantId, schema.courierPickupPoints.tenantId), eq(schema.locations.id, schema.courierPickupPoints.locationId)))
-      .where(and(eq(schema.courierPickupPoints.tenantId, ctx.tenantId), eq(schema.courierPickupPoints.name, row.pickupName)));
+      .where(
+        and(
+          eq(schema.courierPickupPoints.tenantId, ctx.tenantId),
+          eq(schema.courierPickupPoints.environment, row.environment),
+          eq(schema.courierPickupPoints.name, row.pickupName),
+        ),
+      );
     const lines = await tx
       .select({ id: schema.orderItems.id, title: schema.orderItems.productTitle, variant: schema.orderItems.variantTitle })
       .from(schema.orderItems)
@@ -472,6 +495,7 @@ export async function getDelhiveryLabel(rt: Runtime, ctx: TenantContext, booking
     const to = readAddress(order.shippingAddress);
     const from = readAddress(pickup?.address);
     return {
+      environment: row.environment as "test" | "live",
       waybill: row.waybill,
       sortCode: row.sortCode,
       orderNumber: order.number,

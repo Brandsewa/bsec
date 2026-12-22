@@ -44,10 +44,11 @@ let pickupPointId: string;
 let n = 0;
 
 /** What the stand-in does next, and what it was asked. */
-const courier = { create: "ok" as "ok" | "refuse" | "lost", tracking: new Map<string, { type: string; status: string }>(), calls: [] as string[], waybill: 1000 };
+const courier = { create: "ok" as "ok" | "refuse" | "lost", tracking: new Map<string, { type: string; status: string }>(), calls: [] as string[], hosts: [] as string[], waybill: 1000 };
 const fetchFn = async (url: string, init?: RequestInit) => {
   const u = new URL(url);
   courier.calls.push(u.pathname);
+  courier.hosts.push(u.hostname);
   const json = (b: unknown) => new Response(JSON.stringify(b));
   if (u.pathname === "/waybill/api/fetch/json/") return json(`WB000${++courier.waybill}`);
   if (u.pathname === "/api/backend/clientwarehouse/create/") return json({ success: true });
@@ -146,7 +147,7 @@ describe("Delhivery app", () => {
   });
 
   it("keeps the token encrypted, never hands it back, and no other store can see the setup", async () => {
-    await saveDelhiveryToken(web, ctx, "test-token-abc123");
+    await saveDelhiveryToken(web, ctx, "test-token-abc123", "test");
     await updateAppSettings(web, ctx, "delhivery", { clientName: "DLVA", shippingMode: "Surface", weightGrams: 500, lengthCm: 10, breadthCm: 10, heightCm: 5 });
     const location = (await getDelhiveryOverview(web, ctx)).locations[0]!;
     await addDelhiveryPickupPoint(web, ctx, { locationId: location.id, name: "Main yard", phone: "+91 98765 43210", email: "o@dlv-a.test", registeredName: "DLVA" }, deps);
@@ -222,6 +223,33 @@ describe("Delhivery app", () => {
     expect(second.status).toBe("booked");
     await courierSays(orderId, second.waybill, "UD", "Dispatched");
     expect(await errorOf(cancelDelhiveryParcel(web, ctx, second.bookingId, deps))).toMatch(/already has this parcel/);
+  });
+
+  it("keeps test and live apart: tokens, pickup addresses and where each parcel is looked up", async () => {
+    const settings = { clientName: "DLVA", liveClientName: "DLVA LIVE", shippingMode: "Surface", weightGrams: 500, lengthCm: 10, breadthCm: 10, heightCm: 5 };
+    courier.create = "ok";
+    const orderId = await place(1);
+    const testParcel = await book(orderId);
+
+    await updateAppSettings(web, ctx, "delhivery", { ...settings, environment: "live" });
+    // A test token and a test pickup address are no use to the live account.
+    expect((await getDelhiveryOverview(web, ctx))).toMatchObject({ liveTokenSet: false, pickupPoints: [] });
+    const next = await place(1);
+    expect(await errorOf(book(next))).toMatch(/live Delhivery API token/);
+    await saveDelhiveryToken(web, ctx, "live-token-xyz789", "live");
+    expect(await errorOf(book(next))).toMatch(/Pickup address not found/);
+    const location = (await getDelhiveryOverview(web, ctx)).locations[0]!;
+    await addDelhiveryPickupPoint(web, ctx, { locationId: location.id, name: "Main yard", phone: "9876543210", email: "o@dlv-a.test", registeredName: "DLVA" }, deps);
+    pickupPointId = (await getDelhiveryOverview(web, ctx)).pickupPoints[0]!.id;
+    courier.hosts.length = 0;
+    const liveParcel = await book(next);
+    expect(new Set(courier.hosts)).toEqual(new Set(["track.delhivery.com"]));
+    expect((await getDelhiveryOrderPanel(web, ctx, next)).bookings[0]).toMatchObject({ environment: "live", waybill: liveParcel.waybill });
+
+    // The parcel booked in test is still cancelled at the test server.
+    courier.hosts.length = 0;
+    await cancelDelhiveryParcel(web, ctx, testParcel.bookingId, deps);
+    expect(new Set(courier.hosts)).toEqual(new Set(["staging-express.delhivery.com"]));
   });
 
   it("a return to origin is never recorded as delivered and collects no cash", async () => {

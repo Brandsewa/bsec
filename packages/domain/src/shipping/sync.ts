@@ -59,16 +59,30 @@ export async function syncDelhiveryTracking(
       )
       .orderBy(asc(b.nextPollAt))
       .limit(DELHIVERY_TRACK_BATCH * 5);
-    return { rows: rows.flatMap((r) => (r.waybill ? [{ ...r, waybill: r.waybill }] : [])), token: rows.length ? await readToken(tx, tenantId) : null };
+    const tokens = rows.length
+      ? { test: await readToken(tx, tenantId, "test"), live: await readToken(tx, tenantId, "live") }
+      : { test: null, live: null };
+    return { rows: rows.flatMap((r) => (r.waybill ? [{ ...r, waybill: r.waybill }] : [])), tokens };
   });
-  if (!work.token || work.rows.length === 0) return { checked: 0, updated: 0 };
+  if (work.rows.length === 0) return { checked: 0, updated: 0 };
 
-  const client = new DelhiveryClient(work.token, deps.fetchFn);
   const rt = { service: "worker", _db: { db, close: async () => {} }, _jobs: deps.jobs, close: async () => {} } as unknown as Runtime;
   const ctx = systemContext(tenantId);
   let updated = 0;
-  for (let i = 0; i < work.rows.length; i += DELHIVERY_TRACK_BATCH) {
-    const batch = work.rows.slice(i, i + DELHIVERY_TRACK_BATCH);
+  let checked = 0;
+  // Each parcel is asked about where it was booked, with that account's token.
+  const batches = (["test", "live"] as const).flatMap((environment) => {
+    const token = work.tokens[environment];
+    const rows = work.rows.filter((r) => r.environment === environment);
+    if (!token) return [];
+    const client = new DelhiveryClient(token, environment, deps.fetchFn);
+    return Array.from({ length: Math.ceil(rows.length / DELHIVERY_TRACK_BATCH) }, (_, i) => ({
+      client,
+      batch: rows.slice(i * DELHIVERY_TRACK_BATCH, (i + 1) * DELHIVERY_TRACK_BATCH),
+    }));
+  });
+  for (const { client, batch } of batches) {
+    checked += batch.length;
     const results = new Map((await client.track(batch.map((r) => r.waybill))).map((t) => [t.waybill, t]));
     for (const row of batch) {
       const found = results.get(row.waybill);
@@ -79,7 +93,7 @@ export async function syncDelhiveryTracking(
       if (await applyTracking(rt, ctx, row.id, found, now)) updated += 1;
     }
   }
-  return { checked: work.rows.length, updated };
+  return { checked, updated };
 }
 
 async function applyTracking(rt: Runtime, ctx: TenantContext, bookingId: string, found: DelhiveryTracking | undefined, now: Date): Promise<boolean> {

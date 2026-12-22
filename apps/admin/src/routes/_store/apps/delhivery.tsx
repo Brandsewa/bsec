@@ -29,9 +29,10 @@ function DelhiveryPage() {
         <EmptyState title="Could not load Delhivery" description={errorMessage(overview.error)} action={<Button onClick={() => void overview.refetch()}>Try again</Button>} />
       ) : (
         <div className="grid max-w-2xl gap-5">
-          <Alert>Test mode: parcels go to Delhivery's test system only. Nothing is collected and nothing is charged.</Alert>
-          <Connection data={overview.data} reload={() => void overview.refetch()} />
-          <PickupPoints data={overview.data} reload={() => void overview.refetch()} />
+          <Mode data={overview.data} reload={() => void overview.refetch()} />
+          {/* keyed so typed values never carry over from one account to the other */}
+          <Connection key={`c-${overview.data.settings.environment}`} data={overview.data} reload={() => void overview.refetch()} />
+          <PickupPoints key={`p-${overview.data.settings.environment}`} data={overview.data} reload={() => void overview.refetch()} />
           <Defaults data={overview.data} reload={() => void overview.refetch()} />
         </div>
       )}
@@ -70,17 +71,57 @@ function useAction(reload: () => void) {
   };
 }
 
+function Mode({ data, reload }: { data: DelhiveryOverview; reload: () => void }) {
+  const { busy, run } = useAction(reload);
+  const [confirming, setConfirming] = useState(false);
+  const live = data.settings.environment === "live";
+  const set = (environment: "test" | "live") => run(() => client.admin.apps.updateSettings({ key: "delhivery", settings: { ...data.settings, environment } }), environment === "live" ? "Live mode is on" : "Test mode is on");
+
+  return (
+    <Box title="Mode">
+      <Alert role={live ? "alert" : undefined} className={live ? "border-destructive/50 text-destructive" : undefined}>
+        {live
+          ? "Live: bookings create real parcels, Delhivery can charge your account and a courier can be sent to you."
+          : "Test: parcels go to Delhivery's test system only. Nothing is collected and nothing is charged."}
+      </Alert>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="mt-3"
+        disabled={busy}
+        onClick={() => (live ? void set("test") : setConfirming(true))}
+      >
+        {live ? "Switch to test" : "Switch to live"}
+      </Button>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Switch Delhivery to live?"
+        description="From now on, booking a parcel creates a real shipment that can cost real money, and cash on delivery is really collected. The live account needs its own token, client name and pickup address."
+        confirmLabel="Switch to live"
+        destructive
+        pending={busy}
+        onConfirm={() => void set("live").then(() => setConfirming(false))}
+      />
+    </Box>
+  );
+}
+
 function Connection({ data, reload }: { data: DelhiveryOverview; reload: () => void }) {
   const { busy, run } = useAction(reload);
   const [token, setToken] = useState("");
-  const [clientName, setClientName] = useState(data.settings.clientName);
+  const environment = data.settings.environment;
+  const live = environment === "live";
+  const tokenSet = live ? data.liveTokenSet : data.tokenSet;
+  const [clientName, setClientName] = useState(live ? data.settings.liveClientName : data.settings.clientName);
   const [removing, setRemoving] = useState(false);
 
   async function save(e: FormEvent) {
     e.preventDefault();
     await run(async () => {
-      if (token.trim()) await client.admin.delhivery.saveToken({ token: token.trim() });
-      await client.admin.apps.updateSettings({ key: "delhivery", settings: { ...data.settings, clientName: clientName.trim() } });
+      if (token.trim()) await client.admin.delhivery.saveToken({ token: token.trim(), environment });
+      await client.admin.apps.updateSettings({ key: "delhivery", settings: { ...data.settings, [live ? "liveClientName" : "clientName"]: clientName.trim() } });
       setToken("");
     }, "Saved");
   }
@@ -96,16 +137,16 @@ function Connection({ data, reload }: { data: DelhiveryOverview; reload: () => v
   return (
     <Box title="Account">
       <form onSubmit={(e) => void save(e)} className="grid gap-3">
-        <Field id="dlv-token" label="Test API token" hint={data.tokenSet ? "A token is saved. Type a new one only to replace it." : "Delhivery gives you this. It is stored encrypted and never shown again."}>
-          <Input id="dlv-token" type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} required={!data.tokenSet} minLength={8} />
+        <Field id="dlv-token" label={live ? "Live API token" : "Test API token"} hint={tokenSet ? "A token is saved. Type a new one only to replace it." : "Delhivery gives you this. It is stored encrypted and never shown again."}>
+          <Input id="dlv-token" type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} required={!tokenSet} minLength={8} />
         </Field>
         <Field id="dlv-client" label="Registered client name" hint="Exactly as Delhivery has it, including capitals.">
           <Input id="dlv-client" autoComplete="off" spellCheck={false} value={clientName} onChange={(e) => setClientName(e.target.value)} maxLength={100} />
         </Field>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" size="sm" disabled={busy}>Save</Button>
-          <Button type="button" size="sm" variant="outline" disabled={busy || !data.tokenSet} onClick={() => void test()}>Test connection</Button>
-          {data.tokenSet ? (
+          <Button type="button" size="sm" variant="outline" disabled={busy || !tokenSet} onClick={() => void test()}>Test connection</Button>
+          {tokenSet ? (
             <>
               <Badge variant="outline">Token saved</Badge>
               <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving(true)}>Remove token</Button>
@@ -121,7 +162,7 @@ function Connection({ data, reload }: { data: DelhiveryOverview; reload: () => v
         confirmLabel="Remove token"
         destructive
         pending={busy}
-        onConfirm={() => void run(() => client.admin.delhivery.clearToken(), "Token removed").then(() => setRemoving(false))}
+        onConfirm={() => void run(() => client.admin.delhivery.clearToken({ environment }), "Token removed").then(() => setRemoving(false))}
       />
     </Box>
   );
@@ -144,7 +185,7 @@ function PickupPoints({ data, reload }: { data: DelhiveryOverview; reload: () =>
       () =>
         existing
           ? client.admin.delhivery.linkPickupPoint({ locationId, name: name.trim() })
-          : client.admin.delhivery.addPickupPoint({ locationId, name: name.trim(), phone, email, registeredName: data.settings.clientName || name.trim() }),
+          : client.admin.delhivery.addPickupPoint({ locationId, name: name.trim(), phone, email, registeredName: (data.settings.environment === "live" ? data.settings.liveClientName : data.settings.clientName) || name.trim() }),
       "Pickup address added",
     );
     if (ok) {
@@ -218,7 +259,7 @@ function Defaults({ data, reload }: { data: DelhiveryOverview; reload: () => voi
         client.admin.apps.updateSettings({
           key: "delhivery",
           settings: {
-            clientName: s.clientName,
+            ...s,
             shippingMode: mode,
             weightGrams: Number(size.weightGrams),
             lengthCm: Number(size.lengthCm),

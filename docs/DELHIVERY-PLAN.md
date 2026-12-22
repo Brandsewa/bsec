@@ -1,6 +1,6 @@
 # Delhivery courier app: research and plan
 
-- **Status:** Phases 1 to 3 built on `feat/delhivery-app` (test mode only, ADR-067). Not yet run against Delhivery: see section 7. Phase 4 not started.
+- **Status:** Phases 1 to 3 merged (#469); a per-store Test/Live switch added after it (owner, 2026-12-22, ADR-067 update). Where this plan says test only, that decision replaces it. Run section 7 before relying on either. Phase 4 not started.
 - **Date:** 2026-12-22
 - **Test mode limit:** only `staging-express.delhivery.com` and test tokens. The live option in the designs below is not offered, and the Phase 2 and 3 pilot and public roll-out wait for a new owner decision to go live.
 
@@ -144,7 +144,9 @@ Roll out with the app set to private for one pilot store, then public. Manual sh
 4. Confirm live rates at checkout can wait.
 5. Is the app free (apps are free today, ADR-043)?
 
-## 7. First run with a real test token
+## 7. First run with a real token
+
+For a first live run: ask Delhivery what a cancelled booking costs and whether our label is accepted, send one small order to yourself, check it in Delhivery's dashboard, cancel before requesting a pickup, and check the wallet.
 
 Everything was built from the public API pages and tested against a stand-in. With the token, check in this order and fix what differs:
 

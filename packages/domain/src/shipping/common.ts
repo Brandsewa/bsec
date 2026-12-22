@@ -4,25 +4,29 @@
  */
 import { and, eq } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
-import { DelhiveryClient, DelhiveryError, decryptSecret, type DelhiveryFetch } from "@bs/shipping";
+import { DelhiveryClient, DelhiveryError, decryptSecret, type DelhiveryEnvironment, type DelhiveryFetch } from "@bs/shipping";
 import type { Runtime } from "../runtime.ts";
 import type { TenantContext } from "../context.ts";
 import { readActiveApp } from "../apps/service.ts";
 import { DELHIVERY_APP, delhiverySettingsSchema, type DelhiverySettings } from "../apps/registry.ts";
 
 export const PROVIDER = DELHIVERY_APP;
-export const TOKEN_KEY = "api_token";
+/** One secret per environment, so a live token is never sent to the test server or the other way round. */
+export const TOKEN_KEYS: Readonly<Record<DelhiveryEnvironment, string>> = { test: "api_token", live: "api_token_live" };
+
+export const clientNameFor = (settings: DelhiverySettings, environment: DelhiveryEnvironment) =>
+  environment === "live" ? settings.liveClientName : settings.clientName;
 
 /** Tests pass a fake here; production leaves it unset. */
 export interface CourierDeps {
   fetchFn?: DelhiveryFetch | undefined;
 }
 
-export async function readToken(tx: Db, tenantId: string): Promise<string | null> {
+export async function readToken(tx: Db, tenantId: string, environment: DelhiveryEnvironment): Promise<string | null> {
   const [row] = await tx
     .select({ ciphertext: schema.tenantSecrets.ciphertext, iv: schema.tenantSecrets.iv })
     .from(schema.tenantSecrets)
-    .where(and(eq(schema.tenantSecrets.tenantId, tenantId), eq(schema.tenantSecrets.provider, PROVIDER), eq(schema.tenantSecrets.keyName, TOKEN_KEY)))
+    .where(and(eq(schema.tenantSecrets.tenantId, tenantId), eq(schema.tenantSecrets.provider, PROVIDER), eq(schema.tenantSecrets.keyName, TOKEN_KEYS[environment])))
     .limit(1);
   return row ? decryptSecret(row) : null;
 }
@@ -36,16 +40,29 @@ export async function readSettings(tx: Db, tenantId: string): Promise<DelhiveryS
   return delhiverySettingsSchema.catch(delhiverySettingsSchema.parse({})).parse(row?.settings ?? {});
 }
 
-/** The app must be on for the store and a token saved. Used by every action a staff member starts. */
-export async function requireCourier(rt: Runtime, ctx: TenantContext, deps: CourierDeps = {}) {
-  const found = await withTenant(rt._db.db, ctx.tenantId, async (tx) => ({
-    active: (await readActiveApp(tx, ctx.tenantId, PROVIDER)).active,
-    token: await readToken(tx, ctx.tenantId),
-    settings: await readSettings(tx, ctx.tenantId),
-  }));
+/**
+ * The app must be on for the store and a token saved. Used by every action a staff member starts. `of` is the
+ * environment an existing parcel was booked in; without it the store's current switch decides.
+ */
+export async function requireCourier(rt: Runtime, ctx: TenantContext, deps: CourierDeps = {}, of?: string) {
+  const found = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const settings = await readSettings(tx, ctx.tenantId);
+    const environment: DelhiveryEnvironment = of === "live" || of === "test" ? of : settings.environment;
+    return {
+      active: (await readActiveApp(tx, ctx.tenantId, PROVIDER)).active,
+      token: await readToken(tx, ctx.tenantId, environment),
+      settings,
+      environment,
+    };
+  });
   if (!found.active) throw new Error("Precondition: The Delhivery app is not switched on for this store");
-  if (!found.token) throw new Error("Precondition: Add your Delhivery API token first");
-  return { client: new DelhiveryClient(found.token, deps.fetchFn), settings: found.settings };
+  if (!found.token) throw new Error(`Precondition: Add your ${found.environment} Delhivery API token first`);
+  return {
+    client: new DelhiveryClient(found.token, found.environment, deps.fetchFn),
+    settings: found.settings,
+    environment: found.environment,
+    clientName: clientNameFor(found.settings, found.environment),
+  };
 }
 
 /** Courier replies become plain messages a merchant can act on. */

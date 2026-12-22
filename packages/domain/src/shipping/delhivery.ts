@@ -1,11 +1,11 @@
 /** Delhivery app, account side (ADR-067, docs/DELHIVERY-PLAN.md): token, connection test, pickup addresses, checks. */
 import { and, asc, desc, eq } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
-import { encryptSecret } from "@bs/shipping";
+import { encryptSecret, type DelhiveryEnvironment } from "@bs/shipping";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { checkRateLimit } from "../system/rate-limit.ts";
-import { PROVIDER, TOKEN_KEY, courierAudit, courierCall, indianPhone, readSettings, readToken, requireCourier, type CourierDeps } from "./common.ts";
+import { PROVIDER, TOKEN_KEYS, courierAudit, courierCall, indianPhone, readSettings, readToken, requireCourier, type CourierDeps } from "./common.ts";
 
 /** Stored as free-form JSON; different screens wrote different key names. */
 export function readAddress(raw: unknown) {
@@ -25,10 +25,11 @@ export function readAddress(raw: unknown) {
 export async function getDelhiveryOverview(rt: Runtime, ctx: TenantContext) {
   assertPermission(ctx, "apps.manage");
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const settings = await readSettings(tx, ctx.tenantId);
     const points = await tx
       .select()
       .from(schema.courierPickupPoints)
-      .where(and(eq(schema.courierPickupPoints.tenantId, ctx.tenantId), eq(schema.courierPickupPoints.provider, PROVIDER)))
+      .where(pointsIn(ctx.tenantId, settings.environment))
       .orderBy(asc(schema.courierPickupPoints.createdAt));
     const locations = await tx
       .select()
@@ -36,8 +37,9 @@ export async function getDelhiveryOverview(rt: Runtime, ctx: TenantContext) {
       .where(and(eq(schema.locations.tenantId, ctx.tenantId), eq(schema.locations.isActive, true)))
       .orderBy(desc(schema.locations.isDefault), asc(schema.locations.name));
     return {
-      tokenSet: (await readToken(tx, ctx.tenantId)) !== null,
-      settings: await readSettings(tx, ctx.tenantId),
+      tokenSet: (await readToken(tx, ctx.tenantId, "test")) !== null,
+      liveTokenSet: (await readToken(tx, ctx.tenantId, "live")) !== null,
+      settings,
       pickupPoints: points.map((p) => ({ id: p.id, locationId: p.locationId, name: p.name })),
       locations: locations.map((l) => {
         const a = readAddress(l.address);
@@ -47,7 +49,14 @@ export async function getDelhiveryOverview(rt: Runtime, ctx: TenantContext) {
   });
 }
 
-export async function saveDelhiveryToken(rt: Runtime, ctx: TenantContext, token: string) {
+const pointsIn = (tenantId: string, environment: string) =>
+  and(
+    eq(schema.courierPickupPoints.tenantId, tenantId),
+    eq(schema.courierPickupPoints.provider, PROVIDER),
+    eq(schema.courierPickupPoints.environment, environment),
+  );
+
+export async function saveDelhiveryToken(rt: Runtime, ctx: TenantContext, token: string, environment: DelhiveryEnvironment) {
   assertPermission(ctx, "apps.manage");
   const value = token.trim();
   if (!/^[\x21-\x7e]{8,200}$/.test(value)) throw new Error("Bad Request: That does not look like an API token");
@@ -61,21 +70,25 @@ export async function saveDelhiveryToken(rt: Runtime, ctx: TenantContext, token:
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     await tx
       .insert(schema.tenantSecrets)
-      .values({ tenantId: ctx.tenantId, provider: PROVIDER, keyName: TOKEN_KEY, ...secret, updatedBy })
+      .values({ tenantId: ctx.tenantId, provider: PROVIDER, keyName: TOKEN_KEYS[environment], ...secret, updatedBy })
       .onConflictDoUpdate({
         target: [schema.tenantSecrets.tenantId, schema.tenantSecrets.provider, schema.tenantSecrets.keyName],
         set: { ...secret, updatedBy, updatedAt: new Date() },
       });
-    await courierAudit(tx, ctx, "delhivery.token_saved", "tenant_secrets", ctx.tenantId, { token: "set" });
+    await courierAudit(tx, ctx, "delhivery.token_saved", "tenant_secrets", ctx.tenantId, { token: "set", environment });
   });
   return { success: true as const };
 }
 
-export async function clearDelhiveryToken(rt: Runtime, ctx: TenantContext) {
+export async function clearDelhiveryToken(rt: Runtime, ctx: TenantContext, environment: DelhiveryEnvironment) {
   assertPermission(ctx, "apps.manage");
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    await tx.delete(schema.tenantSecrets).where(and(eq(schema.tenantSecrets.tenantId, ctx.tenantId), eq(schema.tenantSecrets.provider, PROVIDER)));
-    await courierAudit(tx, ctx, "delhivery.token_removed", "tenant_secrets", ctx.tenantId, { token: "removed" });
+    await tx
+      .delete(schema.tenantSecrets)
+      .where(
+        and(eq(schema.tenantSecrets.tenantId, ctx.tenantId), eq(schema.tenantSecrets.provider, PROVIDER), eq(schema.tenantSecrets.keyName, TOKEN_KEYS[environment])),
+      );
+    await courierAudit(tx, ctx, "delhivery.token_removed", "tenant_secrets", ctx.tenantId, { token: "removed", environment });
   });
   return { success: true as const };
 }
@@ -83,11 +96,11 @@ export async function clearDelhiveryToken(rt: Runtime, ctx: TenantContext) {
 /** Proves the token with a pincode lookup and the client name by asking for one tracking number. */
 export async function testDelhiveryConnection(rt: Runtime, ctx: TenantContext, deps: CourierDeps = {}) {
   assertPermission(ctx, "apps.manage");
-  const { client, settings } = await requireCourier(rt, ctx, deps);
+  const { client, clientName, environment } = await requireCourier(rt, ctx, deps);
   await courierCall(() => client.checkPincode("110001"));
-  if (!settings.clientName) return { ok: false, message: "The token works. Add your registered client name to book parcels." };
-  await courierCall(() => client.fetchWaybill(settings.clientName));
-  return { ok: true, message: "Connected to Delhivery (test mode)." };
+  if (!clientName) return { ok: false, message: "The token works. Add your registered client name to book parcels." };
+  await courierCall(() => client.fetchWaybill(clientName));
+  return { ok: true, message: `Connected to Delhivery (${environment} mode).` };
 }
 
 export async function addDelhiveryPickupPoint(
@@ -105,10 +118,8 @@ export async function addDelhiveryPickupPoint(
       .select()
       .from(schema.locations)
       .where(and(eq(schema.locations.tenantId, ctx.tenantId), eq(schema.locations.id, input.locationId)));
-    const points = await tx
-      .select()
-      .from(schema.courierPickupPoints)
-      .where(and(eq(schema.courierPickupPoints.tenantId, ctx.tenantId), eq(schema.courierPickupPoints.provider, PROVIDER)));
+    const { environment } = await readSettings(tx, ctx.tenantId);
+    const points = await tx.select().from(schema.courierPickupPoints).where(pointsIn(ctx.tenantId, environment));
     return { location, points };
   });
   if (!found.location) throw new Error("Not Found: Location not found");
@@ -119,12 +130,12 @@ export async function addDelhiveryPickupPoint(
   if (!a.line || !a.city || !a.state || !/^\d{6}$/.test(pin)) {
     throw new Error("Precondition: Give this location a full address, city, state and 6 digit pincode first");
   }
-  const { client } = await requireCourier(rt, ctx, deps);
+  const { client, environment } = await requireCourier(rt, ctx, deps);
   await courierCall(() =>
     client.createWarehouse({ name, phone, email: input.email.trim(), address: a.line, city: a.city, state: a.state, pin, registeredName: input.registeredName }),
   );
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    await tx.insert(schema.courierPickupPoints).values({ tenantId: ctx.tenantId, provider: PROVIDER, locationId: input.locationId, name });
+    await tx.insert(schema.courierPickupPoints).values({ tenantId: ctx.tenantId, provider: PROVIDER, environment, locationId: input.locationId, name });
     await courierAudit(tx, ctx, "delhivery.pickup_point_added", "location", input.locationId, { name });
   });
   return { success: true as const };
@@ -141,7 +152,13 @@ export async function linkDelhiveryPickupPoint(rt: Runtime, ctx: TenantContext, 
     if (!location) throw new Error("Not Found: Location not found");
     const inserted = await tx
       .insert(schema.courierPickupPoints)
-      .values({ tenantId: ctx.tenantId, provider: PROVIDER, locationId: input.locationId, name: input.name.trim() })
+      .values({
+        tenantId: ctx.tenantId,
+        provider: PROVIDER,
+        environment: (await readSettings(tx, ctx.tenantId)).environment,
+        locationId: input.locationId,
+        name: input.name.trim(),
+      })
       .onConflictDoNothing()
       .returning({ id: schema.courierPickupPoints.id });
     if (inserted.length === 0) throw new Error("Conflict: That location or name is already linked");

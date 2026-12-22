@@ -1,11 +1,16 @@
 /**
- * Delhivery B2C express API, TEST (staging) environment only (docs/DELHIVERY-PLAN.md, AGENTS.md rule 14). There is
- * deliberately no live host and no way to pass another one in: going live is a separate owner decision.
+ * Delhivery B2C express API (docs/DELHIVERY-PLAN.md, ADR-067). Only the two hosts below can be called; no URL comes from
+ * settings or input. "live" creates real parcels and charges the merchant's Delhivery account.
  *
  * Request and response shapes come from Delhivery's public API reference and have not been proven against their
  * servers. Parsing is therefore tolerant: a reply we cannot read is "unclear", never "success".
  */
-export const DELHIVERY_TEST_BASE_URL = "https://staging-express.delhivery.com";
+export type DelhiveryEnvironment = "test" | "live";
+
+export const DELHIVERY_BASE_URLS: Readonly<Record<DelhiveryEnvironment, string>> = {
+  test: "https://staging-express.delhivery.com",
+  live: "https://track.delhivery.com",
+};
 
 export const DELHIVERY_TRACK_BATCH = 30;
 
@@ -112,6 +117,7 @@ export class DelhiveryClient {
 
   constructor(
     private readonly token: string,
+    private readonly environment: DelhiveryEnvironment,
     fetchFn?: DelhiveryFetch,
   ) {
     this.fetchFn = fetchFn ?? fetch;
@@ -120,7 +126,7 @@ export class DelhiveryClient {
   private async call(path: string, init: { method?: "GET" | "POST"; body?: string; contentType?: string } = {}): Promise<unknown> {
     let res: Response;
     try {
-      res = await this.fetchFn(`${DELHIVERY_TEST_BASE_URL}${path}`, {
+      res = await this.fetchFn(`${DELHIVERY_BASE_URLS[this.environment]}${path}`, {
         method: init.method ?? "GET",
         // The token goes in the header only, never in a URL that could be logged.
         headers: {

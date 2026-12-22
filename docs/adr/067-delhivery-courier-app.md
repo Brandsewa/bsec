@@ -26,3 +26,12 @@ Merchants want to book parcels with their own Delhivery account and have trackin
 - Call Delhivery from a queued job: the merchant would not learn the result while on the order.
 - Webhook-first tracking: needs a manual request per merchant and has no signature.
 - Reuse the Shiprocket code path: it moves only the fulfillment and falls back to environment credentials.
+
+## Update 2026-12-22: live mode (owner decision)
+
+The owner accepted that live bookings cost real money and asked for live use. This replaces "the only host is the test host".
+
+- Each store has a Test/Live switch (app setting `environment`), Test by default, with a confirmation to go live.
+- Two hosts are fixed in code; no URL comes from settings. Test and live have separate tokens and client names.
+- Pickup addresses and bookings record their environment. A parcel is always tracked, cancelled and picked up where it was booked, whatever the switch says later.
+- There is no separate Super Admin live switch. While the app is private, Super Admin controls who can go live; **making it public lets every store go live**.

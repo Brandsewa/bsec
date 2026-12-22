@@ -5,7 +5,7 @@ const reply = (body: unknown, status = 200) => new Response(typeof body === "str
 
 function client(body: unknown, status = 200) {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
-  const c = new DelhiveryClient("tok-123", async (url, init) => {
+  const c = new DelhiveryClient("tok-123", "test", async (url, init) => {
     calls.push({ url, ...(init ? { init } : {}) });
     return reply(body, status);
   });
@@ -34,7 +34,14 @@ const parcel: DelhiveryShipmentRequest = {
 };
 
 describe("DelhiveryClient", () => {
-  it("only ever calls the test host, with the token in the header and not the URL", async () => {
+  it("calls the host of its own environment, with the token in the header and not the URL", async () => {
+    const urls: string[] = [];
+    await new DelhiveryClient("live-tok", "live", async (url) => {
+      urls.push(url);
+      return reply({ delivery_codes: [] });
+    }).checkPincode("411001");
+    expect(urls[0]!.startsWith("https://track.delhivery.com/")).toBe(true);
+
     const { c, calls } = client({ delivery_codes: [] });
     await c.checkPincode("411001");
     expect(calls[0]!.url.startsWith("https://staging-express.delhivery.com/")).toBe(true);
@@ -62,7 +69,7 @@ describe("DelhiveryClient", () => {
     await expect(client({}).c.createShipment(parcel)).rejects.toMatchObject({ kind: "unclear" });
     await expect(client("oops", 502).c.createShipment(parcel)).rejects.toMatchObject({ kind: "unclear" });
     await expect(client("no", 401).c.createShipment(parcel)).rejects.toMatchObject({ kind: "auth" });
-    const down = new DelhiveryClient("t", async () => {
+    const down = new DelhiveryClient("t", "test", async () => {
       throw new Error("socket");
     });
     await expect(down.createShipment(parcel)).rejects.toBeInstanceOf(DelhiveryError);
