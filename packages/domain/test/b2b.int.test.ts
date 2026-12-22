@@ -548,6 +548,24 @@ describe("B2B price list quantity override", () => {
   });
 });
 
+describe("B2B minimum order value", () => {
+  it("blocks a purchase order below the list's minimum for buyers and staff, but lets it be saved as a draft", async () => {
+    const lines = [{ variantId: b.variants[0]!, quantity: 2 }]; // 2 × ₹900
+    const list = { id: b.listId, name: "Retailer", basePriceListId: null, adjustmentBps: -1000 };
+    await savePriceList(web, b.ctx, { ...list, minOrderValue: 200_000 });
+    await expect(submitPurchaseOrder(web, b.ctx.tenantId, b.buyer, { lines })).rejects.toThrow(/minimum order value/i);
+    await expect(createOrderForCompany(web, b.ctx, { id: b.companyId, lines })).rejects.toThrow(/minimum order value/i);
+    expect(await saveB2bDraft(web, b.ctx.tenantId, b.buyer, { lines })).toMatchObject({ number: "Draft" });
+    expect((await getCompanyOrderCatalog(web, b.ctx, { id: b.companyId })).minOrderValue).toBe(200_000);
+    // Saving the list rule without the field keeps the minimum.
+    await savePriceList(web, b.ctx, list);
+    await expect(submitPurchaseOrder(web, b.ctx.tenantId, b.buyer, { lines })).rejects.toThrow(/minimum order value/i);
+    await submitPurchaseOrder(web, b.ctx.tenantId, b.buyer, { lines: [{ variantId: b.variants[0]!, quantity: 3 }] });
+    await savePriceList(web, b.ctx, { ...list, minOrderValue: null });
+    await submitPurchaseOrder(web, b.ctx.tenantId, b.buyer, { lines });
+  });
+});
+
 describe("B2B charges on the placed order", () => {
   it("keeps packaging and the other charge as their own lines inside shipping, and marks the order online", async () => {
     const created = await po(a);

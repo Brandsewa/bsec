@@ -20,6 +20,8 @@ export interface PriceListView {
   basePriceListId: string | null;
   adjustmentBps: number;
   method: "percent" | "margin_mrp";
+  /** Paise; null when the list has no minimum order value. */
+  minOrderValue: number | null;
   companies: number;
   overrides: number;
 }
@@ -42,6 +44,7 @@ async function views(tx: Tx, tenantId: string): Promise<PriceListView[]> {
     basePriceListId: r.basePriceListId,
     adjustmentBps: r.adjustmentBps,
     method: r.method as "percent" | "margin_mrp",
+    minOrderValue: r.minOrderValue,
     companies: Number(companies.find((c) => c.id === r.id)?.n ?? 0),
     overrides: Number(items.find((c) => c.id === r.id)?.n ?? 0),
   }));
@@ -63,6 +66,8 @@ export interface SavePriceListInput {
   basePriceListId: string | null;
   adjustmentBps: number;
   method?: "percent" | "margin_mrp" | undefined;
+  /** Left out: unchanged. Null or 0: no minimum. */
+  minOrderValue?: number | null | undefined;
 }
 
 export async function savePriceList(rt: Runtime, ctx: TenantContext, input: SavePriceListInput): Promise<{ id: string }> {
@@ -71,6 +76,9 @@ export async function savePriceList(rt: Runtime, ctx: TenantContext, input: Save
   const name = input.name.trim();
   if (!name) throw bad("Give the price list a name");
   if (!Number.isInteger(input.adjustmentBps) || input.adjustmentBps < -10_000 || input.adjustmentBps > 100_000) throw bad("The percentage is out of range");
+
+  const min = input.minOrderValue;
+  if (min != null && (!Number.isInteger(min) || min < 0 || min > 1_000_000_000)) throw bad("The minimum order value is out of range");
 
   const saved = await withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
     const lists = await tx.select().from(schema.priceLists).where(eq(schema.priceLists.tenantId, ctx.tenantId));
@@ -86,7 +94,7 @@ export async function savePriceList(rt: Runtime, ctx: TenantContext, input: Save
     const method = input.method ?? "percent";
     if (method === "margin_mrp" && (input.adjustmentBps > 0 || input.adjustmentBps <= -10_000)) throw bad("The margin must be from 0 to under 100 percent");
     // A margin list works from MRP, so it is not built on another list.
-    const values = { name, basePriceListId: method === "margin_mrp" ? null : input.basePriceListId, adjustmentBps: input.adjustmentBps, method, updatedAt: new Date() };
+    const values = { name, basePriceListId: method === "margin_mrp" ? null : input.basePriceListId, adjustmentBps: input.adjustmentBps, method, ...(min === undefined ? {} : { minOrderValue: min || null }), updatedAt: new Date() };
     let id = input.id;
     if (id) {
       const [updated] = await tx.update(schema.priceLists).set(values).where(and(eq(schema.priceLists.tenantId, ctx.tenantId), eq(schema.priceLists.id, id))).returning({ id: schema.priceLists.id });
@@ -197,7 +205,7 @@ export async function listPriceListItems(rt: Runtime, ctx: TenantContext, input:
         breaks: ownBreaks.filter((b) => b.variantId === r.variantId).map((b) => ({ minQty: b.minQty, unitPrice: b.unitPrice })),
       };
     });
-    return { list: { id: list.id, name: list.name, basePriceListId: list.basePriceListId, adjustmentBps: list.adjustmentBps, method: list.method as "percent" | "margin_mrp" }, items, total: Number(count?.n ?? 0), page, pageSize };
+    return { list: { id: list.id, name: list.name, basePriceListId: list.basePriceListId, adjustmentBps: list.adjustmentBps, method: list.method as "percent" | "margin_mrp", minOrderValue: list.minOrderValue }, items, total: Number(count?.n ?? 0), page, pageSize };
   });
 }
 

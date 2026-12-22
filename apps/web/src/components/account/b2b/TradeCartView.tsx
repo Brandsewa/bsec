@@ -4,7 +4,7 @@ import React, { useId, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AddressDialog, type Address, type SavedAddress } from "./PurchaseOrderDialog.tsx";
-import { b2bPost, buttonClass, cardClass, inr, quietButtonClass, smallButtonClass } from "./shared.ts";
+import { b2bPost, buttonClass, cardClass, inr, minOrderNotice, quietButtonClass, smallButtonClass } from "./shared.ts";
 
 export interface TradeCartLine {
   id: string;
@@ -84,7 +84,7 @@ const sameAddress = (a: Address, b: Address) =>
   (["fullName", "addressLine1", "addressLine2", "city", "state", "pincode"] as const).every((k) => (a[k] ?? "").trim().toLowerCase() === (b[k] ?? "").trim().toLowerCase());
 
 /** A trade buyer's cart, laid out like checkout: who is buying and where it goes on the left, the order on the right. */
-export function TradeCartView({ lines, digital, subtotal, business, billTo, companyAddress, saved }: { lines: TradeCartLine[]; digital: DigitalCartLine[]; subtotal: number; business: TradeBusiness; billTo: Address | null; companyAddress: Address | null; saved: SavedAddress[] }) {
+export function TradeCartView({ lines, digital, subtotal, business, billTo, companyAddress, saved, minOrderValue }: { minOrderValue: number; lines: TradeCartLine[]; digital: DigitalCartLine[]; subtotal: number; business: TradeBusiness; billTo: Address | null; companyAddress: Address | null; saved: SavedAddress[] }) {
   const router = useRouter();
   const base = useId();
   const [busy, setBusy] = useState("");
@@ -102,6 +102,7 @@ export function TradeCartView({ lines, digital, subtotal, business, billTo, comp
   const delivery = another ?? usual;
   // With no billing address on record there is nothing to share, so the delivery address is chosen directly.
   const shipTo = billing && !shipDifferent ? billing : delivery;
+  const short = minOrderNotice(subtotal, minOrderValue);
 
   async function change(itemId: string, quantity: number) {
     setBusy("cart");
@@ -125,6 +126,7 @@ export function TradeCartView({ lines, digital, subtotal, business, billTo, comp
   async function send(action: "submit" | "draft") {
     const bad = lines.find((l) => l.problem);
     if (bad) return setError(`${bad.name}: ${bad.problem}`);
+    if (action === "submit" && short) return setError(short);
     if (action === "submit" && !shipTo?.addressLine1) return setError("Add a delivery address.");
     setBusy(action);
     setError("");
@@ -333,8 +335,10 @@ export function TradeCartView({ lines, digital, subtotal, business, billTo, comp
 
           <DigitalSection digital={digital} alone={false} busy={busy !== ""} onRemove={(id) => void change(id, 0)} />
 
-          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-          <button type="submit" className="w-full rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50" disabled={busy !== ""}>
+          {/* The same words from a failed send are not repeated. */}
+          {short ? <p id={`${base}-minimum`} role="status" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{short}</p> : null}
+          {error && error !== short ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          <button type="submit" aria-describedby={short ? `${base}-minimum` : undefined} className="w-full rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50" disabled={busy !== ""}>
             {busy === "submit" ? "Sending..." : `Create purchase order (${inr(subtotal)})`}
           </button>
           <button type="button" className={`${quietButtonClass} w-full`} disabled={busy !== ""} onClick={() => void send("draft")}>

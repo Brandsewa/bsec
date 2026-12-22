@@ -207,7 +207,7 @@ function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
   const [note, setNote] = useState(order.merchantNote ?? "");
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
-  const [preview, setPreview] = useState<{ subtotal: number; taxTotal: number; grandTotal: number } | null>(null);
+  const [preview, setPreview] = useState<{ subtotal: number; taxTotal: number; grandTotal: number; minOrderValue: number } | null>(null);
 
   function pickTerm(id: string) {
     setTermId(id);
@@ -325,6 +325,9 @@ function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
         {preview ? (
           <div className="mt-4" aria-live="polite">
             <Totals rows={totalRows(m, preview.subtotal, [shipping, packaging, other].reduce((sum, v) => sum + (toMinor(v) ?? 0), 0), preview.taxTotal, preview.grandTotal)} />
+            {preview.subtotal < preview.minOrderValue ? (
+              <p className="mt-2 text-sm text-destructive">The goods are below this price list's minimum order value of {m(preview.minOrderValue)}. You can still send the sales order.</p>
+            ) : null}
           </div>
         ) : null}
         <div className="mt-4 flex flex-wrap justify-end gap-2">

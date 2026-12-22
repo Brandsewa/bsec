@@ -1,6 +1,10 @@
 /** Small helpers shared by the trade ordering screens. No library: these pages keep the storefront's JavaScript light. */
 export const inr = (minor: number) => `₹${(minor / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+/** The notice shown while a purchase order is below its price list's minimum, or null. */
+export const minOrderNotice = (total: number, minimum: number) =>
+  total < minimum ? `Minimum order value ${inr(minimum)} not reached. Add ${inr(minimum - total)} more to send your purchase order.` : null;
+
 export const STAGE_TEXT: Record<string, string> = {
   draft: "Draft",
   po_submitted: "Sent to seller",
