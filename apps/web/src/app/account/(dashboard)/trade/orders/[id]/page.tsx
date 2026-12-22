@@ -61,6 +61,7 @@ export default async function TradeOrderPage({ params }: { params: Promise<{ id:
         <div className="flex max-w-md flex-col items-start gap-2 sm:items-end sm:text-right">
           <p className="text-sm text-[var(--muted-foreground)]">{note}</p>
           {order.priced ? download(`/api/storefront/b2b/orders/${order.id}/pdf`, "Download sales order (PDF)") : null}
+          {order.stage !== "draft" ? download(`/api/storefront/b2b/orders/${order.id}/pdf?type=po`, "Download purchase order (PDF)") : null}
         </div>
       </div>
 

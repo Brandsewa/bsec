@@ -57,6 +57,7 @@ import {
   adjustInventory,
   assertPermission,
   b2bVoucherPdf,
+  tradeOrderPdf,
   buildTenantContext,
   getAdminMe,
   getAccountProfile,
@@ -5360,6 +5361,34 @@ api.get("/admin/b2b/vouchers/:id/pdf", async (c) => {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ error: "Not found" }, 404);
   try {
     const { pdf, number } = await b2bVoucherPdf(server().rt, tenantCtx, id);
+    return new Response(new Uint8Array(pdf), {
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${number.replace(/[^A-Za-z0-9-]/g, "-")}.pdf"`, "Cache-Control": "private, no-store" },
+    });
+  } catch {
+    return c.json({ error: "Not found" }, 404);
+  }
+});
+
+/** A trade order's purchase order (?type=po) or sales order (ADR-062). */
+api.get("/admin/b2b/orders/:id/pdf", async (c) => {
+  const session = await resolveStaffSession(c.req.raw.headers);
+  if (!session) return c.json({ error: "Unauthorized" }, 401);
+  const tenantCtx = await buildTenantContext(server().rt._db.db, {
+    entryPath: "admin",
+    headers: c.req.raw.headers,
+    session,
+    request: { method: c.req.method, path: c.req.path },
+  });
+  if (!tenantCtx) return c.json({ error: "Store context required" }, 400);
+  try {
+    assertPermission(tenantCtx, "orders.read");
+  } catch {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+  const id = c.req.param("id");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ error: "Not found" }, 404);
+  try {
+    const { pdf, number } = await tradeOrderPdf(server().rt, tenantCtx, id, c.req.query("type") === "po" ? "purchase_order" : "sales_order");
     return new Response(new Uint8Array(pdf), {
       headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${number.replace(/[^A-Za-z0-9-]/g, "-")}.pdf"`, "Cache-Control": "private, no-store" },
     });

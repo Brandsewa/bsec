@@ -32,7 +32,7 @@ import { fromMinor, LabeledInput, StageBadge, toCount, toMinor } from "../../../
 import { money } from "../../../components/order-parts.tsx";
 import { useAccess } from "../../../lib/use-can.ts";
 import { errorMessage } from "../../../lib/errors.ts";
-import { downloadB2bVoucherPdf } from "../../../lib/invoice-download.ts";
+import { downloadB2bVoucherPdf, downloadTradeOrderPdf } from "../../../lib/invoice-download.ts";
 import { B2bPlanNotice, useB2bPlanIncluded } from "../../../components/b2b/plan-notice.tsx";
 import { client, orpc } from "../../../lib/orpc.ts";
 
@@ -89,6 +89,14 @@ function OrderView({ order }: { order: B2bOrderDetail }) {
         description={`${order.company.name}${order.company.gstin ? ` · GSTIN ${order.company.gstin}` : ""}${order.buyerPoNumber ? ` · Buyer PO ${order.buyerPoNumber}` : ""}`}
         aside={
         <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={() => void downloadTradeOrderPdf(order.id, "po", `PO-${order.number}.pdf`).catch(onError)}>
+            Purchase order PDF
+          </Button>
+          {order.version > 0 ? (
+            <Button variant="outline" size="sm" onClick={() => void downloadTradeOrderPdf(order.id, "so", `SO-${order.number}.pdf`).catch(onError)}>
+              Sales order PDF
+            </Button>
+          ) : null}
           <StageBadge stage={order.stage} />
           {order.archived ? <Badge variant="outline">Archived</Badge> : null}
           {order.overdue ? <Badge variant="destructive">Overdue</Badge> : null}
