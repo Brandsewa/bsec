@@ -1,3 +1,4 @@
+import { getPlatformSiteId } from "../platform/platform-site.ts";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { withMarketScope } from "../markets/scope.ts";
 import { schema, withTenant } from "@bs/db";
@@ -942,6 +943,18 @@ async function resolveMedia(
     };
   }
   return { media, mediaMeta };
+}
+
+/**
+ * Public URLs for the pictures in a library theme. They live in the platform website's own media library, and only
+ * ids found in the given document are looked up.
+ */
+export async function resolvePlatformSiteMedia(rt: Runtime, document: unknown): Promise<Record<string, string>> {
+  const ids = collectDocumentMediaIds(document).all.slice(0, 500);
+  if (ids.length === 0) return {};
+  const siteId = await getPlatformSiteId(rt._db.db);
+  if (!siteId) return {};
+  return (await withTenant(rt._db.db, siteId, (tx) => resolveMedia(tx, ids))).media;
 }
 
 /** Everything a page's blocks need to render: store data plus resolved media URLs. */

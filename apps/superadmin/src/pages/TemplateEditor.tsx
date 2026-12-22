@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BlockEditor, type BlockEditorHost, type EditorPageKind, type ThemeTokens } from "@bs/block-editor";
+import { BlockEditor, type BlockEditorHost, type EditorPageKind, type MediaAsset, type ThemeTokens } from "@bs/block-editor";
+import type { MediaKind } from "@bs/contracts";
+import { MediaPickerDialog } from "@bs/content-admin/media/media-picker-dialog.tsx";
 import { buildSampleRenderData, computeThemeTokens, googleFontsHref, resolveDefaultPages, type BlockInstance, type DefaultPages } from "@bs/blocks";
 import { Button, EmptyState, PageContainer, PageSkeleton, toast } from "@bs/ui";
 import { client, orpc } from "../lib/orpc.ts";
@@ -13,9 +15,13 @@ import { DefaultPagesForm } from "./DefaultPagesForm.tsx";
  * on the draft; publishing makes it available to stores, which keep their own copy.
  * Products and collections preview with sample data because a theme belongs to no store.
  */
-const host: BlockEditorHost = {
-  // A theme belongs to no store, so data blocks preview with the shared sample products and collections.
-  loadRenderData: (blocks) => Promise.resolve(buildSampleRenderData(blocks as BlockInstance[])),
+const baseHost: BlockEditorHost = {
+  // A theme belongs to no store, so data blocks preview with the shared sample products and collections. Its pictures
+  // come from the platform website's media library; stores see them in the preview and not after activating.
+  loadRenderData: async (blocks) => ({
+    ...buildSampleRenderData(blocks as BlockInstance[]),
+    media: (await client.marketing.pages.blockData({ blocks })).media,
+  }),
 };
 
 const TABS = [
@@ -83,6 +89,15 @@ function Workspace({
   const [live, setLive] = useState(isActive);
   const [defaultPages, setDefaultPages] = useState<DefaultPages>(() => resolveDefaultPages((initialTokens as Record<string, unknown>)["defaultPages"]));
   const [saving, setSaving] = useState(false);
+
+  const [picker, setPicker] = useState<{ accept: MediaKind[]; multiple?: boolean | undefined; max?: number | undefined; selected?: string[] | undefined; resolve: (items: MediaAsset[]) => void } | null>(null);
+  const host = useMemo<BlockEditorHost>(
+    () => ({
+      ...baseHost,
+      pickMedia: (opts) => new Promise<MediaAsset[]>((resolve) => setPicker({ accept: opts.accept as MediaKind[], multiple: opts.multiple, max: opts.max, selected: opts.selected, resolve })),
+    }),
+    [],
+  );
 
   const frame = useMemo(() => ({ header: pages["header"] ?? [], footer: pages["footer"] ?? [] }), [pages]);
   const themeVars = useMemo(() => computeThemeTokens(null, tokens), [tokens]);
@@ -193,6 +208,23 @@ function Workspace({
             publishLabel={live ? "Published" : "Draft: hidden from stores"}
             themeTokens={tokens}
             onThemeTokensChange={onThemeTokensChange}
+          />
+          <MediaPickerDialog
+            open={picker !== null}
+            onOpenChange={(open) => {
+              if (!open) {
+                picker?.resolve([]);
+                setPicker(null);
+              }
+            }}
+            accept={picker?.accept}
+            multiple={picker?.multiple}
+            max={picker?.max}
+            selected={picker?.selected}
+            onSelect={(items) => {
+              picker?.resolve(items.map((m) => ({ id: m.id, url: m.url ?? "", alt: m.alt, kind: m.kind, filename: m.filename, mime: m.mime, thumbnailUrl: m.thumbnailUrl ?? undefined })));
+              setPicker(null);
+            }}
           />
       </div>
     </div>

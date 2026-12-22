@@ -177,6 +177,11 @@ import {
   listThemeLibrary,
   activateTheme,
   previewThemeTemplate,
+  prepareThemeUpdate,
+  publishThemeUpdate,
+  listThemeCopies,
+  previewThemeCopy,
+  publishThemeCopy,
   previewPageRenderData,
   listProducts,
   listStoreFeatureFlags,
@@ -2570,6 +2575,41 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return previewThemeTemplate(context.rt, context.tenantCtx, input);
+        }),
+      prepareUpdate: os.admin.themes.prepareUpdate
+        .use(requireAdmin)
+        .use(requirePermission("theme.publish"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return prepareThemeUpdate(context.rt, context.tenantCtx);
+        }),
+      publishUpdate: os.admin.themes.publishUpdate
+        .use(requireAdmin)
+        .use(requirePermission("theme.publish"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return publishThemeUpdate(context.rt, context.tenantCtx);
+        }),
+      copies: os.admin.themes.copies
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listThemeCopies(context.rt, context.tenantCtx);
+        }),
+      previewCopy: os.admin.themes.previewCopy
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return previewThemeCopy(context.rt, context.tenantCtx, input);
+        }),
+      publishCopy: os.admin.themes.publishCopy
+        .use(requireAdmin)
+        .use(requirePermission("theme.publish"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return publishThemeCopy(context.rt, context.tenantCtx, input);
         }),
       activate: os.admin.themes.activate
         .use(requireAdmin)
