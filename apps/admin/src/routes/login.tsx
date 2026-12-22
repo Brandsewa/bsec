@@ -5,7 +5,7 @@ import { AuthCardSkeleton, Button, Field, FieldError, FieldGroup } from "@bs/ui"
 import { FloatingInput, FloatingPassword } from "../components/floating-input.tsx";
 import { SplitAuthShell } from "../components/split-auth-shell.tsx";
 import { apiBase } from "../lib/config.ts";
-import { fetchMe, signIn, verifyBackupCode, verifyTotp } from "../lib/auth.ts";
+import { fetchEmailLinkEnabled, requestEmailLink, fetchMe, signIn, verifyBackupCode, verifyTotp } from "../lib/auth.ts";
 import { fetchGoogleSignin, signInWithGoogleInApp, startGoogleSignIn, startOneTap } from "../lib/google.ts";
 import { isNativeApp } from "../lib/native.ts";
 import { safeReturnTo } from "../lib/return-to.ts";
@@ -67,6 +67,23 @@ function LoginPage() {
 
   const { data: google } = useQuery({ queryKey: ["google-signin"], queryFn: fetchGoogleSignin, staleTime: 60_000 });
   const googleOn = Boolean(google?.enabled);
+  const { data: linkOn } = useQuery({ queryKey: ["email-link"], queryFn: fetchEmailLinkEnabled, staleTime: 60_000 });
+  const [linkSent, setLinkSent] = useState(false);
+
+  async function onEmailLink() {
+    setError(null);
+    setLinkSent(false);
+    if (!email.trim()) {
+      setError("Enter your email first, then ask for the link.");
+      document.getElementById("email")?.focus();
+      return;
+    }
+    setBusy(true);
+    const res = await requestEmailLink(email.trim());
+    setBusy(false);
+    if (res.ok) setLinkSent(true);
+    else setError(res.message);
+  }
 
   useEffect(() => {
     if (isNativeApp() || !google?.enabled || !google.oneTap || !google.clientId) return;
@@ -186,6 +203,16 @@ function LoginPage() {
           <Button type="submit" size="lg" className="h-14 w-full text-base" disabled={busy || !email || !password} loading={busy}>
             {busy ? "Signing in…" : "Sign in"}
           </Button>
+          {linkOn && !isNativeApp() ? (
+            <>
+              <Button type="button" variant="outline" size="lg" className="h-14 w-full text-base" disabled={busy} onClick={() => void onEmailLink()}>
+                Email me a sign-in link
+              </Button>
+              <p role="status" className="text-center text-sm text-muted-foreground">
+                {linkSent ? "If that address has an account, a sign-in link is on its way. It works for 15 minutes." : null}
+              </p>
+            </>
+          ) : null}
           <div className="flex items-center justify-between text-sm">
             <a href={`${apiBase()}/signup`} className="text-muted-foreground hover:text-foreground hover:underline">
               New registration

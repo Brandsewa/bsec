@@ -55,12 +55,13 @@ export function googleSessionGuard(db: Db, opts: { requirePlatformStaff: boolean
   return async (session: { userId: string }, ctx: { path?: string } | null): Promise<void> => {
     if (!isGoogleSignInPath(ctx?.path)) return;
     const [user] = await db
-      .select({ twoFactorEnabled: schema.users.twoFactorEnabled })
+      .select({ twoFactorEnabled: schema.users.twoFactorEnabled, storeTwoFactorEnabled: schema.users.storeTwoFactorEnabled })
       .from(schema.users)
       .where(eq(schema.users.id, session.userId))
       .limit(1);
     if (!user) throw new APIError("FORBIDDEN", { message: "Sign-in with Google is not available for this account." });
-    if (user.twoFactorEnabled) {
+    // The store admin keeps its authenticator flag in its own column (ADR-049); it counts for store sign-ins.
+    if (user.twoFactorEnabled || (!opts.requirePlatformStaff && user.storeTwoFactorEnabled)) {
       throw new APIError("FORBIDDEN", {
         message: "This account uses a second factor. Sign in with your email, password and authenticator code.",
       });

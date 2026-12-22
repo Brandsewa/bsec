@@ -206,3 +206,29 @@ export async function changePassword(currentPassword: string, newPassword: strin
     return { ok: false, message: "Could not reach the server. Check your connection and try again." };
   }
 }
+
+/** Whether the server can e-mail sign-in links. */
+export async function fetchEmailLinkEnabled(): Promise<boolean> {
+  try {
+    const res = await fetch(`${apiBase()}/api/public/email-link`, { credentials: "include" });
+    return res.ok && Boolean(((await res.json()) as { enabled?: boolean }).enabled);
+  } catch {
+    return false;
+  }
+}
+
+export async function requestEmailLink(email: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    const res = await postJson("/api/auth/sign-in/magic-link", { email });
+    return res.ok ? { ok: true } : { ok: false, message: await failure(res, "Could not send the link. Use your password instead.") };
+  } catch {
+    return { ok: false, message: "Could not reach the server. Check your connection and try again." };
+  }
+}
+
+/** Opening this address signs in and sends the browser back to the admin. */
+export function emailLinkVerifyUrl(token: string): string {
+  const query = new URLSearchParams({ token, callbackURL: `${window.location.origin}/`, errorCallbackURL: `${window.location.origin}/magic-link?failed=1` });
+  return new URL(`${apiBase()}/api/auth/magic-link/verify?${query}`, window.location.origin).toString();
+}
+

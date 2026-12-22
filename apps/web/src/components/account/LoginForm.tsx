@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { GoogleSignIn } from "./GoogleSignIn.tsx";
 import { Button, Field, FieldLabel, Input, Alert, AlertDescription, Tabs, TabsList, TabsTrigger } from "@bs/ui";
 
-export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLogin = false }: { initialTab?: "password" | "otp"; /** Where to go after signing in (a same-site path). */ redirectTo?: string; /** Sign in with a phone code. Off for now: the code step is not set up yet, so only email and password show. */ phoneLogin?: boolean }) {
+export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLogin = false, emailLink = false }: { initialTab?: "password" | "otp"; /** Where to go after signing in (a same-site path). */ redirectTo?: string; /** Sign in with a phone code. Off for now: the code step is not set up yet, so only email and password show. */ phoneLogin?: boolean; /** Offer "email me a sign-in link" (platform e-mail is on). */ emailLink?: boolean }) {
   const router = useRouter();
   const [tab, setTab] = useState<"password" | "otp">(phoneLogin ? initialTab : "password");
 
@@ -22,6 +22,7 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [linkSent, setLinkSent] = useState(false);
 
   async function post(path: string, body: unknown) {
     const res = await fetch(path, {
@@ -45,6 +46,25 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid email or password");
+      setBusy(false);
+    }
+  }
+
+  async function sendLink() {
+    setError(null);
+    setLinkSent(false);
+    if (!email.trim()) {
+      setError("Enter your email address first, then ask for the link.");
+      document.getElementById("login-email")?.focus();
+      return;
+    }
+    setBusy(true);
+    try {
+      await post("/api/storefront/customer/magic-link/request", { email: email.trim() });
+      setLinkSent(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send the link");
+    } finally {
       setBusy(false);
     }
   }
@@ -162,6 +182,17 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
           <Button type="submit" size="md" disabled={busy} loading={busy} className="w-full">
             {busy ? "Signing in…" : "Sign in"}
           </Button>
+
+          {emailLink ? (
+            <>
+              <Button type="button" variant="outline" size="md" disabled={busy} className="w-full" onClick={() => void sendLink()}>
+                Email me a sign-in link
+              </Button>
+              <p role="status" className="text-center text-xs text-[var(--muted-foreground)]">
+                {linkSent ? "If that address has an account here, a sign-in link is on its way. It works for 15 minutes." : null}
+              </p>
+            </>
+          ) : null}
 
           <p className="pt-1 text-center text-xs text-[var(--muted-foreground)]">
             Don&apos;t have an account?{" "}
