@@ -2328,4 +2328,4 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
 /* Editorial product page (editor preview; the storefront uses the same shape). */
 .bsb-pd-grid.bsb-pd-editorial { grid-template-columns: minmax(0, 1fr); justify-items: center; }
 .bsb-pd-editorial > * { width: 100%; max-width: 44rem; }
-.bsb-pd-editorial > :first-child { max-width: 56rem; }
+.bsb-pd-editorial > :first-child { max-width: 36rem; }

@@ -11,6 +11,10 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 ## 2026-12
 
 ### Added
+- **B2B minimum order value** per price list.
+- **B2B pill and filter** in the order list, and a purchase order PDF.
+- **Theme updates keep your changes:** preview before publishing, and saved copies to switch back to.
+- **All downloadable documents** now share the new invoice design.
 - **Percentage promo codes now apply at payment** (Razorpay monthly billing and PayPal).
 - **Promo codes in Plan and billing:** apply a code after signup too. A free-months code now replaces the free trial, and your dashboard shows the promotion and when it ends.
 - **Tell your stores apart in AI apps:** each store reports its own name and domain, and Settings > AI access suggests a name to use when adding it to Claude, ChatGPT or Google Antigravity. Details: [`docs/changes/2026-12-21-claude-mcp-store-identity.md`](docs/changes/2026-12-21-claude-mcp-store-identity.md).

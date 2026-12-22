@@ -84,7 +84,7 @@ export function ProductDetailSection({
 
   const editorial = options.detailLayout === "editorial";
   const gallery = (
-    <div className={editorial ? "w-full max-w-4xl" : `lg:sticky lg:top-24 ${options.galleryPosition === "right" ? "lg:order-2" : ""}`}>
+    <div className={editorial ? "w-full max-w-xl" : `lg:sticky lg:top-24 ${options.galleryPosition === "right" ? "lg:order-2" : ""}`}>
       <ProductGallery media={product.media} title={product.title} thumbPosition={options.thumbPosition ?? "bottom"} />
     </div>
   );
