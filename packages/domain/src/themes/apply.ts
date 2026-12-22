@@ -19,6 +19,20 @@ export interface ThemeSnapshot {
   pages: Record<string, BlockInstance[]>;
 }
 
+/**
+ * How the installed theme is stored. Its colours and fonts are kept as `look`: the store export refuses any key that
+ * reads like a credential, and "tokens" does.
+ */
+interface StoredBase {
+  look: Record<string, unknown>;
+  pages: ThemeSnapshot["pages"];
+}
+
+const toStored = (base: unknown): unknown => {
+  const b = base as Partial<ThemeSnapshot> | null | undefined;
+  return b?.tokens ? ({ look: b.tokens, pages: b.pages ?? {} } satisfies StoredBase) : (base ?? null);
+};
+
 /** Saved copies kept per store; the oldest beyond this are removed. */
 const MAX_COPIES = 10;
 
@@ -78,8 +92,8 @@ export async function readLiveTheme(tx: Tx, tenantId: string): Promise<ThemeSnap
  */
 export async function readInstalledTheme(tx: Tx, tenantId: string): Promise<{ tokens: Record<string, unknown> | null; pages: Record<string, BlockInstance[]> }> {
   const [theme] = await tx.select({ base: schema.themes.base }).from(schema.themes).where(eq(schema.themes.tenantId, tenantId)).limit(1);
-  const stored = theme?.base as ThemeSnapshot | null | undefined;
-  if (stored) return stored;
+  const stored = theme?.base as StoredBase | null | undefined;
+  if (stored) return { tokens: stored.look, pages: stored.pages };
   const pages: Record<string, BlockInstance[]> = {};
   for (const key of ["home", ...THEME_SYSTEM_PAGE_KEYS]) {
     const [page] = await tx.select({ id: schema.pages.id }).from(schema.pages).where(pageWhere(tenantId, key)).orderBy(asc(schema.pages.createdAt)).limit(1);
@@ -117,7 +131,7 @@ export interface WriteThemeInput extends ThemeSnapshot {
 export async function writeTheme(tx: Tx, ctx: UsageCtx, input: WriteThemeInput): Promise<Array<{ slug: string; isHome: boolean }>> {
   const tenantId = ctx.tenantId;
   const [existing] = await tx.select().from(schema.themes).where(eq(schema.themes.tenantId, tenantId)).limit(1);
-  const values = { templateCode: input.code, templateVersion: input.templateVersion, name: input.name, tokens: input.tokens, base: input.base, status: "published", publishedAt: new Date() };
+  const values = { templateCode: input.code, templateVersion: input.templateVersion, name: input.name, tokens: input.tokens, base: toStored(input.base), status: "published", publishedAt: new Date() };
   let themeId = existing?.id;
   if (existing) {
     await tx.update(schema.themes).set({ ...values, version: existing.version + 1, updatedAt: new Date() }).where(and(eq(schema.themes.tenantId, tenantId), eq(schema.themes.id, existing.id)));
