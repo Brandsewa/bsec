@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
+import { renderBlockDocument } from "@bs/blocks";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
-import { createRuntime, createThemePreviewToken, deleteThemeCopy, duplicateTheme, getLiveTheme, getMerchantThemePreview, getThemeCopy, renameTheme, updateLiveTheme, listThemeCopies, listThemeLibrary, provisionTenant, publishThemeCopy, saveThemeCopyDesign, type Runtime, type TenantContext } from "../src/index.ts";
+import { createRuntime, createThemePreviewToken, deleteThemeCopy, duplicateTheme, getLiveTheme, getMerchantThemePreview, getStorefrontPageByPath, getThemeCopy, renameTheme, updateLiveTheme, listThemeCopies, listThemeLibrary, provisionTenant, publishThemeCopy, saveThemeCopyDesign, type Runtime, type TenantContext } from "../src/index.ts";
 
 const PICTURE = "01890000-0000-7000-8000-000000000001";
 const text = (id: string, value: string) => ({ id, type: "Heading", version: 1, props: { text: value } });
@@ -54,6 +55,13 @@ describe("theme install and update", () => {
     expect(blocks[2]!.props["mediaId"]).toBeUndefined();
     const [theme] = await withTenant(web._db.db, ctx.tenantId, (tx) => tx.select().from(schema.themes).where(eq(schema.themes.tenantId, ctx.tenantId)));
     expect((theme!.tokens as { source: string }).source).toBe("theme");
+    // The starter pages are written in blocks that exist, so /pages/about and the others open.
+    for (const slug of ["about", "privacy", "terms"]) {
+      expect(await getStorefrontPageByPath(web, ctx, [slug])).toSatisfy((found: Awaited<ReturnType<typeof getStorefrontPageByPath>>) => {
+        const rendered = renderBlockDocument(found?.page.document);
+        return rendered.success && JSON.stringify(rendered.blocks).includes('"Heading"') && JSON.stringify(found?.page.document).includes('"Section"');
+      });
+    }
   });
 
   it("updates the live theme with the store's changes, keeping the old one below; copies are edited, renamed and published", async () => {

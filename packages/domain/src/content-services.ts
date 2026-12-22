@@ -3,6 +3,7 @@ import { z } from "zod";
 import { resolvePolicyMenuHref } from "@bs/contracts";
 import { normalizeMenuItems } from "./menu-defaults.ts";
 import { schema, withTenant } from "@bs/db";
+import { upgradeContentBlocks } from "@bs/blocks";
 import { getBlockDefinition, hasMarketingBlocks, normalizeStoreHref, validateBlockDocument } from "@bs/blocks";
 import type { Runtime } from "./runtime.ts";
 import { assertPermission, type TenantContext } from "./context.ts";
@@ -484,7 +485,9 @@ export async function getPage(
       .orderBy(desc(schema.pageVersions.createdAt))
       .limit(1);
 
-    const doc = (ver?.document as { blocks?: unknown[] } | null) ?? { blocks: [] };
+    const stored = (ver?.document as { blocks?: unknown[] } | null) ?? { blocks: [] };
+    // The builder cannot open a retired block, so it is handed over in today's blocks.
+    const doc = { blocks: upgradeContentBlocks(stored.blocks ?? []) };
 
     const allPages = await tx
       .select({
