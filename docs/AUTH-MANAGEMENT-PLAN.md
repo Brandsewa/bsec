@@ -27,9 +27,9 @@ Both Better Auth instances read one header that our server sets from `getClientI
 - Done when: a forged `x-forwarded-for` neither changes the address nor empties it (test), and new sessions store the address.
 
 ### S2. Super Admin > Access
-One page, four tabs. `platform_admin` and above; acting on platform staff needs `platform_owner`; nobody acts on themself. Every change writes `platform_audit_logs`.
-- **People:** search store staff and platform staff; stores and roles, last sign-in, authenticator on or off, live sessions. Actions: sign out everywhere, suspend and restore, reset authenticator, send password reset.
-- **AI agents:** every connection across stores with owner, app, status, last used, calls and refusals in 24 hours. Action: revoke.
+One page: counts on top and three tabs. `platform_admin` and above; acting on platform staff needs `platform_owner`; nobody acts on themself. Every change writes `platform_audit_logs`.
+- **People:** search store staff and platform staff; stores and roles, last sign-in, authenticator on or off, live sessions. Actions: sign out everywhere, suspend and restore, reset authenticator. (A password reset sent from here was left out: the sign-in page already offers it.)
+- **AI apps:** every connection across stores with owner, app, status, last used, calls and refusals in 24 hours. Action: revoke.
 - **Security events:** newest first, filter by type and person.
 - **Overview:** counts on top of the page (suspended people, live sessions, active agents, failed sign-in lockouts now).
 - Suspension blocks every new session, ends live ones and revokes that person's AI connections.
@@ -41,6 +41,10 @@ One page, four tabs. `platform_admin` and above; acting on platform staff needs 
 - Refused for a store-staff account with an authenticator on, so the second step cannot be skipped.
 - Opening the link shows a button to finish (mail scanners open links and must not use them up).
 - Shown only when platform email is configured.
+- If the store-staff address was never verified, using the link first removes its password and sessions (the same rule as Google linking): the link is then the first proof of who owns the mailbox. "Forgot password" sets a new one.
+
+### Fixed along the way
+Store staff with an authenticator could still sign in with Google, skipping it: the check read only the Super Admin authenticator flag.
 
 ## Resource cost
 

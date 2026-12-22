@@ -11,6 +11,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 ## 2026-12
 
 ### Added
+- **Sign in with an email link:** shoppers and store staff can ask for a one-time link instead of typing a password. Accounts with an authenticator app still use it. Details: [`docs/changes/2026-12-22-claude-auth-management.md`](docs/changes/2026-12-22-claude-auth-management.md).
 - **Percentage promo codes now apply at payment** (Razorpay monthly billing and PayPal).
 - **Promo codes in Plan and billing:** apply a code after signup too. A free-months code now replaces the free trial, and your dashboard shows the promotion and when it ends.
 - **Tell your stores apart in AI apps:** each store reports its own name and domain, and Settings > AI access suggests a name to use when adding it to Claude, ChatGPT or Google Antigravity. Details: [`docs/changes/2026-12-21-claude-mcp-store-identity.md`](docs/changes/2026-12-21-claude-mcp-store-identity.md).
