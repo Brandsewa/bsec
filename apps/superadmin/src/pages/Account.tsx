@@ -40,6 +40,8 @@ const EVENT_LABELS: Record<string, string> = {
   backup_codes_regenerated: "New backup codes made",
   session_revoked: "A device was signed out",
   other_sessions_revoked: "Other devices were signed out",
+  account_suspended: "Account suspended by support",
+  account_restored: "Account restored by support",
 };
 
 /** Readable form of an audit action such as platform_staff.update_role. */

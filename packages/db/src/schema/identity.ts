@@ -38,6 +38,9 @@ export const users = pgTable("users", {
   defaultLanding: text("default_landing"),
   uiDensity: text("ui_density"),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  /** Set by platform staff (ADR-066): no new session of any kind may be created while set. */
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  suspendedReason: text("suspended_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
 });

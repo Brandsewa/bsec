@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { oneTap, twoFactor } from "better-auth/plugins";
 import { schema, type Db } from "@bs/db";
 import { CLIENT_IP_HEADER } from "./client-ip.ts";
+import { suspensionGuard } from "./suspension.ts";
 import { PLATFORM_COOKIE_PREFIX } from "./index.ts";
 import { googleAccountLinkGuard, googleSessionGuard, googleSocialProvider, type GoogleConfigLoader } from "./google.ts";
 
@@ -106,7 +107,7 @@ export function createPlatformAuth(db: Db, opts: PlatformAuthOptions = {}) {
     account: { accountLinking: { enabled: true, requireLocalEmailVerified: false } },
     databaseHooks: {
       account: { create: { before: async (account, ctx) => { await googleAccountLinkGuard(db)(account, ctx); } } },
-      session: { create: { before: async (session, ctx) => { await googleSessionGuard(db, { requirePlatformStaff: true })(session, ctx); } } },
+      session: { create: { before: async (session, ctx) => { await suspensionGuard(db)(session); await googleSessionGuard(db, { requirePlatformStaff: true })(session, ctx); } } },
     },
     plugins: [
       twoFactor({

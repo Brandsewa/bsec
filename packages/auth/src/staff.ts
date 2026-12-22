@@ -2,6 +2,7 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { schema, type Db } from "@bs/db";
 import { CLIENT_IP_HEADER } from "./client-ip.ts";
+import { suspensionGuard } from "./suspension.ts";
 import { oneTap, twoFactor } from "better-auth/plugins";
 import { STAFF_COOKIE_PREFIX } from "./index.ts";
 import { googleAccountLinkGuard, googleSessionGuard, googleSocialProvider, type GoogleConfigLoader } from "./google.ts";
@@ -106,7 +107,7 @@ export function createStaffAuth(db: Db, opts: StaffAuthOptions = {}) {
     ],
     databaseHooks: {
       account: { create: { before: async (account, ctx) => { await googleAccountLinkGuard(db)(account, ctx); } } },
-      session: { create: { before: async (session, ctx) => { await googleSessionGuard(db, { requirePlatformStaff: false })(session, ctx); } } },
+      session: { create: { before: async (session, ctx) => { await suspensionGuard(db)(session); await googleSessionGuard(db, { requirePlatformStaff: false })(session, ctx); } } },
     },
     // Our own Postgres-backed limiter (checkAdminLoginLimit) guards sign-in; Better Auth's in-memory
     // limiter would not be shared across containers.

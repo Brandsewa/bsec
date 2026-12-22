@@ -134,6 +134,7 @@ export * from "./storefront/product-offers.ts";
 export * from "./admin/discount-codes.ts";
 export * from "./admin/me.ts";
 export * from "./account/profile.ts";
+export * from "./platform/access.ts";
 export * from "./platform/account.ts";
 export * from "./account/security.ts";
 export * from "./account/email-change.ts";

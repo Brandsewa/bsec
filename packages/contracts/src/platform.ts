@@ -1927,6 +1927,94 @@ export const BackupOverviewSchema = z.object({
   monitoring: z.enum(["running", "never_ran"]),
 });
 
+// ---- Auth management (ADR-066): people, sessions, AI agents and the security trail ----
+const AccessPage = z.coerce.number().int().min(0).max(10_000).optional();
+const AccessAgentSchema = z.object({
+  id: z.string(),
+  storeId: z.string(),
+  storeName: z.string(),
+  userId: z.string(),
+  userEmail: z.string(),
+  app: z.string(),
+  protocol: z.string(),
+  status: z.string(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+  calls24h: z.number(),
+  refused24h: z.number(),
+});
+const AccessEventSchema = z.object({ id: z.string(), userId: z.string(), email: z.string(), type: z.string(), ip: z.string().nullable(), device: z.string(), at: z.string() });
+const AccessUserId = z.object({ userId: z.string().uuid() });
+
+export const platformAccessContract = {
+  overview: oc
+    .route({ method: "GET", path: "/platform/access/overview" })
+    .output(z.object({ people: z.number(), suspended: z.number(), liveSessions: z.number(), activeAgents: z.number(), lockedOut: z.number() })),
+  people: oc
+    .route({ method: "GET", path: "/platform/access/people" })
+    .input(z.object({ query: z.string().max(200).optional(), filter: z.enum(["all", "platform", "store", "suspended"]).optional(), page: AccessPage }))
+    .output(
+      z.object({
+        total: z.number(),
+        rows: z.array(
+          z.object({
+            id: z.string(),
+            email: z.string(),
+            name: z.string(),
+            platformRole: z.string().nullable(),
+            stores: z.number(),
+            authenticator: z.boolean(),
+            liveSessions: z.number(),
+            lastLoginAt: z.string().nullable(),
+            suspended: z.boolean(),
+          }),
+        ),
+      }),
+    ),
+  person: oc
+    .route({ method: "GET", path: "/platform/access/person" })
+    .input(AccessUserId)
+    .output(
+      z.object({
+        id: z.string(),
+        email: z.string(),
+        name: z.string(),
+        platformRole: z.string().nullable(),
+        createdAt: z.string(),
+        suspendedAt: z.string().nullable(),
+        suspendedReason: z.string().nullable(),
+        storeAuthenticator: z.boolean(),
+        platformAuthenticator: z.boolean(),
+        stores: z.array(z.object({ id: z.string(), name: z.string(), role: z.string(), status: z.string() })),
+        sessions: z.array(z.object({ id: z.string(), device: z.string(), ip: z.string().nullable(), signedInAt: z.string(), lastActiveAt: z.string() })),
+        agents: z.array(AccessAgentSchema),
+        events: z.array(AccessEventSchema),
+      }),
+    ),
+  agents: oc
+    .route({ method: "GET", path: "/platform/access/agents" })
+    .input(z.object({ page: AccessPage }))
+    .output(z.object({ total: z.number(), rows: z.array(AccessAgentSchema) })),
+  events: oc
+    .route({ method: "GET", path: "/platform/access/events" })
+    .input(z.object({ type: z.string().max(60).optional(), query: z.string().max(200).optional(), page: AccessPage }))
+    .output(z.object({ total: z.number(), rows: z.array(AccessEventSchema) })),
+  signOut: oc.route({ method: "POST", path: "/platform/access/sign-out" }).input(AccessUserId).output(z.object({ sessions: z.number() })),
+  suspend: oc
+    .route({ method: "POST", path: "/platform/access/suspend" })
+    .input(z.object({ userId: z.string().uuid(), reason: z.string().trim().min(3, "Say why").max(300) }))
+    .output(z.object({ sessions: z.number(), agents: z.number() })),
+  restore: oc.route({ method: "POST", path: "/platform/access/restore" }).input(AccessUserId).output(z.object({ restored: z.boolean() })),
+  resetAuthenticator: oc
+    .route({ method: "POST", path: "/platform/access/reset-authenticator" })
+    .input(z.object({ userId: z.string().uuid(), kind: z.enum(["store", "platform"]) }))
+    .output(z.object({ reset: z.boolean() })),
+  revokeAgent: oc
+    .route({ method: "POST", path: "/platform/access/revoke-agent" })
+    .input(z.object({ connectionId: z.string().uuid() }))
+    .output(z.object({ revoked: z.boolean() })),
+};
+
 export const platformBackupsContract = {
   overview: oc.route({ method: "GET", path: "/platform/backups" }).output(BackupOverviewSchema),
   updateSettings: oc

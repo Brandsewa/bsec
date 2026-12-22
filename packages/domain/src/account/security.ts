@@ -15,6 +15,8 @@ export const SECURITY_EVENT_TYPES = [
   "backup_codes_regenerated",
   "session_revoked",
   "other_sessions_revoked",
+  "account_suspended",
+  "account_restored",
 ] as const;
 export type SecurityEventType = (typeof SECURITY_EVENT_TYPES)[number];
 
