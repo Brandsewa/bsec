@@ -74,6 +74,7 @@ const INPUTS: Record<string, () => unknown> = {
   "promotions.list": () => undefined,
   "promotions.listForTenant": () => ({ tenantId }),
   "promotions.listStores": () => ({ id: tenantId }),
+  "promotions.subscription": () => ({ tenantId }),
   "promotions.quote": () => ({ planCode: "growth", termMonths: 12 }),
 };
 

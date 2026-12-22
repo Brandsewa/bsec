@@ -1442,6 +1442,38 @@ export async function changeTenantPlan(
 }
 
 /**
+ * Drops a store's gateway subscription at once, so it can never charge again (used before making a store free). A subscription the
+ * owner approved (or one already charging) is only dropped with `force`, after the gateway confirms the cancellation; one that was
+ * started at checkout and never approved cannot charge, so it is cancelled best-effort and unlinked. Returns whether one was dropped.
+ */
+export async function dropGatewaySubscription(rt: Runtime, tenantId: string, opts: { force?: boolean; provider?: SubscriptionBillingProvider | undefined } = {}): Promise<boolean> {
+  const db = saasDb(rt);
+  const latest = async () => (await db.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, tenantId)).orderBy(desc(schema.subscriptions.createdAt)).limit(1))[0];
+  let sub = await latest();
+  if (!sub?.providerSubscriptionId) return false;
+  // The webhook may not have arrived: ask the gateway before deciding the mandate was never approved.
+  if (await reconcileRazorpaySubscription(rt, sub)) sub = (await latest()) ?? sub;
+  if (!sub.providerSubscriptionId) return false;
+  const approved = Boolean(sub.authorizedAt) || sub.status === "active";
+  if (approved && !opts.force) throw new Error("Conflict: this store has automatic payment set up. Cancel the subscription first");
+  try {
+    const gateway = opts.provider ?? (await resolveBillingProvider(db, sub.provider === "cashfree" ? "cashfree" : sub.provider === "paypal" ? "paypal" : "razorpay"));
+    if (typeof gateway.isConfigured === "function" && !gateway.isConfigured()) throw new Error("the payment provider has no keys configured");
+    await gateway.cancelSubscription(sub.providerSubscriptionId, { atCycleEnd: false });
+    if (sub.queuedProviderSubscriptionId) await gateway.cancelSubscription(sub.queuedProviderSubscriptionId, { atCycleEnd: false });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (approved) throw new Error(`Bad Request: the payment provider would not cancel the subscription (${message}). Nothing was changed`, { cause: err });
+    console.error("[billing] could not cancel an unapproved gateway subscription", { subscriptionId: sub.id, message });
+  }
+  await db
+    .update(schema.subscriptions)
+    .set({ providerSubscriptionId: null, queuedProviderSubscriptionId: null, authorizedAt: null, cancelAt: null, updatedAt: new Date() })
+    .where(eq(schema.subscriptions.id, sub.id));
+  return true;
+}
+
+/**
  * Cancels a tenant's subscription.
  */
 export async function cancelTenantSubscription(

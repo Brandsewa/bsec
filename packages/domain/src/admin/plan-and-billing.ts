@@ -2,9 +2,12 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { schema, withTenant, QUEUE_NAMES } from "@bs/db";
 import { SaasNotConfiguredError, saasDb, type Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
-import { cancelTenantSubscription, changeTenantPlan, reconcileCashfreeSubscription, reconcileRazorpaySubscription, resolveBillingProvider } from "../saas/billing.ts";
+import { cancelTenantSubscription, changeTenantPlan, dropGatewaySubscription, reconcileCashfreeSubscription, reconcileRazorpaySubscription, resolveBillingProvider } from "../saas/billing.ts";
 import { loadGraceDays, loadPlatformBillingCredentials, resolveBillingGateways, type BillingProviderId } from "../platform/billing-settings.ts";
 import { listPublicPlans, listPublicPlanCompare } from "../saas/signup.ts";
+import { checkLeadCaptureRateLimit } from "../saas/abuse-protection.ts";
+import { redeemStorePromoInTx } from "../platform/promotions.ts";
+import { normalizePromoCode } from "../saas/promotion-math.ts";
 import { resolveEffectiveQuota, DEFAULT_TIER_TABLE, type PlanQuotaKey } from "../system/quotas.ts";
 
 export interface PlanAndBillingUsageItem {
@@ -67,6 +70,8 @@ export interface PlanAndBillingView {
     firstChargeAt: string | null;
     /** When a free-months coupon ends: nothing but a refunded 1 rupee check is charged until then. */
     freePeriodEndsAt: string | null;
+    /** The promotion running on this store (from signup, staff, or entered here); `endsAt` is null for lifetime free. */
+    promotion: { code: string | null; kind: "percent_off" | "free_months" | "lifetime_free"; percentOff: number | null; durationMonths: number; endsAt: string | null } | null;
     /** A percent-off coupon that discounts the first payment (renewals are at the list price); null when none applies. */
     firstPaymentCoupon: { percentOff: number; planCode: string | null } | null;
     /** When an active subscription will end because it was cancelled. */
@@ -315,6 +320,25 @@ export async function getPlanAndBilling(
   } catch {
     freePromo = undefined;
   }
+  let promotion: PlanAndBillingView["billing"]["promotion"] = null;
+  try {
+    const [g] = await saasDb(rt)
+      .select()
+      .from(schema.tenantPromotions)
+      .where(and(eq(schema.tenantPromotions.tenantId, ctx.tenantId), eq(schema.tenantPromotions.status, "active"), sql`${schema.tenantPromotions.endsAt} > now()`))
+      .limit(1);
+    if (g) {
+      promotion = {
+        code: g.promotionCode,
+        kind: g.kind as "percent_off" | "free_months" | "lifetime_free",
+        percentOff: g.percentOff,
+        durationMonths: g.durationMonths,
+        endsAt: g.kind === "lifetime_free" ? null : g.endsAt.toISOString(),
+      };
+    }
+  } catch {
+    promotion = null;
+  }
   // The introductory offer this store took, for the billing page: the flat price until `endsAt`, then the plan it chose.
   let introView: { pricePaise: number; endsAt: string; nextPlanName: string; nextPlanPricePaise: number } | null = null;
   if (sub?.introPricePaise && sub.introEndsAt && sub.introNextPlanCode && sub.status !== "cancelled") {
@@ -349,6 +373,7 @@ export async function getPlanAndBilling(
       phoneOnFile: await ownerHasPhone(rt, ctx).catch(() => false),
       firstChargeAt: sub?.status === "trialing" ? (sub.currentPeriodEnd?.toISOString() ?? null) : null,
       freePeriodEndsAt: freePromo?.endsAt.toISOString() ?? null,
+      promotion,
       firstPaymentCoupon: await firstPaymentCoupon(rt, ctx.tenantId),
       cancelAt: sub?.cancelAt?.toISOString() ?? null,
       intro: introView,
@@ -789,6 +814,38 @@ export async function subscribeToPlan(
     checkoutSession: res.checkoutSession ? { gateway: "cashfree", ...res.checkoutSession } : null,
     firstChargeAt: startAtMs ? new Date(startAtMs).toISOString() : null, testMode: creds.mode !== "live",
   };
+}
+
+/** A store owner applies a promo code after signup (Plan and billing). A free code replaces the trial; a discount applies to the first payment. */
+export async function redeemPlanPromo(rt: Runtime, ctx: TenantContext, input: { code: string; planCode?: string | undefined }): Promise<{ ok: true }> {
+  assertPermission(ctx, "billing.read");
+  const userId = storeOwnerId(ctx, "apply a promo code");
+  const sdb = saasDb(rt);
+  // Codes are short, so guessing is limited per store.
+  const rate = await checkLeadCaptureRateLimit(sdb, `promo:${ctx.tenantId}`);
+  if (!rate.allowed) throw new Error("Bad Request: too many attempts. Please try again later");
+
+  // A checkout that was started and never approved would be replaced anyway; an approved one is checked in the transaction.
+  const [p] = await sdb.select({ kind: schema.promotions.kind, percentOff: schema.promotions.percentOff }).from(schema.promotions).where(eq(schema.promotions.code, normalizePromoCode(input.code))).limit(1);
+  const [sub] = await sdb.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, ctx.tenantId)).orderBy(desc(schema.subscriptions.createdAt)).limit(1);
+  if (p && (p.kind !== "percent_off" || p.percentOff === 100) && sub?.providerSubscriptionId && !sub.authorizedAt && sub.status !== "active") {
+    await dropGatewaySubscription(rt, ctx.tenantId);
+  }
+  await sdb.transaction(async (tx) => {
+    await redeemStorePromoInTx(tx, { tenantId: ctx.tenantId, code: input.code, planCode: input.planCode });
+  });
+  await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    await tx.insert(schema.auditLogs).values({
+      tenantId: ctx.tenantId,
+      actorType: "staff",
+      actorId: userId,
+      action: "subscription.promo_applied",
+      targetType: "subscription",
+      targetId: ctx.tenantId,
+      diff: { code: { before: null, after: normalizePromoCode(input.code) } },
+    });
+  });
+  return { ok: true as const };
 }
 
 /** Cancels the store's paid subscription at the end of the paid period (billing B3). Owner only. */

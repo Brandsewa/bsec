@@ -96,6 +96,8 @@ const MIN_ROLE: Record<string, Role | "public"> = {
   "promotions.listStores": "platform_support",
   "promotions.grant": "platform_owner",
   "promotions.cancelGrant": "platform_owner",
+  "promotions.subscription": "platform_support",
+  "promotions.cancelSubscription": "platform_owner",
   "promotions.quote": "platform_support",
   "features.restore": "platform_owner",
   // Account: any signed-in platform staff member, acting only on their own record.
@@ -220,6 +222,8 @@ const INPUT: Record<string, unknown> = {
   "promotions.listStores": { id: U },
   "promotions.grant": { tenantId: U, termMonths: 12, custom: { kind: "free_months", durationMonths: 1 } },
   "promotions.cancelGrant": { id: U },
+  "promotions.subscription": { tenantId: U },
+  "promotions.cancelSubscription": { tenantId: U },
   "promotions.quote": { planCode: "starter", termMonths: 12 },
   "audit.archive": { ids: [U] },
   "audit.unarchive": { ids: [U] },

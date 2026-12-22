@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "@bs/ui";
 import { formatMoney } from "@bs/contracts/money";
 import { orpc } from "../../lib/orpc.ts";
+import { freePromotion, promotionName } from "./promotion-text.ts";
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
@@ -17,7 +18,15 @@ export function TrialCard() {
   if (!data?.plan || data.plan.status !== "trialing") return null;
 
   const days = data.plan.daysLeftInTrial ?? 0;
-  const title = days > 0 ? `${days} ${days === 1 ? "day" : "days"} left in your free trial` : "Your free trial ends today";
+  const promo = freePromotion(data.billing.promotion);
+  const left = `${days} ${days === 1 ? "day" : "days"} left`;
+  const title = promo
+    ? days > 0
+      ? `${promotionName(promo)}: ${left}`
+      : "Your free period ends today"
+    : days > 0
+      ? `${left} in your free trial`
+      : "Your free trial ends today";
   const setUp = data.billing.authorized;
   const intro = data.billing.intro;
   const trialEnd = data.billing.firstChargeAt;
@@ -27,10 +36,10 @@ export function TrialCard() {
   if (setUp) {
     text = intro
       ? `Payment is set up. ${formatMoney(intro.pricePaise, "INR")}/month from ${trialEnd ? shortDate(trialEnd) : "the end of the trial"}, then ${intro.nextPlanName} from ${shortDate(intro.endsAt)}.`
-      : `Payment is set up. Your plan starts${trialEnd ? ` on ${shortDate(trialEnd)}` : " when the trial ends"}.`;
+      : `Payment is set up. Your plan starts${trialEnd ? ` on ${shortDate(trialEnd)}` : promo ? " when the free period ends" : " when the trial ends"}.`;
     action = { label: "View billing", to: "/settings/plan-and-billing" };
   } else {
-    text = "Choose a plan before it ends so your store keeps running.";
+    text = promo?.endsAt ? `Promotion active: free until ${shortDate(promo.endsAt)}. Choose a plan before then so your store keeps running.` : "Choose a plan before it ends so your store keeps running.";
     action = { label: "Choose a plan", to: "/choose-plan" };
   }
 

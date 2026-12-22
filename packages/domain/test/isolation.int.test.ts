@@ -445,6 +445,7 @@ import {
   requestPlanChange,
   subscribeToPlan,
   cancelPlanSubscription,
+  redeemPlanPromo,
   cancelPlanChangeRequest,
   getFinanceOverview,
   getDistinctCurrencies,
@@ -1964,6 +1965,9 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       // Online billing is not enabled in this suite, so both answer with their "not available" message (no tenant data involved).
       case "planAndBilling.subscribe":
         return await subscribeToPlan(rt, asOwner(ctx), { planCode: "starter", interval: "monthly" }).catch(notAvailable);
+      case "planAndBilling.redeemPromo":
+        // An unknown code is refused before any tenant data is written.
+        return await redeemPlanPromo(rt, asOwner(ctx), { code: "NO-SUCH-CODE" }).catch(notAvailable);
       case "planAndBilling.cancelSubscription":
         return await cancelPlanSubscription(rt, asOwner(ctx)).catch(notAvailable);
       case "planAndBilling.cancelRequest": {

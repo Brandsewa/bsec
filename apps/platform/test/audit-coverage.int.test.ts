@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { call } from "@orpc/server";
 import { eq, sql } from "drizzle-orm";
 import { platformContract } from "@bs/contracts";
@@ -352,6 +352,19 @@ const CASES: Record<string, Case> = {
         .values({ tenantId: s.tenantId, kind: "free_months", durationMonths: 3, termMonths: 12, source: "staff", endsAt: new Date(Date.now() + 90 * 24 * 3600_000) })
         .returning({ id: schema.tenantPromotions.id });
       return { id: g!.id };
+    },
+  },
+  "promotions.cancelSubscription": {
+    role: "platform_owner",
+    action: "billing.subscription_cancel_requested_by_staff",
+    input: async () => {
+      // The gateway is faked: a store with a checkout that was started, cancelled through Razorpay's endpoint.
+      process.env.RAZORPAY_PLATFORM_KEY_ID = "rzp_test_cov";
+      process.env.RAZORPAY_PLATFORM_KEY_SECRET = "cov_secret";
+      vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ status: "cancelled" }), { status: 200 }));
+      const s = await mkStore();
+      await rt._db.db.update(schema.subscriptions).set({ providerSubscriptionId: `sub_cov_${++seq}` }).where(eq(schema.subscriptions.tenantId, s.tenantId));
+      return { tenantId: s.tenantId };
     },
   },
   "features.retire": {

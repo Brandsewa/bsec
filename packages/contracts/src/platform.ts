@@ -1003,9 +1003,21 @@ export const platformPromotionsContract = {
         custom: PromotionTermsInput.optional(),
         termMonths: z.union([z.literal(6), z.literal(12), z.literal(36)]),
         note: z.string().max(300).optional(),
+        /** For free terms on a store with automatic payment set up: cancel that subscription first. */
+        cancelSubscription: z.boolean().optional(),
       }),
     )
     .output(TenantPromotionView),
+  /** A store's payment subscription as Super Admin shows it (no gateway ids). */
+  subscription: oc
+    .route({ method: "GET", path: "/platform/tenants/{tenantId}/subscription" })
+    .input(z.object({ tenantId: z.string().uuid() }))
+    .output(z.object({ status: z.string().nullable(), gateway: z.string().nullable(), hasSubscription: z.boolean(), approved: z.boolean(), cancelAt: z.string().nullable() })),
+  /** Platform owner only: stops a store's automatic payment (at the end of the paid period if it is already charging). */
+  cancelSubscription: oc
+    .route({ method: "POST", path: "/platform/tenants/{tenantId}/subscription/cancel" })
+    .input(z.object({ tenantId: z.string().uuid() }))
+    .output(z.object({ cancelAt: z.string().nullable() })),
   cancelGrant: oc
     .route({ method: "POST", path: "/platform/promotions/grants/{id}/cancel" })
     .input(z.object({ id: z.string().uuid(), reason: z.string().max(300).optional() }))

@@ -19,6 +19,7 @@ import { errorMessage } from "../../../lib/errors.ts";
 import { downloadInvoicePdf } from "../../../lib/invoice-download.ts";
 import { openCashfreeCheckout } from "../../../lib/cashfree-checkout.ts";
 import { openRazorpaySubscriptionCheckout } from "../../../lib/razorpay-subscription-checkout.ts";
+import { freePromotion, promotionLine, promotionName } from "../../../components/billing/promotion-text.ts";
 
 export const Route = createFileRoute("/_store/settings/plan-and-billing")({
   pendingComponent: () => <PageSkeleton />,
@@ -43,6 +44,9 @@ export function PlanAndBillingPage() {
   const [payInterval, setPayInterval] = useState<"monthly" | "yearly">("monthly");
   const [payPhone, setPayPhone] = useState("");
   const [confirmCancelSubOpen, setConfirmCancelSubOpen] = useState(false);
+  const redeemMutation = useMutation(orpc.admin.planAndBilling.redeemPromo.mutationOptions());
+  const [promoCode, setPromoCode] = useState("");
+  const [promoPlan, setPromoPlan] = useState("");
 
   const [requestDialogOpen, setRequestDialogOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -88,6 +92,23 @@ export function PlanAndBillingPage() {
   const billingCurrency = billing.currency ?? "INR";
   const isUsd = billingCurrency === "USD";
   const availablePlans = availablePlansQuery.data ?? [];
+
+  function handleApplyPromo(e: FormEvent) {
+    e.preventDefault();
+    if (promoCode.trim().length < 3) return;
+    const planCode = promoPlan || plan?.code;
+    redeemMutation.mutate(
+      { code: promoCode.trim(), ...(planCode ? { planCode } : {}) },
+      {
+        onSuccess: () => {
+          toast.success("Promo code applied.");
+          setPromoCode("");
+          refresh();
+        },
+        onError: (err) => toast.error(errorMessage(err)),
+      },
+    );
+  }
 
   function handleOpenRequestDialog() {
     const defaultTarget = availablePlans.find((p) => p.code !== plan?.code) ?? availablePlans[0];
@@ -202,13 +223,17 @@ export function PlanAndBillingPage() {
                 <div className="flex items-center justify-between">
                   <h3 className="font-semibold text-foreground">{plan?.name ?? "Custom Plan"}</h3>
                   <Badge variant={plan?.status === "active" ? "default" : "secondary"}>
-                    {plan?.status === "trialing" ? `Trial (${plan.daysLeftInTrial ?? 0} days left)` : plan?.status ?? "Active"}
+                    {billing.promotion?.kind === "lifetime_free"
+                      ? "Free for life"
+                      : plan?.status === "trialing"
+                        ? `${freePromotion(billing.promotion) ? "Free period" : "Trial"} (${plan.daysLeftInTrial ?? 0} days left)`
+                        : plan?.status ?? "Active"}
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
                   Billed {plan?.interval ?? "monthly"}
                   {plan?.currentPeriodEnd
-                    ? ` · Renews ${new Date(plan.currentPeriodEnd).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
+                    ? ` · ${plan.status === "trialing" ? "Free until" : "Renews"} ${new Date(plan.currentPeriodEnd).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
                     : null}
                 </p>
 
@@ -235,7 +260,34 @@ export function PlanAndBillingPage() {
             </div>
           </SettingsCard>
 
-          {billing.available && isOwner ? (
+          {isOwner && billing.promotion?.kind !== "lifetime_free" ? (
+            <SettingsCard title="Promotion" description="A free period replaces your trial. A discount comes off your first payment.">
+              {billing.promotion ? (
+                <div className="flex flex-wrap items-center gap-2" data-testid="active-promotion">
+                  <Badge>Active</Badge>
+                  <p className="text-sm text-foreground">{promotionLine(billing.promotion)}</p>
+                </div>
+              ) : (
+                <form className="flex flex-wrap items-end gap-3" onSubmit={handleApplyPromo}>
+                  <div className="min-w-48 space-y-1.5">
+                    <label htmlFor="billing-promo" className="text-xs font-medium text-muted-foreground">Promo code</label>
+                    <Input id="billing-promo" value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} maxLength={32} autoComplete="off" autoCapitalize="characters" spellCheck={false} className="font-mono" />
+                  </div>
+                  {plan?.status !== "active" && availablePlans.length > 0 ? (
+                    <div className="min-w-48 space-y-1.5">
+                      <p className="text-xs font-medium text-muted-foreground">For plan</p>
+                      <SimpleSelect ariaLabel="Plan for the promo code" value={promoPlan || (plan?.code ?? "")} onChange={setPromoPlan} options={availablePlans.map((p) => ({ value: p.code, label: p.name }))} />
+                    </div>
+                  ) : null}
+                  <Button type="submit" size="sm" disabled={redeemMutation.isPending || promoCode.trim().length < 3}>
+                    {redeemMutation.isPending ? "Applying..." : "Apply code"}
+                  </Button>
+                </form>
+              )}
+            </SettingsCard>
+          ) : null}
+
+          {billing.available && isOwner && billing.promotion?.kind !== "lifetime_free" ? (
             <SettingsCard
               title="Pay for your plan"
               description="Pay by card or UPI AutoPay. Your free trial or free period is never cut short: the first charge happens when it ends."
@@ -280,9 +332,14 @@ export function PlanAndBillingPage() {
                     </p>
                   ) : null}
                   {billing.hasSubscription && !billing.authorized ? (
-                    <p className="w-full text-xs text-muted-foreground">
-                      Payment set-up was started but not finished. Choose your plan and continue to try again.
-                    </p>
+                    <div className="flex w-full flex-wrap items-center gap-3">
+                      <p className="text-xs text-muted-foreground">
+                        Payment set-up was started but not finished. Choose your plan and continue to try again.
+                      </p>
+                      <Button variant="outline" size="sm" onClick={() => setConfirmCancelSubOpen(true)}>
+                        Cancel that set-up
+                      </Button>
+                    </div>
                   ) : null}
                   <div className="min-w-48 space-y-1.5">
                     <p className="text-xs font-medium text-muted-foreground">Plan</p>
@@ -522,7 +579,7 @@ export function PlanAndBillingPage() {
         open={confirmCancelSubOpen}
         onOpenChange={setConfirmCancelSubOpen}
         title="Cancel your subscription?"
-        description="You keep your plan until the end of the period you have paid for. After that the store moves to the restricted free tier."
+        description={plan?.status === "active" ? "You keep your plan until the end of the period you have paid for. After that the store moves to the restricted free tier." : "Automatic payment stops at once. Nothing more is charged, and your trial or free period carries on."}
         confirmLabel="Cancel subscription"
         destructive
         pending={cancelSubscriptionMutation.isPending}
@@ -626,18 +683,23 @@ export function BillingStatus({
   const money = (minor: number) => formatMoney(minor, billing.currency ?? "INR");
   const intro = billing.intro;
   const trialEnd = billing.firstChargeAt;
+  const promo = freePromotion(billing.promotion);
   type Tone = "info" | "good" | "warn";
   let tone: Tone;
   let title: string;
   let lines: string[];
   let action: ReactNode = null;
 
-  if (plan.status === "trialing") {
+  if (billing.promotion?.kind === "lifetime_free") {
+    tone = "good";
+    title = `Free for life · ${plan.name}`;
+    lines = [promotionLine(billing.promotion)];
+  } else if (plan.status === "trialing") {
     const days = plan.daysLeftInTrial ?? 0;
     const left = days > 0 ? `${days} ${days === 1 ? "day" : "days"} left` : "ends today";
     if (billing.authorized) {
       tone = "good";
-      title = `Free trial (${left}) · payment is set up`;
+      title = `${promo ? "Promotion active" : "Free trial"} (${left}) · payment is set up`;
       lines = intro
         ? [
             `Until ${trialEnd ? fullDate(trialEnd) : "the end of the trial"}: free. Nothing is charged for the plan yet.`,
@@ -648,9 +710,10 @@ export function BillingStatus({
         : [`Your ${plan.name} plan starts${trialEnd ? ` on ${fullDate(trialEnd)}` : " when the trial ends"}${planPricePaise ? ` at ${money(planPricePaise)} a month` : ""}, charged automatically. You keep full access until then.`];
     } else {
       tone = "warn";
-      title = `Free trial (${left}) · payment not set up yet`;
+      title = promo ? `Promotion active: ${promotionName(promo)} (${left})` : `Free trial (${left}) · payment not set up yet`;
+      if (promo) tone = "good";
       lines = [
-        `Your store keeps running during the trial${trialEnd ? `, which ends on ${fullDate(trialEnd)}` : ""}.`,
+        promo ? promotionLine(promo) : `Your store keeps running during the trial${trialEnd ? `, which ends on ${fullDate(trialEnd)}` : ""}.`,
         "Choose a plan before then. If you do not, your storefront stays online for a short grace period and is then paused until you pick one.",
       ];
       if (isOwner) action = <Button size="sm" nativeButton={false} render={<Link to="/choose-plan" />}>Choose a plan</Button>;
