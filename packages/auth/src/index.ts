@@ -19,3 +19,4 @@ export {
 export { createCustomerAuth, type CustomerAuth, type CustomerAuthOptions } from "./customer.ts";
 
 
+export { CLIENT_IP_HEADER, withClientIp } from "./client-ip.ts";

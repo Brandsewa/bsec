@@ -1,6 +1,7 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { schema, type Db } from "@bs/db";
+import { CLIENT_IP_HEADER } from "./client-ip.ts";
 import { oneTap, twoFactor } from "better-auth/plugins";
 import { STAFF_COOKIE_PREFIX } from "./index.ts";
 import { googleAccountLinkGuard, googleSessionGuard, googleSocialProvider, type GoogleConfigLoader } from "./google.ts";
@@ -116,6 +117,7 @@ export function createStaffAuth(db: Db, opts: StaffAuthOptions = {}) {
     advanced: {
       cookiePrefix: STAFF_COOKIE_PREFIX,
       useSecureCookies: secure,
+      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
       ...(opts.cookieDomain
         ? { crossSubDomainCookies: { enabled: true, domain: opts.cookieDomain } }
         : {}),

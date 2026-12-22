@@ -39,7 +39,7 @@ import { implement, onError, ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { storeContract } from "@bs/contracts";
-import { hasPermission, type StorePermission } from "@bs/auth";
+import { hasPermission, withClientIp, type StorePermission } from "@bs/auth";
 import {
   approveAuthorizationRequest,
   denyAuthorizationRequest,
@@ -4882,7 +4882,7 @@ api.all("/auth/*", async (c) => {
   if (!cfg) {
     return c.json({ error: "Admin sign-in is not configured on this server (BETTER_AUTH_URL / BETTER_AUTH_SECRET)." }, 503);
   }
-  const req = c.req.raw;
+  const req = withClientIp(c.req.raw, clientIp(c.req.raw.headers));
   const path = new URL(req.url).pathname;
 
   if (req.method === "POST" && path.endsWith("/request-password-reset")) {
