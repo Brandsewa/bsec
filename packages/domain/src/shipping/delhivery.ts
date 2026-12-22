@@ -1,11 +1,12 @@
 /** Delhivery app, account side (ADR-067, docs/DELHIVERY-PLAN.md): token, connection test, pickup addresses, checks. */
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
-import { encryptSecret, type DelhiveryEnvironment } from "@bs/shipping";
+import { delhiveryChargeableGrams, encryptSecret, type DelhiveryEnvironment } from "@bs/shipping";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { checkRateLimit } from "../system/rate-limit.ts";
-import { PROVIDER, TOKEN_KEYS, courierAudit, courierCall, indianPhone, readSettings, readToken, requireCourier, type CourierDeps } from "./common.ts";
+import { readActiveApp } from "../apps/service.ts";
+import { PROVIDER, TOKEN_KEYS, clientNameFor, courierAudit, assertDeliverable, courierCall, indianPhone, readSettings, readToken, requireCourier, type CourierDeps } from "./common.ts";
 
 /** Stored as free-form JSON; different screens wrote different key names. */
 export function readAddress(raw: unknown) {
@@ -190,7 +191,7 @@ export async function checkDelhiveryPincode(rt: Runtime, ctx: TenantContext, pin
 export async function estimateDelhiveryCharge(
   rt: Runtime,
   ctx: TenantContext,
-  input: { pickupPointId: string; destinationPincode: string; weightGrams: number; mode: "Surface" | "Express" },
+  input: ParcelRateInput,
   deps: CourierDeps = {},
 ) {
   assertPermission(ctx, "orders.read");
@@ -200,10 +201,91 @@ export async function estimateDelhiveryCharge(
   // Delhivery counts this limit (40 a minute) by our server's address, so it is shared by every store.
   const limit = await checkRateLimit(rt._db.db, { key: "courier:delhivery:estimate", limit: 30, windowSeconds: 60 });
   if (!limit.allowed) throw new Error("Precondition: Too many estimates right now. Please try again in a minute");
+  const chargeableGrams = delhiveryChargeableGrams(input.weightGrams, input.lengthCm, input.breadthCm, input.heightCm);
   const amount = await courierCall(() =>
-    client.estimateCharge({ originPin, destinationPin: input.destinationPincode, weightGrams: input.weightGrams, mode: input.mode }),
+    client.estimateCharge({ originPin, destinationPin: input.destinationPincode, weightGrams: chargeableGrams, mode: input.mode }),
   );
-  return { amountPaise: Math.round(amount * 100) };
+  return { amountPaise: Math.round(amount * 100), chargeableGrams };
+}
+
+export interface ParcelRateInput {
+  pickupPointId: string;
+  destinationPincode: string;
+  weightGrams: number;
+  lengthCm: number;
+  breadthCm: number;
+  heightCm: number;
+  mode: "Surface" | "Express";
+}
+
+/** What the manual order form needs to offer "Ship by Delhivery". */
+export async function getDelhiveryDraftOptions(rt: Runtime, ctx: TenantContext, items: Array<{ variantId: string; quantity: number }>) {
+  assertPermission(ctx, "orders.read");
+  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const settings = await readSettings(tx, ctx.tenantId);
+    const active = (await readActiveApp(tx, ctx.tenantId, PROVIDER)).active;
+    const connected = (await readToken(tx, ctx.tenantId, settings.environment)) !== null && clientNameFor(settings, settings.environment) !== "";
+    const pickupPoints = await tx
+      .select({ id: schema.courierPickupPoints.id, name: schema.courierPickupPoints.name })
+      .from(schema.courierPickupPoints)
+      .where(pointsIn(ctx.tenantId, settings.environment))
+      .orderBy(asc(schema.courierPickupPoints.createdAt));
+    const ids = items.map((i) => i.variantId);
+    const weights = ids.length
+      ? await tx
+          .select({ id: schema.variants.id, weight: schema.variants.weightGrams })
+          .from(schema.variants)
+          .where(and(eq(schema.variants.tenantId, ctx.tenantId), inArray(schema.variants.id, ids)))
+      : [];
+    const known = items.reduce((sum, i) => sum + i.quantity * (weights.find((w) => w.id === i.variantId)?.weight ?? 0), 0);
+    return {
+      available: active && connected,
+      environment: settings.environment,
+      pickupPoints,
+      defaults: {
+        shippingMode: settings.shippingMode,
+        weightGrams: known > 0 ? known : settings.weightGrams,
+        lengthCm: settings.lengthCm,
+        breadthCm: settings.breadthCm,
+        heightCm: settings.heightCm,
+      },
+    };
+  });
+}
+
+/** Checks the pincode, asks Delhivery for the rate and stores it for the order that is about to be created. */
+export async function quoteDelhiveryForDraft(
+  rt: Runtime,
+  ctx: TenantContext,
+  input: ParcelRateInput & { paymentMode: "COD" | "Prepaid" },
+  deps: CourierDeps = {},
+) {
+  assertPermission(ctx, "orders.write");
+  const { client, environment } = await requireCourier(rt, ctx, deps);
+  await courierCall(() => assertDeliverable(client, input.destinationPincode, input.paymentMode));
+  const { amountPaise, chargeableGrams } = await estimateDelhiveryCharge(rt, ctx, input, deps);
+  const [row] = await withTenant(rt._db.db, ctx.tenantId, (tx) =>
+    tx
+      .insert(schema.courierQuotes)
+      .values({
+        tenantId: ctx.tenantId,
+        provider: PROVIDER,
+        environment,
+        pickupPointId: input.pickupPointId,
+        destinationPincode: input.destinationPincode,
+        paymentMode: input.paymentMode,
+        shippingMode: input.mode,
+        weightGrams: input.weightGrams,
+        lengthCm: input.lengthCm,
+        breadthCm: input.breadthCm,
+        heightCm: input.heightCm,
+        chargeableGrams,
+        amountPaise,
+      })
+      .returning({ id: schema.courierQuotes.id }),
+  );
+  if (!row) throw new Error("Precondition: The rate could not be saved");
+  return { quoteId: row.id, amountPaise, chargeableGrams };
 }
 
 async function pickupPincode(tx: Db, tenantId: string, pickupPointId: string): Promise<string> {

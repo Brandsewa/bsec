@@ -156,5 +156,6 @@
   "0160_b2b_min_order_value.sql": "a495c5178e8801f355c48df5f0dcb1a864e6c7ad6647bb7ae14b786157d37cba",
   "0161_theme_copies.sql": "d30d586de0d623a31b007c0af764cfcb732f4ec61af17eabd22e76f1574b7631",
   "0162_delhivery_app.sql": "b0110cc57c65c845aa4b85681e68c6bdd635130615b6a569c778c93c1950e957",
-  "0163_delhivery_environment.sql": "b17a9a0e7c3483ff272fe66f9909e5b9f62007ddf9ae518fce453907ddae7b21"
+  "0163_delhivery_environment.sql": "b17a9a0e7c3483ff272fe66f9909e5b9f62007ddf9ae518fce453907ddae7b21",
+  "0164_courier_quotes.sql": "c2ddc228a20ebc3003c57ce36ba6e20b1d394760cec46d7b60cf22d03090e2a7"
 }

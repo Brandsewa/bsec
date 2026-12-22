@@ -9,7 +9,7 @@ Price lists, companies, purchase order to sales order, part payments, claims, cr
 ## In flight
 
 - Claude · `feat/saved-forms` · saved forms library (Admin > Forms, `Form` block, pop-up, subscribe and lead forms; old Contact form untouched) · 2026-12-19 · plan `docs/FORMS-LIBRARY-PLAN.md`
-- Claude · `feat/delhivery-live` · Delhivery Test/Live switch (`packages/shipping`, `packages/domain/src/shipping`, `/apps/delhivery`) · 2026-12-22 · plan `docs/DELHIVERY-PLAN.md`
+- Claude · `feat/delhivery-rates-labels` · Delhivery rates on manual orders, A6 label, booking screens, tracking history · 2026-12-22 · plan `docs/DELHIVERY-PLAN.md`
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 

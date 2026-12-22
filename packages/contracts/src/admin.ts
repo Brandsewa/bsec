@@ -4260,6 +4260,7 @@ export const adminContract = {
             })
             .optional(),
           shippingMethod: z.string().optional(),
+          courierQuoteId: z.string().uuid().optional(),
         }),
       )
       .output(
@@ -4318,6 +4319,7 @@ export const adminContract = {
             })
             .optional(),
           shippingMethod: z.string().optional(),
+          courierQuoteId: z.string().uuid().optional(),
           /** pending: email the customer a pay link; due: record that payment is owed and send nothing; paid; cod. */
           paymentOutcome: z.enum(["paid", "pending", "due", "cod"]).default("pending"),
           paymentReference: z.string().optional(),

@@ -15,6 +15,7 @@ import { Badge } from "@bs/ui";
 import { Button } from "@bs/ui";
 import { Card, CardContent, CardHeader, CardTitle, InfoTip } from "@bs/ui";
 import { ProductPickerDialog, type PickedVariant } from "../../components/order/product-picker-dialog.tsx";
+import { DelhiveryRate, type DraftCourierQuote } from "../../components/order/delhivery-rate.tsx";
 import { ProductThumb } from "../../components/order/product-thumb.tsx";
 import { Checkbox, DatePicker } from "@bs/ui";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@bs/ui";
@@ -163,7 +164,9 @@ function CreateOrderPage() {
   const [discountReason, setDiscountReason] = useState("");
 
   // Shipping Override (D2)
-  const [hasShippingOverride, setHasShippingOverride] = useState(false);
+  const [shippingChoice, setShippingChoice] = useState<"store" | "custom" | "courier">("store");
+  const hasShippingOverride = shippingChoice === "custom";
+  const [courierQuote, setCourierQuote] = useState<DraftCourierQuote | null>(null);
   const [shippingOverrideRupees, setShippingOverrideRupees] = useState("");
   const [shippingOverrideReason, setShippingOverrideReason] = useState("");
   const [shippingMethod, setShippingMethod] = useState<string>("");
@@ -238,6 +241,12 @@ function CreateOrderPage() {
   const numDiscountVal = Number(discountValue) || 0;
   const numShippingOverride = Number(shippingOverrideRupees) || 0;
 
+  const quoteItems = lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity }));
+  const paymentMode = paymentOutcome === "cod" ? ("COD" as const) : ("Prepaid" as const);
+  const quoteKey = JSON.stringify([quoteItems, pincode, paymentMode]);
+  const courierQuoteId = shippingChoice === "courier" && courierQuote?.forKey === quoteKey ? courierQuote.id : undefined;
+  const courierApp = useQuery(orpc.admin.delhivery.draftOptions.queryOptions({ input: { items: [] } }));
+
   const estimateInput = {
     items: lines.map((l) => ({
       variantId: l.variantId,
@@ -262,7 +271,8 @@ function CreateOrderPage() {
             amount: Math.round(numShippingOverride * 100),
           }
         : undefined,
-    shippingMethod: !hasShippingOverride && shippingMethod ? shippingMethod : undefined,
+    shippingMethod: shippingChoice === "store" && shippingMethod ? shippingMethod : undefined,
+    courierQuoteId,
   };
 
   const estimate = useQuery(
@@ -394,6 +404,7 @@ function CreateOrderPage() {
     !hasLinePriceOverrideError &&
     !hasDiscountError &&
     !hasShippingOverrideError &&
+    (shippingChoice !== "courier" || !!courierQuoteId) &&
     orderDate !== "" &&
     orderDate <= today;
 
@@ -440,7 +451,8 @@ function CreateOrderPage() {
               reason: shippingOverrideReason.trim(),
             }
           : undefined,
-      shippingMethod: !hasShippingOverride && shippingMethod ? shippingMethod : undefined,
+      shippingMethod: shippingChoice === "store" && shippingMethod ? shippingMethod : undefined,
+      courierQuoteId,
       paymentOutcome,
       paymentReference: paymentOutcome === "paid" && paymentReference.trim() ? paymentReference.trim() : undefined,
       channel,
@@ -795,17 +807,23 @@ function CreateOrderPage() {
 
               {/* Shipping (D2) */}
               <div className="rounded-lg border border-border p-3">
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id="chk-shipping-override"
-                    checked={hasShippingOverride}
-                    onCheckedChange={(checked) => setHasShippingOverride(Boolean(checked))}
-                  />
-                  <label htmlFor="chk-shipping-override" className="cursor-pointer font-medium text-foreground">
-                    Override shipping rate (max {formatMoney(1000000, storeCurrency)})
-                  </label>
-                  <InfoTip>Standard store shipping rates apply automatically based on the address.</InfoTip>
+                <div className="flex items-center gap-1.5 font-medium text-foreground">
+                  Shipping
+                  <InfoTip>Store rates apply automatically based on the address. You can set your own amount, or use a courier's rate.</InfoTip>
                 </div>
+                <RadioGroup value={shippingChoice} onValueChange={(v) => setShippingChoice(v === "custom" || v === "courier" ? v : "store")} className="mt-2 flex flex-wrap gap-4">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <RadioGroupItem value="store" /> Store rates
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <RadioGroupItem value="custom" /> Custom amount (max {formatMoney(1000000, storeCurrency)})
+                  </label>
+                  {courierApp.data?.available && storeCurrency === "INR" ? (
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <RadioGroupItem value="courier" /> Ship by Delhivery
+                    </label>
+                  ) : null}
+                </RadioGroup>
 
                 {hasShippingOverride ? (
                   <div className="mt-3 grid gap-3 pl-6 sm:grid-cols-2">
@@ -832,6 +850,10 @@ function CreateOrderPage() {
                       />
                       <FieldDescription>Required for financial audit logs.</FieldDescription>
                     </Field>
+                  </div>
+                ) : shippingChoice === "courier" ? (
+                  <div className="mt-3">
+                    <DelhiveryRate items={quoteItems} pincode={pincode} paymentMode={paymentMode} quoteKey={quoteKey} quote={courierQuote} onQuote={setCourierQuote} money={(p) => money(p)} />
                   </div>
                 ) : est?.availableShippingRates && est.availableShippingRates.length > 0 ? (
                   <div className="mt-3 grid gap-2 pl-6">

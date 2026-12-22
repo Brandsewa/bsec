@@ -9,6 +9,10 @@ import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import {
   addDelhiveryPickupPoint,
+  createAdminDraftOrder,
+  estimateAdminDraftOrder,
+  generateInvoice,
+  quoteDelhiveryForDraft,
   adjustInventory,
   advanceAdminOrder,
   bookDelhiveryParcel,
@@ -53,6 +57,11 @@ const fetchFn = async (url: string, init?: RequestInit) => {
   if (u.pathname === "/waybill/api/fetch/json/") return json(`WB000${++courier.waybill}`);
   if (u.pathname === "/api/backend/clientwarehouse/create/") return json({ success: true });
   if (u.pathname === "/api/p/edit") return json({ status: true });
+  if (u.pathname === "/c/api/pin-codes/json/") {
+    const served = u.searchParams.get("filter_codes") !== "734101";
+    return json({ delivery_codes: [{ postal_code: { cod: served ? "Y" : "N", pre_paid: served ? "Y" : "N", pickup: "Y" } }] });
+  }
+  if (u.pathname === "/api/kinko/v1/invoice/charges/.json") return json([{ total_amount: 80.66 }]);
   if (u.pathname === "/api/cmu/create.json") {
     if (courier.create === "lost") throw new Error("socket closed");
     if (courier.create === "refuse") return json({ success: false, rmk: "Insufficient balance" });
@@ -250,6 +259,30 @@ describe("Delhivery app", () => {
     courier.hosts.length = 0;
     await cancelDelhiveryParcel(web, ctx, testParcel.bookingId, deps);
     expect(new Set(courier.hosts)).toEqual(new Set(["staging-express.delhivery.com"]));
+  });
+
+  it("charges a manual order exactly the quoted rate, GST included, and uses each quote once", async () => {
+    const parcel = { pickupPointId, destinationPincode: "411001", weightGrams: 300, lengthCm: 13, breadthCm: 13, heightCm: 13, mode: "Surface" as const, paymentMode: "Prepaid" as const };
+    await expect(quoteDelhiveryForDraft(web, ctx, { ...parcel, destinationPincode: "734101" }, deps)).rejects.toThrow(/does not/);
+    const quote = await quoteDelhiveryForDraft(web, ctx, parcel, deps);
+    expect(quote).toMatchObject({ amountPaise: 8066, chargeableGrams: 440 });
+
+    const address = { fullName: "Buyer", addressLine1: "1 St", city: "Pune", state: "Maharashtra", pincode: "411001", country: "IN" };
+    const draft = { email: "m@dlv.example", phone: "9876543210", shippingAddress: address, items: [{ variantId, quantity: 1 }], paymentOutcome: "paid" as const };
+    const bare = await estimateAdminDraftOrder(web, ctx, { items: draft.items, shippingAddress: address, shippingOverride: { amount: 0 } });
+    const estimate = await estimateAdminDraftOrder(web, ctx, { items: draft.items, shippingAddress: address, courierQuoteId: quote.quoteId });
+    expect(Math.abs(estimate.grandTotal - bare.grandTotal - 8066)).toBeLessThanOrEqual(1);
+
+    await expect(createAdminDraftOrder(web, ctx, { ...draft, shippingAddress: { ...address, pincode: "560001" }, courierQuoteId: quote.quoteId })).rejects.toThrow(/pincode changed/);
+    const created = await createAdminDraftOrder(web, ctx, { ...draft, courierQuoteId: quote.quoteId });
+    const order = await orderRow(created.orderId);
+    expect(Number(order.grandTotal)).toBe(estimate.grandTotal);
+    const invoice = await generateInvoice(web, ctx, { orderId: created.orderId });
+    expect((invoice.totals as { grandTotal: number }).grandTotal).toBe(Number(order.grandTotal));
+    await expect(createAdminDraftOrder(web, ctx, { ...draft, courierQuoteId: quote.quoteId })).rejects.toThrow(/Calculate the courier rate again/);
+
+    const panel = await getDelhiveryOrderPanel(web, ctx, created.orderId);
+    expect(panel.defaults).toMatchObject({ weightGrams: 300, lengthCm: 13 });
   });
 
   it("a return to origin is never recorded as delivered and collects no cash", async () => {

@@ -87,6 +87,14 @@ export async function courierAudit(tx: Db, ctx: TenantContext, action: string, t
   });
 }
 
+/** Refuses a pincode Delhivery says it cannot serve for this kind of payment, before anything is created. */
+export async function assertDeliverable(client: DelhiveryClient, pincode: string, paymentMode: "COD" | "Prepaid"): Promise<void> {
+  const pin = await client.checkPincode(pincode);
+  if (!pin.serviceable) throw new Error(`Precondition: Delhivery does not deliver to ${pincode}`);
+  if (paymentMode === "COD" && !pin.cod) throw new Error(`Precondition: Delhivery does not collect cash at ${pincode}`);
+  if (paymentMode === "Prepaid" && !pin.prepaid) throw new Error(`Precondition: Delhivery does not take prepaid parcels to ${pincode}`);
+}
+
 /** India only: ten digits, without the country code. */
 export function indianPhone(raw: string): string | null {
   const digits = raw.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");

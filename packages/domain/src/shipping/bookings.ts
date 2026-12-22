@@ -3,7 +3,7 @@
  * tracking number, call Delhivery outside any transaction, then record the result. An unclear reply stays "unknown"
  * until it is looked up; it is never repeated blindly.
  */
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import { DelhiveryError } from "@bs/shipping";
 import type { Runtime } from "../runtime.ts";
@@ -14,7 +14,8 @@ import { confirmAdminOrder } from "../orders/manual-lifecycle.ts";
 import { carrierTrackingUrl } from "../admin/order-settings-config.ts";
 import { readTrackingConfig } from "../admin/order-settings.ts";
 import { readStoreConfig } from "../admin/store-config.ts";
-import { PROVIDER, clientNameFor, courierAudit, courierCall, indianPhone, readSettings, readToken, requireCourier, type CourierDeps } from "./common.ts";
+import { loadSellerImages, readSellerIdentity } from "../orders/invoice-pdf.ts";
+import { PROVIDER, assertDeliverable, clientNameFor, courierAudit, courierCall, indianPhone, readSettings, readToken, requireCourier, type CourierDeps } from "./common.ts";
 import { readAddress } from "./delhivery.ts";
 import { releaseUnits } from "./progress.ts";
 
@@ -133,6 +134,28 @@ export async function getDelhiveryOrderPanel(rt: Runtime, ctx: TenantContext, or
       .from(schema.fulfillments)
       .where(and(eq(schema.fulfillments.tenantId, ctx.tenantId), eq(schema.fulfillments.orderId, orderId)));
     const statusOf = new Map(parcels.map((p) => [p.id, p.status]));
+    const scans = parcels.length
+      ? await tx
+          .select()
+          .from(schema.trackingEvents)
+          .where(
+            and(
+              eq(schema.trackingEvents.tenantId, ctx.tenantId),
+              inArray(
+                schema.trackingEvents.fulfillmentId,
+                parcels.map((p) => p.id),
+              ),
+              isNotNull(schema.trackingEvents.externalKey),
+            ),
+          )
+          .orderBy(desc(schema.trackingEvents.occurredAt))
+      : [];
+    // The size typed when the order was created is offered again at booking.
+    const [quote] = await tx
+      .select()
+      .from(schema.courierQuotes)
+      .where(and(eq(schema.courierQuotes.tenantId, ctx.tenantId), eq(schema.courierQuotes.orderId, orderId)))
+      .limit(1);
     return {
       active,
       connected,
@@ -142,13 +165,22 @@ export async function getDelhiveryOrderPanel(rt: Runtime, ctx: TenantContext, or
       paymentMode: payment?.mode ?? null,
       codAmount: payment?.codPaise ?? 0,
       pickupPoints: points,
-      defaults: {
-        shippingMode: settings.shippingMode,
-        weightGrams: known > 0 ? known : settings.weightGrams,
-        lengthCm: settings.lengthCm,
-        breadthCm: settings.breadthCm,
-        heightCm: settings.heightCm,
-      },
+      quote: quote ? { amountPaise: quote.amountPaise, pickupPointId: quote.pickupPointId } : null,
+      defaults: quote
+        ? {
+            shippingMode: quote.shippingMode as "Surface" | "Express",
+            weightGrams: quote.weightGrams,
+            lengthCm: quote.lengthCm,
+            breadthCm: quote.breadthCm,
+            heightCm: quote.heightCm,
+          }
+        : {
+            shippingMode: settings.shippingMode,
+            weightGrams: known > 0 ? known : settings.weightGrams,
+            lengthCm: settings.lengthCm,
+            breadthCm: settings.breadthCm,
+            heightCm: settings.heightCm,
+          },
       items: left.filter((u) => u.left > 0).map((u) => ({ orderItemId: u.line.id, title: u.line.productTitle, variant: u.line.variantTitle, quantity: u.left })),
       bookings: bookings.map((b) => ({
         id: b.id,
@@ -164,6 +196,9 @@ export async function getDelhiveryOrderPanel(rt: Runtime, ctx: TenantContext, or
         lastError: b.lastError,
         lastSyncedAt: b.lastSyncedAt?.toISOString() ?? null,
         createdAt: b.createdAt.toISOString(),
+        scans: scans
+          .filter((e) => e.fulfillmentId === b.fulfillmentId)
+          .map((e) => ({ message: e.message, location: e.location, at: e.occurredAt.toISOString() })),
       })),
     };
   });
@@ -195,6 +230,12 @@ export async function bookDelhiveryParcel(rt: Runtime, ctx: TenantContext, input
     if (why) throw new Error(`Precondition: ${why}`);
     return order.status;
   });
+  // A pincode Delhivery cannot serve is caught here, before a tracking number is taken or anything is booked.
+  const check = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const order = await loadOrder(tx, ctx.tenantId, input.orderId);
+    return { pincode: readAddress(order.shippingAddress).pincode, mode: (await paymentFor(tx, ctx.tenantId, order))?.mode ?? "Prepaid" };
+  });
+  await courierCall(() => assertDeliverable(client, check.pincode, check.mode));
   if (status === "pending") await confirmAdminOrder(rt, ctx, { id: input.orderId });
 
   // Step 1: the booking row. The order lock makes a second click wait, then find the units taken.
@@ -470,11 +511,14 @@ export async function requestDelhiveryPickup(
 /** What goes on the parcel label. Built from our own records. */
 export async function getDelhiveryLabel(rt: Runtime, ctx: TenantContext, bookingId: string) {
   assertPermission(ctx, "orders.read");
-  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+  const data = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const row = await loadBooking(tx, ctx.tenantId, bookingId);
     if (row.status !== "booked" || !row.waybill) throw new Error("Precondition: Book the parcel first");
     const [order] = await tx.select().from(schema.orders).where(and(eq(schema.orders.tenantId, ctx.tenantId), eq(schema.orders.id, row.orderId)));
-    const [tenant] = await tx.select({ name: schema.tenants.name }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId));
+    if (!order) throw new Error("Not Found: Order not found");
+    const [settings] = await tx.select().from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, ctx.tenantId));
+    const identity = await readSellerIdentity(tx, ctx.tenantId, settings);
+    const gstin = (await readStoreConfig(tx)).tax.gstin ?? null;
     const [pickup] = await tx
       .select({ address: schema.locations.address, pincode: schema.locations.pincode })
       .from(schema.courierPickupPoints)
@@ -487,25 +531,56 @@ export async function getDelhiveryLabel(rt: Runtime, ctx: TenantContext, booking
         ),
       );
     const lines = await tx
-      .select({ id: schema.orderItems.id, title: schema.orderItems.productTitle, variant: schema.orderItems.variantTitle })
+      .select()
       .from(schema.orderItems)
       .where(and(eq(schema.orderItems.tenantId, ctx.tenantId), eq(schema.orderItems.orderId, row.orderId)));
-    const byId = new Map(lines.map((l) => [l.id, l]));
-    if (!order) throw new Error("Not Found: Order not found");
-    const to = readAddress(order.shippingAddress);
-    const from = readAddress(pickup?.address);
-    return {
-      environment: row.environment as "test" | "live",
-      waybill: row.waybill,
-      sortCode: row.sortCode,
-      orderNumber: order.number,
-      paymentMode: row.paymentMode,
-      codAmount: row.codAmount,
-      weightGrams: row.weightGrams,
-      shippingMode: row.shippingMode,
-      to: { name: to.name, phone: indianPhone(to.phone || order.phone || "") ?? "", address: to.line, city: to.city, state: to.state, pincode: to.pincode },
-      from: { name: tenant?.name ?? "", address: [from.line, from.city, from.state].filter(Boolean).join(", "), pincode: pickup?.pincode || from.pincode },
-      items: row.items.map((i) => ({ title: byId.get(i.orderItemId)?.title ?? "Item", variant: byId.get(i.orderItemId)?.variant ?? null, quantity: i.quantity })),
-    };
+    return { row: { ...row, waybill: row.waybill }, order, identity, gstin, pickup, lines };
   });
+  const { row, order, identity, gstin, pickup, lines } = data;
+  const byId = new Map(lines.map((l) => [l.id, l]));
+  const to = readAddress(order.shippingAddress);
+  const from = readAddress(pickup?.address);
+  const { logo } = await loadSellerImages(rt, { logo: identity.logo, signature: null });
+  return {
+    environment: row.environment as "test" | "live",
+    waybill: row.waybill,
+    sortCode: row.sortCode,
+    orderNumber: order.number,
+    reference: row.reference,
+    bookedAt: row.createdAt.toISOString(),
+    paymentMode: row.paymentMode,
+    codAmount: row.codAmount,
+    orderTotal: Number(order.grandTotal),
+    shippingMode: row.shippingMode,
+    to: { name: to.name, phone: indianPhone(to.phone || order.phone || "") ?? "", address: to.line, city: to.city, state: to.state, pincode: to.pincode },
+    seller: {
+      name: identity.party.name,
+      gstin,
+      logo: logo ? `data:image/png;base64,${logo.toString("base64")}` : null,
+      address: [from.line, from.city, from.state].filter(Boolean).join(", "),
+      pincode: pickup?.pincode || from.pincode,
+    },
+    items: row.items.map((i) => {
+      const line = byId.get(i.orderItemId);
+      return {
+        title: line?.productTitle ?? "Item",
+        variant: line?.variantTitle ?? null,
+        quantity: i.quantity,
+        unitPrice: Number(line?.unitPrice ?? 0),
+      };
+    }),
+  };
+}
+
+/** Delhivery's own PDF label when they offer one; null means "draw ours". */
+export async function getDelhiveryLabelPdf(rt: Runtime, ctx: TenantContext, bookingId: string, deps: CourierDeps = {}) {
+  assertPermission(ctx, "orders.read");
+  const row = await withTenant(rt._db.db, ctx.tenantId, (tx) => loadBooking(tx, ctx.tenantId, bookingId));
+  if (row.status !== "booked" || !row.waybill) return { url: null };
+  try {
+    const { client } = await requireCourier(rt, ctx, deps, row.environment);
+    return { url: await client.labelPdfLink(row.waybill) };
+  } catch {
+    return { url: null };
+  }
 }

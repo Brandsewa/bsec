@@ -23,7 +23,7 @@ export interface SyncDeps {
 /** How long until the next look, by where the parcel is. */
 function nextPoll(status: string, createdAt: Date, now: Date): Date | null {
   if (FINAL.includes(status) || now.getTime() - createdAt.getTime() > GIVE_UP_MS) return null;
-  const wait = status === "out_for_delivery" ? HOUR / 2 : status === "label_created" ? HOUR : status === "rto" ? 6 * HOUR : 3 * HOUR;
+  const wait = status === "out_for_delivery" ? HOUR / 2 : status === "label_created" ? HOUR : status === "rto" ? 6 * HOUR : HOUR;
   return new Date(now.getTime() + wait);
 }
 

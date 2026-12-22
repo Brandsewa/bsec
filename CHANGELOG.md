@@ -11,6 +11,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 ## 2026-12
 
 ### Added
+- **Full tracking history:** shoppers can open every tracking update of a parcel, not only the latest one.
 - **Themes like a theme library:** installed themes you can customise, publish or delete, and a preview that opens in a new tab.
 - **B2B minimum order value** per price list.
 - **B2B pill and filter** in the order list, and a purchase order PDF.
