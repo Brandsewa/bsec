@@ -19,6 +19,9 @@ could design themes only inside Super Admin.
 - A theme can be one JSON file (`themes/*.json`, format `bs-theme@1`), checked by `pnpm theme:check` and imported by
   platform staff as a draft. It holds tokens and blocks only.
 
+**Amendment (2026-12-22).** A saved copy is now an installed theme: it can be edited, published or deleted. An update
+installs a merged copy instead of replacing the live theme. Nothing is removed automatically; a store keeps up to 20.
+
 ## Consequences
 New layouts and widgets are still code: they ship in a release before a theme file can use them. Stores themed before
 this have no stored base; their base pages are read from page history and their colours are all kept.

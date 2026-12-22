@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
-import { createRuntime, listThemeCopies, listThemeLibrary, prepareThemeUpdate, previewThemeCopy, provisionTenant, publishThemeCopy, publishThemeUpdate, type Runtime, type TenantContext } from "../src/index.ts";
+import { createRuntime, createThemePreviewToken, deleteThemeCopy, getMerchantThemePreview, getThemeCopy, installThemeUpdate, listThemeCopies, listThemeLibrary, provisionTenant, publishThemeCopy, saveThemeCopyDesign, type Runtime, type TenantContext } from "../src/index.ts";
 
 const PICTURE = "01890000-0000-7000-8000-000000000001";
 const text = (id: string, value: string) => ({ id, type: "Heading", version: 1, props: { text: value } });
@@ -56,7 +56,7 @@ describe("theme install and update", () => {
     expect((theme!.tokens as { source: string }).source).toBe("theme");
   });
 
-  it("keeps the store's changes on update, saves a copy first and can switch back", async () => {
+  it("installs an update beside the live theme, keeps each installed theme's own design, and publishes or deletes it", async () => {
     // The store rewrites one heading.
     await withTenant(web._db.db, ctx.tenantId, async (tx) => {
       const [page] = await tx.select().from(schema.pages).where(and(eq(schema.pages.tenantId, ctx.tenantId), eq(schema.pages.type, "home")));
@@ -66,21 +66,38 @@ describe("theme install and update", () => {
     });
     await template({ home: [text("h1", "Welcome!"), text("h2", "About us"), text("h3", "New section")] }, 5);
 
-    const update = await prepareThemeUpdate(web, ctx);
-    await prepareThemeUpdate(web, ctx);
+    const update = await installThemeUpdate(web, ctx);
+    expect(await installThemeUpdate(web, ctx)).toMatchObject({ id: update.id, existed: true });
     expect(await listThemeCopies(web, ctx)).toHaveLength(1);
-    expect((update.pages["home"] as Array<{ props: Record<string, unknown> }>).map((b) => b.props["text"])).toContain("Namaste");
-    expect((await home())[0]!.props["text"]).toBe("Namaste");
-    expect((await home()).some((b) => b.id === "h3")).toBe(false); // nothing is live yet
+    expect((await home()).some((b) => b.id === "h3")).toBe(false); // the live theme is untouched
 
-    await publishThemeUpdate(web, ctx);
-    const after = await home();
-    expect(after.map((b) => b.props["text"])).toEqual(expect.arrayContaining(["Namaste", "About us", "New section"]));
+    const design = await getThemeCopy(web, ctx, { id: update.id });
+    const blocks = design.pages["home"] as Array<{ id: string; props: Record<string, unknown> }>;
+    expect(blocks.map((b) => b.props["text"])).toEqual(expect.arrayContaining(["Namaste", "About us", "New section"]));
+    blocks.find((b) => b.id === "h3")!.props["text"] = "Edited in the copy";
+    await saveThemeCopyDesign(web, ctx, { id: update.id, pages: design.pages });
+    expect((await home()).some((b) => b.props["text"] === "Edited in the copy")).toBe(false);
+
+    await publishThemeCopy(web, ctx, { id: update.id });
+    expect((await home()).map((b) => b.props["text"])).toContain("Edited in the copy");
     expect((await listThemeLibrary(web, ctx)).find((t) => t.isCurrent)).toMatchObject({ installedVersion: 5, updateAvailable: false });
+    // The published theme left the list; the one it replaced took its place.
+    const [previous] = await listThemeCopies(web, ctx);
+    expect(previous).toMatchObject({ templateVersion: 4 });
+    expect(previous!.id).not.toBe(update.id);
 
-    const oldest = (await listThemeCopies(web, ctx)).at(-1)!;
-    expect((await previewThemeCopy(web, ctx, { id: oldest.id })).pages["home"]).toHaveLength(3);
-    await publishThemeCopy(web, ctx, { id: oldest.id });
+    await publishThemeCopy(web, ctx, { id: previous!.id });
     expect((await home()).map((b) => b.id)).toEqual(["h1", "h2", "img"]);
+    const [other] = await listThemeCopies(web, ctx);
+    await deleteThemeCopy(web, ctx, { id: other!.id });
+    expect(await listThemeCopies(web, ctx)).toHaveLength(0);
+  });
+
+  it("signs preview links: an altered or expired one shows nothing", async () => {
+    const token = createThemePreviewToken(ctx, { kind: "live", ref: "", adminOrigin: "https://admin.test" }, "secret");
+    expect(await getMerchantThemePreview(web, token, "secret")).toMatchObject({ kind: "live", adminOrigin: "https://admin.test" });
+    expect(await getMerchantThemePreview(web, token, "another-secret")).toBeNull();
+    expect(await getMerchantThemePreview(web, `${token}x`, "secret")).toBeNull();
+    expect(await getMerchantThemePreview(web, token, "secret", Date.now() + 3 * 3600_000)).toBeNull();
   });
 });

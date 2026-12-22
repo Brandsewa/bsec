@@ -2,7 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
-import { getThemePreview } from "@bs/domain";
+import { getMerchantThemePreview, getThemePreview } from "@bs/domain";
 import { buildSampleRenderData, computeThemeTokens, googleFontsHref, THEME_PAGE_LABELS, type BlockInstance } from "@bs/blocks";
 import { server } from "@/server/runtime.ts";
 import { isPlatformMarketingHost } from "@/server/hosts.ts";
@@ -18,7 +18,8 @@ import { CartView } from "@/components/cart/CartView.tsx";
 /**
  * A theme preview: a snapshot of a theme's draft (from Super Admin) drawn like a storefront, with sample
  * products, a sample collection and a sample cart. It is served on the platform's marketing host only, is
- * never indexed, and the link expires. Nothing on it talks to a real store.
+ * never indexed, and the link expires. A code starting "m." is a merchant's signed link: the same page with their store's
+ * own products, and Install and Publish links back to their admin. Nothing on it changes anything.
  */
 export const metadata: Metadata = { title: "Theme preview", robots: { index: false, follow: false } };
 
@@ -27,6 +28,15 @@ const ORDER = ["home", "collection", "product", "cart", "blog", "blog-post"];
 /** Whole hours until the link expires (at least 1). */
 function hoursUntil(iso: string): number {
   return Math.max(1, Math.round((new Date(iso).getTime() - Date.now()) / 3600_000));
+}
+
+/** Where the preview's buttons lead: the admin's Themes page, which asks before doing anything. */
+function merchantAction(p: { kind: "template" | "copy" | "live"; ref: string; adminOrigin: string }) {
+  if (!p.adminOrigin || p.kind === "live") return null;
+  const to = (act: string) => `${p.adminOrigin}/online-store/theme-library?act=${act}&ref=${encodeURIComponent(p.ref)}`;
+  return p.kind === "template"
+    ? [{ label: "Install", href: to("install"), primary: false }, { label: "Activate", href: to("activate"), primary: true }]
+    : [{ label: "Publish", href: to("publish"), primary: true }];
 }
 
 function Notice({ title, text }: { title: string; text: string }) {
@@ -47,8 +57,10 @@ export default async function ThemePreviewPage({ params, searchParams }: { param
   const { code } = await params;
   const { page } = await searchParams;
   const { rt } = server();
-  const preview = await getThemePreview(rt, code).catch(() => null);
-  if (!preview) return <Notice title="This preview link has expired" text="Ask for a new one from the theme editor (Preview)." />;
+  const secret = process.env.BETTER_AUTH_SECRET?.trim();
+  const merchant = code.startsWith("m.") && secret ? await getMerchantThemePreview(rt, code, secret).catch(() => null) : null;
+  const preview = merchant ?? (code.startsWith("m.") ? null : await getThemePreview(rt, code).catch(() => null));
+  if (!preview) return <Notice title="This preview link has expired" text="Open the preview again from Themes." />;
 
   const keys = [...ORDER.filter((k) => preview.pages[k]), ...Object.keys(preview.pages).filter((k) => !ORDER.includes(k) && k !== "header" && k !== "footer")];
   const current = page && keys.includes(page) ? page : (keys[0] ?? "home");
@@ -58,18 +70,34 @@ export default async function ThemePreviewPage({ params, searchParams }: { param
 
   const themeVars = computeThemeTokens(null, preview.tokens);
   const fontsHref = googleFontsHref(preview.tokens);
-  const renderData = { ...buildSampleRenderData([...header, ...blocks, ...footer] as BlockInstance[]), media: preview.media };
-  const hoursLeft = hoursUntil(preview.expiresAt);
+  const sample = buildSampleRenderData([...header, ...blocks, ...footer] as BlockInstance[]);
+  // A merchant sees their own products; sample ones stand in wherever their store has none yet.
+  const own = merchant ? await merchant.renderData(current).catch(() => null) : null;
+  const data = { ...sample.data, ...own?.data };
+  for (const [id, fallback] of Object.entries(sample.data)) {
+    const d = data[id];
+    const empty =
+      !d ||
+      (d.kind === "products" && d.products.length === 0) ||
+      (d.kind === "product-tabs" && d.tabs.every((t) => t.products.length === 0)) ||
+      (d.kind === "collections" && d.collections.length === 0);
+    if (empty) data[id] = fallback;
+  }
+  const renderData = { data, media: own?.media ?? ("media" in preview ? preview.media : {}) };
+  const storeName = merchant ? merchant.storeName : preview.name;
+  const hoursLeft = "expiresAt" in preview ? hoursUntil(preview.expiresAt) : null;
+  const action = merchant ? merchantAction(merchant) : null;
   const label = (k: string) => (k in THEME_PAGE_LABELS ? THEME_PAGE_LABELS[k as keyof typeof THEME_PAGE_LABELS] : k);
 
   return (
-    <div style={themeVars as React.CSSProperties} className="bs-skin" data-theme-preview="">
+    // The theme's own colours, whatever light or dark setting the visitor's device has.
+    <div style={{ ...themeVars, background: "var(--bs-bg)", color: "var(--bs-text)", colorScheme: "light", minHeight: "100dvh" } as React.CSSProperties} className="bs-skin" data-theme-preview="">
       {fontsHref ? <link rel="stylesheet" href={fontsHref} precedence="default" /> : null}
       <div style={{ background: "#18181b", color: "#fafafa", fontFamily: "system-ui, sans-serif", fontSize: 12 }}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 16px", padding: "8px 16px", maxWidth: 1280, margin: "0 auto" }}>
           <strong>Theme preview</strong>
           <span style={{ opacity: 0.75 }}>
-            {preview.name} · sample data · link expires in about {hoursLeft} h
+            {preview.name} · {hoursLeft === null ? "not live for shoppers until you publish it" : `sample data · link expires in about ${hoursLeft} h`}
           </span>
           <nav aria-label="Preview pages" style={{ display: "flex", gap: 4, marginLeft: "auto", flexWrap: "wrap" }}>
             {keys.map((k) => (
@@ -83,16 +111,25 @@ export default async function ThemePreviewPage({ params, searchParams }: { param
               </a>
             ))}
           </nav>
+          {action ? (
+            <span style={{ display: "flex", gap: 6 }}>
+              {action.map((a) => (
+                <a key={a.label} href={a.href} style={{ padding: "4px 14px", borderRadius: 999, textDecoration: "none", fontWeight: 600, color: a.primary ? "#18181b" : "#fafafa", background: a.primary ? "#fafafa" : "transparent", border: "1px solid #fafafa" }}>
+                  {a.label}
+                </a>
+              ))}
+            </span>
+          ) : null}
         </div>
       </div>
 
-      <ThemeChrome blocks={header} renderData={renderData} storeName={preview.name} />
+      <ThemeChrome blocks={header} renderData={renderData} storeName={storeName} />
       <main>
         <BlockRenderer
           blocks={blocks}
           renderData={renderData}
           context={{
-            storeName: preview.name,
+            storeName,
             renderCollectionListing: (options) => (
               <CollectionListingSection collection={sampleCollection().collection} products={sampleCollection().products} page={1} limit={24} rawSort="created_desc" inStockOnly={false} options={options} />
             ),
@@ -103,7 +140,7 @@ export default async function ThemePreviewPage({ params, searchParams }: { param
           }}
         />
       </main>
-      <ThemeChrome blocks={footer} renderData={renderData} storeName={preview.name} />
+      <ThemeChrome blocks={footer} renderData={renderData} storeName={storeName} />
     </div>
   );
 }
