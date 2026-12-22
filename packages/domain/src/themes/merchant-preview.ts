@@ -45,6 +45,7 @@ function readToken(token: string, secret: string, now: number): Claim | null {
 export interface MerchantThemePreview {
   name: string;
   storeName: string;
+  tenantId: string;
   kind: ThemePreviewKind;
   ref: string;
   adminOrigin: string;
@@ -85,6 +86,7 @@ export async function getMerchantThemePreview(rt: Runtime, token: string, secret
   return {
     name: found.name,
     storeName: found.storeName,
+    tenantId: claim.t,
     kind: claim.k,
     ref: claim.r,
     adminOrigin: claim.o,

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
-import { createRuntime, createThemePreviewToken, deleteThemeCopy, getMerchantThemePreview, getThemeCopy, installThemeUpdate, listThemeCopies, listThemeLibrary, provisionTenant, publishThemeCopy, saveThemeCopyDesign, type Runtime, type TenantContext } from "../src/index.ts";
+import { createRuntime, createThemePreviewToken, deleteThemeCopy, duplicateTheme, getLiveTheme, getMerchantThemePreview, getThemeCopy, renameTheme, updateLiveTheme, listThemeCopies, listThemeLibrary, provisionTenant, publishThemeCopy, saveThemeCopyDesign, type Runtime, type TenantContext } from "../src/index.ts";
 
 const PICTURE = "01890000-0000-7000-8000-000000000001";
 const text = (id: string, value: string) => ({ id, type: "Heading", version: 1, props: { text: value } });
@@ -56,7 +56,7 @@ describe("theme install and update", () => {
     expect((theme!.tokens as { source: string }).source).toBe("theme");
   });
 
-  it("installs an update beside the live theme, keeps each installed theme's own design, and publishes or deletes it", async () => {
+  it("updates the live theme with the store's changes, keeping the old one below; copies are edited, renamed and published", async () => {
     // The store rewrites one heading.
     await withTenant(web._db.db, ctx.tenantId, async (tx) => {
       const [page] = await tx.select().from(schema.pages).where(and(eq(schema.pages.tenantId, ctx.tenantId), eq(schema.pages.type, "home")));
@@ -65,31 +65,31 @@ describe("theme install and update", () => {
       await tx.update(schema.pageVersions).set({ document: { version: 1, blocks } }).where(eq(schema.pageVersions.id, page!.publishedVersionId!));
     });
     await template({ home: [text("h1", "Welcome!"), text("h2", "About us"), text("h3", "New section")] }, 5);
+    expect(await getLiveTheme(web, ctx)).toMatchObject({ version: 4, updateVersion: 5 });
 
-    const update = await installThemeUpdate(web, ctx);
-    expect(await installThemeUpdate(web, ctx)).toMatchObject({ id: update.id, existed: true });
+    await updateLiveTheme(web, ctx);
+    expect(await updateLiveTheme(web, ctx)).toMatchObject({ version: 5 }); // a second press changes nothing
+    expect((await home()).map((b) => b.props["text"])).toEqual(expect.arrayContaining(["Namaste", "About us", "New section"]));
+    const [old] = await listThemeCopies(web, ctx);
     expect(await listThemeCopies(web, ctx)).toHaveLength(1);
-    expect((await home()).some((b) => b.id === "h3")).toBe(false); // the live theme is untouched
+    expect(old).toMatchObject({ templateVersion: 4 });
 
-    const design = await getThemeCopy(web, ctx, { id: update.id });
-    const blocks = design.pages["home"] as Array<{ id: string; props: Record<string, unknown> }>;
-    expect(blocks.map((b) => b.props["text"])).toEqual(expect.arrayContaining(["Namaste", "About us", "New section"]));
-    blocks.find((b) => b.id === "h3")!.props["text"] = "Edited in the copy";
-    await saveThemeCopyDesign(web, ctx, { id: update.id, pages: design.pages });
+    const copy = await duplicateTheme(web, ctx, { id: null });
+    const design = await getThemeCopy(web, ctx, { id: copy.id });
+    (design.pages["home"] as Array<{ id: string; props: Record<string, unknown> }>).find((b) => b.id === "h3")!.props["text"] = "Edited in the copy";
+    await saveThemeCopyDesign(web, ctx, { id: copy.id, pages: design.pages });
     expect((await home()).some((b) => b.props["text"] === "Edited in the copy")).toBe(false);
+    await renameTheme(web, ctx, { id: copy.id, name: "Festive" });
 
-    await publishThemeCopy(web, ctx, { id: update.id });
+    await publishThemeCopy(web, ctx, { id: copy.id });
     expect((await home()).map((b) => b.props["text"])).toContain("Edited in the copy");
-    expect((await listThemeLibrary(web, ctx)).find((t) => t.isCurrent)).toMatchObject({ installedVersion: 5, updateAvailable: false });
-    // The published theme left the list; the one it replaced took its place.
-    const [previous] = await listThemeCopies(web, ctx);
-    expect(previous).toMatchObject({ templateVersion: 4 });
-    expect(previous!.id).not.toBe(update.id);
+    expect(await getLiveTheme(web, ctx)).toMatchObject({ name: "Festive", version: 5, updateVersion: null });
+    await renameTheme(web, ctx, { id: null, name: "Festive 2026" });
+    expect(await getLiveTheme(web, ctx)).toMatchObject({ name: "Festive 2026" });
 
-    await publishThemeCopy(web, ctx, { id: previous!.id });
+    await publishThemeCopy(web, ctx, { id: old!.id });
     expect((await home()).map((b) => b.id)).toEqual(["h1", "h2", "img"]);
-    const [other] = await listThemeCopies(web, ctx);
-    await deleteThemeCopy(web, ctx, { id: other!.id });
+    for (const c of await listThemeCopies(web, ctx)) await deleteThemeCopy(web, ctx, { id: c.id });
     expect(await listThemeCopies(web, ctx)).toHaveLength(0);
   });
 

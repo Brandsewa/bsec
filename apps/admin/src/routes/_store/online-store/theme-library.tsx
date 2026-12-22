@@ -1,14 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CheckCircle2, Eye, Palette, RotateCcw, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { CheckCircle2, Copy, Eye, MoreHorizontal, Palette, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ThemeLibraryItem } from "@bs/contracts";
-import { Button, ConfirmDialog, EmptyState, PageContainer, PageHeader, PageSkeleton, ScrollTabs, toast } from "@bs/ui";
+import { Button, ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, EmptyState, Field, FieldLabel, Input, PageContainer, PageHeader, PageSkeleton, ScrollTabs, toast } from "@bs/ui";
 import { orpc, client } from "../../../lib/orpc.ts";
 import { openThemePreview } from "../../../lib/theme-preview.ts";
 
 type Tab = "installed" | "library";
-type Act = "install" | "activate" | "publish" | "delete";
+type Act = "install" | "activate" | "publish" | "delete" | "update";
 interface ThemeSearch {
   tab?: Tab | undefined;
   /** An action asked for on a theme preview page, confirmed here. */
@@ -26,6 +26,50 @@ export const Route = createFileRoute("/_store/online-store/theme-library")({
   component: ThemeLibraryPage,
 });
 
+/** One theme in the installed list: its name and facts on the left, its actions on the right. */
+function ThemeRow({ name, meta, badge, notice, children }: { name: string; meta: string; badge?: ReactNode; notice?: ReactNode; children: ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 p-4">
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+          <span className="truncate" title={name}>{name}</span>
+          {badge}
+        </p>
+        <p className="text-xs text-muted-foreground">{meta}</p>
+        {notice}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
+    </li>
+  );
+}
+
+/** The three-dot menu at the end of a row. The live theme cannot be deleted. */
+function RowMenu({ name, onDuplicate, onRename, onDelete }: { name: string; onDuplicate: () => void; onRename: () => void; onDelete?: (() => void) | undefined }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More actions for ${name}`} />}>
+        <MoreHorizontal aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-40">
+        <DropdownMenuItem onClick={onDuplicate}>
+          <Copy aria-hidden /> Duplicate
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onRename}>
+          <Pencil aria-hidden /> Rename
+        </DropdownMenuItem>
+        {onDelete ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={onDelete}>
+              <Trash2 aria-hidden /> Delete
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 
 export function ThemeLibraryPage() {
@@ -34,6 +78,7 @@ export function ThemeLibraryPage() {
   const queryClient = useQueryClient();
   const library = useQuery(orpc.admin.themes.library.queryOptions());
   const copies = useQuery(orpc.admin.themes.copies.queryOptions());
+  const liveQuery = useQuery(orpc.admin.themes.live.queryOptions());
   const pages = useQuery(orpc.admin.pages.list.queryOptions());
   const tab: Tab = search.tab ?? "installed";
   // The question stays filled in while its box closes; `open` says whether it is showing.
@@ -56,6 +101,10 @@ export function ThemeLibraryPage() {
     mutationFn: async ({ act, ref }: { act: Act; ref: string }) => {
       if (act === "install") return `${(await client.admin.themes.install({ code: ref })).name} is installed. Customise it, then publish when you are ready.`;
       if (act === "activate") return `"${(await client.admin.themes.activate({ code: ref })).name}" is now your theme. The one you had before is in your installed themes.`;
+      if (act === "update") {
+        const res = await client.admin.themes.upgrade();
+        return `"${res.name}" is updated to version ${res.version}. The one you had before is below.`;
+      }
       if (act === "publish") {
         await client.admin.themes.publishCopy({ id: ref });
         return "Published. The theme you had before is in your installed themes.";
@@ -71,28 +120,42 @@ export function ThemeLibraryPage() {
     },
     onError: (err: Error) => toast.error(err.message),
   });
-  const update = useMutation({
-    mutationFn: () => client.admin.themes.installUpdate(),
+  const duplicate = useMutation({
+    mutationFn: (id: string | null) => client.admin.themes.duplicate({ id }),
     onSuccess: async (res) => {
-      toast.success(res.existed ? `${res.name} is already installed below.` : `${res.name} is installed below. Your live theme has not changed.`);
+      toast.success(`"${res.name}" added. Customise it, then publish when you are ready.`);
       await refresh();
     },
-    onError: (err: Error) => toast.error(`Could not update: ${err.message}`),
+    onError: (err: Error) => toast.error(`Could not duplicate: ${err.message}`),
+  });
+  const [renaming, setRenaming] = useState<{ id: string | null; name: string } | null>(null);
+  const rename = useMutation({
+    mutationFn: (v: { id: string | null; name: string }) => client.admin.themes.rename(v),
+    onSuccess: async () => {
+      toast.success("Theme renamed.");
+      setRenaming(null);
+      await refresh();
+    },
+    onError: (err: Error) => toast.error(`Could not rename: ${err.message}`),
   });
 
   const home = pages.data?.find((p) => p.type === "home" || p.slug === "home");
-  const current = library.data?.find((t) => t.isCurrent);
+  const live = liveQuery.data ?? null;
   const installed = copies.data ?? [];
-  const failed = library.error ?? copies.error;
+  const failed = library.error ?? copies.error ?? liveQuery.error;
+  const libraryName = (code: string) => library.data?.find((t) => t.code === code)?.name;
   const askedName = !asked
     ? ""
-    : asked.act === "publish" || asked.act === "delete"
+    : asked.act === "update"
+      ? (live?.name ?? "this theme")
+      : asked.act === "publish" || asked.act === "delete"
       ? (installed.find((c) => c.id === asked.ref)?.name ?? "this theme")
       : (library.data?.find((t) => t.code === asked.ref)?.name ?? "this theme");
   const COPY: Record<Act, { title: string; description: string; confirm: string }> = {
     install: { title: `Install "${askedName}"?`, description: "It is added to your installed themes. Your store does not change until you publish it.", confirm: "Install" },
     activate: { title: `Activate "${askedName}"?`, description: "Your store will use this theme. The one in use now moves to your installed themes. Products, orders and settings are not affected.", confirm: "Activate theme" },
     publish: { title: `Publish "${askedName}"?`, description: "Your store will use this theme. The one in use now moves to your installed themes.", confirm: "Publish theme" },
+    update: { title: `Update "${askedName}"?`, description: "A copy of your theme as it is now is kept below. Then your live store takes the new version, with your changes carried over. If something is not right, publish the copy to go back.", confirm: "Update theme" },
     delete: { title: `Delete "${askedName}"?`, description: "This theme and the changes saved in it are removed. Your live theme is not affected. This cannot be undone.", confirm: "Delete theme" },
   };
 
@@ -118,89 +181,75 @@ export function ThemeLibraryPage() {
             Retry
           </Button>
         </div>
-      ) : !library.data || !copies.data ? (
+      ) : !library.data || !copies.data || liveQuery.isPending ? (
         <PageSkeleton />
       ) : tab === "installed" ? (
-        <div className="mt-4 grid gap-4">
-          <section aria-labelledby="live-theme" className="rounded-lg border border-primary bg-muted/30 p-4">
-            <h2 id="live-theme" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Live theme</h2>
-            {current ? (
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
-                    {current.name}
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-600">
-                      <CheckCircle2 className="size-3" aria-hidden /> Version {current.installedVersion}
+        <div className="mt-4">
+          {!live && installed.length === 0 ? (
+            <EmptyState icon={Palette} title="No theme yet" description="Choose one in the Theme library." />
+          ) : (
+            <ul aria-label="Installed themes" className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+              {live ? (
+                <ThemeRow
+                  name={live.name}
+                  meta={`${libraryName(live.templateCode) ?? "Theme"} · version ${live.version}`}
+                  badge={
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2 className="size-3" aria-hidden /> Active
                     </span>
-                  </p>
-                  {current.updateAvailable ? (
-                    <p className="mt-1 text-xs text-muted-foreground">Version {current.version} is available. Updating installs it below with your changes; your store does not change until you publish it.</p>
-                  ) : null}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {current.updateAvailable ? (
-                    <Button size="sm" loading={update.isPending} onClick={() => update.mutate()}>
+                  }
+                  notice={live.updateVersion !== null ? <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400">Update available: version {live.updateVersion}</p> : null}
+                >
+                  {live.updateVersion !== null ? (
+                    <Button size="sm" onClick={() => ask({ act: "update", ref: "live" })}>
                       Update
                     </Button>
                   ) : null}
-                  <Button size="sm" onClick={() => void openThemePreview({ kind: "live" })}>
+                  <Button size="sm" aria-label={`Preview ${live.name}`} onClick={() => void openThemePreview({ kind: "live" })}>
                     <Eye className="mr-1.5 size-3.5" aria-hidden /> Preview
                   </Button>
-                  <Button size="sm" variant="primary" disabled={!home} onClick={() => home && void navigate({ to: "/online-store/editor/$pageId", params: { pageId: home.id } })}>
+                  <Button size="sm" variant="primary" aria-label={`Customise ${live.name}`} disabled={!home} onClick={() => home && void navigate({ to: "/online-store/editor/$pageId", params: { pageId: home.id } })}>
                     Customise
                   </Button>
-                </div>
-              </div>
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">No theme from the library yet. Choose one in the Theme library.</p>
-            )}
-          </section>
-
-          <section aria-labelledby="installed-themes" className="rounded-lg border border-border bg-muted/30 p-4">
-            <h2 id="installed-themes" className="text-sm font-semibold text-foreground">Installed themes</h2>
-            <p className="text-xs text-muted-foreground">Not visible to shoppers. Each keeps its own design.</p>
-            {installed.length === 0 ? (
-              <p className="mt-3 text-sm text-muted-foreground">Nothing installed. Install a theme from the Theme library.</p>
-            ) : (
-              <ul className="mt-2 divide-y divide-border">
-                {installed.map((c) => (
-                  <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium text-foreground" title={c.name}>{c.name}</span>
-                      <span className="block text-xs text-muted-foreground">Added {when(c.createdAt)}</span>
-                    </span>
-                    <span className="flex flex-wrap gap-2">
-                      <Button size="sm" aria-label={`Preview ${c.name}`} onClick={() => void openThemePreview({ kind: "copy", ref: c.id })}>
-                        Preview
-                      </Button>
-                      <Button size="sm" aria-label={`Customise ${c.name}`} onClick={() => customiseCopy(c.id)}>
-                        Customise
-                      </Button>
-                      <Button size="sm" variant="primary" aria-label={`Publish ${c.name}`} onClick={() => ask({ act: "publish", ref: c.id })}>
-                        Publish
-                      </Button>
-                      <Button size="sm" variant="ghost" aria-label={`Delete ${c.name}`} onClick={() => ask({ act: "delete", ref: c.id })}>
-                        <Trash2 className="size-3.5" aria-hidden />
-                      </Button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+                  <RowMenu name={live.name} onDuplicate={() => duplicate.mutate(null)} onRename={() => setRenaming({ id: null, name: live.name })} />
+                </ThemeRow>
+              ) : null}
+              {installed.map((c) => (
+                <ThemeRow key={c.id} name={c.name} meta={`${libraryName(c.templateCode) ?? "Theme"} · version ${c.templateVersion} · added ${when(c.createdAt)}`}>
+                  <Button size="sm" aria-label={`Preview ${c.name}`} onClick={() => void openThemePreview({ kind: "copy", ref: c.id })}>
+                    <Eye className="mr-1.5 size-3.5" aria-hidden /> Preview
+                  </Button>
+                  <Button size="sm" aria-label={`Customise ${c.name}`} onClick={() => customiseCopy(c.id)}>
+                    Customise
+                  </Button>
+                  <Button size="sm" variant="primary" aria-label={`Publish ${c.name}`} onClick={() => ask({ act: "publish", ref: c.id })}>
+                    Publish
+                  </Button>
+                  <RowMenu name={c.name} onDuplicate={() => duplicate.mutate(c.id)} onRename={() => setRenaming({ id: c.id, name: c.name })} onDelete={() => ask({ act: "delete", ref: c.id })} />
+                </ThemeRow>
+              ))}
+            </ul>
+          )}
         </div>
       ) : library.data.length === 0 ? (
         <EmptyState icon={Palette} title="No themes available yet" description="The platform has not published a theme yet. Check back soon." />
       ) : (
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {library.data.map((t: ThemeLibraryItem) => (
-            <article key={t.code} className="flex flex-col rounded-lg border border-border bg-muted/30">
+            <article key={t.code} className={`flex flex-col rounded-lg border bg-card ${t.isCurrent ? "border-primary" : "border-border"}`}>
               <div className="flex aspect-[16/9] items-center justify-center rounded-t-lg bg-muted text-muted-foreground">
                 <Palette className="size-10" aria-hidden />
               </div>
               <div className="flex flex-1 flex-col gap-3 p-4">
                 <div>
-                  <h2 className="text-sm font-semibold text-foreground">{t.name}</h2>
+                  <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+                    {t.name}
+                    {t.isCurrent ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="size-3" aria-hidden /> In use
+                      </span>
+                    ) : null}
+                  </h2>
                   {t.description ? <p className="mt-1 text-sm text-foreground-2">{t.description}</p> : null}
                 </div>
                 {t.features.length > 0 ? (
@@ -228,6 +277,30 @@ export function ThemeLibraryPage() {
           ))}
         </div>
       )}
+
+      <Dialog open={renaming !== null} onOpenChange={(next) => !next && setRenaming(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Rename theme</DialogTitle>
+            <DialogDescription>Only you and your staff see this name.</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (renaming?.name.trim()) rename.mutate({ id: renaming.id, name: renaming.name.trim() });
+            }}
+          >
+            <Field>
+              <FieldLabel htmlFor="theme-name">Theme name</FieldLabel>
+              <Input id="theme-name" required maxLength={80} autoFocus value={renaming?.name ?? ""} onChange={(e) => setRenaming((v) => (v ? { ...v, name: e.target.value } : v))} />
+            </Field>
+            <DialogFooter>
+              <Button type="submit" variant="primary" size="sm" loading={rename.isPending}>Save name</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={open}

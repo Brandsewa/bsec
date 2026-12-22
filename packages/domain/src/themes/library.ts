@@ -8,7 +8,7 @@ import type { syncDocumentMediaUsages } from "../media/document-usages.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
 import { THEME_TOKENS_SOURCE } from "./system-pages.ts";
-import { assertRoomForCopy, insertThemeCopy, readInstalledTheme, readLiveTheme, saveThemeCopy, templateSnapshot, validBlocks, writeTheme, type ThemeSnapshot } from "./apply.ts";
+import { assertRoomForCopy, insertThemeCopy, type NewCopy, readInstalledTheme, readLiveTheme, saveThemeCopy, templateSnapshot, validBlocks, writeTheme, type ThemeSnapshot } from "./apply.ts";
 import { mergeBlocks, mergeSettings } from "./merge.ts";
 import { resolvePlatformSiteMedia } from "./block-data.ts";
 
@@ -174,22 +174,88 @@ export async function installTheme(rt: Runtime, ctx: TenantContext, input: { cod
   });
 }
 
-/**
- * Installs the newest version of the live theme with the store's changes carried over. The live theme is not touched.
- * Asking twice returns the same installed theme, with whatever has been changed in it since.
- */
-export async function installThemeUpdate(rt: Runtime, ctx: TenantContext): Promise<{ id: string; name: string; existed: boolean }> {
+async function liveRow(tx: Tx, tenantId: string) {
+  const [theme] = await tx.select().from(schema.themes).where(eq(schema.themes.tenantId, tenantId)).limit(1);
+  if (!theme) throw new Error("Bad Request: This store has no theme yet");
+  return theme;
+}
+
+export interface LiveTheme {
+  name: string;
+  templateCode: string;
+  version: number;
+  /** The newer template version, when there is one. */
+  updateVersion: number | null;
+}
+
+export async function getLiveTheme(rt: Runtime, ctx: TenantContext): Promise<LiveTheme | null> {
   assertPermission(ctx, "content.write");
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const [theme] = await tx.select().from(schema.themes).where(eq(schema.themes.tenantId, ctx.tenantId)).limit(1);
+    if (!theme) return null;
+    const [tpl] = await tx.select({ version: schema.themeTemplates.version }).from(schema.themeTemplates).where(and(eq(schema.themeTemplates.code, theme.templateCode), eq(schema.themeTemplates.isActive, true))).limit(1);
+    return { name: theme.name, templateCode: theme.templateCode, version: theme.templateVersion, updateVersion: tpl && tpl.version > theme.templateVersion ? tpl.version : null };
+  });
+}
+
+/**
+ * Updates the live theme to the newest version with the store's changes carried over. The theme as it was is kept in
+ * the installed list first, so it can be published again.
+ */
+export async function updateLiveTheme(rt: Runtime, ctx: TenantContext): Promise<{ name: string; version: number }> {
+  assertPermission(ctx, "theme.publish");
+  const createdBy = actorId(ctx);
+  const result = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const theme = await liveRow(tx, ctx.tenantId);
     const update = await mergedUpdate(tx, ctx.tenantId);
-    const name = `${update.name} v${update.version} (your changes)`;
-    const c = schema.themeCopies;
-    const [existing] = await tx.select({ id: c.id }).from(c).where(and(eq(c.tenantId, ctx.tenantId), eq(c.templateCode, update.code), eq(c.templateVersion, update.version), eq(c.name, name))).limit(1);
-    if (existing) return { id: existing.id, name, existed: true };
+    // Pressed twice (two tabs, a double click): the second time there is nothing to update.
+    if (theme.templateVersion >= update.version) return { name: theme.name, version: theme.templateVersion, touched: [] };
     await assertRoomForCopy(tx, ctx.tenantId);
-    const id = await insertThemeCopy(tx, ctx.tenantId, { ...update.next, name, templateCode: update.code, templateVersion: update.version, base: update.base, createdBy: actorId(ctx) });
-    await audit(tx, ctx, "theme.update_installed", "theme", id, { name, version: update.version });
-    return { id, name, existed: false };
+    await saveThemeCopy(tx, ctx.tenantId, createdBy);
+    const touched = await writeTheme(tx, ctx, { ...update.next, code: update.code, name: theme.name, templateVersion: update.version, base: update.base, createdBy, note: `Updated theme "${theme.name}" to v${update.version}` });
+    await audit(tx, ctx, "theme.updated", "theme", theme.id, { name: theme.name, version: update.version });
+    return { name: theme.name, version: update.version, touched };
+  });
+  await invalidate(rt, ctx, result.touched);
+  return { name: result.name, version: result.version };
+}
+
+/** A second copy of the live theme (`id` null) or of an installed one, to change without touching the original. */
+export async function duplicateTheme(rt: Runtime, ctx: TenantContext, input: { id: string | null }): Promise<{ id: string; name: string }> {
+  assertPermission(ctx, "content.write");
+  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    await assertRoomForCopy(tx, ctx.tenantId);
+    let source: Omit<NewCopy, "createdBy">;
+    if (input.id) {
+      const row = await copyRow(tx, ctx.tenantId, input.id);
+      source = { name: row.name, templateCode: row.templateCode, templateVersion: row.templateVersion, tokens: row.tokens as Record<string, unknown>, pages: row.pages as ThemeSnapshot["pages"], base: row.base };
+    } else {
+      const theme = await liveRow(tx, ctx.tenantId);
+      const live = await readLiveTheme(tx, ctx.tenantId);
+      source = { ...live, name: theme.name, templateCode: theme.templateCode, templateVersion: theme.templateVersion, base: theme.base };
+    }
+    const name = `${source.name.slice(0, 70)} (copy)`;
+    const id = await insertThemeCopy(tx, ctx.tenantId, { ...source, name, createdBy: actorId(ctx) });
+    await audit(tx, ctx, "theme.duplicated", "theme", id, { name });
+    return { id, name };
+  });
+}
+
+export async function renameTheme(rt: Runtime, ctx: TenantContext, input: { id: string | null; name: string }): Promise<{ ok: true }> {
+  assertPermission(ctx, "content.write");
+  const name = input.name.trim();
+  if (!name || name.length > 80) throw new Error("Bad Request: A theme name has 1 to 80 characters");
+  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    let target: string;
+    if (input.id) {
+      target = (await copyRow(tx, ctx.tenantId, input.id)).id;
+      await tx.update(schema.themeCopies).set({ name }).where(and(eq(schema.themeCopies.tenantId, ctx.tenantId), eq(schema.themeCopies.id, target)));
+    } else {
+      target = (await liveRow(tx, ctx.tenantId)).id;
+      await tx.update(schema.themes).set({ name }).where(and(eq(schema.themes.tenantId, ctx.tenantId), eq(schema.themes.id, target)));
+    }
+    await audit(tx, ctx, "theme.renamed", "theme", target, { name });
+    return { ok: true as const };
   });
 }
 
@@ -234,12 +300,11 @@ export async function publishThemeCopy(rt: Runtime, ctx: TenantContext, input: {
   const createdBy = actorId(ctx);
   const result = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const row = await copyRow(tx, ctx.tenantId, input.id);
-    const [tpl] = await tx.select({ name: schema.themeTemplates.name }).from(schema.themeTemplates).where(eq(schema.themeTemplates.code, row.templateCode)).limit(1);
     await tx.delete(schema.themeCopies).where(and(eq(schema.themeCopies.tenantId, ctx.tenantId), eq(schema.themeCopies.id, row.id)));
     await saveThemeCopy(tx, ctx.tenantId, createdBy);
     const touched = await writeTheme(tx, ctx, {
       code: row.templateCode,
-      name: tpl?.name ?? row.name,
+      name: row.name,
       templateVersion: row.templateVersion,
       tokens: row.tokens as Record<string, unknown>,
       pages: row.pages as ThemeSnapshot["pages"],

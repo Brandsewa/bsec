@@ -186,7 +186,10 @@ import {
   previewPageRenderData,
   previewThemeTemplate,
   installTheme,
-  installThemeUpdate,
+  getLiveTheme,
+  updateLiveTheme,
+  duplicateTheme,
+  renameTheme,
   getThemeCopy,
   saveThemeCopyDesign,
   deleteThemeCopy,
@@ -1506,9 +1509,17 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await listThemeCopies(rt, ctx);
       case "themes.install":
         return await installTheme(rt, ctx, { code: "essential-commerce" });
-      case "themes.installUpdate":
+      case "themes.live":
+        return await getLiveTheme(rt, ctx);
+      case "themes.upgrade":
         await activateTheme(rt, ctx, { code: "essential-commerce" });
-        return await installThemeUpdate(rt, ctx);
+        return await updateLiveTheme(rt, ctx);
+      case "themes.duplicate":
+        await activateTheme(rt, ctx, { code: "essential-commerce" });
+        return await duplicateTheme(rt, ctx, { id: null });
+      case "themes.rename":
+        await activateTheme(rt, ctx, { code: "essential-commerce" });
+        return await renameTheme(rt, ctx, { id: null, name: "Renamed" });
       case "themes.previewLink":
         return { url: createThemePreviewToken(ctx, { kind: "live", ref: "", adminOrigin: "" }, "isolation-secret") };
       case "themes.getCopy":

@@ -3888,8 +3888,14 @@ export const adminContract = {
       .route({ method: "POST", path: "/admin/themes/install" })
       .input(z.object({ code: z.string().min(1).max(80) }))
       .output(z.object({ id: z.string().uuid(), name: z.string() })),
-    // The newest version of the live theme with the store's changes, installed beside it.
-    installUpdate: oc.route({ method: "POST", path: "/admin/themes/update" }).output(z.object({ id: z.string().uuid(), name: z.string(), existed: z.boolean() })),
+    live: oc
+      .route({ method: "GET", path: "/admin/themes/live" })
+      .output(z.object({ name: z.string(), templateCode: z.string(), version: z.number(), updateVersion: z.number().nullable() }).nullable()),
+    // Updates the live theme; the theme as it was is kept in the installed list.
+    upgrade: oc.route({ method: "POST", path: "/admin/themes/upgrade" }).output(z.object({ name: z.string(), version: z.number() })),
+    // `id` null means the live theme.
+    duplicate: oc.route({ method: "POST", path: "/admin/themes/duplicate" }).input(z.object({ id: z.string().uuid().nullable() })).output(z.object({ id: z.string().uuid(), name: z.string() })),
+    rename: oc.route({ method: "POST", path: "/admin/themes/rename" }).input(z.object({ id: z.string().uuid().nullable(), name: z.string().min(1).max(80) })).output(z.object({ ok: z.literal(true) })),
     getCopy: oc.route({ method: "GET", path: "/admin/themes/copies/{id}" }).input(z.object({ id: z.string().uuid() })).output(ThemeView),
     saveCopy: oc
       .route({ method: "POST", path: "/admin/themes/copies/{id}" })
