@@ -14,6 +14,7 @@
     "test:fast": "turbo run test:fast",
     "test:heavy": "turbo run test:heavy",
     "test:heavy:local": "node scripts/test-heavy-local.mjs",
+    "theme:check": "pnpm --filter @bs/domain exec vitest run test/theme-packages.test.ts",
     "test:affected": "node scripts/test-affected.mjs",
     "scaffold:admin-procedure": "node scripts/scaffold-admin-procedure.mjs",
     "gate:quick": "node scripts/gate-quick.mjs",

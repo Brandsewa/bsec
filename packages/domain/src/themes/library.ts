@@ -1,23 +1,25 @@
-import { and, asc, eq, or } from "drizzle-orm";
+import { isDeepStrictEqual } from "node:util";
+import { and, desc, eq } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
-import { validateBlockDocument, type BlockInstance } from "@bs/blocks";
+import type { BlockInstance } from "@bs/blocks";
 import type { Runtime } from "../runtime.ts";
+import type { syncDocumentMediaUsages } from "../media/document-usages.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
-import { THEME_SYSTEM_PAGES, THEME_SYSTEM_PAGE_KEYS, isThemeSystemPageKey } from "@bs/blocks";
 import { THEME_TOKENS_SOURCE } from "./system-pages.ts";
-import {
-  clearDocumentMediaUsages,
-  syncDocumentMediaUsages,
-} from "../media/document-usages.ts";
+import { readInstalledTheme, readLiveTheme, saveThemeCopy, templateSnapshot, validBlocks, writeTheme, type ThemeSnapshot } from "./apply.ts";
+import { mergeBlocks, mergeSettings } from "./merge.ts";
+import { resolvePlatformSiteMedia } from "./block-data.ts";
 
 /**
  * Store-side theme library (M10). The store sees only published platform templates and, when it
  * activates one, receives its own copy: tokens into `themes`, page blocks into `pages` /
- * `page_versions`. After that the store edits only its own rows, so a later template update
- * never overwrites customizations. Switching themes adds a new page version instead of
- * deleting anything, so the previous design is one rollback away.
+ * `page_versions`. After that the store edits only its own rows. Updating to a newer template
+ * version carries the store's changes over (`merge.ts`), and the theme as it was is saved as a
+ * copy first, so it can be published again.
  */
+
+type Tx = Parameters<typeof syncDocumentMediaUsages>[0];
 
 export interface ThemeLibraryItem {
   code: string;
@@ -56,14 +58,24 @@ export async function listThemeLibrary(rt: Runtime, ctx: TenantContext): Promise
   });
 }
 
-function blocksOf(pages: unknown, key: string): BlockInstance[] | null {
-  const v = pages && typeof pages === "object" ? (pages as Record<string, unknown>)[key] : undefined;
-  return Array.isArray(v) ? (v as BlockInstance[]) : null;
+const actorId = (ctx: TenantContext) => (ctx.actor.type === "staff" ? ctx.actor.userId : null);
+
+async function publishedTemplate(tx: Tx, code: string) {
+  const [tpl] = await tx.select().from(schema.themeTemplates).where(and(eq(schema.themeTemplates.code, code), eq(schema.themeTemplates.isActive, true))).limit(1);
+  if (!tpl) throw new Error(`Theme not available: "${code}"`);
+  return tpl;
+}
+
+async function invalidate(rt: Runtime, ctx: TenantContext, touched: Array<{ slug: string; isHome: boolean }>) {
+  await invalidateCache(rt, ctx, { type: "theme_or_brand_published" });
+  for (const p of touched) {
+    await invalidateCache(rt, ctx, p.isHome ? { type: "home_page_published" } : { type: "page_published", slug: p.slug });
+  }
 }
 
 /**
  * Activates a template for the store: copies tokens and page content, publishes it, and
- * invalidates caches. Existing pages keep their history (new version, not overwritten).
+ * invalidates caches. The theme in use until now is saved as a copy.
  */
 export async function activateTheme(
   rt: Runtime,
@@ -71,201 +83,163 @@ export async function activateTheme(
   input: { code: string },
 ): Promise<{ code: string; name: string; version: number; pages: string[] }> {
   assertPermission(ctx, "theme.publish");
-  const createdBy = ctx.actor.type === "staff" ? ctx.actor.userId : null;
+  const createdBy = actorId(ctx);
 
   const result = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    const [tpl] = await tx
-      .select()
-      .from(schema.themeTemplates)
-      .where(and(eq(schema.themeTemplates.code, input.code), eq(schema.themeTemplates.isActive, true)))
-      .limit(1);
-    if (!tpl) throw new Error(`Theme not available: "${input.code}"`);
-
+    const tpl = await publishedTemplate(tx, input.code);
     // Validate everything before writing anything.
-    const pageKeys = Object.keys((tpl.defaultPages as Record<string, unknown>) ?? {});
-    if (!pageKeys.includes("home")) throw new Error("Theme has no home page");
-    const validated = new Map<string, BlockInstance[]>();
-    for (const key of pageKeys) {
-      const blocks = blocksOf(tpl.defaultPages, key);
-      if (!blocks) continue;
-      const r = validateBlockDocument({ version: 1, blocks });
-      if (!r.success) throw new Error(`Theme page "${key}" is invalid`);
-      validated.set(key, r.data.blocks);
-    }
-
-    // 1. Theme tokens
-    const [existingTheme] = await tx.select().from(schema.themes).where(eq(schema.themes.tenantId, ctx.tenantId)).limit(1);
-    let themeId = existingTheme?.id;
-    if (existingTheme) {
-      await tx
-        .update(schema.themes)
-        .set({
-          templateCode: tpl.code,
-          templateVersion: tpl.version,
-          name: tpl.name,
-          tokens: { ...(tpl.defaultTokens as Record<string, unknown>), source: THEME_TOKENS_SOURCE },
-          status: "published",
-          publishedAt: new Date(),
-          version: existingTheme.version + 1,
-          updatedAt: new Date(),
-        })
-        .where(eq(schema.themes.id, existingTheme.id));
-    } else {
-      const [newTheme] = await tx
-        .insert(schema.themes)
-        .values({
-          tenantId: ctx.tenantId,
-          templateCode: tpl.code,
-          templateVersion: tpl.version,
-          name: tpl.name,
-          tokens: { ...(tpl.defaultTokens as Record<string, unknown>), source: THEME_TOKENS_SOURCE },
-          status: "published",
-          publishedAt: new Date(),
-        })
-        .returning({ id: schema.themes.id });
-      themeId = newTheme?.id;
-    }
-
-    if (themeId && tpl.defaultTokens) {
-      await syncDocumentMediaUsages(tx, ctx, {
-        ownerType: "theme",
-        ownerId: themeId,
-        field: "tokens",
-        document: { ...(tpl.defaultTokens as Record<string, unknown>), source: THEME_TOKENS_SOURCE },
-      });
-    }
-
-    // 2. Pages. Home and the theme's system pages (header, footer, product and collection layouts)
-    //    always take the theme's layout, as a new version so the old design stays in history.
-    //    Landing pages are only created when missing, so a store's own pages are never replaced.
-    const touched: Array<{ slug: string; isHome: boolean }> = [];
-    for (const [key, blocks] of validated) {
-      const isHome = key === "home";
-      const system = isThemeSystemPageKey(key) ? THEME_SYSTEM_PAGES[key] : null;
-      const owned = isHome || system !== null;
-      const slug = system ? system.slug : key;
-      const [page] = await tx
-        .select()
-        .from(schema.pages)
-        // A page already using the slug "home" is the home page even if its type was set differently.
-        .where(
-          isHome
-            ? or(eq(schema.pages.type, "home"), eq(schema.pages.slug, "home"))
-            : system
-              ? or(eq(schema.pages.type, system.type), eq(schema.pages.slug, system.slug))
-              : eq(schema.pages.slug, key),
-        )
-        .orderBy(asc(schema.pages.createdAt))
-        .limit(1);
-
-      if (page && !owned) continue;
-
-      const pageId =
-        page?.id ??
-        (
-          await tx
-            .insert(schema.pages)
-            .values({
-              tenantId: ctx.tenantId,
-              type: isHome ? "home" : (system?.type ?? "landing"),
-              title: isHome ? "Home" : (system?.title ?? key.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())),
-              slug,
-              status: "published",
-            })
-            .returning({ id: schema.pages.id })
-        )[0]?.id;
-      if (!pageId) throw new Error("Failed to create page");
-
-      const [version] = await tx
-        .insert(schema.pageVersions)
-        .values({
-          tenantId: ctx.tenantId,
-          pageId,
-          document: { version: 1, blocks },
-          createdBy,
-          note: `Activated theme "${tpl.name}" v${tpl.version}`,
-        })
-        .returning({ id: schema.pageVersions.id });
-      if (!version) throw new Error("Failed to create page version");
-
-      await tx
-        .update(schema.pages)
-        .set({ publishedVersionId: version.id, draftVersionId: version.id, status: "published", updatedAt: new Date() })
-        .where(eq(schema.pages.id, pageId));
-
-      await syncDocumentMediaUsages(tx, ctx, {
-        ownerType: "page",
-        ownerId: pageId,
-        field: "published",
-        document: { version: 1, blocks },
-      });
-      await syncDocumentMediaUsages(tx, ctx, {
-        ownerType: "page",
-        ownerId: pageId,
-        field: "draft",
-        document: { version: 1, blocks },
-      });
-
-      touched.push({ slug, isHome });
-    }
-
-    // A system page the new theme does not define must not keep the previous theme's layout:
-    // unpublish it so the storefront's built-in layout applies. Its history is kept.
-    for (const key of THEME_SYSTEM_PAGE_KEYS) {
-      if (validated.has(key)) continue;
-      const def = THEME_SYSTEM_PAGES[key];
-      const res = await tx
-        .update(schema.pages)
-        .set({ status: "draft", updatedAt: new Date() })
-        .where(and(eq(schema.pages.type, def.type), eq(schema.pages.status, "published")))
-        .returning({ id: schema.pages.id });
-      if (res.length > 0) {
-        for (const row of res) {
-          await clearDocumentMediaUsages(tx, ctx, {
-            ownerType: "page",
-            ownerId: row.id,
-            field: "published",
-          });
-        }
-        touched.push({ slug: def.slug, isHome: false });
-      }
-    }
-
+    const next = templateSnapshot(tpl);
+    const [current] = await tx.select({ name: schema.themes.name }).from(schema.themes).where(eq(schema.themes.tenantId, ctx.tenantId)).limit(1);
+    if (current) await saveThemeCopy(tx, ctx.tenantId, `${current.name} before activating ${tpl.name}`, createdBy);
+    const touched = await writeTheme(tx, ctx, { ...next, code: tpl.code, name: tpl.name, templateVersion: tpl.version, base: next, createdBy, note: `Activated theme "${tpl.name}" v${tpl.version}` });
     return { code: tpl.code, name: tpl.name, version: tpl.version, touched };
   });
 
-  await invalidateCache(rt, ctx, { type: "theme_or_brand_published" });
-  for (const p of result.touched) {
-    await invalidateCache(rt, ctx, p.isHome ? { type: "home_page_published" } : { type: "page_published", slug: p.slug });
-  }
+  await invalidate(rt, ctx, result.touched);
   return { code: result.code, name: result.name, version: result.version, pages: result.touched.map((p) => p.slug) };
+}
+
+/** The store's theme carried onto the newest version of its template. Nothing is written. */
+async function mergedUpdate(tx: Tx, tenantId: string): Promise<{ code: string; name: string; version: number; next: ThemeSnapshot; base: ThemeSnapshot }> {
+  const [theme] = await tx.select().from(schema.themes).where(eq(schema.themes.tenantId, tenantId)).limit(1);
+  if (!theme) throw new Error("Bad Request: This store has no theme yet");
+  const tpl = await publishedTemplate(tx, theme.templateCode);
+  const theirs = templateSnapshot(tpl);
+  const mine = await readLiveTheme(tx, tenantId);
+  const base = await readInstalledTheme(tx, tenantId);
+  const pages: ThemeSnapshot["pages"] = {};
+  for (const [key, blocks] of Object.entries(theirs.pages)) {
+    const own = mine.pages[key];
+    if (!own) {
+      pages[key] = blocks;
+      continue;
+    }
+    const merged = mergeBlocks(base.pages[key], own, blocks);
+    // A combination the block schemas refuse keeps the store's own page.
+    pages[key] = validBlocks(merged) ?? own;
+  }
+  // A page the store has and the new version dropped stays.
+  for (const [key, blocks] of Object.entries(mine.pages)) pages[key] ??= blocks;
+  const tokens = { ...mergeSettings(base.tokens, mine.tokens, theirs.tokens), source: THEME_TOKENS_SOURCE };
+  return { code: tpl.code, name: tpl.name, version: tpl.version, next: { pages, tokens }, base: theirs };
+}
+
+export interface ThemeView {
+  name: string;
+  version: number;
+  blocks: BlockInstance[];
+  pages: Record<string, BlockInstance[]>;
+  tokens: Record<string, unknown>;
+  /** Public URLs of the theme's demonstration pictures. */
+  media: Record<string, string>;
+}
+
+const view = (name: string, version: number, snapshot: ThemeSnapshot, media: Record<string, string> = {}): ThemeView => ({ name, version, blocks: snapshot.pages["home"] ?? [], pages: snapshot.pages, tokens: snapshot.tokens, media });
+
+/** Saves a copy of the theme in use, then shows the update with the store's changes carried over. */
+export async function prepareThemeUpdate(rt: Runtime, ctx: TenantContext): Promise<ThemeView> {
+  assertPermission(ctx, "theme.publish");
+  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const update = await mergedUpdate(tx, ctx.tenantId);
+    const [current] = await tx.select().from(schema.themes).where(eq(schema.themes.tenantId, ctx.tenantId)).limit(1);
+    const name = `${current?.name ?? update.name} v${current?.templateVersion ?? 1} before update`;
+    const [last] = await tx.select({ name: schema.themeCopies.name, tokens: schema.themeCopies.tokens, pages: schema.themeCopies.pages }).from(schema.themeCopies).where(eq(schema.themeCopies.tenantId, ctx.tenantId)).orderBy(desc(schema.themeCopies.createdAt), desc(schema.themeCopies.id)).limit(1);
+    const live = await readLiveTheme(tx, ctx.tenantId);
+    // Opening the preview twice must not fill the list with identical copies.
+    if (!last || last.name !== name || !isDeepStrictEqual([last.tokens, last.pages], [live.tokens, live.pages])) {
+      await saveThemeCopy(tx, ctx.tenantId, name, actorId(ctx));
+    }
+    return view(update.name, update.version, update.next);
+  });
+}
+
+export async function publishThemeUpdate(rt: Runtime, ctx: TenantContext): Promise<{ name: string; version: number }> {
+  assertPermission(ctx, "theme.publish");
+  const createdBy = actorId(ctx);
+  const result = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    // Merged again here, so edits made since the preview are carried over too.
+    const update = await mergedUpdate(tx, ctx.tenantId);
+    await saveThemeCopy(tx, ctx.tenantId, `${update.name} before publishing v${update.version}`, createdBy);
+    const touched = await writeTheme(tx, ctx, { ...update.next, code: update.code, name: update.name, templateVersion: update.version, base: update.base, createdBy, note: `Updated theme "${update.name}" to v${update.version}` });
+    return { name: update.name, version: update.version, touched };
+  });
+  await invalidate(rt, ctx, result.touched);
+  return { name: result.name, version: result.version };
+}
+
+export interface ThemeCopyItem {
+  id: string;
+  name: string;
+  templateVersion: number;
+  createdAt: string;
+}
+
+export async function listThemeCopies(rt: Runtime, ctx: TenantContext): Promise<ThemeCopyItem[]> {
+  assertPermission(ctx, "content.write");
+  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const rows = await tx
+      .select({ id: schema.themeCopies.id, name: schema.themeCopies.name, templateVersion: schema.themeCopies.templateVersion, createdAt: schema.themeCopies.createdAt })
+      .from(schema.themeCopies)
+      .where(eq(schema.themeCopies.tenantId, ctx.tenantId))
+      .orderBy(desc(schema.themeCopies.createdAt), desc(schema.themeCopies.id));
+    return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
+  });
+}
+
+async function copyRow(tx: Tx, tenantId: string, id: string) {
+  const [row] = await tx.select().from(schema.themeCopies).where(and(eq(schema.themeCopies.tenantId, tenantId), eq(schema.themeCopies.id, id))).limit(1);
+  if (!row) throw new Error("Not Found: Theme copy not found");
+  return row;
+}
+
+export async function previewThemeCopy(rt: Runtime, ctx: TenantContext, input: { id: string }): Promise<ThemeView> {
+  assertPermission(ctx, "content.write");
+  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const row = await copyRow(tx, ctx.tenantId, input.id);
+    return view(row.name, row.templateVersion, { pages: row.pages as ThemeSnapshot["pages"], tokens: row.tokens as Record<string, unknown> });
+  });
+}
+
+/** Switches back to a saved copy. The theme in use until now is saved first. */
+export async function publishThemeCopy(rt: Runtime, ctx: TenantContext, input: { id: string }): Promise<{ name: string }> {
+  assertPermission(ctx, "theme.publish");
+  const createdBy = actorId(ctx);
+  const result = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const row = await copyRow(tx, ctx.tenantId, input.id);
+    const [current] = await tx.select({ name: schema.themes.name }).from(schema.themes).where(eq(schema.themes.tenantId, ctx.tenantId)).limit(1);
+    const [tpl] = await tx.select({ name: schema.themeTemplates.name }).from(schema.themeTemplates).where(eq(schema.themeTemplates.code, row.templateCode)).limit(1);
+    await saveThemeCopy(tx, ctx.tenantId, `${current?.name ?? "Theme"} before restoring a copy`, createdBy);
+    const touched = await writeTheme(tx, ctx, {
+      code: row.templateCode,
+      name: tpl?.name ?? row.name,
+      templateVersion: row.templateVersion,
+      tokens: row.tokens as Record<string, unknown>,
+      pages: row.pages as ThemeSnapshot["pages"],
+      base: row.base,
+      createdBy,
+      note: `Restored theme copy "${row.name}"`,
+    });
+    return { name: row.name, touched };
+  });
+  await invalidate(rt, ctx, result.touched);
+  return { name: result.name };
 }
 
 /**
  * A library theme's published pages and tokens, for previewing before activation. `blocks` is
  * the home page (kept for older callers); `pages` holds every page the theme defines.
  */
-export async function previewThemeTemplate(
-  rt: Runtime,
-  ctx: TenantContext,
-  input: { code: string },
-): Promise<{ name: string; version: number; blocks: BlockInstance[]; pages: Record<string, BlockInstance[]>; tokens: Record<string, unknown> }> {
+export async function previewThemeTemplate(rt: Runtime, ctx: TenantContext, input: { code: string }): Promise<ThemeView> {
   assertPermission(ctx, "content.write");
-  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    const [tpl] = await tx
-      .select()
-      .from(schema.themeTemplates)
-      .where(and(eq(schema.themeTemplates.code, input.code), eq(schema.themeTemplates.isActive, true)))
-      .limit(1);
-    if (!tpl) throw new Error(`Theme not available: "${input.code}"`);
-    const pages: Record<string, BlockInstance[]> = {};
-    for (const key of Object.keys((tpl.defaultPages as Record<string, unknown>) ?? {})) {
-      const blocks = blocksOf(tpl.defaultPages, key);
-      const r = blocks ? validateBlockDocument({ version: 1, blocks }) : null;
-      if (r?.success) pages[key] = r.data.blocks;
-    }
-    const home = pages["home"];
-    if (!home) throw new Error("Theme has no valid home page");
-    return { name: tpl.name, version: tpl.version, blocks: home, pages, tokens: (tpl.defaultTokens ?? {}) as Record<string, unknown> };
-  });
+  const tpl = await withTenant(rt._db.db, ctx.tenantId, (tx) => publishedTemplate(tx, input.code));
+  const pages: Record<string, BlockInstance[]> = {};
+  for (const [key, blocks] of Object.entries((tpl.defaultPages ?? {}) as Record<string, unknown>)) {
+    const valid = validBlocks(blocks);
+    if (valid) pages[key] = valid;
+  }
+  if (!pages["home"]) throw new Error("Theme has no valid home page");
+  const tokens = (tpl.defaultTokens ?? {}) as Record<string, unknown>;
+  // The preview shows the theme as the platform designed it, demonstration pictures included.
+  const media = await resolvePlatformSiteMedia(rt, { pages, tokens });
+  return view(tpl.name, tpl.version, { pages, tokens }, media);
 }

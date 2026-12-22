@@ -1206,6 +1206,16 @@ export const PageDetail = PageItem.extend({
 });
 export type PageDetail = z.infer<typeof PageDetail>;
 
+export const ThemeView = z.object({
+  name: z.string(),
+  version: z.number(),
+  blocks: z.array(z.unknown()),
+  pages: z.record(z.string(), z.array(z.unknown())),
+  tokens: z.record(z.string(), z.unknown()),
+  media: z.record(z.string(), z.string()),
+});
+export type ThemeView = z.infer<typeof ThemeView>;
+
 export const ThemeLibraryItem = z.object({
   code: z.string(),
   name: z.string(),
@@ -3867,15 +3877,15 @@ export const adminContract = {
     preview: oc
       .route({ method: "GET", path: "/admin/themes/{code}/preview" })
       .input(z.object({ code: z.string().min(1).max(80) }))
-      .output(
-        z.object({
-          name: z.string(),
-          version: z.number(),
-          blocks: z.array(z.unknown()),
-          pages: z.record(z.string(), z.array(z.unknown())),
-          tokens: z.record(z.string(), z.unknown()),
-        }),
-      ),
+      .output(ThemeView),
+    // Updating the theme in use: a copy is saved, then the new version with the store's changes is shown.
+    prepareUpdate: oc.route({ method: "POST", path: "/admin/themes/update/prepare" }).output(ThemeView),
+    publishUpdate: oc.route({ method: "POST", path: "/admin/themes/update/publish" }).output(z.object({ name: z.string(), version: z.number() })),
+    copies: oc
+      .route({ method: "GET", path: "/admin/themes/copies" })
+      .output(z.array(z.object({ id: z.string().uuid(), name: z.string(), templateVersion: z.number(), createdAt: z.string() }))),
+    previewCopy: oc.route({ method: "GET", path: "/admin/themes/copies/{id}" }).input(z.object({ id: z.string().uuid() })).output(ThemeView),
+    publishCopy: oc.route({ method: "POST", path: "/admin/themes/copies/{id}/publish" }).input(z.object({ id: z.string().uuid() })).output(z.object({ name: z.string() })),
     activate: oc
       .route({ method: "POST", path: "/admin/themes/activate" })
       .input(z.object({ code: z.string().min(1).max(80) }))
@@ -4034,6 +4044,8 @@ export const adminContract = {
             source: z.string().optional(),
             /** Sales channel: online, or POS / offline. */
             channel: z.enum(["online", "offline"]).optional(),
+            /** B2B orders (placed from a sales order), or every other (retail) order. */
+            orderType: z.enum(["retail", "b2b"]).optional(),
             tag: z.string().optional(),
             /** Cash-on-delivery orders only (payment status cod_*). */
             cod: z.boolean().optional(),

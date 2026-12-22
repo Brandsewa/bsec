@@ -28,12 +28,31 @@ export const themes = tenantTable(
     status: text("status").notNull().default("draft"), // draft, published
     publishedAt: timestamp("published_at", { withTimezone: true }),
     version: integer("version").notNull().default(1),
+    /** The template pages and tokens as last installed, so an update can tell what the store changed. */
+    base: jsonb("base"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => [
     index("themes_tenant_status_idx").on(t.tenantId, t.status),
   ],
+);
+
+/** A store's theme as it was at a moment (before an update or a switch), kept so it can be published again. */
+export const themeCopies = tenantTable(
+  "theme_copies",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    name: text("name").notNull(),
+    templateCode: text("template_code").notNull(),
+    templateVersion: integer("template_version").notNull(),
+    tokens: jsonb("tokens").notNull(),
+    pages: jsonb("pages").notNull(),
+    base: jsonb("base"),
+    createdBy: uuid("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [index("theme_copies_tenant_created_idx").on(t.tenantId, t.createdAt)],
 );
 
 /**

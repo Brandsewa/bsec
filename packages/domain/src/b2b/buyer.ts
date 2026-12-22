@@ -14,7 +14,7 @@ import { assertInStock, placeB2bOrder } from "./place.ts";
 import type { StorefrontCart } from "../storefront/cart.ts";
 import { sellableVariantWhere, VARIANT_COLUMNS } from "./price-lists.ts";
 import { assertCreditAllowed } from "./credit.ts";
-import { freeUnits, loadPriceBook, quantityProblem, schemeText } from "./pricing.ts";
+import { freeUnits, loadPriceBook, minOrderValueOf, quantityProblem, schemeText } from "./pricing.ts";
 import { readB2bSettings } from "./settings.ts";
 import { addMessage, keepThread } from "./messages.ts";
 import { buildOrderView, isExpired, orderLines, orderRow } from "./views.ts";
@@ -130,8 +130,9 @@ export async function priceCartForTrade(rt: Runtime, tenantId: string, buyer: Bu
       if (problem) problems[item.id] = problem;
       return { ...item, autoFreeQty: 0, unitPriceSnapshot: price.unitPrice, lineTotal: price.unitPrice * item.quantity, variant: { ...item.variant, price: price.unitPrice } };
     });
+    const minOrderValue = await minOrderValueOf(tx, tenantId, buyer.company.priceListId);
     const priced: StorefrontCart = { ...cart, items, itemCount: items.reduce((a, i) => a + i.quantity, 0), subtotal: items.reduce((a, i) => a + i.lineTotal, 0), discount: null, discounts: [], availableOffers: [], discountNudge: null, discountRejections: [], discountNotice: null, purchaseOrder: items.length > digitalItemIds.length };
-    return { cart: priced, problems, schemes, digitalItemIds };
+    return { cart: priced, problems, schemes, digitalItemIds, minOrderValue };
   });
 }
 
@@ -171,6 +172,9 @@ async function savePurchaseOrder(rt: Runtime, tenantId: string, buyer: Buyer, in
     const old = input.id ? await draftRow(tx, tenantId, buyer, input.id) : null;
     const priced = await priceLines(tx, tenantId, buyer, input.lines);
     const goods = priced.reduce((a, l) => a + l.unitPrice * l.quantity, 0);
+    // Checked for buyers and for staff ordering on their behalf alike. A draft may be saved below the minimum.
+    const min = draft ? 0 : await minOrderValueOf(tx, tenantId, buyer.company.priceListId);
+    if (goods < min) throw bad(`The minimum order value is ${rupees(min)}. Add ${rupees(min - goods)} more to send this order.`);
     // A draft takes its order number only when it is sent, so the store sees no gaps for unsent ones.
     const number = draft
       ? (old?.number ?? `${DRAFT}${crypto.randomUUID()}`)

@@ -72,5 +72,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [063](063-mobile-admin-app-and-push.md) | Merchant mobile app: the admin as an installable web app, with web push | Proposed |
 | [064](064-android-app-shell.md) | Android shell around the live admin, with Firebase alerts and our own order sound | Proposed |
 | [065](065-ai-media-upload.md) | AI apps can upload images to the media library | Accepted |
+| [066](066-theme-updates-and-files.md) | Theme updates keep the store's changes; themes can be files | Accepted |
 
-**Next number: 066.**
+**Next number: 067.**

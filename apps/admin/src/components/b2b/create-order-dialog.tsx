@@ -45,6 +45,8 @@ export function CreateOrderDialog({ companyId, companyName, address, currency, o
   const goods = lines.reduce((sum, l) => sum + unitPrice(l.variant, toCount(l.quantity) ?? 0) * (toCount(l.quantity) ?? 0), 0);
   const charges = amounts.reduce<number>((sum, v) => sum + (v ?? 0), 0);
   const shipTo = another ? addressText(another) : addressText(address);
+  const minimum = catalog.data?.minOrderValue ?? 0;
+  const short = Math.max(0, minimum - goods);
 
   const create = useMutation({
     mutationFn: () =>
@@ -64,6 +66,7 @@ export function CreateOrderDialog({ companyId, companyName, address, currency, o
     if (lines.length === 0) return toast.error("Add at least one item");
     if (lines.some((l) => !toCount(l.quantity))) return toast.error("Give every item a quantity");
     if (amounts.includes(null)) return toast.error("Enter charges as numbers");
+    if (short > 0) return toast.error(`Add ${money(short, currency)} more to reach the minimum order value of ${money(minimum, currency)}`);
     create.mutate();
   }
 
@@ -157,6 +160,9 @@ export function CreateOrderDialog({ companyId, companyName, address, currency, o
               <dt className="font-semibold">Total before GST</dt>
               <dd className="text-right font-semibold tabular-nums">{money(goods + charges, currency)}</dd>
             </dl>
+            {short > 0 ? (
+              <p role="status" className="text-sm text-destructive">Minimum order value {money(minimum, currency)} not reached. Add {money(short, currency)} more.</p>
+            ) : null}
             <p className="text-xs text-muted-foreground">GST is worked out on the sales order.</p>
           </section>
         </div>

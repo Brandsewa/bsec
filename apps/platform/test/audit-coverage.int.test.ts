@@ -123,6 +123,11 @@ const CASES: Record<string, Case> = {
     action: "theme_template.draft_save",
     input: async () => ({ code: await mkTemplate(), pages: { home: [{ id: "h1", type: "Heading", version: 1, props: { text: "Hello" } }] } }),
   },
+  "templates.importPackage": {
+    role: "platform_admin",
+    action: "theme_template.import",
+    input: async () => ({ theme: { format: "bs-theme@1", code: `imported-${++seq}`, name: "Imported", tokens: {}, pages: { home: [{ id: "h", type: "Heading", version: 1, props: { text: "Hi" } }] } } }),
+  },
   "templates.publish": { role: "platform_admin", action: "theme_template.publish", input: async () => ({ code: await mkTemplate() }) },
   "templates.createPreview": { role: "platform_admin", action: "theme_template.preview_create", input: async () => ({ code: await mkTemplate() }) },
   "templates.delete": { role: "platform_admin", action: "theme_template.delete", input: async () => ({ code: await mkTemplate() }) },

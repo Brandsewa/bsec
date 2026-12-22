@@ -67,12 +67,13 @@ export interface B2bPriceList {
   basePriceListId: string | null;
   adjustmentBps: number;
   method: "percent" | "margin_mrp";
+  minOrderValue: number | null;
   companies: number;
   overrides: number;
 }
 
 export interface B2bPriceListItems {
-  list: { id: string; name: string; basePriceListId: string | null; adjustmentBps: number; method: "percent" | "margin_mrp" };
+  list: { id: string; name: string; basePriceListId: string | null; adjustmentBps: number; method: "percent" | "margin_mrp"; minOrderValue: number | null };
   items: Array<{
     variantId: string;
     productId: string;
@@ -239,6 +240,8 @@ export interface B2bOrderCatalog {
   total: number;
   page: number;
   pageSize: number;
+  /** Paise; 0 when the company's price list has no minimum order value. */
+  minOrderValue: number;
 }
 const route = (method: "GET" | "POST" | "DELETE", path: `/${string}`) => oc.route({ method, path });
 
@@ -250,7 +253,7 @@ export const b2bAdminContract = {
   priceLists: {
     list: route("GET", "/admin/b2b/price-lists").output(z.custom<B2bPriceList[]>()),
     save: route("POST", "/admin/b2b/price-lists")
-      .input(z.object({ id: id.optional(), name: z.string().min(1).max(80), basePriceListId: id.nullable(), adjustmentBps: z.number().int().min(-10_000).max(100_000), method: z.enum(["percent", "margin_mrp"]).optional() }))
+      .input(z.object({ id: id.optional(), name: z.string().min(1).max(80), basePriceListId: id.nullable(), adjustmentBps: z.number().int().min(-10_000).max(100_000), method: z.enum(["percent", "margin_mrp"]).optional(), minOrderValue: z.number().int().min(0).max(1_000_000_000).nullable().optional() }))
       .output(z.object({ id })),
     delete: route("POST", "/admin/b2b/price-lists/{id}/delete").input(z.object({ id })).output(Ok),
     items: route("GET", "/admin/b2b/price-lists/{id}/items")
@@ -316,7 +319,7 @@ export const b2bAdminContract = {
     archive: route("POST", "/admin/b2b/orders/archive").input(z.object({ ids, archived: z.boolean() })).output(Bulk),
     delete: route("POST", "/admin/b2b/orders/delete").input(z.object({ ids })).output(Bulk),
     message: route("POST", "/admin/b2b/orders/{id}/messages").input(z.object({ id, body: z.string().min(1).max(2000) })).output(Ok),
-    preview: route("POST", "/admin/b2b/orders/{id}/preview").input(B2bSalesOrderInput).output(z.object({ subtotal: z.number(), taxTotal: z.number(), grandTotal: z.number() })),
+    preview: route("POST", "/admin/b2b/orders/{id}/preview").input(B2bSalesOrderInput).output(z.object({ subtotal: z.number(), taxTotal: z.number(), grandTotal: z.number(), minOrderValue: z.number() })),
     send: route("POST", "/admin/b2b/orders/{id}/send").input(B2bSalesOrderInput).output(z.custom<B2bOrderDetail>()),
     decline: route("POST", "/admin/b2b/orders/{id}/decline").input(z.object({ id, reason: z.string().min(1).max(1000) })).output(z.custom<B2bOrderDetail>()),
     place: route("POST", "/admin/b2b/orders/{id}/place").input(z.object({ id })).output(z.custom<B2bOrderDetail>()),

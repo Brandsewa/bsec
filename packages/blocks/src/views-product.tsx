@@ -159,7 +159,7 @@ export function ProductDetailSample({ props, ctx }: BlockRenderArgs<ProductDetai
     <section className="bsb bs-block-product-detail bsb-py-lg">
       <div className="bsb-w bsb-w-wide">
         {props.showBreadcrumb ? <p className="bsb-muted bsb-pd-crumb">Home / Products / Sample product name</p> : null}
-        <div className="bsb-pd-grid">
+        <div className={cx("bsb-pd-grid", props.detailLayout === "editorial" && "bsb-pd-editorial")}>
           {gallery}
           <SampleBuyProvider>
             <div className={cx("bsb-pd-info", props.stickyBuyBox && "bsb-pd-sticky")}>{nodes}</div>

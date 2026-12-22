@@ -58,7 +58,7 @@ export default async function ThemePreviewPage({ params, searchParams }: { param
 
   const themeVars = computeThemeTokens(null, preview.tokens);
   const fontsHref = googleFontsHref(preview.tokens);
-  const renderData = buildSampleRenderData([...header, ...blocks, ...footer] as BlockInstance[]);
+  const renderData = { ...buildSampleRenderData([...header, ...blocks, ...footer] as BlockInstance[]), media: preview.media };
   const hoursLeft = hoursUntil(preview.expiresAt);
   const label = (k: string) => (k in THEME_PAGE_LABELS ? THEME_PAGE_LABELS[k as keyof typeof THEME_PAGE_LABELS] : k);
 

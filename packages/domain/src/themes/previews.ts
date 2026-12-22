@@ -1,3 +1,4 @@
+import { resolvePlatformSiteMedia } from "./block-data.ts";
 import { randomBytes } from "node:crypto";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { schema } from "@bs/db";
@@ -66,6 +67,8 @@ export interface ThemePreview {
   templateCode: string;
   pages: Record<string, BlockInstance[]>;
   tokens: Record<string, unknown>;
+  /** Public URLs of the theme's demonstration pictures. */
+  media: Record<string, string>;
   expiresAt: string;
 }
 
@@ -83,6 +86,7 @@ export async function getThemePreview(rt: Runtime, code: string): Promise<ThemeP
     templateCode: row.templateCode,
     pages: row.pages as Record<string, BlockInstance[]>,
     tokens: row.tokens as Record<string, unknown>,
+    media: await resolvePlatformSiteMedia(rt, { pages: row.pages, tokens: row.tokens }),
     expiresAt: row.expiresAt.toISOString(),
   };
 }

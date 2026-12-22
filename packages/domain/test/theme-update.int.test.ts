@@ -1,0 +1,86 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { schema, withTenant } from "@bs/db";
+import { startTestDb, type TestDb } from "@bs/db/test-env";
+import { createRuntime, listThemeCopies, listThemeLibrary, prepareThemeUpdate, previewThemeCopy, provisionTenant, publishThemeCopy, publishThemeUpdate, type Runtime, type TenantContext } from "../src/index.ts";
+
+const PICTURE = "01890000-0000-7000-8000-000000000001";
+const text = (id: string, value: string) => ({ id, type: "Heading", version: 1, props: { text: value } });
+
+let env: TestDb;
+let platform: Runtime;
+let web: Runtime;
+let ctx: TenantContext;
+
+const template = async (pages: Record<string, unknown>, version: number) => {
+  const db = platform._db.db;
+  await db
+    .insert(schema.themeTemplates)
+    .values({ code: "update-test", name: "Update test", industry: "general", defaultTokens: { colors: { primary: "#111111", accent: "#222222" } }, defaultPages: pages, version, isActive: true, isSignupDefault: true, publishedAt: new Date() })
+    .onConflictDoUpdate({ target: schema.themeTemplates.code, set: { defaultPages: pages, version, defaultTokens: { colors: { primary: "#999999", accent: "#888888" } } } });
+};
+
+const home = () =>
+  withTenant(web._db.db, ctx.tenantId, async (tx) => {
+    const [row] = await tx
+      .select({ document: schema.pageVersions.document })
+      .from(schema.pages)
+      .innerJoin(schema.pageVersions, eq(schema.pageVersions.id, schema.pages.publishedVersionId))
+      .where(and(eq(schema.pages.tenantId, ctx.tenantId), eq(schema.pages.type, "home")));
+    return (row!.document as { blocks: Array<{ id: string; props: Record<string, unknown> }> }).blocks;
+  });
+
+beforeAll(async () => {
+  env = await startTestDb();
+  platform = createRuntime({ service: "platform", databaseUrl: env.as("app_platform"), poolMax: 5 });
+  web = createRuntime({ service: "web", databaseUrl: env.as("app_rw"), poolMax: 5 });
+  await template({ home: [text("h1", "Welcome"), text("h2", "Our story"), { id: "img", type: "Image", version: 1, props: { mediaId: PICTURE } }], header: [{ id: "head", type: "SiteHeader", version: 1, props: {} }] }, 4);
+  const t = await provisionTenant(platform, { storeName: "Theme Store", slug: "theme-store", owner: { email: "o@theme.test", name: "O" }, planCode: "growth", source: "platform_admin" });
+  ctx = { tenantId: t.tenantId, storeStatus: "live", actor: { type: "staff", userId: t.ownerId }, roles: ["store_owner"], permissions: ["content.write", "theme.publish"], requestId: "req-theme" };
+}, 180_000);
+
+afterAll(async () => {
+  await web?.close?.();
+  await platform?.close?.();
+  await env?.stop?.();
+});
+
+describe("theme install and update", () => {
+  it("gives a new store the newest version with every page, the theme colours and no demonstration pictures", async () => {
+    const [mine] = (await listThemeLibrary(web, ctx)).filter((t) => t.isCurrent);
+    expect(mine).toMatchObject({ code: "update-test", installedVersion: 4, updateAvailable: false });
+    const blocks = await home();
+    expect(blocks.map((b) => b.id)).toEqual(["h1", "h2", "img"]);
+    expect(blocks[2]!.props["mediaId"]).toBeUndefined();
+    const [theme] = await withTenant(web._db.db, ctx.tenantId, (tx) => tx.select().from(schema.themes).where(eq(schema.themes.tenantId, ctx.tenantId)));
+    expect((theme!.tokens as { source: string }).source).toBe("theme");
+  });
+
+  it("keeps the store's changes on update, saves a copy first and can switch back", async () => {
+    // The store rewrites one heading.
+    await withTenant(web._db.db, ctx.tenantId, async (tx) => {
+      const [page] = await tx.select().from(schema.pages).where(and(eq(schema.pages.tenantId, ctx.tenantId), eq(schema.pages.type, "home")));
+      const blocks = await home();
+      blocks[0]!.props["text"] = "Namaste";
+      await tx.update(schema.pageVersions).set({ document: { version: 1, blocks } }).where(eq(schema.pageVersions.id, page!.publishedVersionId!));
+    });
+    await template({ home: [text("h1", "Welcome!"), text("h2", "About us"), text("h3", "New section")] }, 5);
+
+    const update = await prepareThemeUpdate(web, ctx);
+    await prepareThemeUpdate(web, ctx);
+    expect(await listThemeCopies(web, ctx)).toHaveLength(1);
+    expect((update.pages["home"] as Array<{ props: Record<string, unknown> }>).map((b) => b.props["text"])).toContain("Namaste");
+    expect((await home())[0]!.props["text"]).toBe("Namaste");
+    expect((await home()).some((b) => b.id === "h3")).toBe(false); // nothing is live yet
+
+    await publishThemeUpdate(web, ctx);
+    const after = await home();
+    expect(after.map((b) => b.props["text"])).toEqual(expect.arrayContaining(["Namaste", "About us", "New section"]));
+    expect((await listThemeLibrary(web, ctx)).find((t) => t.isCurrent)).toMatchObject({ installedVersion: 5, updateAvailable: false });
+
+    const oldest = (await listThemeCopies(web, ctx)).at(-1)!;
+    expect((await previewThemeCopy(web, ctx, { id: oldest.id })).pages["home"]).toHaveLength(3);
+    await publishThemeCopy(web, ctx, { id: oldest.id });
+    expect((await home()).map((b) => b.id)).toEqual(["h1", "h2", "img"]);
+  });
+});

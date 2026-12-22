@@ -42,6 +42,13 @@ const MAX_DEPTH = 4;
 
 export const adjust = (price: number, bps: number) => Math.max(0, Math.round((price * (10_000 + bps)) / 10_000));
 
+/** The list's minimum order value in paise, 0 when it has none. A list does not take its parent's minimum. */
+export async function minOrderValueOf(tx: Tx, tenantId: string, priceListId: string | null): Promise<number> {
+  if (!priceListId) return 0;
+  const [row] = await tx.select({ min: schema.priceLists.minOrderValue }).from(schema.priceLists).where(and(eq(schema.priceLists.tenantId, tenantId), eq(schema.priceLists.id, priceListId))).limit(1);
+  return row?.min ?? 0;
+}
+
 /** Loads one list and its parents, with their rows for these variants. No list = product prices. */
 export async function loadPriceBook(tx: Tx, tenantId: string, priceListId: string | null, variantIds: readonly string[]): Promise<PriceBook> {
   const chain: ListNode[] = [];

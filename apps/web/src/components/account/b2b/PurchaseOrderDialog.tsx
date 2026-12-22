@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ModalDialog } from "@bs/blocks/native-dialog";
-import { b2bPost, buttonClass, inputClass, inr, quietButtonClass, smallButtonClass } from "./shared.ts";
+import { b2bPost, buttonClass, inputClass, inr, minOrderNotice, quietButtonClass, smallButtonClass } from "./shared.ts";
 
 interface Variant {
   variantId: string;
@@ -20,6 +20,7 @@ interface Catalog {
   total: number;
   page: number;
   pageSize: number;
+  minOrderValue: number;
 }
 interface Line {
   variantId: string;
@@ -126,11 +127,13 @@ function Editor({ companyAddress, saved, draftId, onClose }: { companyAddress: A
     setLines((all) => (all.some((l) => l.variantId === v.variantId) ? all : [...all, { variantId: v.variantId, name: nameOf(product.title, v.title), price: v.price, minQty: v.minQty, step: v.step, breaks: v.breaks, quantity: String(v.minQty) }]));
   const total = lines.reduce((sum, l) => sum + unitPrice(l, Number(l.quantity) || 0) * (Number(l.quantity) || 0), 0);
   const shipTo = another ?? usual;
+  const short = minOrderNotice(total, catalog?.minOrderValue ?? 0);
 
   async function save(action: "draft" | "submit") {
     if (lines.length === 0) return setError("Add at least one item.");
     const wrong = lines.find((l) => problem(l));
     if (wrong) return setError(`${wrong.name}: ${problem(wrong)}`);
+    if (action === "submit" && short) return setError(short);
     if (action === "submit" && !shipTo?.addressLine1) return setError("Add a delivery address.");
     setBusy(action);
     setError("");
@@ -250,12 +253,13 @@ function Editor({ companyAddress, saved, draftId, onClose }: { companyAddress: A
                 <dd className="tabular-nums" aria-live="polite">{inr(total)}</dd>
               </div>
             </dl>
+            {short ? <p role="status" className="text-sm text-destructive">{short}</p> : null}
             <p className="text-xs text-[var(--muted-foreground)]">Shipping, other charges and tax are added by the seller in the sales order. No payment now.</p>
           </section>
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] p-4">
-          <p role="alert" className="mr-auto text-sm text-destructive">{error}</p>
+          <p role="alert" className="mr-auto text-sm text-destructive">{error === short ? "" : error}</p>
           <button type="button" className={quietButtonClass} disabled={busy !== ""} onClick={() => void save("draft")}>{busy === "draft" ? "Saving..." : "Save as draft"}</button>
           <button type="button" className={buttonClass} disabled={busy !== ""} onClick={() => void save("submit")}>{busy === "submit" ? "Sending..." : "Send purchase order"}</button>
         </div>
