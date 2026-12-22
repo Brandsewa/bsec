@@ -32,6 +32,7 @@ import { Domains } from "./pages/Domains.tsx";
 import { Plans } from "./pages/Plans.tsx";
 import { Ledger } from "./pages/Ledger.tsx";
 import { Promotions } from "./pages/Promotions.tsx";
+import { BillingReset } from "./pages/BillingReset.tsx";
 import { Marketplace } from "./pages/Marketplace.tsx";
 import { Signups } from "./pages/Signups.tsx";
 import { Templates } from "./pages/Templates.tsx";
@@ -281,6 +282,18 @@ const marketplaceRoute = createRoute({
     <PageContainer>
       <PageHeaderSkeleton />
       <DataTableSkeleton columns={4} rows={4} />
+    </PageContainer>
+  ),
+});
+
+const billingResetRoute = createRoute({
+  getParentRoute: () => authLayoutRoute,
+  path: "/billing-reset",
+  component: BillingReset,
+  pendingComponent: () => (
+    <PageContainer>
+      <PageHeaderSkeleton />
+      <DataTableSkeleton columns={7} rows={6} />
     </PageContainer>
   ),
 });
@@ -779,6 +792,7 @@ export const routeTree = rootRoute.addChildren([
     plansRoute,
     ledgerRoute,
     promotionsRoute,
+    billingResetRoute,
     marketplaceRoute,
     signupsRoute,
     templatesRoute,

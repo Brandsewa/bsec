@@ -901,17 +901,35 @@ export async function extendPlatformTenantTrial(
   return db.transaction(async (tx) => {
     const [t] = await tx.select().from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
     if (!t) throw new Error(`Tenant not found: ${tenantId}`);
+    // The trial that counts is the subscription's: billing, the dashboard and the trial sweep all read it.
+    const [sub] = await tx.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, tenantId)).orderBy(desc(schema.subscriptions.createdAt)).for("update").limit(1);
+    if (!sub) throw new Error("Bad Request: this store has no subscription");
+    const lapsed = sub.status === "past_due" && sub.paymentRequired;
+    if (sub.status !== "trialing" && !lapsed) throw new Error("Bad Request: this store is not on a trial, so there is no trial to extend");
+    if (sub.providerSubscriptionId && sub.authorizedAt) throw new Error("Bad Request: automatic payment is set up with its own first charge date. Cancel the subscription first");
 
-    const baseDate = t.trialEndsAt && t.trialEndsAt.getTime() > Date.now() ? t.trialEndsAt : new Date();
+    const previous = sub.currentPeriodEnd;
+    const baseDate = previous && previous.getTime() > Date.now() ? previous : new Date();
     const newTrialEnd = new Date(baseDate.getTime() + additionalDays * 24 * 60 * 60 * 1000);
 
     await tx
+      .update(schema.subscriptions)
+      .set({ status: "trialing", currentPeriodEnd: newTrialEnd, paymentRequired: false, pastDueSince: null, dunningStage: 0, updatedAt: sql`now()` })
+      .where(eq(schema.subscriptions.id, sub.id));
+    // A lapsed trial was put on the restricted tier and may have paused the storefront: both come back.
+    if (lapsed) {
+      const [plan] = sub.planId ? await tx.select({ code: schema.plans.code }).from(schema.plans).where(eq(schema.plans.id, sub.planId)).limit(1) : [];
+      const tier = tierForPlan(plan?.code);
+      await tx.insert(schema.tenantSizeTiers).values({ tenantId, tier }).onConflictDoUpdate({ target: [schema.tenantSizeTiers.tenantId], set: { tier, updatedAt: sql`now()` } });
+    }
+    const reopen = t.status === "suspended" && Boolean(t.suspendedReason?.endsWith("Choose a plan to continue."));
+    await tx
       .update(schema.tenants)
-      .set({ trialEndsAt: newTrialEnd, updatedAt: sql`now()` })
+      .set({ trialEndsAt: newTrialEnd, ...(reopen ? { status: "active", suspendedReason: null } : {}), updatedAt: sql`now()` })
       .where(eq(schema.tenants.id, tenantId));
 
     await writePlatformAudit(tx, platformStaffUserId, "tenant.extend_trial", "tenant", tenantId, tenantId, {
-      previousTrialEnd: t.trialEndsAt?.toISOString() ?? null,
+      previousTrialEnd: previous?.toISOString() ?? null,
       newTrialEnd: newTrialEnd.toISOString(),
       additionalDays,
     }, meta);

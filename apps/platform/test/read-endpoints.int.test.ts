@@ -71,6 +71,7 @@ const INPUTS: Record<string, () => unknown> = {
   "integrations.billingWebhooks": () => undefined,
   "marketplace.list": () => undefined,
   "marketplace.pincodeStatus": () => undefined,
+  "billingReset.preview": () => undefined,
   "promotions.list": () => undefined,
   "promotions.listForTenant": () => ({ tenantId }),
   "promotions.listStores": () => ({ id: tenantId }),
