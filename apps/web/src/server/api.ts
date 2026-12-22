@@ -453,6 +453,7 @@ import {
   renderOrderInvoicePdf,
   renderPlatformInvoicePdf,
   cancelPlanSubscription,
+  redeemPlanPromo,
   listAvailablePlans,
   getPlanCompare,
   requestPlanChange,
@@ -4297,6 +4298,15 @@ export const storeRouter = os.router({
         .handler(async ({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return subscribeToPlan(context.rt, context.tenantCtx, input).catch((e) => {
+            throw billingError(e);
+          });
+        }),
+      redeemPromo: os.admin.planAndBilling.redeemPromo
+        .use(requireAdmin)
+        .use(requirePermission("billing.read"))
+        .handler(async ({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return redeemPlanPromo(context.rt, context.tenantCtx, input).catch((e) => {
             throw billingError(e);
           });
         }),

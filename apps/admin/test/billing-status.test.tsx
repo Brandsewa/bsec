@@ -17,6 +17,7 @@ const baseBilling = {
   phoneOnFile: false,
   firstChargeAt: null,
   freePeriodEndsAt: null,
+  promotion: null,
   firstPaymentCoupon: null,
   cancelAt: null,
   lapse: null,
@@ -62,5 +63,14 @@ describe("billing status message", () => {
 
   it("shows nothing for a store with no plan", () => {
     expect(html({ plan: null })).toBe("");
+  });
+
+  it("says a free period from a promo code is active, and lifetime free needs no payment", () => {
+    const free = { code: "THREE-FREE", kind: "free_months" as const, percentOff: null, durationMonths: 3, endsAt: "2027-03-22T00:00:00.000Z" };
+    const trialing = html({ plan: plan("trialing", { daysLeftInTrial: 90 }), billing: { ...baseBilling, promotion: free }, isOwner: false });
+    expect(trialing).toContain("Promotion active: 3 months free (90 days left)");
+    expect(trialing).toContain("Code THREE-FREE");
+    const life = html({ plan: plan("active"), billing: { ...baseBilling, promotion: { code: null, kind: "lifetime_free", percentOff: null, durationMonths: 12, endsAt: null } } });
+    expect(life).toContain("Free for life");
   });
 });

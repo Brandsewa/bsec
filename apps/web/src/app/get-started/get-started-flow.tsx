@@ -23,6 +23,14 @@ interface PlanOption {
   badge: string | null;
   bullets: string[];
 }
+interface PromoStatus {
+  checking?: boolean;
+  valid?: boolean;
+  message?: string;
+  kind?: "percent_off" | "free_months" | "lifetime_free";
+  percentOff?: number | null;
+  durationMonths?: number;
+}
 interface TrialInfo {
   enabled: boolean;
   days: number;
@@ -63,6 +71,23 @@ function formatPrice(minor: number, currency: "INR" | "USD"): string {
   return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(minor / 100);
 }
 
+/** What the plan step promises: a free code replaces the trial; otherwise the trial (if it is on). */
+function offerNote(trial: TrialInfo | null, promo: PromoStatus | null): { title: string; text: string; button: string } {
+  const code = promo?.valid ? promo : null;
+  if (code?.kind === "lifetime_free") {
+    return { title: "Free for life", text: "Your code makes this store free on any plan. Nothing is ever charged.", button: "Create my free store" };
+  }
+  if (code && (code.kind === "free_months" || code.percentOff === 100)) {
+    const n = code.durationMonths ?? 1;
+    const span = `${n} month${n === 1 ? "" : "s"}`;
+    return { title: `${span} free`, text: `Your code replaces the free trial: use everything free for ${span}. You will not be charged today. Before it ends, choose your plan and set up payment to stay open.`, button: `Start my ${span} free` };
+  }
+  if (trial && trial.enabled && trial.days > 0) {
+    return { title: `${trial.days}-day free trial`, text: `You will not be charged today. Use everything free for ${trial.days} days. Before it ends, confirm your plan and you are charged only then. Cancel any time.`, button: "Start my free trial" };
+  }
+  return { title: "Nothing to pay today", text: "You will not be charged today. You pay for your plan when you activate your store. Cancel any time.", button: "Create my store" };
+}
+
 function Steps({ screen }: { screen: Screen }) {
   const at = screen === "email" || screen === "signin" || screen === "create" || screen === "forgot" || screen === "stores" ? 1 : screen === "about" ? 2 : 3;
   return (
@@ -88,7 +113,7 @@ export function GetStartedFlow() {
   const [checkingSlug, setCheckingSlug] = useState(false);
   const [leadId, setLeadId] = useState<string | undefined>(undefined);
   const [promoCode, setPromoCode] = useState(params.get("promo") ?? "");
-  const [promoStatus, setPromoStatus] = useState<{ checking?: boolean; valid?: boolean; message?: string } | null>(null);
+  const [promoStatus, setPromoStatus] = useState<PromoStatus | null>(null);
   const [plans, setPlans] = useState<PlanOption[]>([]);
   const [trial, setTrial] = useState<TrialInfo | null>(null);
   // The plan chosen on the last step. It decides which promo codes apply, so the code is entered and checked there.
@@ -211,7 +236,11 @@ export function GetStartedFlow() {
     try {
       const res = await postJson("/api/saas/promo/check", { code: trimmed, planCode: plan || null });
       const valid = Boolean(res.data.valid);
-      setPromoStatus({ valid, message: typeof res.data.message === "string" ? res.data.message : "Could not check this code." });
+      setPromoStatus({
+        valid,
+        message: typeof res.data.message === "string" ? res.data.message : "Could not check this code.",
+        ...(valid ? (res.data as Pick<PromoStatus, "kind" | "percentOff" | "durationMonths">) : {}),
+      });
       return valid;
     } catch {
       setPromoStatus({ valid: false, message: "Could not check this code. Try again." });
@@ -631,13 +660,9 @@ export function GetStartedFlow() {
               <h2 id="gs-h" className="gs-h">Choose your plan</h2>
               <p className="bm-dim text-sm">You can change your plan any time from your dashboard.</p>
             </div>
-            <div className="gs-trial" role="note">
-              <strong>{trial && trial.enabled && trial.days > 0 ? `${trial.days}-day free trial` : "Nothing to pay today"}</strong>
-              <span>
-                {trial && trial.enabled && trial.days > 0
-                  ? `You will not be charged today. Use everything free for ${trial.days} days. Before it ends, confirm your plan and you are charged only then. Cancel any time.`
-                  : "You will not be charged today. You pay for your plan when you activate your store. Cancel any time."}
-              </span>
+            <div className="gs-trial" role="status">
+              <strong>{offerNote(trial, promoStatus).title}</strong>
+              <span>{offerNote(trial, promoStatus).text}</span>
             </div>
             <fieldset className="gs-choices">
               <legend className="bm-label">Plan</legend>
@@ -709,7 +734,7 @@ export function GetStartedFlow() {
               </p>
             </div>
             <button type="submit" className="bm-pill w-full" disabled={plans.length === 0}>
-              {trial && trial.enabled && trial.days > 0 ? "Start my free trial" : "Create my store"}
+              {offerNote(trial, promoStatus).button}
             </button>
             <p className="bm-dim text-center text-sm">
               <button type="button" className="gs-link" onClick={() => { setError(null); setScreen("about"); }}>Back</button>

@@ -15,6 +15,10 @@ import {
   updatePromotion,
   setPromotionArchived,
   listPromotionStores,
+  getTenantSubscriptionState,
+  cancelStoreSubscription,
+  redeemStorePromoInTx,
+  type SubscriptionBillingProvider,
   deletePromotion,
   createRuntime,
   type Runtime,
@@ -120,7 +124,7 @@ describe("promotions", () => {
     expect(await errorOf(quotePromotionTerm(rt, admin, { planCode: "nope", termMonths: 12 }))).toMatch(/plan not found/i);
   });
 
-  it("when a free period ends without payment the store is suspended; a discount just ends; a paying store is left alone", async () => {
+  it("when a free period ends without payment the store is asked to choose a plan; a discount just ends; a paying store is left alone", async () => {
     const free = await makeStore();
     const discount = await makeStore();
     const paying = await makeStore();
@@ -133,22 +137,25 @@ describe("promotions", () => {
     await grantPromotion(rt, owner, { tenantId: paying.tenantId, termMonths: 12, custom: { kind: "free_months", durationMonths: 2 } }, undefined, start);
 
     // before the end dates nothing changes
-    expect(await endDuePromotions(rt, new Date("2020-02-01T00:00:00Z"))).toEqual({ ended: 0, suspended: 0 });
+    expect(await endDuePromotions(rt, new Date("2020-02-01T00:00:00Z"))).toEqual({ ended: 0, lapsed: 0 });
     // the paying store's 2-month promotion and the discount are over; the free year is not
     const mid = await endDuePromotions(rt, new Date("2020-06-01T00:00:00Z"));
-    expect(mid).toEqual({ ended: 2, suspended: 0 });
+    expect(mid).toEqual({ ended: 2, lapsed: 0 });
 
+    // The free period replaced the trial; move the trial's end into the past, as time would.
+    await rt._db.db.update(schema.subscriptions).set({ currentPeriodEnd: new Date("2021-01-10T00:00:00Z") }).where(eq(schema.subscriptions.tenantId, free.tenantId));
     const after = await endDuePromotions(rt, new Date("2021-02-01T00:00:00Z"));
-    expect(after).toEqual({ ended: 1, suspended: 1 });
-    const [t] = await rt._db.db.select().from(schema.tenants).where(eq(schema.tenants.id, free.tenantId));
-    expect(t).toMatchObject({ status: "suspended", suspendedReason: expect.stringContaining("Choose a plan") });
-    for (const other of [discount, paying]) {
-      const [o] = await rt._db.db.select().from(schema.tenants).where(eq(schema.tenants.id, other.tenantId));
+    expect(after).toEqual({ ended: 1, lapsed: 1 });
+    // not paused at once: the store is asked to choose a plan and gets the grace period
+    const [sub] = await rt._db.db.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, free.tenantId));
+    expect(sub).toMatchObject({ status: "past_due", paymentRequired: true });
+    for (const store of [free, discount, paying]) {
+      const [o] = await rt._db.db.select().from(schema.tenants).where(eq(schema.tenants.id, store.tenantId));
       expect(o!.status).not.toBe("suspended");
     }
     expect((await listTenantPromotions(rt, admin, free.tenantId))[0]).toMatchObject({ status: "ended" });
     // running it again finds nothing
-    expect(await endDuePromotions(rt, new Date("2021-02-01T00:00:00Z"))).toEqual({ ended: 0, suspended: 0 });
+    expect(await endDuePromotions(rt, new Date("2021-02-01T00:00:00Z"))).toEqual({ ended: 0, lapsed: 0 });
     const actions = (await rt._db.db.select().from(schema.platformAuditLogs).where(eq(schema.platformAuditLogs.tenantId, free.tenantId))).map((r) => r.action);
     expect(actions).toContain("promotion.ended");
   });
@@ -223,8 +230,8 @@ describe("promotions", () => {
 
   it("lifetime free is refused for a store that pays through a gateway subscription", async () => {
     const paying = await makeStore();
-    await rt._db.db.update(schema.subscriptions).set({ providerSubscriptionId: "sub_paid_life", status: "active" }).where(eq(schema.subscriptions.tenantId, paying.tenantId));
-    expect(await errorOf(grantPromotion(rt, owner, { tenantId: paying.tenantId, termMonths: 12, custom: { kind: "lifetime_free", durationMonths: 12 } }))).toMatch(/Cancel that subscription first/);
+    await rt._db.db.update(schema.subscriptions).set({ providerSubscriptionId: "sub_paid_life", status: "active", authorizedAt: new Date() }).where(eq(schema.subscriptions.tenantId, paying.tenantId));
+    expect(await errorOf(grantPromotion(rt, owner, { tenantId: paying.tenantId, termMonths: 12, custom: { kind: "lifetime_free", durationMonths: 12 } }))).toMatch(/Cancel the subscription first/);
     expect(await listTenantPromotions(rt, admin, paying.tenantId)).toHaveLength(0); // nothing was half-granted
   });
   it("lists the stores a promotion was given to, active first", async () => {
@@ -239,5 +246,82 @@ describe("promotions", () => {
     expect(stores[0]).toMatchObject({ planCode: "growth", source: "staff" });
     expect(stores[0]!.storeName).toBeTruthy();
     expect(await listPromotionStores(rt, admin, "00000000-0000-4000-8000-000000000000")).toEqual([]);
+  });
+  /** A gateway that records what it was asked to cancel. */
+  function fakeGateway(cancelled: string[], fail = false): SubscriptionBillingProvider {
+    return {
+      name: "razorpay",
+      isConfigured: () => true,
+      cancelSubscription: async (id: string) => {
+        if (fail) throw new Error("gateway down");
+        cancelled.push(id);
+        return { status: "cancelled" };
+      },
+    } as unknown as SubscriptionBillingProvider;
+  }
+  const subOf = async (tenantId: string) => (await rt._db.db.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, tenantId)))[0]!;
+  const lifetime = { kind: "lifetime_free" as const, durationMonths: 12 };
+
+  it("lifetime free drops an unapproved checkout by itself, and cancels an approved subscription only when asked", async () => {
+    const cancelled: string[] = [];
+    const deps = { provider: fakeGateway(cancelled) };
+    // checkout started, never approved (what a past-due trial store looks like)
+    const started = await makeStore();
+    await rt._db.db.update(schema.subscriptions).set({ providerSubscriptionId: "sub_started", status: "past_due" }).where(eq(schema.subscriptions.tenantId, started.tenantId));
+    await grantPromotion(rt, owner, { tenantId: started.tenantId, termMonths: 12, custom: lifetime }, undefined, undefined, deps);
+    expect(cancelled).toEqual(["sub_started"]);
+    expect(await subOf(started.tenantId)).toMatchObject({ status: "active", provider: "comped", providerSubscriptionId: null });
+
+    const paying = await makeStore();
+    await rt._db.db.update(schema.subscriptions).set({ providerSubscriptionId: "sub_live", status: "active", authorizedAt: new Date() }).where(eq(schema.subscriptions.tenantId, paying.tenantId));
+    expect(await getTenantSubscriptionState(rt, admin, paying.tenantId)).toMatchObject({ hasSubscription: true, approved: true, gateway: "razorpay" });
+    expect(await errorOf(grantPromotion(rt, owner, { tenantId: paying.tenantId, termMonths: 12, custom: lifetime }, undefined, undefined, deps))).toMatch(/Cancel the subscription first/);
+    // the gateway refusing leaves everything as it was
+    expect(await errorOf(grantPromotion(rt, owner, { tenantId: paying.tenantId, termMonths: 12, custom: lifetime, cancelSubscription: true }, undefined, undefined, { provider: fakeGateway([], true) }))).toMatch(/would not cancel/);
+    expect((await subOf(paying.tenantId)).providerSubscriptionId).toBe("sub_live");
+    await grantPromotion(rt, owner, { tenantId: paying.tenantId, termMonths: 12, custom: lifetime, cancelSubscription: true }, undefined, undefined, deps);
+    expect(cancelled).toContain("sub_live");
+    expect(await subOf(paying.tenantId)).toMatchObject({ provider: "comped", providerSubscriptionId: null });
+  });
+
+  it("staff can stop a store's automatic payment, owner only", async () => {
+    const store = await makeStore();
+    await rt._db.db.update(schema.subscriptions).set({ providerSubscriptionId: "sub_stop", authorizedAt: new Date() }).where(eq(schema.subscriptions.tenantId, store.tenantId));
+    const cancelled: string[] = [];
+    expect(await errorOf(cancelStoreSubscription(rt, admin, store.tenantId, undefined, { provider: fakeGateway(cancelled) }))).toMatch(/platform_owner|Forbidden/i);
+    await cancelStoreSubscription(rt, owner, store.tenantId, undefined, { provider: fakeGateway(cancelled) });
+    expect(cancelled).toEqual(["sub_stop"]);
+    expect(await subOf(store.tenantId)).toMatchObject({ status: "trialing", providerSubscriptionId: null }); // the trial goes on
+  });
+
+  it("a free period replaces the trial, at signup and later; cancelling it gives the trial back", async () => {
+    await createPromotion(rt, owner, { code: "THREE-FREE", name: "Three free", kind: "free_months", durationMonths: 3 });
+    const atSignup = await makeStore("starter", "THREE-FREE");
+    const [g] = await listTenantPromotions(rt, admin, atSignup.tenantId);
+    expect((await subOf(atSignup.tenantId)).currentPeriodEnd!.toISOString()).toBe(g!.endsAt);
+    await cancelTenantPromotion(rt, owner, { id: g!.id });
+    expect((await subOf(atSignup.tenantId)).currentPeriodEnd!.getTime()).toBeLessThan(new Date(g!.endsAt).getTime());
+
+    // a lapsed store applies the code from Plan and billing
+    const lapsed = await makeStore();
+    await rt._db.db.update(schema.subscriptions).set({ status: "past_due", paymentRequired: true, pastDueSince: new Date() }).where(eq(schema.subscriptions.tenantId, lapsed.tenantId));
+    await rt._db.db.transaction((tx) => redeemStorePromoInTx(tx, { tenantId: lapsed.tenantId, code: "three-free" }));
+    expect(await subOf(lapsed.tenantId)).toMatchObject({ status: "trialing", paymentRequired: false, pastDueSince: null });
+    const [applied] = await listTenantPromotions(rt, admin, lapsed.tenantId);
+    await cancelTenantPromotion(rt, owner, { id: applied!.id });
+    expect(await errorOf(rt._db.db.transaction((tx) => redeemStorePromoInTx(tx, { tenantId: lapsed.tenantId, code: "three-free" })))).toMatch(/already used/);
+  });
+
+  it("applying a code later: the plan the code is for can be chosen, and an approved subscription blocks a free code", async () => {
+    await createPromotion(rt, owner, { code: "PRO-FREE", name: "Pro free", kind: "free_months", durationMonths: 2, appliesToPlanCodes: ["pro"] });
+    const store = await makeStore();
+    const redeem = (tenantId: string, planCode?: string) => rt._db.db.transaction((tx) => redeemStorePromoInTx(tx, { tenantId, code: "PRO-FREE", planCode }));
+    expect(await errorOf(redeem(store.tenantId))).toMatch(/does not apply/);
+    await redeem(store.tenantId, "pro");
+    expect((await listTenantPromotions(rt, admin, store.tenantId))[0]).toMatchObject({ planCode: "pro", status: "active" });
+
+    const paying = await makeStore();
+    await rt._db.db.update(schema.subscriptions).set({ providerSubscriptionId: "sub_block", authorizedAt: new Date() }).where(eq(schema.subscriptions.tenantId, paying.tenantId));
+    expect(await errorOf(redeem(paying.tenantId, "pro"))).toMatch(/cancel your current subscription/);
   });
 });

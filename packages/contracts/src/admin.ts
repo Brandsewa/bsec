@@ -2030,6 +2030,15 @@ export const PlanAndBillingView = z.object({
     phoneOnFile: z.boolean(),
     firstChargeAt: z.string().nullable(),
     freePeriodEndsAt: z.string().nullable(),
+    promotion: z
+      .object({
+        code: z.string().nullable(),
+        kind: z.enum(["percent_off", "free_months", "lifetime_free"]),
+        percentOff: z.number().int().nullable(),
+        durationMonths: z.number().int(),
+        endsAt: z.string().nullable(),
+      })
+      .nullable(),
     firstPaymentCoupon: z.object({ percentOff: z.number().int(), planCode: z.string().nullable() }).nullable(),
     cancelAt: z.string().nullable(),
   }),
@@ -5707,6 +5716,11 @@ export const adminContract = {
           testMode: z.boolean(),
         }),
       ),
+    /** Store owner: applies a promo code after signup. A free code replaces the trial; a discount applies to the first payment. */
+    redeemPromo: oc
+      .route({ method: "POST", path: "/admin/plan-and-billing/promo" })
+      .input(z.object({ code: z.string().min(3).max(40), planCode: z.string().max(40).optional() }))
+      .output(z.object({ ok: z.boolean() })),
     cancelSubscription: oc
       .route({ method: "POST", path: "/admin/plan-and-billing/cancel-subscription" })
       .output(z.object({ cancelAt: z.string().nullable() })),

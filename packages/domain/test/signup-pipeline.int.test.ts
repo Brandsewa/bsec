@@ -230,7 +230,7 @@ describe("M8 Signup Pipeline & Abuse Protection (PLAN §5.2, §7 / ADR-016)", ()
       { ...base, code: "PREVIEWOFF", isActive: false },
       { ...base, code: "PREVIEWFULL", maxRedemptions: 1, redeemedCount: 1 },
     ]);
-    expect(await previewPromoCode(db, { code: " previewok ", planCode: "starter" })).toEqual({ valid: true, message: "Valid: 3 months free." });
+    expect(await previewPromoCode(db, { code: " previewok ", planCode: "starter" })).toMatchObject({ valid: true, message: "Valid: 3 months free.", kind: "free_months", durationMonths: 3 });
     expect((await previewPromoCode(db, { code: "PREVIEWGROWTH", planCode: "growth" })).valid).toBe(true);
     expect(await previewPromoCode(db, { code: "PREVIEWGROWTH", planCode: "starter" })).toMatchObject({ valid: false, message: expect.stringMatching(/does not apply to the chosen plan/) });
     expect((await previewPromoCode(db, { code: "PREVIEWOFF" })).message).toMatch(/not active/);

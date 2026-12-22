@@ -1,11 +1,12 @@
 import { assertStoreTenants } from "./platform-site.ts";
-import { and, asc, desc, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
 import { schema, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPlatformStaff, assertRoleAtLeast, writePlatformAudit, type AuditMeta, type PlatformRole } from "../platform-services.ts";
-import { assertCanTransitionTenant } from "../system/tenant-lifecycle.ts";
 import { LAPSED_TRIAL_TIER, tierForPlan } from "../saas/plan-tiers.ts";
 import { PAUSED_FOR_PLAN_SUFFIX } from "../saas/trial-lapse.ts";
+import { cancelTenantSubscription, dropGatewaySubscription, type SubscriptionBillingProvider } from "../saas/billing.ts";
+import { loadTrialPolicy } from "./billing-settings.ts";
 import {
   addMonths,
   isValidTerm,
@@ -29,6 +30,9 @@ import {
  * Lifecycle of a promotion (owner request 2026-12-21, ADR-035 addendum): while nobody has used it, it can be edited freely; once
  * a store has used it, its terms are frozen (the stores were promised those terms) and it can only be switched off. A promotion
  * is archived before it can be deleted; a deleted promotion keeps its code on the grants it produced.
+ *
+ * A free period (free months, or 100% off) replaces the trial: the store's trial runs until the period ends, then the usual grace
+ * period and pause apply if it has not set up payment (owner request 2026-12-22).
  *
  * "Lifetime free" (kind `lifetime_free`) never ends: granting it moves the store's subscription to "comped" (active, no period
  * end, nothing charged) and ending the grant puts the store back in the lapsed-trial state (grace period, then paused).
@@ -407,7 +411,8 @@ async function insertGrant(tx: Db, a: GrantArgs) {
     })
     .returning();
   if (!row) throw new Error("Failed to grant the promotion");
-  if (a.terms.kind === "lifetime_free" && (await compSubscription(tx, a.tenantId))) {
+  const changed = a.terms.kind === "lifetime_free" ? await compSubscription(tx, a.tenantId) : isFree(a.terms) ? await startFreePeriod(tx, a.tenantId, row.endsAt) : false;
+  if (changed) {
     await tx.update(schema.tenantPromotions).set({ compedSubscription: true }).where(eq(schema.tenantPromotions.id, row.id));
     row.compedSubscription = true;
   }
@@ -417,43 +422,89 @@ async function insertGrant(tx: Db, a: GrantArgs) {
   return row;
 }
 
-/**
- * Lifetime free: the store's subscription becomes "comped" (active, no period end, nothing charged), on its plan's full tier, and a
- * store paused only for want of a plan is reopened. Returns whether the subscription was changed (false when it was already free,
- * or the store has no subscription). A store paying through a gateway subscription is refused: it would keep being charged.
- */
-async function compSubscription(tx: Db, tenantId: string): Promise<boolean> {
+async function latestSubscription(tx: Db, tenantId: string) {
   const [sub] = await tx.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, tenantId)).orderBy(desc(schema.subscriptions.createdAt)).for("update").limit(1);
-  if (!sub) return false;
-  if (sub.providerSubscriptionId && ["active", "trialing", "past_due"].includes(sub.status)) {
-    throw new Error("Conflict: this store pays through a payment subscription. Cancel that subscription first, then grant lifetime free");
-  }
+  return sub;
+}
+
+/** Reopens a store that was paused only for want of a plan. */
+async function reopenIfPausedForPlan(tx: Db, tenantId: string): Promise<void> {
   const [tenant] = await tx.select({ status: schema.tenants.status, suspendedReason: schema.tenants.suspendedReason }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).for("update").limit(1);
   if (tenant?.status === "suspended" && tenant.suspendedReason?.endsWith(PAUSED_FOR_PLAN_SUFFIX)) {
     await tx.update(schema.tenants).set({ status: "active", suspendedReason: null, updatedAt: sql`now()` }).where(eq(schema.tenants.id, tenantId));
   }
+}
+
+async function setSizeTier(tx: Db, tenantId: string, tier: ReturnType<typeof tierForPlan>): Promise<void> {
+  await tx.insert(schema.tenantSizeTiers).values({ tenantId, tier }).onConflictDoUpdate({ target: schema.tenantSizeTiers.tenantId, set: { tier, updatedAt: new Date() } });
+}
+
+async function setTierForPlanId(tx: Db, tenantId: string, planId: string | null): Promise<void> {
+  if (!planId) return;
+  const [plan] = await tx.select({ code: schema.plans.code }).from(schema.plans).where(eq(schema.plans.id, planId)).limit(1);
+  await setSizeTier(tx, tenantId, tierForPlan(plan?.code));
+}
+
+/**
+ * Lifetime free: the store's subscription becomes "comped" (active, no period end, nothing charged), on its plan's full tier, and a
+ * store paused only for want of a plan is reopened. Returns whether the subscription was changed (false when it was already free,
+ * or the store has no subscription). A store with an approved gateway subscription is refused: it would keep being charged, so
+ * the caller cancels it first.
+ */
+async function compSubscription(tx: Db, tenantId: string): Promise<boolean> {
+  const sub = await latestSubscription(tx, tenantId);
+  if (!sub) return false;
+  if (sub.providerSubscriptionId && (sub.authorizedAt || sub.status === "active")) {
+    throw new Error("Conflict: this store pays through a payment subscription. Cancel that subscription first, then grant lifetime free");
+  }
+  await reopenIfPausedForPlan(tx, tenantId);
   if (sub.provider === "comped" && sub.status === "active" && !sub.currentPeriodEnd) return false;
   await tx
     .update(schema.subscriptions)
-    .set({ status: "active", provider: "comped", currentPeriodEnd: null, cancelAt: null, paymentRequired: false, pastDueSince: null, dunningStage: 0, updatedAt: new Date() })
+    .set({ status: "active", provider: "comped", providerSubscriptionId: null, currentPeriodEnd: null, cancelAt: null, paymentRequired: false, pastDueSince: null, dunningStage: 0, updatedAt: new Date() })
     .where(eq(schema.subscriptions.id, sub.id));
-  if (sub.planId) {
-    const [plan] = await tx.select({ code: schema.plans.code }).from(schema.plans).where(eq(schema.plans.id, sub.planId)).limit(1);
-    const tier = tierForPlan(plan?.code);
-    await tx.insert(schema.tenantSizeTiers).values({ tenantId, tier }).onConflictDoUpdate({ target: schema.tenantSizeTiers.tenantId, set: { tier, updatedAt: new Date() } });
-  }
+  await setTierForPlanId(tx, tenantId, sub.planId);
   return true;
 }
 
 /** Undoes `compSubscription` when a lifetime grant ends: the store is in the lapsed-trial state (grace period, then paused until a plan is paid). */
 async function uncompSubscription(tx: Db, tenantId: string): Promise<void> {
-  const [sub] = await tx.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, tenantId)).orderBy(desc(schema.subscriptions.createdAt)).for("update").limit(1);
+  const sub = await latestSubscription(tx, tenantId);
   if (!sub || sub.provider !== "comped" || sub.providerSubscriptionId) return;
   await tx
     .update(schema.subscriptions)
     .set({ status: "past_due", provider: "razorpay", currentPeriodEnd: new Date(), paymentRequired: true, pastDueSince: new Date(), dunningStage: 0, updatedAt: new Date() })
     .where(eq(schema.subscriptions.id, sub.id));
-  await tx.insert(schema.tenantSizeTiers).values({ tenantId, tier: LAPSED_TRIAL_TIER }).onConflictDoUpdate({ target: schema.tenantSizeTiers.tenantId, set: { tier: LAPSED_TRIAL_TIER, updatedAt: new Date() } });
+  await setSizeTier(tx, tenantId, LAPSED_TRIAL_TIER);
+}
+
+/** A free period replaces the trial: the store is "trialing" until the period ends. Stores already paying are left alone. */
+async function startFreePeriod(tx: Db, tenantId: string, endsAt: Date): Promise<boolean> {
+  const sub = await latestSubscription(tx, tenantId);
+  if (!sub || sub.status === "active" || (sub.providerSubscriptionId && sub.authorizedAt)) return false;
+  await reopenIfPausedForPlan(tx, tenantId);
+  const end = sub.status === "trialing" && sub.currentPeriodEnd && sub.currentPeriodEnd > endsAt ? sub.currentPeriodEnd : endsAt;
+  await tx
+    .update(schema.subscriptions)
+    .set({ status: "trialing", currentPeriodEnd: end, paymentRequired: false, pastDueSince: null, dunningStage: 0, updatedAt: new Date() })
+    .where(eq(schema.subscriptions.id, sub.id));
+  await setTierForPlanId(tx, tenantId, sub.planId);
+  return true;
+}
+
+/** A cancelled free period gives back what was left of the normal trial, if anything; otherwise the trial sweep lapses the store. */
+async function stopFreePeriod(tx: Db, tenantId: string, endsAt: Date): Promise<void> {
+  const sub = await latestSubscription(tx, tenantId);
+  if (!sub || sub.status !== "trialing" || sub.currentPeriodEnd?.getTime() !== endsAt.getTime()) return;
+  const days = (await loadTrialPolicy(tx)).effectiveDays;
+  const trialEnd = new Date((sub.currentPeriodStart ?? sub.createdAt).getTime() + days * 24 * 60 * 60 * 1000);
+  const now = new Date();
+  await tx.update(schema.subscriptions).set({ currentPeriodEnd: trialEnd > now ? trialEnd : now, updatedAt: now }).where(eq(schema.subscriptions.id, sub.id));
+}
+
+/** Whether the terms make the store pay nothing for a while (or ever). */
+function isFree(terms: { kind: PromotionKind; percentOff?: number | null | undefined }): boolean {
+  return terms.kind !== "percent_off" || terms.percentOff === 100;
 }
 
 async function currentPlanCode(tx: Db, tenantId: string): Promise<string | null> {
@@ -473,14 +524,24 @@ export interface GrantPromotionInput {
   custom?: { kind: PromotionKind; percentOff?: number | null | undefined; durationMonths: number } | undefined;
   termMonths: number;
   note?: string | undefined;
+  /** For free terms on a store with automatic payment set up: cancel that subscription first. */
+  cancelSubscription?: boolean | undefined;
 }
 
 /** Platform owner only: gives a store a promotion or a free period. Capped at 12 months; one active promotion per store. */
-export async function grantPromotion(rt: Runtime, staffUserId: string, input: GrantPromotionInput, meta?: AuditMeta, now: Date = new Date()): Promise<TenantPromotionView> {
+export async function grantPromotion(rt: Runtime, staffUserId: string, input: GrantPromotionInput, meta?: AuditMeta, now: Date = new Date(), deps: { provider?: SubscriptionBillingProvider } = {}): Promise<TenantPromotionView> {
   await assertOwner(rt, staffUserId, "granting promotions");
   if ((input.promotionId ? 1 : 0) + (input.custom ? 1 : 0) !== 1) throw new Error("Bad Request: choose a promotion or enter custom terms, not both");
   if (!isValidTerm(input.termMonths)) throw new Error("Bad Request: choose a term of 6, 12 or 36 months");
   await assertStoreTenants(rt._db.db, [input.tenantId]);
+
+  // Free terms must not leave a gateway subscription behind that would keep charging. This talks to the gateway, so it happens
+  // before the transaction. One the owner never approved is dropped silently; an approved one needs `cancelSubscription`.
+  const chosen = input.promotionId ? (await rt._db.db.select().from(schema.promotions).where(eq(schema.promotions.id, input.promotionId)).limit(1))[0] : undefined;
+  const wanted = input.custom ?? (chosen?.isActive && !chosen.archivedAt ? { kind: chosen.kind as PromotionKind, percentOff: chosen.percentOff } : undefined);
+  const [running] = await rt._db.db.select({ id: schema.tenantPromotions.id }).from(schema.tenantPromotions).where(and(eq(schema.tenantPromotions.tenantId, input.tenantId), eq(schema.tenantPromotions.status, "active"))).limit(1);
+  let cancelled = false;
+  if (wanted && !running && isFree(wanted)) cancelled = await dropGatewaySubscription(rt, input.tenantId, { force: Boolean(input.cancelSubscription), provider: deps.provider });
 
   const id = await rt._db.db.transaction(async (tx) => {
     const [tenant] = await tx.select({ id: schema.tenants.id, status: schema.tenants.status }).from(schema.tenants).where(eq(schema.tenants.id, input.tenantId)).for("update").limit(1);
@@ -522,6 +583,7 @@ export async function grantPromotion(rt: Runtime, staffUserId: string, input: Gr
       durationMonths: terms.durationMonths,
       termMonths: input.termMonths,
       endsAt: grant.endsAt.toISOString(),
+      subscriptionCancelled: cancelled,
     }, meta);
     return grant.id;
   });
@@ -539,10 +601,84 @@ export async function cancelTenantPromotion(rt: Runtime, staffUserId: string, in
     if (!grant) throw new Error("Not Found: promotion grant not found");
     if (grant.status !== "active") throw new Error("Conflict: this promotion is no longer active");
     await tx.update(schema.tenantPromotions).set({ status: "cancelled", endedAt: new Date() }).where(eq(schema.tenantPromotions.id, input.id));
-    if (grant.compedSubscription) await uncompSubscription(tx, grant.tenantId);
-    await writePlatformAudit(tx, staffUserId, "promotion.cancelled", "tenant", grant.tenantId, grant.tenantId, { grantId: grant.id, reason: input.reason ?? null, lifetimeEnded: grant.compedSubscription }, meta);
+    if (grant.compedSubscription) {
+      if (grant.kind === "lifetime_free") await uncompSubscription(tx, grant.tenantId);
+      else await stopFreePeriod(tx, grant.tenantId, grant.endsAt);
+    }
+    await writePlatformAudit(tx, staffUserId, "promotion.cancelled", "tenant", grant.tenantId, grant.tenantId, { grantId: grant.id, reason: input.reason ?? null, subscriptionChanged: grant.compedSubscription }, meta);
     return { ok: true as const };
   });
+}
+
+export interface TenantSubscriptionState {
+  status: string | null;
+  gateway: string | null;
+  /** A gateway subscription exists (approved or not). */
+  hasSubscription: boolean;
+  /** The owner approved it, or it is already charging. */
+  approved: boolean;
+  cancelAt: string | null;
+}
+
+/** What Super Admin shows about a store's payment subscription. Any staff can read; no gateway ids are returned. */
+export async function getTenantSubscriptionState(rt: Runtime, staffUserId: string, tenantId: string): Promise<TenantSubscriptionState> {
+  await assertPlatformStaff(rt, staffUserId);
+  const [sub] = await rt._db.db.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, tenantId)).orderBy(desc(schema.subscriptions.createdAt)).limit(1);
+  return {
+    status: sub?.status ?? null,
+    gateway: sub?.providerSubscriptionId ? sub.provider : null,
+    hasSubscription: Boolean(sub?.providerSubscriptionId),
+    approved: Boolean(sub?.providerSubscriptionId && (sub.authorizedAt || sub.status === "active")),
+    cancelAt: sub?.cancelAt?.toISOString() ?? null,
+  };
+}
+
+/** Platform owner only: stops a store's automatic payment (at the end of the paid period when it is already charging). */
+export async function cancelStoreSubscription(rt: Runtime, staffUserId: string, tenantId: string, meta?: AuditMeta, deps: { provider?: SubscriptionBillingProvider } = {}): Promise<{ cancelAt: string | null }> {
+  await assertOwner(rt, staffUserId, "cancelling a store's subscription");
+  await assertStoreTenants(rt._db.db, [tenantId]);
+  // Recorded before the gateway call: what staff asked for must be on file even if the provider fails half way.
+  await writePlatformAudit(rt._db.db, staffUserId, "billing.subscription_cancel_requested_by_staff", "tenant", tenantId, tenantId, {}, meta);
+  const res = await cancelTenantSubscription(rt, tenantId, deps.provider);
+  return { cancelAt: res.cancelAt?.toISOString() ?? null };
+}
+
+/**
+ * A store owner applies a code after signup (Plan and billing). The same code works once per store. A free code cannot be added
+ * on top of an approved subscription, and a discount only comes off a first payment. A store not yet paying may pick the plan
+ * the code is for. Runs inside the caller's transaction.
+ */
+export async function redeemStorePromoInTx(tx: Db, input: { tenantId: string; code: string; planCode?: string | null | undefined; now?: Date | undefined }): Promise<string> {
+  const [p] = await tx.select().from(schema.promotions).where(eq(schema.promotions.code, normalizePromoCode(input.code))).limit(1);
+  if (!p) throw new Error("Bad Request: this promo code is not valid");
+  const [again] = await tx
+    .select({ id: schema.tenantPromotions.id })
+    .from(schema.tenantPromotions)
+    .where(and(eq(schema.tenantPromotions.tenantId, input.tenantId), eq(schema.tenantPromotions.promotionId, p.id)))
+    .limit(1);
+  if (again) throw new Error("Bad Request: this store has already used this promo code");
+
+  const sub = await latestSubscription(tx, input.tenantId);
+  const terms = { kind: p.kind as PromotionKind, percentOff: p.percentOff };
+  if (isFree(terms) && sub?.providerSubscriptionId && (sub.authorizedAt || sub.status === "active")) {
+    throw new Error("Bad Request: cancel your current subscription first, then apply this code");
+  }
+  if (!isFree(terms)) {
+    const [paid] = await tx.select({ id: schema.platformInvoices.id }).from(schema.platformInvoices).where(and(eq(schema.platformInvoices.tenantId, input.tenantId), sql`${schema.platformInvoices.amountPaise} > 0`)).limit(1);
+    if (paid) throw new Error("Bad Request: a discount code applies to the first payment only");
+  }
+
+  let planCode = await currentPlanCode(tx, input.tenantId);
+  const wanted = input.planCode?.toLowerCase();
+  if (wanted && wanted !== planCode && sub && sub.status !== "active") {
+    const [plan] = await tx.select({ id: schema.plans.id }).from(schema.plans).where(and(eq(schema.plans.code, wanted), eq(schema.plans.isPublic, true))).limit(1);
+    if (!plan) throw new Error("Bad Request: choose a plan from the list");
+    assertPromotionRedeemable(p, wanted, input.now ?? new Date());
+    await tx.update(schema.subscriptions).set({ planId: plan.id, updatedAt: new Date() }).where(eq(schema.subscriptions.id, sub.id));
+    if (sub.status === "trialing") await setSizeTier(tx, input.tenantId, tierForPlan(wanted));
+    planCode = wanted;
+  }
+  return redeemPromoCodeInTx(tx, { tenantId: input.tenantId, code: input.code, planCode, ...(input.now ? { now: input.now } : {}) });
 }
 
 /**
@@ -603,11 +739,11 @@ export async function quotePromotionTerm(rt: Runtime, staffUserId: string, input
 }
 
 /**
- * Ends promotions whose time is up (run on a timer by the platform service). A free period that ends while the store
- * has not started paying suspends the store until it chooses a plan (owner decision 2026-10-17); a discount simply
- * returns to list price. Every change is audited. Returns how many ended and how many stores were suspended.
+ * Ends promotions whose time is up (run on a timer by the platform service). A free period that ends while the store has not
+ * started paying puts it in the lapsed-trial state: the owner is asked to choose a plan, and the trial-lapse sweep pauses the
+ * store after the grace period. A discount simply returns to list price. Every change is audited.
  */
-export async function endDuePromotions(rt: Runtime, now: Date = new Date(), limit = 100): Promise<{ ended: number; suspended: number }> {
+export async function endDuePromotions(rt: Runtime, now: Date = new Date(), limit = 100): Promise<{ ended: number; lapsed: number }> {
   const due = await rt._db.db
     .select({ id: schema.tenantPromotions.id })
     .from(schema.tenantPromotions)
@@ -616,7 +752,7 @@ export async function endDuePromotions(rt: Runtime, now: Date = new Date(), limi
     .limit(limit);
 
   let ended = 0;
-  let suspended = 0;
+  let lapsed = 0;
   for (const { id } of due) {
     await rt._db.db.transaction(async (tx) => {
       const [grant] = await tx.select().from(schema.tenantPromotions).where(eq(schema.tenantPromotions.id, id)).for("update").limit(1);
@@ -625,28 +761,20 @@ export async function endDuePromotions(rt: Runtime, now: Date = new Date(), limi
       await tx.update(schema.tenantPromotions).set({ status: "ended", endedAt: now }).where(eq(schema.tenantPromotions.id, id));
       ended += 1;
 
-      let didSuspend = false;
+      let didLapse = false;
       if (grant.kind === "free_months") {
-        const [sub] = await tx
-          .select({ providerSubscriptionId: schema.subscriptions.providerSubscriptionId })
-          .from(schema.subscriptions)
-          .where(and(eq(schema.subscriptions.tenantId, grant.tenantId), inArray(schema.subscriptions.status, ["active", "trialing", "past_due"])))
-          .orderBy(desc(schema.subscriptions.createdAt))
-          .limit(1);
-        const paying = Boolean(sub?.providerSubscriptionId);
-        const [tenant] = await tx.select({ status: schema.tenants.status }).from(schema.tenants).where(eq(schema.tenants.id, grant.tenantId)).for("update").limit(1);
-        if (!paying && tenant) {
-          try {
-            assertCanTransitionTenant(tenant.status, "suspended");
-            await tx
-              .update(schema.tenants)
-              .set({ status: "suspended", suspendedReason: "Free period ended. Choose a plan to continue.", updatedAt: sql`now()` })
-              .where(eq(schema.tenants.id, grant.tenantId));
-            didSuspend = true;
-            suspended += 1;
-          } catch {
-            // The store is already suspended, archived or being deleted: nothing to change.
-          }
+        const sub = await latestSubscription(tx, grant.tenantId);
+        const running = sub && ["active", "trialing"].includes(sub.status);
+        // A trial that still has time left runs out on its own (the trial sweep).
+        const trialLeft = sub?.status === "trialing" && sub.currentPeriodEnd && sub.currentPeriodEnd > now;
+        if (sub && running && !sub.providerSubscriptionId && !trialLeft) {
+          await tx
+            .update(schema.subscriptions)
+            .set({ status: "past_due", paymentRequired: true, pastDueSince: now, dunningStage: 0, updatedAt: now })
+            .where(eq(schema.subscriptions.id, sub.id));
+          await setSizeTier(tx, grant.tenantId, LAPSED_TRIAL_TIER);
+          didLapse = true;
+          lapsed += 1;
         }
       }
       await tx.insert(schema.platformAuditLogs).values({
@@ -655,17 +783,21 @@ export async function endDuePromotions(rt: Runtime, now: Date = new Date(), limi
         targetType: "tenant",
         targetId: grant.tenantId,
         tenantId: grant.tenantId,
-        diff: { grantId: grant.id, kind: grant.kind, suspended: didSuspend },
+        diff: { grantId: grant.id, kind: grant.kind, lapsed: didLapse },
       });
     });
   }
-  return { ended, suspended };
+  return { ended, lapsed };
 }
 
 export interface PromoCodePreview {
   valid: boolean;
   /** Plain sentence for the signup form: what the code gives, or why it cannot be used. */
   message: string;
+  /** Set for a valid code, so the signup form can say what happens to the free trial. */
+  kind?: PromotionKind;
+  percentOff?: number | null;
+  durationMonths?: number;
 }
 
 /**
@@ -689,9 +821,11 @@ export async function previewPromoCode(db: Db, input: { code: string; planCode?:
   }
   const months = `${p.durationMonths} month${p.durationMonths === 1 ? "" : "s"}`;
   const plans = p.appliesToPlanCodes.length > 0 ? ` on the ${p.appliesToPlanCodes.join(" or ")} plan` : "";
-  if (p.kind === "lifetime_free") return { valid: true, message: `Valid: free for life${plans}.` };
+  const terms = { kind: p.kind as PromotionKind, percentOff: p.percentOff, durationMonths: p.durationMonths };
+  if (p.kind === "lifetime_free") return { valid: true, message: `Valid: free for life${plans}.`, ...terms };
   return {
     valid: true,
+    ...terms,
     message: p.kind === "free_months" ? `Valid: ${months} free${plans}.` : `Valid: ${p.percentOff}% off for ${months}${plans}.`,
   };
 }
