@@ -33,6 +33,8 @@ export interface ListOrdersInput {
   source?: string | undefined;
   /** Sales channel: online, or POS / offline. */
   channel?: "online" | "offline" | undefined;
+  /** B2B orders, or every other (retail) order. */
+  orderType?: "retail" | "b2b" | undefined;
   tag?: string | undefined;
   cod?: boolean | undefined;
   placedFrom?: string | undefined;
@@ -131,6 +133,8 @@ export async function listAdminOrders(
 
     if (input.source) conditions.push(eq(schema.orders.source, input.source));
     if (input.channel) conditions.push(eq(schema.orders.channel, input.channel));
+    if (input.orderType === "b2b") conditions.push(eq(schema.orders.source, "b2b"));
+    if (input.orderType === "retail") conditions.push(sql`${schema.orders.source} is distinct from 'b2b'`);
     if (input.tag) conditions.push(sql`${input.tag} = ANY(${schema.orders.tags})`);
     if (input.status) conditions.push(eq(schema.orders.status, input.status));
     if (input.paymentStatus) conditions.push(eq(schema.orders.paymentStatus, input.paymentStatus));

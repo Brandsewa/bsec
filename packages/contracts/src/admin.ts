@@ -4034,6 +4034,8 @@ export const adminContract = {
             source: z.string().optional(),
             /** Sales channel: online, or POS / offline. */
             channel: z.enum(["online", "offline"]).optional(),
+            /** B2B orders (placed from a sales order), or every other (retail) order. */
+            orderType: z.enum(["retail", "b2b"]).optional(),
             tag: z.string().optional(),
             /** Cash-on-delivery orders only (payment status cod_*). */
             cod: z.boolean().optional(),

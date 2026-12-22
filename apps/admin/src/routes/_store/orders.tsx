@@ -3,7 +3,7 @@ import { Archive, ArchiveRestore, CheckCircle2, Clock, Copy, Download, ExternalL
 import { useMemo, useState } from "react";
 import { MetricCard, MetricCardSkeleton, PageContainer, PageHeader, PageSection, PageSkeleton, TableSkeleton, toast } from "@bs/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@bs/ui";
+import { Badge, Button } from "@bs/ui";
 import { Checkbox } from "@bs/ui";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@bs/ui";
 import { Input } from "@bs/ui";
@@ -96,12 +96,19 @@ const CHANNEL_OPTIONS = [
   ["offline", "POS / Offline"],
 ] as const;
 
+// B2B orders come from a sales order; everything else is a retail order.
+const TYPE_OPTIONS = [
+  ["retail", "Website (retail)"],
+  ["b2b", "B2B"],
+] as const;
+
 const labelOf = (opts: ReadonlyArray<readonly [string, string]>, v: string) => opts.find(([k]) => k === v)?.[1] ?? v;
 const withAny = (any: string, opts: ReadonlyArray<readonly [string, string]>) => [{ value: "any", label: any }, ...opts.map(([value, label]) => ({ value, label }))];
 const PAYMENT_SELECT = withAny("Payment: any", PAYMENT_OPTIONS);
 const FULFILLMENT_SELECT = withAny("Fulfillment: any", FULFILLMENT_OPTIONS);
 const STATUS_SELECT = withAny("Status: any", STATUS_OPTIONS);
 const CHANNEL_SELECT = withAny("Channel: all", CHANNEL_OPTIONS);
+const TYPE_SELECT = withAny("Orders: all", TYPE_OPTIONS);
 
 export interface OrdersSearch {
   view: SavedView;
@@ -110,6 +117,7 @@ export interface OrdersSearch {
   ful?: string | undefined;
   st?: string | undefined;
   src?: string | undefined;
+  type?: string | undefined;
   cod?: true | undefined;
   from?: string | undefined;
   to?: string | undefined;
@@ -127,6 +135,7 @@ export function parseOrdersSearch(raw: Record<string, unknown>): OrdersSearch {
     ful: oneOf(raw["ful"], FULFILLMENT_OPTIONS.map(([k]) => k)),
     st: oneOf(raw["st"], STATUS_OPTIONS.map(([k]) => k)),
     src: oneOf(raw["src"], CHANNEL_OPTIONS.map(([k]) => k)),
+    type: oneOf(raw["type"], TYPE_OPTIONS.map(([k]) => k)),
     cod: flag(raw["cod"]),
     from: day(raw["from"]),
     to: day(raw["to"]),
@@ -145,6 +154,7 @@ export function ordersListInput(s: OrdersSearch, paging: { limit: number; offset
     ...(s.pay ? { paymentStatus: s.pay } : {}),
     ...(s.ful ? { fulfillmentStatus: s.ful } : {}),
     ...(s.src ? { channel: s.src as "online" | "offline" } : {}),
+    ...(s.type ? { orderType: s.type as "retail" | "b2b" } : {}),
     ...(s.cod ? { cod: true } : {}),
     ...(s.from ? { placedFrom: dayStartIso(s.from) } : {}),
     ...(s.to ? { placedTo: dayAfterIso(s.to) } : {}),
@@ -290,18 +300,18 @@ export function OrdersPage() {
   const rows = useMemo(() => list.data?.items ?? [], [list.data]);
   const total = list.data?.total ?? 0;
 
-  const hasFilters = Boolean(s.q || s.pay || s.ful || s.st || s.src || s.cod || s.from || s.to);
-  const activeFilterCount = [s.pay, s.ful, s.st, s.src, s.cod, s.from || s.to].filter(Boolean).length;
+  const hasFilters = Boolean(s.q || s.pay || s.ful || s.st || s.src || s.type || s.cod || s.from || s.to);
+  const activeFilterCount = [s.pay, s.ful, s.st, s.src, s.type, s.cod, s.from || s.to].filter(Boolean).length;
   const clearFilters = () => {
     setSearchText("");
-    update({ q: undefined, pay: undefined, ful: undefined, st: undefined, src: undefined, cod: undefined, from: undefined, to: undefined, page: undefined });
+    update({ q: undefined, pay: undefined, ful: undefined, st: undefined, src: undefined, type: undefined, cod: undefined, from: undefined, to: undefined, page: undefined });
   };
 
   const sel = useTableSelection({
     rows,
     getId: (o: OrderRow) => o.id,
     total,
-    resetKey: JSON.stringify([s.view, s.q, s.pay, s.ful, s.st, s.src, s.cod, s.from, s.to]),
+    resetKey: JSON.stringify([s.view, s.q, s.pay, s.ful, s.st, s.src, s.type, s.cod, s.from, s.to]),
   });
 
   const routeContext = useRouteContext({ strict: false }) as
@@ -453,7 +463,12 @@ export function OrdersPage() {
       id: "number",
       header: "Order ID",
       className: "font-medium text-foreground",
-      cell: (o) => o.number,
+      cell: (o) => (
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          {o.number}
+          {o.isB2b ? <Badge variant="secondary">B2B</Badge> : null}
+        </span>
+      ),
     },
     {
       id: "date",
@@ -532,6 +547,7 @@ export function OrdersPage() {
     ...(s.ful ? [{ key: "ful", label: `Fulfillment: ${labelOf(FULFILLMENT_OPTIONS, s.ful)}`, onRemove: () => setFilter({ ful: undefined }) }] : []),
     ...(s.st ? [{ key: "st", label: `Status: ${labelOf(STATUS_OPTIONS, s.st)}`, onRemove: () => setFilter({ st: undefined }) }] : []),
     ...(s.src ? [{ key: "src", label: `Channel: ${labelOf(CHANNEL_OPTIONS, s.src)}`, onRemove: () => setFilter({ src: undefined }) }] : []),
+    ...(s.type ? [{ key: "type", label: `Orders: ${labelOf(TYPE_OPTIONS, s.type)}`, onRemove: () => setFilter({ type: undefined }) }] : []),
     ...(s.cod ? [{ key: "cod", label: "COD only", onRemove: () => setFilter({ cod: undefined }) }] : []),
     ...(s.from || s.to
       ? [{ key: "placed", label: `Placed: ${s.from ? fmtDay(s.from) : "…"} – ${s.to ? fmtDay(s.to) : "…"}`, onRemove: () => setFilter({ from: undefined, to: undefined }) }]
@@ -541,6 +557,7 @@ export function OrdersPage() {
   /** The filter controls: inline on tablet/desktop, stacked in the Filters sidebar on phones. */
   const filterControls = (
     <>
+      <SimpleSelect ariaLabel="Order type" className="w-full md:w-auto md:min-w-32" value={s.type ?? "any"} options={TYPE_SELECT} onChange={(v) => setFilter({ type: v === "any" ? undefined : v })} />
       <SimpleSelect ariaLabel="Payment status" className="w-full md:w-auto md:min-w-32" value={s.pay ?? "any"} options={PAYMENT_SELECT} onChange={(v) => setFilter({ pay: v === "any" ? undefined : v })} />
       <SimpleSelect ariaLabel="Fulfillment status" className="w-full md:w-auto md:min-w-36" value={s.ful ?? "any"} options={FULFILLMENT_SELECT} onChange={(v) => setFilter({ ful: v === "any" ? undefined : v })} />
       <SimpleSelect ariaLabel="Order status" className="w-full md:w-auto md:min-w-32" value={s.st ?? "any"} options={STATUS_SELECT} onChange={(v) => setFilter({ st: v === "any" ? undefined : v })} />
@@ -774,7 +791,10 @@ export function OrdersPage() {
                   </div>
                   <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5 text-[12px]">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="font-medium text-foreground">{o.number}</span>
+                      <span className="flex items-center gap-1.5 font-medium text-foreground">
+                        {o.number}
+                        {o.isB2b ? <Badge variant="secondary">B2B</Badge> : null}
+                      </span>
                       <span className="flex min-w-0 flex-wrap justify-end gap-1.5">
                         <StatusBadge status={o.paymentStatus} className={PHONE_TAG} />
                         <StatusBadge status={o.fulfillmentStatus} className={PHONE_TAG} />

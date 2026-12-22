@@ -563,6 +563,8 @@ describe("B2B charges on the placed order", () => {
     expect(detail.order.extraCharges).toHaveLength(2);
     const list = await listAdminOrders(web, a.ctx, { channel: "online" });
     expect(list.items.find((o) => o.id === view.orderId)).toMatchObject({ isB2b: true, channel: "online" });
+    expect((await listAdminOrders(web, a.ctx, { orderType: "b2b" })).items.map((o) => o.id)).toContain(view.orderId);
+    expect((await listAdminOrders(web, a.ctx, { orderType: "retail" })).items.map((o) => o.id)).not.toContain(view.orderId);
   });
 });
 
