@@ -8,7 +8,6 @@ Price lists, companies, purchase order to sales order, part payments, claims, cr
 
 ## In flight
 
-- Claude · `feat/owner-batch-2026-12-22` · owner batch: B2B minimum order value, B2B order pill and filter, theme install/update/demo content, document redesign, local theme development · 2026-12-22 · log `docs/prompts/owner-batch-2026-12-22.md`
 - Claude · `feat/saved-forms` · saved forms library (Admin > Forms, `Form` block, pop-up, subscribe and lead forms; old Contact form untouched) · 2026-12-19 · plan `docs/FORMS-LIBRARY-PLAN.md`
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)

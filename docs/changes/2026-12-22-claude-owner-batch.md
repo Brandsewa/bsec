@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Agent:** claude
-- **Branch:** `feat/owner-batch-2026-12-22` (not merged yet)
+- **Branch:** `feat/owner-batch-2026-12-22` (merged in #467, 17145c7c)
 - **Area:** db, domain, contracts, blocks, web, admin, superadmin, platform
 - **Type:** feature, fix
 - **Supersedes:** none
