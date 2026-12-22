@@ -1929,6 +1929,7 @@ export const BackupOverviewSchema = z.object({
 
 // ---- Auth management (ADR-066): people, sessions, AI agents and the security trail ----
 const AccessPage = z.coerce.number().int().min(0).max(10_000).optional();
+const AccessPageSize = z.coerce.number().int().min(1).max(100).optional();
 const AccessAgentSchema = z.object({
   id: z.string(),
   storeId: z.string(),
@@ -1952,7 +1953,7 @@ export const platformAccessContract = {
     .output(z.object({ people: z.number(), suspended: z.number(), liveSessions: z.number(), activeAgents: z.number(), lockedOut: z.number() })),
   people: oc
     .route({ method: "GET", path: "/platform/access/people" })
-    .input(z.object({ query: z.string().max(200).optional(), filter: z.enum(["all", "platform", "store", "suspended"]).optional(), page: AccessPage }))
+    .input(z.object({ query: z.string().max(200).optional(), filter: z.enum(["all", "platform", "store", "suspended"]).optional(), page: AccessPage, pageSize: AccessPageSize }))
     .output(
       z.object({
         total: z.number(),
@@ -1993,11 +1994,11 @@ export const platformAccessContract = {
     ),
   agents: oc
     .route({ method: "GET", path: "/platform/access/agents" })
-    .input(z.object({ page: AccessPage }))
+    .input(z.object({ page: AccessPage, pageSize: AccessPageSize }))
     .output(z.object({ total: z.number(), rows: z.array(AccessAgentSchema) })),
   events: oc
     .route({ method: "GET", path: "/platform/access/events" })
-    .input(z.object({ type: z.string().max(60).optional(), query: z.string().max(200).optional(), page: AccessPage }))
+    .input(z.object({ type: z.string().max(60).optional(), query: z.string().max(200).optional(), page: AccessPage, pageSize: AccessPageSize }))
     .output(z.object({ total: z.number(), rows: z.array(AccessEventSchema) })),
   signOut: oc.route({ method: "POST", path: "/platform/access/sign-out" }).input(AccessUserId).output(z.object({ sessions: z.number() })),
   suspend: oc

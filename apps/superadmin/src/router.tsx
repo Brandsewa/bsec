@@ -51,6 +51,7 @@ import { Backups } from "./pages/Backups.tsx";
 import { Quotas } from "./pages/Quotas.tsx";
 import { Features } from "./pages/Features.tsx";
 import { Staff } from "./pages/Staff.tsx";
+import { Access } from "./pages/Access.tsx";
 import { Account } from "./pages/Account.tsx";
 import { LoginPageSettings } from "./pages/LoginPageSettings.tsx";
 import { AuditLog } from "./pages/AuditLog.tsx";
@@ -537,6 +538,18 @@ const staffRoute = createRoute({
   ),
 });
 
+const accessRoute = createRoute({
+  getParentRoute: () => authLayoutRoute,
+  path: "/access",
+  component: Access,
+  pendingComponent: () => (
+    <PageContainer>
+      <PageHeaderSkeleton />
+      <DataTableSkeleton columns={5} rows={8} />
+    </PageContainer>
+  ),
+});
+
 const loginPageRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
   path: "/login-page",
@@ -788,6 +801,7 @@ export const routeTree = rootRoute.addChildren([
     quotasRoute,
     featuresRoute,
     staffRoute,
+    accessRoute,
     accountRoute,
     loginPageRoute,
     auditRoute,

@@ -15,6 +15,11 @@ import { MAX_LOGIN_FAILURES_PER_EMAIL } from "../system/login-limit.ts";
 
 export const ACCESS_PAGE_SIZE = 25;
 
+const pageWindow = (page: number | undefined, size: number | undefined) => {
+  const limit = Math.min(Math.max(size ?? ACCESS_PAGE_SIZE, 1), 100);
+  return { limit, offset: Math.max(0, page ?? 0) * limit };
+};
+
 export type AccessPeopleFilter = "all" | "platform" | "store" | "suspended";
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -59,7 +64,9 @@ export async function getAccessOverview(rt: Runtime, actorId: string): Promise<A
            (SELECT count(*) FROM agent_connections WHERE status <> 'revoked')::int AS "activeAgents",
            (SELECT count(*) FROM rate_limit_counters WHERE key LIKE 'login:fail:email:%' AND expires_at > now() AND count >= ${MAX_LOGIN_FAILURES_PER_EMAIL})::int AS "lockedOut"
   `);
-  return res.rows[0]!;
+  const [row] = res.rows;
+  if (!row) throw new Error("Could not count accounts");
+  return row;
 }
 
 export interface AccessPerson {
@@ -77,7 +84,7 @@ export interface AccessPerson {
 export async function listAccessPeople(
   rt: Runtime,
   actorId: string,
-  input: { query?: string | undefined; filter?: AccessPeopleFilter | undefined; page?: number | undefined },
+  input: { query?: string | undefined; filter?: AccessPeopleFilter | undefined; page?: number | undefined; pageSize?: number | undefined },
 ): Promise<{ rows: AccessPerson[]; total: number }> {
   await assertAdmin(rt, actorId, "viewing access");
   const where: SQL[] = [];
@@ -90,7 +97,7 @@ export async function listAccessPeople(
   if (input.filter === "store") where.push(sql`EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)`);
   if (input.filter === "suspended") where.push(sql`u.suspended_at IS NOT NULL`);
   const clause = where.length ? sql`WHERE ${sql.join(where, sql` AND `)}` : sql``;
-  const offset = Math.max(0, input.page ?? 0) * ACCESS_PAGE_SIZE;
+  const { limit, offset } = pageWindow(input.page, input.pageSize);
   const res = await rt._db.db.execute<{
     id: string; email: string; name: string; platform_role: string | null; stores: number; authenticator: boolean;
     live_sessions: number; last_login_at: string | null; suspended: boolean; total: number;
@@ -106,7 +113,7 @@ export async function listAccessPeople(
       LEFT JOIN platform_staff ps ON ps.user_id = u.id
       ${clause}
      ORDER BY u.created_at DESC, u.id DESC
-     LIMIT ${ACCESS_PAGE_SIZE} OFFSET ${offset}
+     LIMIT ${limit} OFFSET ${offset}
   `);
   return {
     total: res.rows[0]?.total ?? 0,
@@ -217,7 +224,8 @@ export async function getAccessPerson(rt: Runtime, actorId: string, userId: stri
   };
 }
 
-async function queryAgents(db: Db, condition: SQL | undefined, page: number): Promise<{ rows: AccessAgent[]; total: number }> {
+async function queryAgents(db: Db, condition: SQL | undefined, page: number, size?: number): Promise<{ rows: AccessAgent[]; total: number }> {
+  const { limit, offset } = pageWindow(page, size);
   const res = await db.execute<{
     id: string; tenant_id: string; store_name: string; user_id: string; email: string; client_name: string; protocol: string;
     status: string; created_at: string; last_used_at: string | null; calls: number; refused: number; total: number;
@@ -231,7 +239,7 @@ async function queryAgents(db: Db, condition: SQL | undefined, page: number): Pr
       JOIN users u ON u.id = c.user_id
       ${condition ? sql`WHERE ${condition}` : sql``}
      ORDER BY (c.status = 'revoked'), coalesce(c.last_used_at, c.created_at) DESC, c.id DESC
-     LIMIT ${ACCESS_PAGE_SIZE} OFFSET ${Math.max(0, page) * ACCESS_PAGE_SIZE}
+     LIMIT ${limit} OFFSET ${offset}
   `);
   return {
     total: res.rows[0]?.total ?? 0,
@@ -244,7 +252,7 @@ async function queryAgents(db: Db, condition: SQL | undefined, page: number): Pr
       app: r.client_name,
       protocol: r.protocol,
       status: r.status,
-      createdAt: iso(r.created_at)!,
+      createdAt: new Date(r.created_at).toISOString(),
       lastUsedAt: iso(r.last_used_at),
       calls24h: r.calls,
       refused24h: r.refused,
@@ -252,37 +260,38 @@ async function queryAgents(db: Db, condition: SQL | undefined, page: number): Pr
   };
 }
 
-export async function listAccessAgents(rt: Runtime, actorId: string, input: { page?: number | undefined }): Promise<{ rows: AccessAgent[]; total: number }> {
+export async function listAccessAgents(rt: Runtime, actorId: string, input: { page?: number | undefined; pageSize?: number | undefined }): Promise<{ rows: AccessAgent[]; total: number }> {
   await assertAdmin(rt, actorId, "viewing AI agents");
-  return queryAgents(rt._db.db, undefined, input.page ?? 0);
+  return queryAgents(rt._db.db, undefined, input.page ?? 0, input.pageSize);
 }
 
-async function queryEvents(db: Db, condition: SQL | undefined, page: number): Promise<{ rows: AccessSecurityEvent[]; total: number }> {
+async function queryEvents(db: Db, condition: SQL | undefined, page: number, size?: number): Promise<{ rows: AccessSecurityEvent[]; total: number }> {
+  const { limit, offset } = pageWindow(page, size);
   const res = await db.execute<{ id: string; user_id: string; email: string; type: string; ip: string | null; user_agent: string | null; created_at: string; total: number }>(sql`
     SELECT e.id, e.user_id, u.email, e.type, e.ip, e.user_agent, e.created_at, count(*) OVER ()::int AS total
       FROM security_events e
       JOIN users u ON u.id = e.user_id
       ${condition ? sql`WHERE ${condition}` : sql``}
      ORDER BY e.created_at DESC, e.id DESC
-     LIMIT ${ACCESS_PAGE_SIZE} OFFSET ${Math.max(0, page) * ACCESS_PAGE_SIZE}
+     LIMIT ${limit} OFFSET ${offset}
   `);
   return {
     total: res.rows[0]?.total ?? 0,
-    rows: res.rows.map((r) => ({ id: r.id, userId: r.user_id, email: r.email, type: r.type, ip: displayIp(r.ip), device: deviceLabel(r.user_agent), at: iso(r.created_at)! })),
+    rows: res.rows.map((r) => ({ id: r.id, userId: r.user_id, email: r.email, type: r.type, ip: displayIp(r.ip), device: deviceLabel(r.user_agent), at: new Date(r.created_at).toISOString() })),
   };
 }
 
 export async function listAccessEvents(
   rt: Runtime,
   actorId: string,
-  input: { type?: string | undefined; query?: string | undefined; page?: number | undefined },
+  input: { type?: string | undefined; query?: string | undefined; page?: number | undefined; pageSize?: number | undefined },
 ): Promise<{ rows: AccessSecurityEvent[]; total: number }> {
   await assertAdmin(rt, actorId, "viewing security events");
   const where: SQL[] = [];
   if (input.type) where.push(sql`e.type = ${input.type}`);
   const q = input.query?.trim();
   if (q) where.push(sql`u.email ILIKE ${`%${escapeLike(q)}%`}`);
-  return queryEvents(rt._db.db, where.length ? sql.join(where, sql` AND `) : undefined, input.page ?? 0);
+  return queryEvents(rt._db.db, where.length ? sql.join(where, sql` AND `) : undefined, input.page ?? 0, input.pageSize);
 }
 
 /** Ends every staff session of a person and their phone alerts (a signed-out phone must stop receiving them, ADR-063). */
