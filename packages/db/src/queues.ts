@@ -71,6 +71,8 @@ export const QUEUES = [
   // B2B buyer emails (ADR-062)
   { name: "b2b.email", options: { retryLimit: 5, retryBackoff: true, retryDelay: 10 } },
   { name: "b2b.reminder_sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 60 } },
+  // Courier tracking poll (ADR-067)
+  { name: "courier.sync_sweep", options: { retryLimit: 1, retryBackoff: true, retryDelay: 60 } },
 ] as const;
 
 export type QueueName = (typeof QUEUES)[number]["name"];
@@ -87,6 +89,7 @@ export const QUEUE_NAMES = {
   BACKUP_CHECK: "backup.check",
   B2B_EMAIL: "b2b.email",
   B2B_REMINDER_SWEEP: "b2b.reminder_sweep",
+  COURIER_SYNC_SWEEP: "courier.sync_sweep",
   DIGITAL_GRANT: "digital.grant",
   DIGITAL_DELIVER: "digital.deliver",
   DIGITAL_SWEEP: "digital.sweep",

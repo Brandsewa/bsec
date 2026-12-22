@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, notInArray } from "drizzle-orm";
-import { type Db, actionTokens, fulfillments, orderEvents, orders, withTenant } from "@bs/db";
+import { and, eq, gt, notInArray, inArray } from "drizzle-orm";
+import { type Db, actionTokens, courierBookings, fulfillments, orderEvents, orders, withTenant } from "@bs/db";
 
 /** A shopper has three days from the email to fix the address. */
 const ADDRESS_UPDATE_TTL_MS = 3 * 86_400_000;
@@ -99,7 +99,13 @@ async function loadForToken(tx: Db, tenantId: string, token: string, lock: boole
       ),
     )
     .limit(1);
-  const editable = EDITABLE_ORDER_STATUSES.includes(order.status) && blocking.length === 0;
+  // A parcel booked with a courier carries the old address even before pick-up (ADR-067).
+  const booked = await tx
+    .select({ id: courierBookings.id })
+    .from(courierBookings)
+    .where(and(eq(courierBookings.tenantId, tenantId), eq(courierBookings.orderId, order.id), inArray(courierBookings.status, ["booking", "unknown", "booked"])))
+    .limit(1);
+  const editable = EDITABLE_ORDER_STATUSES.includes(order.status) && blocking.length === 0 && booked.length === 0;
   return { order, editable };
 }
 

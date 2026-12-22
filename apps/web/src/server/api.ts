@@ -256,6 +256,23 @@ import {
   getOrCreateCart,
   listStoreApps,
   installApp,
+  addDelhiveryPickupPoint,
+  bookDelhiveryParcel,
+  cancelDelhiveryParcel,
+  checkDelhiveryBooking,
+  checkDelhiveryPincode,
+  clearDelhiveryToken,
+  estimateDelhiveryCharge,
+  getDelhiveryLabel,
+  getDelhiveryOrderPanel,
+  getDelhiveryOverview,
+  linkDelhiveryPickupPoint,
+  refreshDelhiveryTracking,
+  releaseDelhiveryBooking,
+  removeDelhiveryPickupPoint,
+  requestDelhiveryPickup,
+  saveDelhiveryToken,
+  testDelhiveryConnection,
   setAppStatus,
   uninstallApp,
   updateAppSettings,
@@ -1121,6 +1138,161 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return setVariantStatePrices(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+    },
+    delhivery: {
+      overview: os.admin.delhivery.overview
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getDelhiveryOverview(context.rt, context.tenantCtx).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      saveToken: os.admin.delhivery.saveToken
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return saveDelhiveryToken(context.rt, context.tenantCtx, input.token).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      clearToken: os.admin.delhivery.clearToken
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return clearDelhiveryToken(context.rt, context.tenantCtx).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      testConnection: os.admin.delhivery.testConnection
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return testDelhiveryConnection(context.rt, context.tenantCtx).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      addPickupPoint: os.admin.delhivery.addPickupPoint
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return addDelhiveryPickupPoint(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      linkPickupPoint: os.admin.delhivery.linkPickupPoint
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return linkDelhiveryPickupPoint(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      removePickupPoint: os.admin.delhivery.removePickupPoint
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return removeDelhiveryPickupPoint(context.rt, context.tenantCtx, input.id).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      checkPincode: os.admin.delhivery.checkPincode
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return checkDelhiveryPincode(context.rt, context.tenantCtx, input.pincode).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      orderPanel: os.admin.delhivery.orderPanel
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getDelhiveryOrderPanel(context.rt, context.tenantCtx, input.orderId).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      estimate: os.admin.delhivery.estimate
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return estimateDelhiveryCharge(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      book: os.admin.delhivery.book
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return bookDelhiveryParcel(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      checkBooking: os.admin.delhivery.checkBooking
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return checkDelhiveryBooking(context.rt, context.tenantCtx, input.bookingId).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      releaseBooking: os.admin.delhivery.releaseBooking
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return releaseDelhiveryBooking(context.rt, context.tenantCtx, input.bookingId).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      cancel: os.admin.delhivery.cancel
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return cancelDelhiveryParcel(context.rt, context.tenantCtx, input.bookingId).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      requestPickup: os.admin.delhivery.requestPickup
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return requestDelhiveryPickup(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      label: os.admin.delhivery.label
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getDelhiveryLabel(context.rt, context.tenantCtx, input.bookingId).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      refresh: os.admin.delhivery.refresh
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return refreshDelhiveryTracking(context.rt, context.tenantCtx, input.orderId).catch((e) => {
             throw mapAuthError(e);
           });
         }),

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -105,11 +106,14 @@ export const trackingEvents = tenantTable(
     message: text("message").notNull(),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
     raw: jsonb("raw").default(sql`'{}'::jsonb`),
+    /** Identifies one courier scan, so polling the same parcel again adds nothing. Null for our own entries. */
+    externalKey: text("external_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => [
     unique("tracking_events_tenant_id_uniq").on(t.tenantId, t.id),
     index("tracking_events_tenant_fulfillment_idx").on(t.tenantId, t.fulfillmentId),
+    uniqueIndex("tracking_events_external_uniq").on(t.tenantId, t.fulfillmentId, t.externalKey),
     tenantForeignKey({
       tableTenantId: t.tenantId,
       column: t.fulfillmentId,
@@ -327,5 +331,69 @@ export const shippingRates = tenantTable(
       name: "shipping_rates_zone_fk",
       onDelete: "cascade",
     }),
+  ],
+);
+
+/** Courier app (ADR-067): the store location registered with the courier under an exact name. */
+export const courierPickupPoints = tenantTable(
+  "courier_pickup_points",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    provider: text("provider").notNull(),
+    locationId: uuid("location_id").notNull(),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [
+    unique("courier_pickup_points_tenant_id_uniq").on(t.tenantId, t.id),
+    unique("courier_pickup_points_name_uniq").on(t.tenantId, t.provider, t.name),
+    unique("courier_pickup_points_location_uniq").on(t.tenantId, t.provider, t.locationId),
+    tenantForeignKey({ tableTenantId: t.tenantId, column: t.locationId, target: locations, name: "courier_pickup_points_location_fk", onDelete: "cascade" }),
+  ],
+);
+
+/**
+ * Courier app (ADR-067): one attempt to book one parcel. Written before the courier is called, so a lost reply leaves a
+ * row to look up instead of an unknown parcel.
+ */
+export const courierBookings = tenantTable(
+  "courier_bookings",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    provider: text("provider").notNull(),
+    orderId: uuid("order_id").notNull(),
+    fulfillmentId: uuid("fulfillment_id"),
+    status: text("status").notNull().default("booking"), // booking | unknown | booked | failed | cancelled
+    reference: text("reference").notNull(),
+    waybill: text("waybill"),
+    pickupName: text("pickup_name").notNull(),
+    items: jsonb("items").$type<Array<{ orderItemId: string; quantity: number }>>().notNull(),
+    weightGrams: integer("weight_grams").notNull(),
+    lengthCm: integer("length_cm").notNull(),
+    breadthCm: integer("breadth_cm").notNull(),
+    heightCm: integer("height_cm").notNull(),
+    shippingMode: text("shipping_mode").notNull(),
+    paymentMode: text("payment_mode").notNull(), // COD | Prepaid
+    codAmount: bigint("cod_amount", { mode: "number" }).notNull().default(0),
+    /** Email the shopper when the courier picks the parcel up. */
+    notify: boolean("notify").notNull().default(true),
+    sortCode: text("sort_code"),
+    courierStatus: text("courier_status"),
+    courierStatusType: text("courier_status_type"),
+    pickupId: text("pickup_id"),
+    lastError: text("last_error"),
+    nextPollAt: timestamp("next_poll_at", { withTimezone: true }),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    createdBy: uuid("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [
+    unique("courier_bookings_tenant_id_uniq").on(t.tenantId, t.id),
+    unique("courier_bookings_reference_uniq").on(t.tenantId, t.provider, t.reference),
+    index("courier_bookings_order_idx").on(t.tenantId, t.orderId),
+    index("courier_bookings_poll_idx").on(t.tenantId, t.nextPollAt),
+    tenantForeignKey({ tableTenantId: t.tenantId, column: t.orderId, target: orders, name: "courier_bookings_order_fk", onDelete: "cascade" }),
+    tenantForeignKey({ tableTenantId: t.tenantId, column: t.fulfillmentId, target: fulfillments, name: "courier_bookings_fulfillment_fk", onDelete: "cascade" }),
   ],
 );

@@ -1,3 +1,4 @@
+import { DelhiveryCard } from "../../components/order/delhivery-card.tsx";
 import { useAccess } from "../../lib/use-can.ts";
 import { createFileRoute, Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, BadgeIndianRupee, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle, ExternalLink, Image as ImageIcon } from "lucide-react";
@@ -382,6 +383,8 @@ function OrderDetailPage() {
           </div>
         </CardContent>
       </Card>
+
+      <DelhiveryCard orderId={orderId} canWrite={can("orders.write")} onChanged={() => void detail.refetch()} />
 
       {fulfillments.length > 0 ? (
         <Card>

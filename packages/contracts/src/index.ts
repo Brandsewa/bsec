@@ -37,6 +37,7 @@ export * from "./admin.ts";
 export * from "./b2b.ts";
 export * from "./markets.ts";
 export * from "./apps.ts";
+export * from "./delhivery.ts";
 export * from "./ai.ts";
 export * from "./finance.ts";
 export * from "./analytics.ts";
