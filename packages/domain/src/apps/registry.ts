@@ -16,7 +16,11 @@ export const DELHIVERY_APP = "delhivery";
 
 /** The API token is not here: it is encrypted in tenant_secrets (ADR-067). */
 export const delhiverySettingsSchema = z.object({
+  /** Which Delhivery account new actions use. Live creates real parcels and charges. */
+  environment: z.enum(["test", "live"]).default("test"),
+  /** The test account's registered client name. */
   clientName: z.string().trim().max(100).default(""),
+  liveClientName: z.string().trim().max(100).default(""),
   shippingMode: z.enum(["Surface", "Express"]).default("Surface"),
   weightGrams: z.number().int().min(1).max(50_000).default(500),
   lengthCm: z.number().int().min(1).max(200).default(20),

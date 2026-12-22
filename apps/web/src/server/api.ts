@@ -1163,16 +1163,16 @@ export const storeRouter = os.router({
         .use(requirePermission("apps.manage"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return saveDelhiveryToken(context.rt, context.tenantCtx, input.token).catch((e) => {
+          return saveDelhiveryToken(context.rt, context.tenantCtx, input.token, input.environment).catch((e) => {
             throw mapAuthError(e);
           });
         }),
       clearToken: os.admin.delhivery.clearToken
         .use(requireAdmin)
         .use(requirePermission("apps.manage"))
-        .handler(({ context }) => {
+        .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return clearDelhiveryToken(context.rt, context.tenantCtx).catch((e) => {
+          return clearDelhiveryToken(context.rt, context.tenantCtx, input.environment).catch((e) => {
             throw mapAuthError(e);
           });
         }),

@@ -342,12 +342,13 @@ export const courierPickupPoints = tenantTable(
     provider: text("provider").notNull(),
     locationId: uuid("location_id").notNull(),
     name: text("name").notNull(),
+    environment: text("environment").notNull().default("test"), // test | live: separate Delhivery accounts
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => [
     unique("courier_pickup_points_tenant_id_uniq").on(t.tenantId, t.id),
-    unique("courier_pickup_points_name_uniq").on(t.tenantId, t.provider, t.name),
-    unique("courier_pickup_points_location_uniq").on(t.tenantId, t.provider, t.locationId),
+    unique("courier_pickup_points_env_name_uniq").on(t.tenantId, t.provider, t.environment, t.name),
+    unique("courier_pickup_points_env_location_uniq").on(t.tenantId, t.provider, t.environment, t.locationId),
     tenantForeignKey({ tableTenantId: t.tenantId, column: t.locationId, target: locations, name: "courier_pickup_points_location_fk", onDelete: "cascade" }),
   ],
 );
@@ -361,6 +362,8 @@ export const courierBookings = tenantTable(
   {
     id: uuid("id").default(sql`uuidv7()`).primaryKey(),
     provider: text("provider").notNull(),
+    /** Where the parcel was booked; it is always looked up and cancelled there. */
+    environment: text("environment").notNull().default("test"), // test | live
     orderId: uuid("order_id").notNull(),
     fulfillmentId: uuid("fulfillment_id"),
     status: text("status").notNull().default("booking"), // booking | unknown | booked | failed | cancelled

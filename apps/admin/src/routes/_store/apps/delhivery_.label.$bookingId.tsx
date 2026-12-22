@@ -57,6 +57,7 @@ function LabelPage() {
           <strong className="text-base">Delhivery</strong>
           <span>{d.shippingMode}</span>
         </div>
+        {d.environment === "test" ? <p className="my-1 border-2 border-black text-center font-bold">TEST LABEL: do not ship</p> : null}
         <Barcode value={d.waybill} />
         <p className="text-center font-mono text-sm">{d.waybill}</p>
         {d.sortCode ? <p className="text-center text-lg font-bold">{d.sortCode}</p> : null}

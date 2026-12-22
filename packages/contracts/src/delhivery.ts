@@ -1,17 +1,19 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-/** Delhivery courier app, store admin side (ADR-067). Test mode only. The API token is write-only. */
+/** Delhivery courier app, store admin side (ADR-067). API tokens are write-only, one per environment. */
 const Uuid = z.string().uuid();
 const Pincode = z.string().regex(/^\d{6}$/);
 const Mode = z.enum(["Surface", "Express"]);
 const Ok = z.object({ success: z.literal(true) });
+const Environment = z.enum(["test", "live"]);
 const Size = z.number().int().min(1).max(200);
 const Weight = z.number().int().min(1).max(50_000);
 
 export const DelhiveryOverview = z.object({
   tokenSet: z.boolean(),
-  settings: z.object({ clientName: z.string(), shippingMode: Mode, weightGrams: z.number(), lengthCm: z.number(), breadthCm: z.number(), heightCm: z.number() }),
+  liveTokenSet: z.boolean(),
+  settings: z.object({ environment: Environment, clientName: z.string(), liveClientName: z.string(), shippingMode: Mode, weightGrams: z.number(), lengthCm: z.number(), breadthCm: z.number(), heightCm: z.number() }),
   pickupPoints: z.array(z.object({ id: Uuid, locationId: Uuid, name: z.string() })),
   locations: z.array(z.object({ id: Uuid, name: z.string(), address: z.string(), city: z.string(), state: z.string(), pincode: z.string() })),
 });
@@ -19,6 +21,7 @@ export type DelhiveryOverview = z.infer<typeof DelhiveryOverview>;
 
 export const DelhiveryBooking = z.object({
   id: Uuid,
+  environment: Environment,
   status: z.enum(["booking", "unknown", "booked", "failed", "cancelled"]),
   reference: z.string(),
   waybill: z.string().nullable(),
@@ -36,6 +39,7 @@ export type DelhiveryBooking = z.infer<typeof DelhiveryBooking>;
 export const DelhiveryOrderPanel = z.object({
   active: z.boolean(),
   connected: z.boolean(),
+  environment: Environment,
   problem: z.string().nullable(),
   destinationPincode: z.string(),
   paymentMode: z.enum(["COD", "Prepaid"]).nullable(),
@@ -48,6 +52,7 @@ export const DelhiveryOrderPanel = z.object({
 export type DelhiveryOrderPanel = z.infer<typeof DelhiveryOrderPanel>;
 
 export const DelhiveryLabel = z.object({
+  environment: Environment,
   waybill: z.string(),
   sortCode: z.string().nullable(),
   orderNumber: z.string(),
@@ -67,8 +72,8 @@ const get = (path: string) => oc.route({ method: "GET", path: `/admin/delhivery$
 
 export const delhiveryContract = {
   overview: get("").output(DelhiveryOverview),
-  saveToken: post("/token").input(z.object({ token: z.string().trim().min(8).max(200) })).output(Ok),
-  clearToken: post("/token/remove").output(Ok),
+  saveToken: post("/token").input(z.object({ token: z.string().trim().min(8).max(200), environment: Environment })).output(Ok),
+  clearToken: post("/token/remove").input(z.object({ environment: Environment })).output(Ok),
   testConnection: post("/test").output(z.object({ ok: z.boolean(), message: z.string() })),
   addPickupPoint: post("/pickup-points")
     .input(z.object({ locationId: Uuid, name: z.string().trim().min(2).max(60), phone: z.string().max(20), email: z.string().email(), registeredName: z.string().trim().min(2).max(100) }))

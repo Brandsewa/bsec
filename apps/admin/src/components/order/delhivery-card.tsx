@@ -46,12 +46,13 @@ export function DelhiveryCard({ orderId, canWrite, onChanged }: { orderId: strin
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Delhivery (test mode)</CardTitle>
+        <CardTitle>Delhivery ({data.environment === "live" ? "live" : "test mode"})</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-3">
         {data.bookings.map((b) => (
           <div key={b.id} className="grid gap-1.5 rounded-md border border-border p-3">
             <p className="font-medium text-foreground">
+              {b.environment === "test" ? "Test · " : ""}
               {BOOKING_TEXT[b.status]}
               {b.waybill && b.status !== "failed" ? ` · ${b.waybill}` : ""}
             </p>
@@ -205,6 +206,11 @@ function BookDialog({ orderId, data, onClose, run, busy }: { orderId: string; da
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={(e) => void submit(e)} className="grid gap-3">
+          {data.environment === "live" ? (
+            <Alert role="alert" className="border-destructive/50 text-destructive">
+              Live: this creates a real parcel and can cost real money.
+            </Alert>
+          ) : null}
           {data.pickupPoints.length === 0 ? (
             <Alert role="alert">
               <Link to="/apps/delhivery" className="underline">Add a pickup address</Link> first.
@@ -252,7 +258,7 @@ function BookDialog({ orderId, data, onClose, run, busy }: { orderId: string; da
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Not now</Button>
-            <Button type="submit" disabled={busy || data.pickupPoints.length === 0}>{busy ? "Booking…" : "Book parcel"}</Button>
+            <Button type="submit" disabled={busy || data.pickupPoints.length === 0}>{busy ? "Booking…" : data.environment === "live" ? "Book real parcel" : "Book parcel"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

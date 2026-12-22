@@ -2965,9 +2965,9 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       case "delhivery.overview":
         return await getDelhiveryOverview(rt, ctx).catch(notAvailable);
       case "delhivery.saveToken":
-        return await saveDelhiveryToken(rt, ctx, "isolation-test-token").catch(notAvailable);
+        return await saveDelhiveryToken(rt, ctx, "isolation-test-token", "test").catch(notAvailable);
       case "delhivery.clearToken":
-        return await clearDelhiveryToken(rt, ctx).catch(notAvailable);
+        return await clearDelhiveryToken(rt, ctx, "test").catch(notAvailable);
       case "delhivery.testConnection":
         return await testDelhiveryConnection(rt, ctx).catch(notAvailable);
       case "delhivery.addPickupPoint":

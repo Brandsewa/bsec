@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Agent:** Claude Code
-- **Branch:** `feat/delhivery-app` (not merged)
+- **Branch:** `feat/delhivery-app` (merged in #469, 366f5a94)
 - **Type:** feature
 - **Area:** shipping, apps, orders, admin, worker
 
