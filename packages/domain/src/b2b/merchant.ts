@@ -1,5 +1,6 @@
 import { must } from "./common.ts";
 import { assertB2bPlan } from "./entitlement.ts";
+import { minOrderValueOf } from "./pricing.ts";
 import { getReturnPhotoUrls } from "../orders/return-photos.ts";
 import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
@@ -162,7 +163,12 @@ export async function previewSalesOrder(rt: Runtime, ctx: TenantContext, input: 
   await assertB2bPlan(dbOf(rt), ctx.tenantId);
   checkSalesOrder(input);
   const t = await totals(rt, ctx, input);
-  return { subtotal: t.subtotal, taxTotal: t.taxTotal, grandTotal: t.grandTotal };
+  // The store may still send a smaller sales order (short stock, for example), so this only warns.
+  const minOrderValue = await withTenant(dbOf(rt), ctx.tenantId, async (tx) => {
+    const [company] = await tx.select({ priceListId: schema.b2bCompanies.priceListId }).from(schema.b2bCompanies).where(and(eq(schema.b2bCompanies.tenantId, ctx.tenantId), eq(schema.b2bCompanies.id, t.order.companyId))).limit(1);
+    return minOrderValueOf(tx, ctx.tenantId, company?.priceListId ?? null);
+  });
+  return { subtotal: t.subtotal, taxTotal: t.taxTotal, grandTotal: t.grandTotal, minOrderValue };
 }
 
 /** Sends (or re-sends) the sales order: the buyer may accept only this newest version. */

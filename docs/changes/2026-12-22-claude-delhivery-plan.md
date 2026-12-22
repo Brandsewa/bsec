@@ -14,7 +14,7 @@ Existing behaviour changed: order cancel, status revert, delete, manual ship and
 
 ## Verification
 
-- `@bs/shipping` tests (connector), `delhivery.int.test.ts` (7, real Postgres, stand-in courier), `isolation.int.test.ts` (2487 passed), admin `code128.test.ts`.
+- `@bs/shipping` tests (connector), `delhivery.int.test.ts` (7, real Postgres, stand-in courier), `isolation.int.test.ts` (2512 passed after merging main), admin `code128.test.ts`.
 - Typecheck and lint of the touched packages.
 - Walked locally in the browser with a stand-in for Delhivery: install, save account, add pickup address, estimate, book, label, refresh tracking; settings page at 375 px.
 - Modern Web Guidance: `forms` and `validate-input-after-interaction`; native `required`, `type`, `inputMode` constraints are used and the browser's own messages shown. `legacy-scan` clear on the touched admin folders. Keyboard-only and reduced-motion were not walked.

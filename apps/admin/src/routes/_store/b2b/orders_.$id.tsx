@@ -32,7 +32,7 @@ import { fromMinor, LabeledInput, StageBadge, toCount, toMinor } from "../../../
 import { money } from "../../../components/order-parts.tsx";
 import { useAccess } from "../../../lib/use-can.ts";
 import { errorMessage } from "../../../lib/errors.ts";
-import { downloadB2bVoucherPdf } from "../../../lib/invoice-download.ts";
+import { downloadB2bVoucherPdf, downloadTradeOrderPdf } from "../../../lib/invoice-download.ts";
 import { B2bPlanNotice, useB2bPlanIncluded } from "../../../components/b2b/plan-notice.tsx";
 import { client, orpc } from "../../../lib/orpc.ts";
 
@@ -89,6 +89,14 @@ function OrderView({ order }: { order: B2bOrderDetail }) {
         description={`${order.company.name}${order.company.gstin ? ` · GSTIN ${order.company.gstin}` : ""}${order.buyerPoNumber ? ` · Buyer PO ${order.buyerPoNumber}` : ""}`}
         aside={
         <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={() => void downloadTradeOrderPdf(order.id, "po", `PO-${order.number}.pdf`).catch(onError)}>
+            Purchase order PDF
+          </Button>
+          {order.version > 0 ? (
+            <Button variant="outline" size="sm" onClick={() => void downloadTradeOrderPdf(order.id, "so", `SO-${order.number}.pdf`).catch(onError)}>
+              Sales order PDF
+            </Button>
+          ) : null}
           <StageBadge stage={order.stage} />
           {order.archived ? <Badge variant="outline">Archived</Badge> : null}
           {order.overdue ? <Badge variant="destructive">Overdue</Badge> : null}
@@ -207,7 +215,7 @@ function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
   const [note, setNote] = useState(order.merchantNote ?? "");
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
-  const [preview, setPreview] = useState<{ subtotal: number; taxTotal: number; grandTotal: number } | null>(null);
+  const [preview, setPreview] = useState<{ subtotal: number; taxTotal: number; grandTotal: number; minOrderValue: number } | null>(null);
 
   function pickTerm(id: string) {
     setTermId(id);
@@ -325,6 +333,9 @@ function SalesOrderEditor({ order }: { order: B2bOrderDetail }) {
         {preview ? (
           <div className="mt-4" aria-live="polite">
             <Totals rows={totalRows(m, preview.subtotal, [shipping, packaging, other].reduce((sum, v) => sum + (toMinor(v) ?? 0), 0), preview.taxTotal, preview.grandTotal)} />
+            {preview.subtotal < preview.minOrderValue ? (
+              <p className="mt-2 text-sm text-destructive">The goods are below this price list's minimum order value of {m(preview.minOrderValue)}. You can still send the sales order.</p>
+            ) : null}
           </div>
         ) : null}
         <div className="mt-4 flex flex-wrap justify-end gap-2">

@@ -3,12 +3,12 @@
  * 50 and 51). No GST is charged on an advance for goods (Notification 66/2017-Central Tax): the tax invoice at dispatch
  * carries it. Money received or returned after the invoice needs no voucher.
  */
-import PDFDocument from "pdfkit";
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { readStoreConfig } from "../admin/store-config.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
-import { addressLines, stateWithCode } from "../orders/invoice-pdf.ts";
+import { addressLines, loadSellerImages, readSellerIdentity, rupeesInWords, sellerLines, stateWithCode } from "../orders/invoice-pdf.ts";
+import { renderDocument, PDF_RIGHT } from "../orders/pdf-document.ts";
 import { getIndianFinancialYear } from "../orders/invoices.ts";
 import { allocateSequenceNumber } from "../orders/sequences.ts";
 import type { Runtime } from "../runtime.ts";
@@ -55,55 +55,60 @@ async function render(rt: Runtime, tenantId: string, paymentId: string, companyI
     const receipts = payment.method === "refund"
       ? await tx.select({ number: schema.b2bPayments.voucherNumber, at: schema.b2bPayments.verifiedAt, method: schema.b2bPayments.method }).from(schema.b2bPayments).where(and(orderPayments(tenantId, order.id), isNotNull(schema.b2bPayments.voucherNumber))).orderBy(asc(schema.b2bPayments.verifiedAt))
       : [];
-    return { payment, order, company, lines, items, store, config, receipts: receipts.filter((r) => r.method !== "refund") };
+    const identity = await readSellerIdentity(tx, tenantId, store);
+    return { payment, order, company, lines, items, identity, config, receipts: receipts.filter((r) => r.method !== "refund") };
   });
-  const { payment, order, company, store, config } = data;
+  const { payment, order, company, identity, config } = data;
   const refund = payment.method === "refund";
   const number = payment.voucherNumber as string;
   const date = (at: Date) => at.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
-  const seller = store?.legalName || store?.storeName || "Store";
+  const seller = { ...identity.party, gstin: config.tax.gstin ?? null };
   const address = order.shippingAddress as { state?: string };
   const rates = [...new Set(data.items.map((i) => Number(i.taxRateBps ?? 0)))].sort((a, b) => a - b).map((bps) => `${bps / 100}%`);
 
-  const pdf = await new Promise<Buffer>((resolve, reject) => {
-    const doc = new PDFDocument({ size: "A4", margin: 40, info: { Title: `${refund ? "Refund" : "Receipt"} voucher ${number}`, Author: seller } });
-    const chunks: Buffer[] = [];
-    doc.on("data", (c: Buffer) => chunks.push(c));
-    doc.on("end", () => resolve(Buffer.concat(chunks)));
-    doc.on("error", reject);
-    const write = (value: string, o: { bold?: boolean; size?: number; align?: "left" | "right" } = {}) =>
-      doc.font(o.bold ? "Helvetica-Bold" : "Helvetica").fontSize(o.size ?? 9).text(value, 40, doc.y, { width: 515, align: o.align ?? "left" });
-
-    write(refund ? "REFUND VOUCHER" : "RECEIPT VOUCHER", { bold: true, size: 18, align: "right" });
-    write(seller, { bold: true, size: 12 });
-    for (const line of addressLines(store?.address)) write(line);
-    if (config.tax.gstin) write(`GSTIN: ${config.tax.gstin}`);
-    doc.moveDown();
-    write(`Voucher number: ${number}`, { bold: true });
-    write(`Date: ${date(payment.verifiedAt ?? payment.createdAt)}`);
-    for (const r of data.receipts) write(`Against receipt voucher ${r.number} dated ${r.at ? date(r.at) : ""}`);
-    write(`Order: ${order.number}${order.buyerPoNumber ? ` (your PO ${order.buyerPoNumber})` : ""}`);
-    doc.moveDown();
-    write(refund ? "Refunded to" : "Received from", { bold: true });
-    write(company?.name ?? "Buyer");
-    if (company?.gstin) write(`GSTIN: ${company.gstin}`);
-    for (const line of addressLines(order.shippingAddress)) write(line);
-    // Rules 50(i): the State and its code.
-    if (address.state) write(`Place of supply: ${stateWithCode(address.state)}`);
-    doc.moveDown();
-    write("For the supply of", { bold: true });
-    for (const l of data.lines) if (l.quantity > 0) write(`${l.quantity} × ${l.productTitle}${l.variantTitle && l.variantTitle !== "Default Title" ? ` (${l.variantTitle})` : ""}`);
-    doc.moveDown();
-    write(`${refund ? "Amount refunded" : "Advance received"}: ${pdfAmount(payment.amount, order.currency)}`, { bold: true, size: 12 });
-    if (payment.reference) write(`Payment reference: ${payment.reference}`);
-    write(`GST rate of the goods: ${rates.length ? rates.join(", ") : "as shown on the tax invoice"}`);
-    write(`GST charged on this ${refund ? "refund" : "advance"}: nil (Notification 66/2017-Central Tax; GST is charged on the tax invoice)`);
-    write("Tax payable on reverse charge: No");
-    doc.moveDown(3);
-    write(`For ${seller}`, { align: "right" });
-    doc.moveDown(3);
-    write("Authorised signatory", { align: "right" });
-    doc.end();
+  const images = await loadSellerImages(rt, identity);
+  const title = refund ? "REFUND VOUCHER" : "RECEIPT VOUCHER";
+  const inr = order.currency.toUpperCase() === "INR";
+  const pdf = await renderDocument({
+    infoTitle: `${refund ? "Refund" : "Receipt"} voucher ${number}`,
+    author: seller.name,
+    title,
+    logo: images.logo,
+    seller: { name: seller.name, ...sellerLines(seller) },
+    meta: [
+      ["Voucher no.", number],
+      ["Date", date(payment.verifiedAt ?? payment.createdAt)],
+      ...data.receipts.map((r): [string, string] => ["Against receipt", `${r.number}${r.at ? `, ${date(r.at)}` : ""}`]),
+      ["Order no.", order.number],
+      ...(order.buyerPoNumber ? [["Your PO no.", order.buyerPoNumber] as [string, string]] : []),
+      // Rule 50(i): the State and its code.
+      ...(address.state ? [["Place of supply", stateWithCode(address.state) ?? ""] as [string, string]] : []),
+      ...(payment.reference ? [["Payment reference", payment.reference] as [string, string]] : []),
+      ["Reverse charge", "No"],
+    ],
+    parties: [
+      {
+        heading: refund ? "REFUNDED TO" : "RECEIVED FROM",
+        name: company?.name ?? "Buyer",
+        lines: [...addressLines(order.shippingAddress), ...(company?.gstin ? [{ text: `GSTIN: ${company.gstin}`, bold: true }] : [])],
+      },
+    ],
+    columns: [
+      { title: "#", x: 48, w: 14 },
+      { title: "For the supply of", x: 66, w: 400 },
+      { title: "Qty", x: 480, w: PDF_RIGHT - 488, align: "right" },
+    ],
+    rows: data.lines
+      .filter((l) => l.quantity > 0)
+      .map((l, i) => ({ cells: [String(i + 1), l.productTitle, String(l.quantity)], details: l.variantTitle && l.variantTitle !== "Default Title" ? { 1: l.variantTitle } : {} })),
+    totals: [
+      ["GST rate of the goods", rates.length ? rates.join(", ") : "On the invoice"],
+      [`GST on this ${refund ? "refund" : "advance"}`, "Nil"],
+    ],
+    grand: { label: refund ? "Amount refunded" : "Advance received", value: pdfAmount(payment.amount, order.currency), words: inr ? rupeesInWords(payment.amount) : null },
+    notes: [{ heading: "NOTE", text: "No GST is charged on an advance for goods (Notification 66/2017-Central Tax); GST is charged on the tax invoice." }],
+    signatory: { declaration: `This voucher records money ${refund ? "returned" : "received"} before the tax invoice is issued.`, name: seller.name, signature: images.signature },
+    footer: "This is a computer generated document.",
   });
   return { pdf, number };
 }

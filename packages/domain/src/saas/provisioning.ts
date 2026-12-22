@@ -1,3 +1,4 @@
+import { templateSnapshot, writeTheme, type ThemeSnapshot } from "../themes/apply.ts";
 import { loadTrialPolicy } from "../platform/billing-settings.ts";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -467,118 +468,31 @@ export async function provisionTenant(
       },
     });
 
-    // 15. Starter Theme & Content Setup (PLAN §5.1, §7, ADR-009)
-    const templateRow = await tx.execute<{
-      name: string;
-      default_tokens: Record<string, unknown>;
-      default_pages: { home?: unknown[] };
-    }>(sql`
-      SELECT name, default_tokens, default_pages
-      FROM theme_templates
-      WHERE code = ${templateCode}
-      LIMIT 1;
-    `);
-
-    const defaultTokens = templateRow.rows[0]?.default_tokens ?? {};
-    const defaultPages = templateRow.rows[0]?.default_pages ?? {};
-
-    await tx.insert(schema.themes).values({
-      tenantId,
-      templateCode,
-      name: templateRow.rows[0]?.name ?? "Minimalist Essential",
-      tokens: defaultTokens,
-      status: "published",
-      publishedAt: new Date(),
-    });
-
-    // Starter Home Page with blocks and page version (ADR-009)
-    const homeBlocks = (defaultPages.home as unknown[]) ?? [
-      {
-        id: "b-hero-01",
-        type: "HeroSlider",
-        version: 1,
-        props: {
-          slides: [
-            {
-              title: `Welcome to ${storeName}`,
-              subtitle: "Explore our premium handcrafted collections.",
-              primaryLabel: "Shop Catalog",
-              primaryHref: "/categories",
-            },
-          ],
-        },
-      },
-      {
-        id: "b-grid-01",
-        type: "ProductShowcase",
-        version: 1,
-        props: {
-          title: "Featured Products",
-          limit: 8,
-        },
-      },
-    ];
-
-    const [homePage] = await tx
-      .insert(schema.pages)
-      .values({
-        tenantId,
-        type: "home",
-        title: "Home",
-        slug: "home",
-        status: "published",
-      })
-      .returning({ id: schema.pages.id });
-
-    if (homePage) {
-      const [homeVersion] = await tx
-        .insert(schema.pageVersions)
-        .values({
-          tenantId,
-          pageId: homePage.id,
-          document: { blocks: homeBlocks },
-          createdBy: ownerId,
-          note: "Initial template setup",
-        })
-        .returning({ id: schema.pageVersions.id });
-
-      if (homeVersion) {
-        await tx
-          .update(schema.pages)
-          .set({
-            publishedVersionId: homeVersion.id,
-            draftVersionId: homeVersion.id,
-          })
-          .where(eq(schema.pages.id, homePage.id));
-
-        const provCtx = {
-          tenantId,
-          actor: { type: "system" as const, role: "platform_admin" as const },
-        };
-        await syncDocumentMediaUsages(
-          tx,
-          provCtx,
-          {
-            ownerType: "page",
-            ownerId: homePage.id,
-            field: "published",
-            document: { blocks: homeBlocks },
-          },
-          { tolerant: true },
-        );
-        await syncDocumentMediaUsages(
-          tx,
-          provCtx,
-          {
-            ownerType: "page",
-            ownerId: homePage.id,
-            field: "draft",
-            document: { blocks: homeBlocks },
-          },
-          { tolerant: true },
-        );
-      }
+    // 15. Starter Theme & Content Setup (PLAN §5.1, §7, ADR-009). The store gets the newest version of the theme,
+    // every page of it, the same way activating it from the library would.
+    const [template] = await tx.select().from(schema.themeTemplates).where(eq(schema.themeTemplates.code, templateCode)).limit(1);
+    let starter: { name: string; version: number; snapshot: ThemeSnapshot } | null = null;
+    if (template && Object.keys((template.defaultPages ?? {}) as object).length > 0) {
+      starter = { name: template.name, version: template.version, snapshot: templateSnapshot(template) };
     }
+    const snapshot: ThemeSnapshot = starter?.snapshot ?? {
+      tokens: (template?.defaultTokens ?? {}) as Record<string, unknown>,
+      pages: {
+        home: [
+          { id: "b-hero-01", type: "HeroSlider", version: 1, props: { slides: [{ title: `Welcome to ${storeName}`, subtitle: "Explore our premium handcrafted collections.", primaryLabel: "Shop Catalog", primaryHref: "/categories" }] } },
+          { id: "b-grid-01", type: "ProductShowcase", version: 1, props: { title: "Featured Products", limit: 8 } },
+        ],
+      },
+    };
+    await writeTheme(tx, { tenantId, actor: { type: "system" as const, role: "platform_admin" as const } } as Parameters<typeof writeTheme>[1], {
+      ...snapshot,
+      code: templateCode,
+      name: starter?.name ?? "Minimalist Essential",
+      templateVersion: starter?.version ?? 1,
+      base: starter ? starter.snapshot : null,
+      createdBy: ownerId,
+      note: "Initial template setup",
+    });
 
     // Starter About Us Page
     const [aboutPage] = await tx

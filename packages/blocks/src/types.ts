@@ -366,6 +366,7 @@ export interface ProductCustomFieldOptions {
 
 export interface ProductDetailOptions {
   galleryPosition: "left" | "right";
+  detailLayout?: "classic" | "editorial" | undefined;
   showBreadcrumb: boolean;
   showRating: boolean;
   showDescription: boolean;

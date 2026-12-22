@@ -182,6 +182,11 @@ import {
   listThemeLibrary,
   previewPageRenderData,
   previewThemeTemplate,
+  prepareThemeUpdate,
+  publishThemeUpdate,
+  listThemeCopies,
+  previewThemeCopy,
+  publishThemeCopy,
   addAdminOrderNote,
   adjustInventory,
   archiveOrders,
@@ -1490,6 +1495,22 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await listThemeLibrary(rt, ctx);
       case "themes.preview":
         return await previewThemeTemplate(rt, ctx, { code: "essential-commerce" });
+      // An update or a copy needs a themed store: activating first gives it one (and, the second time, a saved copy).
+      case "themes.prepareUpdate":
+        await activateTheme(rt, ctx, { code: "essential-commerce" });
+        return await prepareThemeUpdate(rt, ctx);
+      case "themes.publishUpdate":
+        await activateTheme(rt, ctx, { code: "essential-commerce" });
+        return await publishThemeUpdate(rt, ctx);
+      case "themes.copies":
+        return await listThemeCopies(rt, ctx);
+      case "themes.previewCopy":
+      case "themes.publishCopy": {
+        await activateTheme(rt, ctx, { code: "essential-commerce" });
+        await activateTheme(rt, ctx, { code: "essential-commerce" });
+        const [copy] = await listThemeCopies(rt, ctx);
+        return procPath === "themes.previewCopy" ? await previewThemeCopy(rt, ctx, { id: copy!.id }) : await publishThemeCopy(rt, ctx, { id: copy!.id });
+      }
       case "themes.activate":
         return await activateTheme(rt, ctx, { code: "essential-commerce" });
       case "pages.versions":

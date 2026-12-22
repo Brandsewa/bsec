@@ -1248,6 +1248,10 @@ export function SiteFooterView({ props, ctx }: A<R.SiteFooterProps>): ReactNode 
             {newsletter}
           </div>
         )}
+        {props.layout === "wordmark" ? (
+          // Decoration: the name is already read from the brand block above.
+          <p className="bsb-ft-wordmark" aria-hidden="true">{name}</p>
+        ) : null}
         <div className="bsb-site-footer-bottom bsb-muted">
           <p>{props.copyright || `© ${year} ${name}. All rights reserved.`}</p>
           {/* Fixed platform credit: rendered here, not from block props, so a merchant cannot edit or hide it (ADR-010). */}

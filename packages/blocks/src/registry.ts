@@ -433,7 +433,7 @@ export const SiteHeaderSchema = z.object({
    * logoCenter: menu left, logo in the middle, icons right. logoRight: icons left, menu, logo right.
    * center: logo in the middle with the menu on a row below (stacked).
    */
-  layout: z.enum(["left", "navCenter", "logoCenter", "logoRight", "center"]).default("left"),
+  layout: z.enum(["left", "navCenter", "logoCenter", "logoRight", "center", "floating"]).default("left"),
   showSearch: z.boolean().default(true),
   showAccount: z.boolean().default(true),
   showCart: z.boolean().default(true),
@@ -475,7 +475,7 @@ export const SiteFooterSchema = z.object({
    * columns: brand and about text, then the link columns, then the newsletter. centered: everything centred, the
    * link columns in one row. compact: one slim row (brand and links), copyright below.
    */
-  layout: z.enum(["columns", "centered", "compact"]).default("columns"),
+  layout: z.enum(["columns", "centered", "compact", "wordmark"]).default("columns"),
   /** Shown in place of the store name when set; the logo image wins over the text. */
   logoText: z.string().max(60).optional(),
   logoMediaId: z.string().optional(),
@@ -554,6 +554,8 @@ export { PRODUCT_ELEMENTS, PRODUCT_ELEMENT_LABELS, normalizeElementOrder, type P
 
 export const ProductDetailSchema = z.object({
   galleryPosition: z.enum(["left", "right"]).default("left"),
+  /** classic: pictures beside the buy box. editorial: pictures across the top, the buy box in a centred column below. */
+  detailLayout: z.enum(["classic", "editorial"]).default("classic"),
   showBreadcrumb: z.boolean().default(true),
   showRating: z.boolean().default(true),
   showDescription: z.boolean().default(true),
@@ -631,6 +633,7 @@ export const ProductDetailBlock: BlockDefinition<ProductDetailProps> = {
   schema: ProductDetailSchema,
   defaultProps: {
     galleryPosition: "left",
+    detailLayout: "classic",
     showBreadcrumb: true,
     showRating: true,
     showDescription: true,

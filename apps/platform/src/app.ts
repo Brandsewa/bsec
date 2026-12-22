@@ -187,6 +187,7 @@ import {
   getThemeTemplate,
   createThemeTemplate,
   saveThemeTemplateDraft,
+  importThemePackage,
   publishThemeTemplate,
   updateThemeTemplateMeta,
   deleteThemeTemplate,
@@ -755,6 +756,9 @@ export const platformRouter = os.router({
     }),
     create: os.templates.create.use(requireStaff("platform_admin")).handler(({ context, input }) => {
       return createThemeTemplate(context.rt, actor(context), input, context.meta);
+    }),
+    importPackage: os.templates.importPackage.use(requireStaff("platform_admin")).handler(({ context, input }) => {
+      return importThemePackage(context.rt, actor(context), input.theme, context.meta);
     }),
     saveDraft: os.templates.saveDraft.use(requireStaff("platform_admin")).handler(({ context, input }) => {
       return saveThemeTemplateDraft(

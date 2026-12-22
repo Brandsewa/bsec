@@ -38,6 +38,11 @@ export async function viewOrderInvoicePdf(invoiceId: string, fallbackName: strin
   }
 }
 
+/** A trade order's purchase order or sales order. */
+export async function downloadTradeOrderPdf(orderId: string, type: "po" | "so", fallbackName: string): Promise<void> {
+  await downloadPdf(`/api/admin/b2b/orders/${encodeURIComponent(orderId)}/pdf?type=${type}`, fallbackName);
+}
+
 async function downloadPdf(path: string, fallbackName: string): Promise<void> {
   const { blob, filename } = await fetchPdf(path, fallbackName);
   const url = URL.createObjectURL(blob);

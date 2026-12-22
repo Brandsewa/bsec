@@ -45,6 +45,8 @@ There is no quote system in B2B. The separate Quotes feature on product pages is
 5. Prices follow the store's tax setting (with or without GST).
 6. **CSV**: export, edit, import. A column you delete stays as it is, a blank cell clears the setting, bad cells are listed by row, and nothing changes until you confirm.
 
+8. **Minimum order value** (in the list's rule card): the smallest goods total a purchase order on this list may have. The buyer's cart and order pop-up say how much is missing, and neither the buyer nor your staff can send it until it is reached. Drafts can be saved. A sales order you send below it only shows a warning. A list does not take its parent's minimum.
+
 ### Step 3. Companies and buyers (B2B > Companies)
 1. **Add company**: name, GSTIN, price list, usual payment terms, delivery address, internal note, status.
 2. **Credit limit** (empty means none) and **When a payment is overdue**: still allow credit, or full payment only.

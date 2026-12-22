@@ -71,6 +71,7 @@ export default async function CartPage() {
     return (
       <div className="bs-skin">
         <TradeCartView
+          minOrderValue={priced.minOrderValue}
           subtotal={physical.reduce((sum, i) => sum + i.lineTotal, 0)}
           digital={named.filter((i) => i.digital).map((i) => ({ id: i.id, name: i.name, slug: i.product.slug, quantity: i.quantity, lineTotal: i.lineTotal }))}
           business={{

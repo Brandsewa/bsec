@@ -5,7 +5,7 @@ import type { Runtime } from "../runtime.ts";
 import { publicMediaUrl } from "../media/storage.ts";
 import { dbOf, must, notFound, type Tx } from "./common.ts";
 import type { Buyer } from "./companies.ts";
-import { loadPriceBook, schemeText } from "./pricing.ts";
+import { loadPriceBook, minOrderValueOf, schemeText } from "./pricing.ts";
 import { sellableVariantWhere, VARIANT_COLUMNS } from "./price-lists.ts";
 
 export interface OrderVariant {
@@ -36,10 +36,11 @@ async function orderCatalog(tx: Tx, tenantId: string, priceListId: string | null
     priceListId ? sql`not exists (select 1 from price_list_items h where h.tenant_id = ${tenantId} and h.variant_id = ${schema.variants.id} and h.price_list_id = ${priceListId} and h.hidden)` : undefined,
   );
   const [count] = await tx.select({ n: sql<number>`count(distinct ${schema.products.id})::int` }).from(schema.variants).innerJoin(schema.products, join()).where(where);
+  const minOrderValue = await minOrderValueOf(tx, tenantId, priceListId);
   const ids = (
     await tx.select({ id: schema.products.id }).from(schema.variants).innerJoin(schema.products, join()).where(where).groupBy(schema.products.id, schema.products.title).orderBy(asc(schema.products.title), asc(schema.products.id)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)
   ).map((r) => r.id);
-  if (ids.length === 0) return { products: [] as OrderProduct[], total: Number(count?.n ?? 0), page, pageSize: PAGE_SIZE };
+  if (ids.length === 0) return { products: [] as OrderProduct[], total: Number(count?.n ?? 0), page, pageSize: PAGE_SIZE, minOrderValue };
 
   const rows = await tx.select({ ...VARIANT_COLUMNS, productId: schema.products.id }).from(schema.variants).innerJoin(schema.products, join()).where(and(where, inArray(schema.products.id, ids))).orderBy(asc(schema.variants.title), asc(schema.variants.id));
   const book = await loadPriceBook(tx, tenantId, priceListId, rows.map((r) => r.variantId));
@@ -60,7 +61,7 @@ async function orderCatalog(tx: Tx, tenantId: string, priceListId: string | null
     if (variants.length === 0) return [];
     return [{ productId, title: must(own[0]).productTitle, image: publicMediaUrl(images.find((i) => i.productId === productId)?.key) ?? null, variants }];
   });
-  return { products, total: Number(count?.n ?? 0), page, pageSize: PAGE_SIZE };
+  return { products, total: Number(count?.n ?? 0), page, pageSize: PAGE_SIZE, minOrderValue };
 }
 
 export type OrderCatalog = Awaited<ReturnType<typeof orderCatalog>>;

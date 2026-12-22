@@ -3,8 +3,8 @@ import { CheckCircle2, Laptop, Palette, RotateCcw, Smartphone } from "lucide-rea
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BlocksPreview, useFontLink } from "@bs/block-editor/preview";
-import { THEME_PAGE_LABELS, computeThemeTokens, googleFontsHref, type BlockInstance } from "@bs/blocks";
-import type { ThemeLibraryItem } from "@bs/contracts";
+import { THEME_PAGE_LABELS, buildSampleRenderData, computeThemeTokens, googleFontsHref, type BlockData, type BlockInstance } from "@bs/blocks";
+import type { ThemeLibraryItem, ThemeView } from "@bs/contracts";
 import {
   Button,
   Dialog,
@@ -20,7 +20,7 @@ import {
   PageSkeleton,
   toast,
 } from "@bs/ui";
-import { orpc } from "../../../lib/orpc.ts";
+import { client, orpc } from "../../../lib/orpc.ts";
 import { storeHost } from "../../../components/page-editor/host.ts";
 
 export const Route = createFileRoute("/_store/online-store/theme-library")({
@@ -40,7 +40,7 @@ export function ThemeLibraryPage() {
   const activate = useMutation(
     orpc.admin.themes.activate.mutationOptions({
       onSuccess: async (res) => {
-        toast.success(`"${res.name}" is now your theme. Your previous homepage is saved in the page history.`);
+        toast.success(`"${res.name}" is now your theme. The one you had before is in Saved copies.`);
         setActivating(null);
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: orpc.admin.themes.library.key() }),
@@ -51,6 +51,33 @@ export function ThemeLibraryPage() {
       onError: (err: Error) => toast.error(`Could not activate theme: ${err.message}`),
     }),
   );
+
+  const copiesQuery = useQuery(orpc.admin.themes.copies.queryOptions());
+  const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.admin.themes.key() });
+  /** The update or a saved copy, waiting to be previewed and published. */
+  const [pending, setPending] = useState<{ view: ThemeView; copyId: string | null } | null>(null);
+  const prepare = useMutation({
+    mutationFn: () => client.admin.themes.prepareUpdate(),
+    onSuccess: (view) => {
+      setPending({ view, copyId: null });
+      void refresh();
+    },
+    onError: (err: Error) => toast.error(`Could not prepare the update: ${err.message}`),
+  });
+  const openCopy = useMutation({
+    mutationFn: async (id: string) => ({ view: await client.admin.themes.previewCopy({ id }), copyId: id }),
+    onSuccess: setPending,
+    onError: (err: Error) => toast.error(`Could not open the copy: ${err.message}`),
+  });
+  const publishPending = useMutation({
+    mutationFn: (copyId: string | null) => (copyId ? client.admin.themes.publishCopy({ id: copyId }) : client.admin.themes.publishUpdate()),
+    onSuccess: async () => {
+      toast.success("Published. The theme you had before is in Saved copies.");
+      setPending(null);
+      await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: orpc.admin.pages.list.key() })]);
+    },
+    onError: (err: Error) => toast.error(`Could not publish: ${err.message}`),
+  });
 
   const homePage = pagesQuery.data?.find((p) => p.type === "home" || p.slug === "home");
   const openPage = (pageId: string) => void navigate({ to: "/online-store/editor/$pageId", params: { pageId } });
@@ -110,7 +137,7 @@ export function ThemeLibraryPage() {
                   </ul>
                 ) : null}
                 {t.updateAvailable ? (
-                  <p className="text-xs text-muted-foreground">Nothing changes until you apply it. Applying replaces your theme settings and page layouts with the new version; each page's previous layout stays in its history so you can roll back.</p>
+                  <p className="text-xs text-muted-foreground">Updating saves a copy of your theme, then shows the new version with your changes. Your store changes only when you publish it.</p>
                 ) : null}
                 <div className="mt-auto flex flex-wrap gap-2 pt-1">
                   <Button size="sm" onClick={() => setPreviewing(t)}>
@@ -121,9 +148,14 @@ export function ThemeLibraryPage() {
                       Customise
                     </Button>
                   ) : null}
-                  {!t.isCurrent || t.updateAvailable ? (
-                    <Button size="sm" variant={t.isCurrent ? "default" : "primary"} onClick={() => setActivating(t)}>
-                      {t.isCurrent ? "Apply update" : "Activate"}
+                  {t.updateAvailable ? (
+                    <Button size="sm" loading={prepare.isPending} onClick={() => prepare.mutate()}>
+                      Update theme
+                    </Button>
+                  ) : null}
+                  {!t.isCurrent ? (
+                    <Button size="sm" variant="primary" onClick={() => setActivating(t)}>
+                      Activate
                     </Button>
                   ) : null}
                 </div>
@@ -133,14 +165,56 @@ export function ThemeLibraryPage() {
         </div>
       )}
 
+      {copiesQuery.data && copiesQuery.data.length > 0 ? (
+        <section aria-labelledby="theme-copies" className="mt-6 rounded-lg border border-border bg-muted/30 p-4">
+          <h2 id="theme-copies" className="text-sm font-semibold text-foreground">Saved copies</h2>
+          <p className="text-xs text-muted-foreground">Your theme as it was before an update or a switch. Publish one to go back to it.</p>
+          <ul className="mt-2 divide-y divide-border">
+            {copiesQuery.data.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate text-foreground" title={c.name}>{c.name}</span>
+                  <span className="block text-xs text-muted-foreground">{new Date(c.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+                </span>
+                <Button size="sm" disabled={openCopy.isPending} aria-label={`Preview ${c.name}`} onClick={() => openCopy.mutate(c.id)}>
+                  Preview
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <Dialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
+        <DialogContent className="flex h-[80vh] w-[80vw] max-w-[80vw] flex-col gap-3 sm:max-w-[80vw]">
+          {pending ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>{pending.copyId ? pending.view.name : `${pending.view.name}: updated version`}</DialogTitle>
+                <DialogDescription>{pending.copyId ? "A saved copy of your theme." : "The new version with your changes carried over."} Your store does not change until you publish.</DialogDescription>
+              </DialogHeader>
+              <ThemePreviewBody view={pending.view} storeName={store?.name} />
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button>Close</Button>
+                </DialogClose>
+                <Button variant="primary" loading={publishPending.isPending} onClick={() => publishPending.mutate(pending.copyId)}>
+                  Publish
+                </Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
       <ThemePreviewDialog storeName={store?.name} theme={previewing} onClose={() => setPreviewing(null)} onActivate={(t) => { setPreviewing(null); setActivating(t); }} />
 
       <Dialog open={!!activating} onOpenChange={(open) => !open && setActivating(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{activating?.isCurrent ? "Apply theme update?" : `Activate "${activating?.name}"?`}</DialogTitle>
+            <DialogTitle>{`Activate "${activating?.name}"?`}</DialogTitle>
             <DialogDescription>
-              Your colours, fonts, buttons, header, footer and the home, collection and product pages will use this theme. Your current homepage is not deleted: it stays in the page history and you can roll back to it from the Pages screen. Your products, orders and settings are not affected.
+              Your colours, fonts, buttons, header, footer and the home, collection and product pages will use this theme. The theme you use now is saved in Saved copies, so you can switch back. Your products, orders and settings are not affected.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -148,7 +222,7 @@ export function ThemeLibraryPage() {
               <Button>Cancel</Button>
             </DialogClose>
             <Button variant="primary" loading={activate.isPending} onClick={() => activating && activate.mutate({ code: activating.code })}>
-              {activating?.isCurrent ? "Apply update" : "Activate theme"}
+              Activate theme
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -158,6 +232,63 @@ export function ThemeLibraryPage() {
 }
 
 const PREVIEW_PAGES = ["home", "collection", "product"] as const;
+
+/** Sample products and collections stand in wherever the store has none yet, so a theme never previews as a shell. */
+const previewHost = (media: Record<string, string>) => ({
+  async loadRenderData(blocks: unknown[]) {
+    const own = (await storeHost.loadRenderData(blocks)) as { data: Record<string, BlockData>; media: Record<string, string> };
+    const sample = buildSampleRenderData(blocks as BlockInstance[]);
+    const data = { ...own.data };
+    for (const [id, fallback] of Object.entries(sample.data)) {
+      const d = data[id];
+      const empty =
+        !d ||
+        (d.kind === "products" && d.products.length === 0) ||
+        (d.kind === "product-tabs" && d.tabs.every((t) => t.products.length === 0)) ||
+        (d.kind === "collections" && d.collections.length === 0);
+      if (empty) data[id] = fallback;
+    }
+    return { data, media: { ...own.media, ...media } };
+  },
+});
+
+function ThemePreviewBody({ view, storeName }: { view: ThemeView; storeName?: string | undefined }) {
+  const [mobile, setMobile] = useState(false);
+  const [pageKey, setPageKey] = useState<(typeof PREVIEW_PAGES)[number]>("home");
+  // The preview uses the theme's own colours, fonts and buttons: that is what publishing it gives you.
+  const vars = useMemo(() => computeThemeTokens(null, view.tokens as never), [view]);
+  const host = useMemo(() => previewHost(view.media), [view]);
+  useFontLink(googleFontsHref(view.tokens as never));
+  const pages = view.pages as Record<string, BlockInstance[]>;
+  const available = PREVIEW_PAGES.filter((k) => (pages[k]?.length ?? 0) > 0);
+  const shown = available.includes(pageKey) ? pageKey : "home";
+  const blocks = useMemo(() => [...(pages["header"] ?? []), ...(pages[shown] ?? []), ...(pages["footer"] ?? [])], [pages, shown]);
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="tablist" aria-label="Page" className="flex gap-1 rounded-md border border-border p-0.5">
+          {available.map((k) => (
+            <Button key={k} role="tab" aria-selected={shown === k} size="sm" variant="ghost" className="aria-selected:bg-foreground aria-selected:text-background aria-selected:hover:bg-foreground" onClick={() => setPageKey(k)}>
+              {THEME_PAGE_LABELS[k]}
+            </Button>
+          ))}
+        </div>
+        <div role="tablist" aria-label="Screen size" className="flex gap-1 rounded-md border border-border p-0.5">
+          <Button role="tab" aria-selected={!mobile} size="sm" variant="ghost" className="aria-selected:bg-foreground aria-selected:text-background aria-selected:hover:bg-foreground" onClick={() => setMobile(false)}>
+            <Laptop className="mr-1.5 size-3.5" aria-hidden /> Desktop
+          </Button>
+          <Button role="tab" aria-selected={mobile} size="sm" variant="ghost" className="aria-selected:bg-foreground aria-selected:text-background aria-selected:hover:bg-foreground" onClick={() => setMobile(true)}>
+            <Smartphone className="mr-1.5 size-3.5" aria-hidden /> Mobile
+          </Button>
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto rounded-md border border-border bg-background">
+        <BlocksPreview blocks={blocks} host={host} themeVars={vars} storeName={storeName} width={mobile ? 375 : undefined} />
+      </div>
+    </>
+  );
+}
 
 function ThemePreviewDialog({
   theme,
@@ -170,19 +301,10 @@ function ThemePreviewDialog({
   onClose: () => void;
   onActivate: (t: ThemeLibraryItem) => void;
 }) {
-  const [mobile, setMobile] = useState(false);
-  const [pageKey, setPageKey] = useState<(typeof PREVIEW_PAGES)[number]>("home");
   const previewQuery = useQuery({
     ...orpc.admin.themes.preview.queryOptions({ input: { code: theme?.code ?? "" } }),
     enabled: !!theme,
   });
-  // The preview uses the theme's own colours, fonts and buttons: that is what activating it gives you.
-  const vars = useMemo(() => computeThemeTokens(null, (previewQuery.data?.tokens ?? null) as never), [previewQuery.data]);
-  useFontLink(googleFontsHref((previewQuery.data?.tokens ?? null) as never));
-  const pages = (previewQuery.data?.pages ?? {}) as Record<string, BlockInstance[]>;
-  const available = PREVIEW_PAGES.filter((k) => (pages[k]?.length ?? 0) > 0);
-  const shown = available.includes(pageKey) ? pageKey : "home";
-  const blocks = [...(pages["header"] ?? []), ...(pages[shown] ?? []), ...(pages["footer"] ?? [])];
 
   return (
     <Dialog open={!!theme} onOpenChange={(open) => !open && onClose()}>
@@ -190,41 +312,22 @@ function ThemePreviewDialog({
       <DialogContent className="flex h-[80vh] w-[80vw] max-w-[80vw] flex-col gap-3 sm:max-w-[80vw]">
         <DialogHeader>
           <DialogTitle>{theme?.name} preview</DialogTitle>
-          <DialogDescription>Shown with your store&apos;s own products. Nothing changes until you activate it.</DialogDescription>
+          <DialogDescription>The theme as designed, with sample products where you have none. Activating it leaves its sample pictures behind for you to add your own.</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="tablist" aria-label="Page" className="flex gap-1 rounded-md border border-border p-0.5">
-            {available.map((k) => (
-              <Button key={k} role="tab" aria-selected={shown === k} size="sm" variant="ghost" className="aria-selected:bg-foreground aria-selected:text-background aria-selected:hover:bg-foreground" onClick={() => setPageKey(k)}>
-                {THEME_PAGE_LABELS[k]}
-              </Button>
-            ))}
-          </div>
-          <div role="tablist" aria-label="Screen size" className="flex gap-1 rounded-md border border-border p-0.5">
-            <Button role="tab" aria-selected={!mobile} size="sm" variant="ghost" className="aria-selected:bg-foreground aria-selected:text-background aria-selected:hover:bg-foreground" onClick={() => setMobile(false)}>
-              <Laptop className="mr-1.5 size-3.5" aria-hidden /> Desktop
-            </Button>
-            <Button role="tab" aria-selected={mobile} size="sm" variant="ghost" className="aria-selected:bg-foreground aria-selected:text-background aria-selected:hover:bg-foreground" onClick={() => setMobile(true)}>
-              <Smartphone className="mr-1.5 size-3.5" aria-hidden /> Mobile
-            </Button>
-          </div>
-        </div>
-        <div className="min-h-0 flex-1 overflow-auto rounded-md border border-border bg-background">
-          {previewQuery.isError ? (
-            <p role="alert" className="p-4 text-sm text-foreground-2">Could not load the preview: {previewQuery.error.message}</p>
-          ) : !previewQuery.data ? (
-            <PageSkeleton />
-          ) : (
-            <BlocksPreview blocks={blocks} host={storeHost} themeVars={vars} storeName={storeName} width={mobile ? 375 : undefined} />
-          )}
-        </div>
+        {previewQuery.isError ? (
+          <p role="alert" className="p-4 text-sm text-foreground-2">Could not load the preview: {previewQuery.error.message}</p>
+        ) : !previewQuery.data ? (
+          <PageSkeleton />
+        ) : (
+          <ThemePreviewBody view={previewQuery.data} storeName={storeName} />
+        )}
         <DialogFooter>
           <DialogClose asChild>
             <Button>Close</Button>
           </DialogClose>
-          {theme && (!theme.isCurrent || theme.updateAvailable) ? (
+          {theme && !theme.isCurrent ? (
             <Button variant="primary" onClick={() => onActivate(theme)}>
-              {theme.isCurrent ? "Apply update" : "Activate"}
+              Activate
             </Button>
           ) : null}
         </DialogFooter>
