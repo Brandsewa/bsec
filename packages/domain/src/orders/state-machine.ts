@@ -1,3 +1,4 @@
+import { assertNoLiveCourierBooking } from "../shipping/guards.ts";
 import { eq, and, sql, inArray } from "drizzle-orm";
 import { revokeDigitalForOrder } from "../digital/revoke.ts";
 import {
@@ -264,6 +265,8 @@ export async function transitionOrder(
             `Cannot cancel order with fulfillment status '${order.fulfillmentStatus}' (past label_created)`,
           );
         }
+
+        await assertNoLiveCourierBooking(db, ctx.tenantId, orderId);
 
         // Check real fulfillments rows
         const { fulfillments } = await import("@bs/db");

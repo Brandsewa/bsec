@@ -1,0 +1,108 @@
+import { oc } from "@orpc/contract";
+import { z } from "zod";
+
+/** Delhivery courier app, store admin side (ADR-067). Test mode only. The API token is write-only. */
+const Uuid = z.string().uuid();
+const Pincode = z.string().regex(/^\d{6}$/);
+const Mode = z.enum(["Surface", "Express"]);
+const Ok = z.object({ success: z.literal(true) });
+const Size = z.number().int().min(1).max(200);
+const Weight = z.number().int().min(1).max(50_000);
+
+export const DelhiveryOverview = z.object({
+  tokenSet: z.boolean(),
+  settings: z.object({ clientName: z.string(), shippingMode: Mode, weightGrams: z.number(), lengthCm: z.number(), breadthCm: z.number(), heightCm: z.number() }),
+  pickupPoints: z.array(z.object({ id: Uuid, locationId: Uuid, name: z.string() })),
+  locations: z.array(z.object({ id: Uuid, name: z.string(), address: z.string(), city: z.string(), state: z.string(), pincode: z.string() })),
+});
+export type DelhiveryOverview = z.infer<typeof DelhiveryOverview>;
+
+export const DelhiveryBooking = z.object({
+  id: Uuid,
+  status: z.enum(["booking", "unknown", "booked", "failed", "cancelled"]),
+  reference: z.string(),
+  waybill: z.string().nullable(),
+  parcelStatus: z.string().nullable(),
+  courierStatus: z.string().nullable(),
+  paymentMode: z.string(),
+  codAmount: z.number(),
+  pickupId: z.string().nullable(),
+  lastError: z.string().nullable(),
+  lastSyncedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type DelhiveryBooking = z.infer<typeof DelhiveryBooking>;
+
+export const DelhiveryOrderPanel = z.object({
+  active: z.boolean(),
+  connected: z.boolean(),
+  problem: z.string().nullable(),
+  destinationPincode: z.string(),
+  paymentMode: z.enum(["COD", "Prepaid"]).nullable(),
+  codAmount: z.number(),
+  pickupPoints: z.array(z.object({ id: Uuid, name: z.string() })),
+  defaults: z.object({ shippingMode: Mode, weightGrams: z.number(), lengthCm: z.number(), breadthCm: z.number(), heightCm: z.number() }),
+  items: z.array(z.object({ orderItemId: Uuid, title: z.string(), variant: z.string().nullable(), quantity: z.number().int() })),
+  bookings: z.array(DelhiveryBooking),
+});
+export type DelhiveryOrderPanel = z.infer<typeof DelhiveryOrderPanel>;
+
+export const DelhiveryLabel = z.object({
+  waybill: z.string(),
+  sortCode: z.string().nullable(),
+  orderNumber: z.string(),
+  paymentMode: z.string(),
+  codAmount: z.number(),
+  weightGrams: z.number(),
+  shippingMode: z.string(),
+  to: z.object({ name: z.string(), phone: z.string(), address: z.string(), city: z.string(), state: z.string(), pincode: z.string() }),
+  from: z.object({ name: z.string(), address: z.string(), pincode: z.string() }),
+  items: z.array(z.object({ title: z.string(), variant: z.string().nullable(), quantity: z.number().int() })),
+});
+export type DelhiveryLabel = z.infer<typeof DelhiveryLabel>;
+
+const BookingInput = z.object({ bookingId: Uuid });
+const post = (path: string) => oc.route({ method: "POST", path: `/admin/delhivery${path}` });
+const get = (path: string) => oc.route({ method: "GET", path: `/admin/delhivery${path}` });
+
+export const delhiveryContract = {
+  overview: get("").output(DelhiveryOverview),
+  saveToken: post("/token").input(z.object({ token: z.string().trim().min(8).max(200) })).output(Ok),
+  clearToken: post("/token/remove").output(Ok),
+  testConnection: post("/test").output(z.object({ ok: z.boolean(), message: z.string() })),
+  addPickupPoint: post("/pickup-points")
+    .input(z.object({ locationId: Uuid, name: z.string().trim().min(2).max(60), phone: z.string().max(20), email: z.string().email(), registeredName: z.string().trim().min(2).max(100) }))
+    .output(Ok),
+  linkPickupPoint: post("/pickup-points/link").input(z.object({ locationId: Uuid, name: z.string().trim().min(2).max(60) })).output(Ok),
+  removePickupPoint: post("/pickup-points/remove").input(z.object({ id: Uuid })).output(Ok),
+  checkPincode: get("/pincode")
+    .input(z.object({ pincode: Pincode }))
+    .output(z.object({ serviceable: z.boolean(), cod: z.boolean(), prepaid: z.boolean(), pickup: z.boolean(), district: z.string().nullable(), stateCode: z.string().nullable() })),
+  orderPanel: get("/orders/{orderId}").input(z.object({ orderId: Uuid })).output(DelhiveryOrderPanel),
+  estimate: post("/estimate")
+    .input(z.object({ pickupPointId: Uuid, destinationPincode: Pincode, weightGrams: Weight, mode: Mode }))
+    .output(z.object({ amountPaise: z.number().int() })),
+  book: post("/book")
+    .input(
+      z.object({
+        orderId: Uuid,
+        pickupPointId: Uuid,
+        items: z.array(z.object({ orderItemId: Uuid, quantity: z.number().int().min(0).max(100_000) })).min(1).max(200),
+        weightGrams: Weight,
+        lengthCm: Size,
+        breadthCm: Size,
+        heightCm: Size,
+        shippingMode: Mode,
+        notify: z.boolean(),
+      }),
+    )
+    .output(z.object({ bookingId: Uuid, status: z.enum(["booked", "unknown"]), waybill: z.string() })),
+  checkBooking: post("/bookings/check").input(BookingInput).output(z.object({ found: z.boolean() })),
+  releaseBooking: post("/bookings/release").input(BookingInput).output(Ok),
+  cancel: post("/bookings/cancel").input(BookingInput).output(Ok),
+  requestPickup: post("/bookings/pickup")
+    .input(z.object({ bookingId: Uuid, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.string().regex(/^\d{2}:\d{2}$/) }))
+    .output(z.object({ pickupId: z.string() })),
+  label: get("/bookings/{bookingId}/label").input(BookingInput).output(DelhiveryLabel),
+  refresh: post("/orders/refresh").input(z.object({ orderId: Uuid })).output(z.object({ checked: z.number().int(), updated: z.number().int() })),
+};

@@ -1093,6 +1093,14 @@ export async function startJobs(opts: {
     }
   });
 
+  await boss.work<{ tenantId?: string }>(QUEUE_NAMES.COURIER_SYNC_SWEEP, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      const { sweepCourierTracking } = await import("./shipping/sync.ts");
+      const updated = await sweepCourierTracking(db, opts.log, { jobs: { send: (queue, data) => boss.send(queue, data) } }, job.data?.tenantId);
+      opts.log.info({ job_id: job.id, updated }, "courier.sync_sweep processed");
+    }
+  });
+
   // Handle cart.recovery_sweep recurring job
   await boss.work<{ tenantId?: string }>(QUEUE_NAMES.CART_RECOVERY_SWEEP, { localConcurrency: 1 }, async (batch) => {
     for (const job of batch) {
@@ -1618,6 +1626,7 @@ export async function startJobs(opts: {
     await boss.schedule(QUEUE_NAMES.CART_RECOVERY_SWEEP, "0 * * * *", {});
     await boss.schedule(QUEUE_NAMES.WISHLIST_ALERT_SWEEP, "17 * * * *", {});
     await boss.schedule(QUEUE_NAMES.DIGITAL_SWEEP, "*/5 * * * *", {});
+    await boss.schedule(QUEUE_NAMES.COURIER_SYNC_SWEEP, "*/5 * * * *", {});
     await boss.schedule(QUEUE_NAMES.SUBSCRIPTION_TRIAL_EXPIRY_SWEEP, "0 * * * *", {});
     await boss.schedule(QUEUE_NAMES.DOMAINS_SWEEP, "*/5 * * * *", {});
     await boss.schedule(QUEUE_NAMES.NOTIFICATION_RETENTION_SWEEP, "30 3 * * *", {});

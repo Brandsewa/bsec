@@ -154,5 +154,6 @@
   "0158_promotion_archive_lifetime.sql": "c0028bd59c5b39bd98a43e229fc0069af51f14b84b1a776bb4395767f8c6c542",
   "0159_promotion_razorpay_offer.sql": "8397fbe1b27dda35b76030460685154e3f045be9224e1146ea0755d666ad2522",
   "0160_b2b_min_order_value.sql": "a495c5178e8801f355c48df5f0dcb1a864e6c7ad6647bb7ae14b786157d37cba",
-  "0161_theme_copies.sql": "d30d586de0d623a31b007c0af764cfcb732f4ec61af17eabd22e76f1574b7631"
+  "0161_theme_copies.sql": "d30d586de0d623a31b007c0af764cfcb732f4ec61af17eabd22e76f1574b7631",
+  "0162_delhivery_app.sql": "b0110cc57c65c845aa4b85681e68c6bdd635130615b6a569c778c93c1950e957"
 }

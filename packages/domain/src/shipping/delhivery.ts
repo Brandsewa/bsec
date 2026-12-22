@@ -1,0 +1,202 @@
+/** Delhivery app, account side (ADR-067, docs/DELHIVERY-PLAN.md): token, connection test, pickup addresses, checks. */
+import { and, asc, desc, eq } from "drizzle-orm";
+import { schema, withTenant, type Db } from "@bs/db";
+import { encryptSecret } from "@bs/shipping";
+import type { Runtime } from "../runtime.ts";
+import { assertPermission, type TenantContext } from "../context.ts";
+import { checkRateLimit } from "../system/rate-limit.ts";
+import { PROVIDER, TOKEN_KEY, courierAudit, courierCall, indianPhone, readSettings, readToken, requireCourier, type CourierDeps } from "./common.ts";
+
+/** Stored as free-form JSON; different screens wrote different key names. */
+export function readAddress(raw: unknown) {
+  const a = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const s = (...keys: string[]) => keys.map((k) => a[k]).find((v): v is string => typeof v === "string" && v.trim() !== "")?.trim() ?? "";
+  return {
+    name: s("fullName", "name", "contactName"),
+    phone: s("phone", "mobile"),
+    line: [s("addressLine1", "line1", "address"), s("addressLine2", "line2")].filter(Boolean).join(", "),
+    city: s("city"),
+    state: s("state", "province"),
+    pincode: s("pincode", "postalCode", "zip", "pin"),
+    country: s("country", "countryCode"),
+  };
+}
+
+export async function getDelhiveryOverview(rt: Runtime, ctx: TenantContext) {
+  assertPermission(ctx, "apps.manage");
+  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const points = await tx
+      .select()
+      .from(schema.courierPickupPoints)
+      .where(and(eq(schema.courierPickupPoints.tenantId, ctx.tenantId), eq(schema.courierPickupPoints.provider, PROVIDER)))
+      .orderBy(asc(schema.courierPickupPoints.createdAt));
+    const locations = await tx
+      .select()
+      .from(schema.locations)
+      .where(and(eq(schema.locations.tenantId, ctx.tenantId), eq(schema.locations.isActive, true)))
+      .orderBy(desc(schema.locations.isDefault), asc(schema.locations.name));
+    return {
+      tokenSet: (await readToken(tx, ctx.tenantId)) !== null,
+      settings: await readSettings(tx, ctx.tenantId),
+      pickupPoints: points.map((p) => ({ id: p.id, locationId: p.locationId, name: p.name })),
+      locations: locations.map((l) => {
+        const a = readAddress(l.address);
+        return { id: l.id, name: l.name, address: a.line, city: a.city, state: a.state, pincode: l.pincode || a.pincode };
+      }),
+    };
+  });
+}
+
+export async function saveDelhiveryToken(rt: Runtime, ctx: TenantContext, token: string) {
+  assertPermission(ctx, "apps.manage");
+  const value = token.trim();
+  if (!/^[\x21-\x7e]{8,200}$/.test(value)) throw new Error("Bad Request: That does not look like an API token");
+  let secret: ReturnType<typeof encryptSecret>;
+  try {
+    secret = encryptSecret(value);
+  } catch (err) {
+    throw new Error("Precondition: The token cannot be saved because the server has no encryption key", { cause: err });
+  }
+  const updatedBy = ctx.actor.type === "staff" ? ctx.actor.userId : null;
+  await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    await tx
+      .insert(schema.tenantSecrets)
+      .values({ tenantId: ctx.tenantId, provider: PROVIDER, keyName: TOKEN_KEY, ...secret, updatedBy })
+      .onConflictDoUpdate({
+        target: [schema.tenantSecrets.tenantId, schema.tenantSecrets.provider, schema.tenantSecrets.keyName],
+        set: { ...secret, updatedBy, updatedAt: new Date() },
+      });
+    await courierAudit(tx, ctx, "delhivery.token_saved", "tenant_secrets", ctx.tenantId, { token: "set" });
+  });
+  return { success: true as const };
+}
+
+export async function clearDelhiveryToken(rt: Runtime, ctx: TenantContext) {
+  assertPermission(ctx, "apps.manage");
+  await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    await tx.delete(schema.tenantSecrets).where(and(eq(schema.tenantSecrets.tenantId, ctx.tenantId), eq(schema.tenantSecrets.provider, PROVIDER)));
+    await courierAudit(tx, ctx, "delhivery.token_removed", "tenant_secrets", ctx.tenantId, { token: "removed" });
+  });
+  return { success: true as const };
+}
+
+/** Proves the token with a pincode lookup and the client name by asking for one tracking number. */
+export async function testDelhiveryConnection(rt: Runtime, ctx: TenantContext, deps: CourierDeps = {}) {
+  assertPermission(ctx, "apps.manage");
+  const { client, settings } = await requireCourier(rt, ctx, deps);
+  await courierCall(() => client.checkPincode("110001"));
+  if (!settings.clientName) return { ok: false, message: "The token works. Add your registered client name to book parcels." };
+  await courierCall(() => client.fetchWaybill(settings.clientName));
+  return { ok: true, message: "Connected to Delhivery (test mode)." };
+}
+
+export async function addDelhiveryPickupPoint(
+  rt: Runtime,
+  ctx: TenantContext,
+  input: { locationId: string; name: string; phone: string; email: string; registeredName: string },
+  deps: CourierDeps = {},
+) {
+  assertPermission(ctx, "apps.manage");
+  const name = input.name.trim();
+  const phone = indianPhone(input.phone);
+  if (!phone) throw new Error("Bad Request: Enter a 10 digit Indian phone number");
+  const found = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const [location] = await tx
+      .select()
+      .from(schema.locations)
+      .where(and(eq(schema.locations.tenantId, ctx.tenantId), eq(schema.locations.id, input.locationId)));
+    const points = await tx
+      .select()
+      .from(schema.courierPickupPoints)
+      .where(and(eq(schema.courierPickupPoints.tenantId, ctx.tenantId), eq(schema.courierPickupPoints.provider, PROVIDER)));
+    return { location, points };
+  });
+  if (!found.location) throw new Error("Not Found: Location not found");
+  if (found.points.some((p) => p.locationId === input.locationId)) throw new Error("Conflict: This location is already a pickup address");
+  if (found.points.some((p) => p.name === name)) throw new Error("Conflict: You already have a pickup address with this name");
+  const a = readAddress(found.location.address);
+  const pin = found.location.pincode || a.pincode;
+  if (!a.line || !a.city || !a.state || !/^\d{6}$/.test(pin)) {
+    throw new Error("Precondition: Give this location a full address, city, state and 6 digit pincode first");
+  }
+  const { client } = await requireCourier(rt, ctx, deps);
+  await courierCall(() =>
+    client.createWarehouse({ name, phone, email: input.email.trim(), address: a.line, city: a.city, state: a.state, pin, registeredName: input.registeredName }),
+  );
+  await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    await tx.insert(schema.courierPickupPoints).values({ tenantId: ctx.tenantId, provider: PROVIDER, locationId: input.locationId, name });
+    await courierAudit(tx, ctx, "delhivery.pickup_point_added", "location", input.locationId, { name });
+  });
+  return { success: true as const };
+}
+
+/** For a name already registered in Delhivery's own panel: link it without creating it again. */
+export async function linkDelhiveryPickupPoint(rt: Runtime, ctx: TenantContext, input: { locationId: string; name: string }) {
+  assertPermission(ctx, "apps.manage");
+  await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const [location] = await tx
+      .select({ id: schema.locations.id })
+      .from(schema.locations)
+      .where(and(eq(schema.locations.tenantId, ctx.tenantId), eq(schema.locations.id, input.locationId)));
+    if (!location) throw new Error("Not Found: Location not found");
+    const inserted = await tx
+      .insert(schema.courierPickupPoints)
+      .values({ tenantId: ctx.tenantId, provider: PROVIDER, locationId: input.locationId, name: input.name.trim() })
+      .onConflictDoNothing()
+      .returning({ id: schema.courierPickupPoints.id });
+    if (inserted.length === 0) throw new Error("Conflict: That location or name is already linked");
+    await courierAudit(tx, ctx, "delhivery.pickup_point_linked", "location", input.locationId, { name: input.name.trim() });
+  });
+  return { success: true as const };
+}
+
+export async function removeDelhiveryPickupPoint(rt: Runtime, ctx: TenantContext, id: string) {
+  assertPermission(ctx, "apps.manage");
+  await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const [row] = await tx
+      .delete(schema.courierPickupPoints)
+      .where(and(eq(schema.courierPickupPoints.tenantId, ctx.tenantId), eq(schema.courierPickupPoints.id, id)))
+      .returning({ locationId: schema.courierPickupPoints.locationId, name: schema.courierPickupPoints.name });
+    if (!row) throw new Error("Not Found: Pickup address not found");
+    await courierAudit(tx, ctx, "delhivery.pickup_point_removed", "location", row.locationId, { name: row.name });
+  });
+  return { success: true as const };
+}
+
+export async function checkDelhiveryPincode(rt: Runtime, ctx: TenantContext, pincode: string, deps: CourierDeps = {}) {
+  assertPermission(ctx, "orders.read");
+  if (!/^\d{6}$/.test(pincode)) throw new Error("Bad Request: Enter a 6 digit pincode");
+  const { client } = await requireCourier(rt, ctx, deps);
+  return courierCall(() => client.checkPincode(pincode));
+}
+
+export async function estimateDelhiveryCharge(
+  rt: Runtime,
+  ctx: TenantContext,
+  input: { pickupPointId: string; destinationPincode: string; weightGrams: number; mode: "Surface" | "Express" },
+  deps: CourierDeps = {},
+) {
+  assertPermission(ctx, "orders.read");
+  if (!/^\d{6}$/.test(input.destinationPincode)) throw new Error("Bad Request: Enter a 6 digit pincode");
+  const originPin = await withTenant(rt._db.db, ctx.tenantId, (tx) => pickupPincode(tx, ctx.tenantId, input.pickupPointId));
+  const { client } = await requireCourier(rt, ctx, deps);
+  // Delhivery counts this limit (40 a minute) by our server's address, so it is shared by every store.
+  const limit = await checkRateLimit(rt._db.db, { key: "courier:delhivery:estimate", limit: 30, windowSeconds: 60 });
+  if (!limit.allowed) throw new Error("Precondition: Too many estimates right now. Please try again in a minute");
+  const amount = await courierCall(() =>
+    client.estimateCharge({ originPin, destinationPin: input.destinationPincode, weightGrams: input.weightGrams, mode: input.mode }),
+  );
+  return { amountPaise: Math.round(amount * 100) };
+}
+
+async function pickupPincode(tx: Db, tenantId: string, pickupPointId: string): Promise<string> {
+  const [row] = await tx
+    .select({ pincode: schema.locations.pincode, address: schema.locations.address })
+    .from(schema.courierPickupPoints)
+    .innerJoin(schema.locations, and(eq(schema.locations.tenantId, schema.courierPickupPoints.tenantId), eq(schema.locations.id, schema.courierPickupPoints.locationId)))
+    .where(and(eq(schema.courierPickupPoints.tenantId, tenantId), eq(schema.courierPickupPoints.id, pickupPointId)));
+  if (!row) throw new Error("Not Found: Pickup address not found");
+  const pin = row.pincode || readAddress(row.address).pincode;
+  if (!/^\d{6}$/.test(pin)) throw new Error("Precondition: The pickup location has no 6 digit pincode");
+  return pin;
+}

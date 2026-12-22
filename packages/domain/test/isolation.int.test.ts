@@ -12,6 +12,25 @@
  *    return 0 rows, and queries without tenant context return 0 rows under app_rw.
  */
 import {
+  addDelhiveryPickupPoint,
+  bookDelhiveryParcel,
+  cancelDelhiveryParcel,
+  checkDelhiveryBooking,
+  checkDelhiveryPincode,
+  clearDelhiveryToken,
+  estimateDelhiveryCharge,
+  getDelhiveryLabel,
+  getDelhiveryOrderPanel,
+  getDelhiveryOverview,
+  linkDelhiveryPickupPoint,
+  refreshDelhiveryTracking,
+  releaseDelhiveryBooking,
+  removeDelhiveryPickupPoint,
+  requestDelhiveryPickup,
+  saveDelhiveryToken,
+  testDelhiveryConnection,
+} from "../src/index.ts";
+import {
   getB2bSettings,
   saveB2bSettings,
   listPriceLists,
@@ -1145,6 +1164,7 @@ describe("Generated Isolation Test Suite (M1 Real Postgres 18 Proof)", () => {
 
   /** Support access is the store OWNER's decision; the harness's store_admin user gets the owner role for these calls. */
   const asOwner = (ctx: TenantContext): TenantContext => ({ ...ctx, roles: ["store_owner"] });
+  const missingId = "00000000-0000-4000-8000-000000000000";
   const notAvailable = (e: Error) => {
     if (/^Forbidden/.test(e.message)) throw e;
     return { error: e.message };
@@ -2941,6 +2961,41 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await getBlogSettings(rt, ctx);
       case "blog.settings.update":
         return await updateBlogSettings(rt, ctx, { postsPerPage: 9 });
+      // --- Delhivery app (ADR-067): stores here have no courier account, so each call stops at its own check after the permission check ---
+      case "delhivery.overview":
+        return await getDelhiveryOverview(rt, ctx).catch(notAvailable);
+      case "delhivery.saveToken":
+        return await saveDelhiveryToken(rt, ctx, "isolation-test-token").catch(notAvailable);
+      case "delhivery.clearToken":
+        return await clearDelhiveryToken(rt, ctx).catch(notAvailable);
+      case "delhivery.testConnection":
+        return await testDelhiveryConnection(rt, ctx).catch(notAvailable);
+      case "delhivery.addPickupPoint":
+        return await addDelhiveryPickupPoint(rt, ctx, { locationId: missingId, name: "Iso", phone: "9876543210", email: "iso@example.com", registeredName: "Iso" }).catch(notAvailable);
+      case "delhivery.linkPickupPoint":
+        return await linkDelhiveryPickupPoint(rt, ctx, { locationId: missingId, name: "Iso" }).catch(notAvailable);
+      case "delhivery.removePickupPoint":
+        return await removeDelhiveryPickupPoint(rt, ctx, missingId).catch(notAvailable);
+      case "delhivery.checkPincode":
+        return await checkDelhiveryPincode(rt, ctx, "411001").catch(notAvailable);
+      case "delhivery.orderPanel":
+        return await getDelhiveryOrderPanel(rt, ctx, missingId).catch(notAvailable);
+      case "delhivery.estimate":
+        return await estimateDelhiveryCharge(rt, ctx, { pickupPointId: missingId, destinationPincode: "411001", weightGrams: 500, mode: "Surface" }).catch(notAvailable);
+      case "delhivery.book":
+        return await bookDelhiveryParcel(rt, ctx, { orderId: missingId, pickupPointId: missingId, items: [{ orderItemId: missingId, quantity: 1 }], weightGrams: 500, lengthCm: 10, breadthCm: 10, heightCm: 5, shippingMode: "Surface", notify: false }).catch(notAvailable);
+      case "delhivery.checkBooking":
+        return await checkDelhiveryBooking(rt, ctx, missingId).catch(notAvailable);
+      case "delhivery.releaseBooking":
+        return await releaseDelhiveryBooking(rt, ctx, missingId).catch(notAvailable);
+      case "delhivery.cancel":
+        return await cancelDelhiveryParcel(rt, ctx, missingId).catch(notAvailable);
+      case "delhivery.requestPickup":
+        return await requestDelhiveryPickup(rt, ctx, { bookingId: missingId, date: "2026-12-23", time: "11:00" }).catch(notAvailable);
+      case "delhivery.label":
+        return await getDelhiveryLabel(rt, ctx, missingId).catch(notAvailable);
+      case "delhivery.refresh":
+        return await refreshDelhiveryTracking(rt, ctx, missingId).catch(notAvailable);
       // --- Apps and State Pricing (ADR-043, ADR-044) ---
       case "apps.list":
         return await listStoreApps(rt, ctx);

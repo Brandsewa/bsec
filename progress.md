@@ -9,6 +9,7 @@ Price lists, companies, purchase order to sales order, part payments, claims, cr
 ## In flight
 
 - Claude · `feat/saved-forms` · saved forms library (Admin > Forms, `Form` block, pop-up, subscribe and lead forms; old Contact form untouched) · 2026-12-19 · plan `docs/FORMS-LIBRARY-PLAN.md`
+- Claude · `feat/delhivery-app` · Delhivery courier app, test mode only (`packages/shipping`, new courier tables, `/apps/delhivery`, guards on order cancel/revert/delete) · 2026-12-22 · plan `docs/DELHIVERY-PLAN.md`
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 
@@ -429,6 +430,7 @@ Cached "not found" never cleared after a draft product was published; Add to Car
 - SMS and WhatsApp (owner, 2026-10-08): Zoho CPaaS, configured but not enrolled.
 - Hardening and load testing: after all phases are built (2026-09-29).
 - Shipping rates are per store, never hardcoded.
+- Delhivery (owner, 2026-12-22, `docs/DELHIVERY-PLAN.md`): courier app work is allowed in **test mode only** (`AGENTS.md` rule 14). Live tokens and the live host need a new decision. Shiprocket stays untouched.
 - No legacy dataset to migrate: store #1 is the platform's own first tenant (PLAN §16 does not apply).
 - Web platform (owner, 2026-12-01, `docs/MODERN-WEB-PLAN.md`): **browser support** follows Baseline (widely available features freely; newer only with feature detection and a small fallback; no polyfill packages), now in `AGENTS.md` section 3. The storefront **Content-Security-Policy is enforced, nonce-based and strict** even though pages render per request (ADR-052); Trusted Types stays report-only. The phone menu follows the Modern Web Guidance swipeable drawer (whole page dimmed while open).
 

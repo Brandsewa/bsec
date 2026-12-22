@@ -12,6 +12,19 @@ export const statePricingSettingsSchema = z.object({
 });
 export type StatePricingSettings = z.infer<typeof statePricingSettingsSchema>;
 
+export const DELHIVERY_APP = "delhivery";
+
+/** The API token is not here: it is encrypted in tenant_secrets (ADR-067). */
+export const delhiverySettingsSchema = z.object({
+  clientName: z.string().trim().max(100).default(""),
+  shippingMode: z.enum(["Surface", "Express"]).default("Surface"),
+  weightGrams: z.number().int().min(1).max(50_000).default(500),
+  lengthCm: z.number().int().min(1).max(200).default(20),
+  breadthCm: z.number().int().min(1).max(200).default(15),
+  heightCm: z.number().int().min(1).max(200).default(5),
+});
+export type DelhiverySettings = z.infer<typeof delhiverySettingsSchema>;
+
 export interface AppManifest {
   key: string;
   settingsSchema: z.ZodType<Record<string, unknown>>;
@@ -23,6 +36,11 @@ export const APP_MANIFESTS: Readonly<Record<string, AppManifest>> = {
     key: STATE_PRICING_APP,
     settingsSchema: statePricingSettingsSchema as unknown as z.ZodType<Record<string, unknown>>,
     defaultSettings: { mode: "auto" },
+  },
+  [DELHIVERY_APP]: {
+    key: DELHIVERY_APP,
+    settingsSchema: delhiverySettingsSchema as unknown as z.ZodType<Record<string, unknown>>,
+    defaultSettings: delhiverySettingsSchema.parse({}),
   },
 };
 

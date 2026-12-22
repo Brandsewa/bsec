@@ -1,3 +1,4 @@
+import { assertNoLiveCourierBooking } from "../shipping/guards.ts";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, getTableColumns, gte, inArray, isNull, like, lt, notInArray, or, sql } from "drizzle-orm";
 import { publicMediaUrl } from "../media/storage.ts";
@@ -1943,6 +1944,7 @@ export async function deleteOrderRecords(tx: Db, rt: Runtime, ctx: TenantContext
   const ofOrder = <T extends { tenantId: AnyPgColumn; orderId: AnyPgColumn }>(table: T) =>
     and(eq(table.tenantId, ctx.tenantId), eq(table.orderId, id));
 
+  await assertNoLiveCourierBooking(tx, ctx.tenantId, id);
   const invoices = await tx.select({ number: schema.invoices.number, type: schema.invoices.type }).from(schema.invoices).where(ofOrder(schema.invoices));
   const refunds = await tx.select({ id: schema.refunds.id, amount: schema.refunds.amount }).from(schema.refunds).where(ofOrder(schema.refunds));
   const shipments = await tx.select({ id: schema.fulfillments.id }).from(schema.fulfillments).where(ofOrder(schema.fulfillments));

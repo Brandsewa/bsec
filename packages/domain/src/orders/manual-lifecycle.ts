@@ -12,6 +12,7 @@ import { transitionFulfillment, type FulfillmentTransitionEvent } from "./fulfil
 import { createAdminFulfillment } from "../admin/orders.ts";
 import { isReturnPhotoStorageConfigured } from "./return-photos.ts";
 import { isFeatureEnabled, FeatureDisabledError } from "../features.ts";
+import { assertNoLiveCourierBooking, assertNoPendingCourierBooking } from "../shipping/guards.ts";
 import { carrierTrackingUrl } from "../admin/order-settings-config.ts";
 import { readTrackingConfig } from "../admin/order-settings.ts";
 
@@ -48,7 +49,7 @@ async function loadOrder(tx: Parameters<Parameters<typeof withTenant>[2]>[0], te
 }
 
 /** Walk the order status forward along the legal chain until it reaches `target`. */
-async function walkOrder(
+export async function walkOrder(
   rt: Runtime,
   ctx: TenantContext,
   tx: Parameters<Parameters<typeof withTenant>[2]>[0],
@@ -61,6 +62,33 @@ async function walkOrder(
   // "confirmed" sits just before the chain, so it starts at index -1
   for (const step of ORDER_CHAIN.slice(from + 1, to + 1)) {
     await transitionOrder(rt, ctx, orderId, { type: step.type }, tx);
+  }
+}
+
+/**
+ * On delivery the cash on delivery counts as collected. Used by the manual "delivered" step and by courier tracking.
+ */
+export async function collectCashOnDelivery(rt: Runtime, ctx: TenantContext, tx: Parameters<Parameters<typeof withTenant>[2]>[0], orderId: string) {
+  // "created" is included: orders made in the admin before this was fixed recorded their COD payment that way,
+  // and delivering them must still collect the cash instead of leaving the order "COD pending" for good.
+  const due = await tx
+    .select({ id: schema.paymentIntents.id, status: schema.paymentIntents.status })
+    .from(schema.paymentIntents)
+    .where(
+      and(
+        eq(schema.paymentIntents.tenantId, ctx.tenantId),
+        eq(schema.paymentIntents.orderId, orderId),
+        eq(schema.paymentIntents.provider, "cod"),
+        inArray(schema.paymentIntents.status, ["created", "cod_pending"]),
+      ),
+    );
+  for (const p of due) {
+    if (p.status === "created") {
+      // Repair, not a transition: the payment state machine (PLAN 11.1) has no created -> cod_pending step because a COD
+      // payment is cod_pending from the start. These rows were mis-recorded as "created" by the admin order form.
+      await tx.update(schema.paymentIntents).set({ status: "cod_pending", updatedAt: new Date() }).where(eq(schema.paymentIntents.id, p.id));
+    }
+    await transitionOrder(rt, ctx, orderId, { type: "payment.cod_collect", intentId: p.id }, tx);
   }
 }
 
@@ -201,6 +229,7 @@ export async function advanceAdminOrder(
       .select({ id: schema.fulfillments.id, status: schema.fulfillments.status })
       .from(schema.fulfillments)
       .where(and(eq(schema.fulfillments.tenantId, ctx.tenantId), eq(schema.fulfillments.orderId, input.id)));
+    await assertNoPendingCourierBooking(tx, ctx.tenantId, input.id);
     return { order, live: fs.filter((f) => f.status !== "cancelled") };
   });
 
@@ -230,29 +259,7 @@ export async function advanceAdminOrder(
     const order = await loadOrder(tx, ctx.tenantId, input.id);
     await walkOrder(txRt, ctx, tx, input.id, order.status, input.to === "delivered" ? "delivered" : "fulfilled");
 
-    if (input.to === "delivered") {
-      // "created" is included: orders made in the admin before this was fixed recorded their COD payment that way,
-      // and delivering them must still collect the cash instead of leaving the order "COD pending" for good.
-      const due = await tx
-        .select({ id: schema.paymentIntents.id, status: schema.paymentIntents.status })
-        .from(schema.paymentIntents)
-        .where(
-          and(
-            eq(schema.paymentIntents.tenantId, ctx.tenantId),
-            eq(schema.paymentIntents.orderId, input.id),
-            eq(schema.paymentIntents.provider, "cod"),
-            inArray(schema.paymentIntents.status, ["created", "cod_pending"]),
-          ),
-        );
-      for (const p of due) {
-        if (p.status === "created") {
-          // Repair, not a transition: the payment state machine (PLAN 11.1) has no created -> cod_pending step because a COD
-          // payment is cod_pending from the start. These rows were mis-recorded as "created" by the admin order form.
-          await tx.update(schema.paymentIntents).set({ status: "cod_pending", updatedAt: new Date() }).where(eq(schema.paymentIntents.id, p.id));
-        }
-        await transitionOrder(txRt, ctx, input.id, { type: "payment.cod_collect", intentId: p.id }, tx);
-      }
-    }
+    if (input.to === "delivered") await collectCashOnDelivery(txRt, ctx, tx, input.id);
     return { success: true as const, status: input.to };
   });
 }
@@ -289,6 +296,7 @@ export async function shipAdminOrderItems(rt: Runtime, ctx: TenantContext, input
     if (order.shipsOn && !order.preorderReleasedAt && String(order.shipsOn) > today) {
       throw new Error(`Precondition: Pre-order ships on ${order.shipsOn}`);
     }
+    await assertNoPendingCourierBooking(tx, ctx.tenantId, input.id);
     return order.status;
   });
   if (status === "pending") await confirmAdminOrder(rt, ctx, { id: input.id });
@@ -405,6 +413,8 @@ export async function revertAdminOrderStatus(rt: Runtime, ctx: TenantContext, in
     if (shipments.some((f) => f.status === "rto" || f.status === "rto_delivered")) {
       throw new Error("Precondition: This shipment is being returned to origin");
     }
+    // Reverting cancels shipments here only; a parcel booked with a courier must be cancelled there first.
+    if (input.to !== "fulfilled") await assertNoLiveCourierBooking(tx, ctx.tenantId, input.id);
     const live = shipments.filter((f) => f.status !== "cancelled");
     const now = new Date();
 

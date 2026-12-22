@@ -2,6 +2,7 @@ import { b2bAdminContract } from "./b2b.ts";
 import { oc } from "@orpc/contract";
 import { marketsContract } from "./markets.ts";
 import { appsContract } from "./apps.ts";
+import { delhiveryContract } from "./delhivery.ts";
 import { aiContract } from "./ai.ts";
 import { z } from "zod";
 import { PublicPlanCompareGroup } from "./plan-content.ts";
@@ -2515,6 +2516,7 @@ export const adminContract = {
 
   markets: marketsContract,
   apps: appsContract,
+  delhivery: delhiveryContract,
   ai: aiContract,
   support: {
     list: oc.route({ method: "GET", path: "/admin/support/sessions" }).output(z.array(StoreSupportSession)),

@@ -73,5 +73,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [064](064-android-app-shell.md) | Android shell around the live admin, with Firebase alerts and our own order sound | Proposed |
 | [065](065-ai-media-upload.md) | AI apps can upload images to the media library | Accepted |
 | [066](066-theme-updates-and-files.md) | Theme updates keep the store's changes; themes can be files | Accepted |
+| [067](067-delhivery-courier-app.md) | Delhivery courier app: per-store account, book-then-record, polled tracking (test mode) | Accepted |
 
-**Next number: 067.**
+**Next number: 068.**
