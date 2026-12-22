@@ -8,6 +8,7 @@ import {
   type BlockDocument,
 } from "./types.ts";
 import { isUuid } from "./media.ts";
+import { upgradeContentBlocks } from "./legacy-content.ts";
 
 /** Retired block types. ProductInfoTabs (product Description / Shipping & returns tabs) was removed 2026-10-29. */
 const REMOVED_BLOCK_TYPES = new Set<string>([
@@ -114,8 +115,9 @@ function validateBlockList(
     return out;
   }
 
-  for (let idx = 0; idx < rawList.length; idx++) {
-    const rawBlock = rawList[idx] as Record<string, unknown> | null;
+  const list = upgradeContentBlocks(rawList);
+  for (let idx = 0; idx < list.length; idx++) {
+    const rawBlock = list[idx] as Record<string, unknown> | null;
     const blockPath = `${listPath}[${idx}]`;
 
     if (++state.count > MAX_BLOCKS_PER_DOCUMENT) {

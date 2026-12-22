@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Agent:** claude
-- **Branch:** `feat/theme-list` (not merged yet)
+- **Branch:** `feat/theme-list` (merged in #474, d9ca5c45)
 - **Area:** domain, contracts, web, admin
 - **Type:** feature, fix
 - **Supersedes:** the layout and update behaviour in 2026-12-22-claude-theme-manager
