@@ -162,4 +162,6 @@ Differences from the design in section 4: the usual parcel size and client name 
 
 ## 8. After the first live test (2026-12-22)
 
+Status at end of day: live (#469, #470, #472). The owner reports most features working and is still testing; open items are listed in `progress.md`.
+
 Booking and labels worked live. Built next: Delhivery rate on manual orders, A6 label, booking and order-card redesign, pickup slots, full tracking history, and two fixes (ADR-067). Still to confirm on a live order: whether their PDF label option works, the volume-weight divisor, whether the rate includes the COD fee, and that a pickup request is accepted. B2B needs Delhivery's API documents.

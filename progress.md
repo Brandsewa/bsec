@@ -6,10 +6,21 @@ Source of truth: `docs/PLAN.html` v2.0 (build order in `docs/BUILD-PLAN-M2-M9.md
 
 Price lists, companies, purchase order to sales order, part payments, claims, credit, vouchers, Tally export; Growth plan and above. Guide: `docs/B2B-GUIDE.md`. Pending: `docs/B2B-BACKLOG.md`.
 
+## Delhivery courier app (ADR-067): live on production (2026-12-22)
+
+Merged in #469 (366f5a9), #470 (939d815) and #472 (b9401ec). A private first-party app, shown only to stores chosen in Super Admin > Marketplace, with a per-store Test/Live switch. Connect, pickup address, rate on manual orders, booking, label, pickup request, cancel, polled tracking. Plan: `docs/DELHIVERY-PLAN.md`.
+
+**Checked by the owner on live (2026-12-22):** booking and label worked on the first version (one refusal was an unserviceable pincode). After #472 the owner reports most features working; testing continues.
+
+**Known gaps (not claimed done)**
+- [ ] Not confirmed on live: Delhivery's own PDF label (undocumented option), pickup request, volume-weight divisor (L x W x H / 5000), whether the rate includes the COD fee, label printing and barcode scan, tracking email.
+- [ ] B2B booking and rates: needs Delhivery's B2B API documents and access.
+- [ ] Instant tracking webhooks, failed-delivery actions, reverse pickups, bulk booking, live rates at checkout, COD remittance matching.
+- [ ] Making the app public lets every store go live; decide then whether Super Admin needs its own live switch.
+
 ## In flight
 
 - Claude · `feat/saved-forms` · saved forms library (Admin > Forms, `Form` block, pop-up, subscribe and lead forms; old Contact form untouched) · 2026-12-19 · plan `docs/FORMS-LIBRARY-PLAN.md`
-- Claude · `feat/delhivery-rates-labels` · Delhivery rates on manual orders, A6 label, booking screens, tracking history · 2026-12-22 · plan `docs/DELHIVERY-PLAN.md`
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 

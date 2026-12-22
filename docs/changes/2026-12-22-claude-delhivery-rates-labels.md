@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Agent:** Claude Code
-- **Branch:** `feat/delhivery-rates-labels` (not merged)
+- **Branch:** `feat/delhivery-rates-labels` (merged in #472, b9401ec9)
 - **Type:** feature
 - **Area:** shipping, orders, admin, web
 
