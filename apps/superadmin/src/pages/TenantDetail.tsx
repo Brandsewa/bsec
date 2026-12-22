@@ -419,7 +419,7 @@ export function TenantDetail() {
                 <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" /> Activate store
               </Button>
             )}
-            {isAdmin && tenant.status === "trial" && (
+            {isAdmin && (detail.billing.subscription?.status === "trialing" || detail.billing.subscription?.paymentRequired) && (
               <Button size="sm" variant="outline" onClick={() => setExtendTrialOpen(true)} className="shadow-2xs">
                 <Calendar className="mr-1.5 h-3.5 w-3.5" /> Extend Trial
               </Button>

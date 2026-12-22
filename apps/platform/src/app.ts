@@ -69,6 +69,8 @@ import {
   restorePlatformTenant,
   restoreDeletedTenant,
   previewPlatformReset,
+  previewBillingReset,
+  runBillingReset,
   resetPlatformData,
   archivePlatformTenant,
   changePlatformTenantPlan,
@@ -864,6 +866,10 @@ export const platformRouter = os.router({
     setSuspended: os.marketplace.setSuspended
       .use(requireStaff("platform_admin"))
       .handler(({ context, input }) => setTenantAppSuspended(context.rt, actor(context), input.tenantId, input.key, input.suspended, context.meta)),
+  },
+  billingReset: {
+    preview: os.billingReset.preview.use(requireStaff("platform_owner")).handler(({ context }) => previewBillingReset(context.rt, actor(context))),
+    run: os.billingReset.run.use(requireStaff("platform_owner")).handler(({ context, input }) => runBillingReset(context.rt, actor(context), input, context.meta)),
   },
   promotions: {
     list: os.promotions.list.use(requirePlatformStaff).handler(({ context }) => listPromotions(context.rt, actor(context))),

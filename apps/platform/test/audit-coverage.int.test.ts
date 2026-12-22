@@ -372,6 +372,11 @@ const CASES: Record<string, Case> = {
       return { tenantId: s.tenantId };
     },
   },
+  "billingReset.run": {
+    role: "platform_owner",
+    action: "billing.reset",
+    input: async () => ({ tenantIds: [(await mkStore()).tenantId], days: 30, phrase: "RESET BILLING" }),
+  },
   "features.retire": {
     role: "platform_admin",
     action: "feature_flag.retire",

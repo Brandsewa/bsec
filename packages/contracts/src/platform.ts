@@ -941,6 +941,29 @@ export const TermQuoteView = z.object({
 });
 export type TermQuoteView = z.infer<typeof TermQuoteView>;
 
+export const BillingResetStoreView = z.object({
+  tenantId: z.string().uuid(),
+  name: z.string(),
+  slug: z.string(),
+  storeStatus: z.string(),
+  planCode: z.string().nullable(),
+  subscriptionStatus: z.string().nullable(),
+  periodEnd: z.string().nullable(),
+  payment: z.enum(["approved", "unapproved"]).nullable(),
+  promotion: z.string().nullable(),
+  lifetimeFree: z.boolean(),
+});
+export type BillingResetStoreView = z.infer<typeof BillingResetStoreView>;
+
+/** Platform owner only: put chosen stores back to a fresh trial (payments cancelled, promotions ended). */
+export const platformBillingResetContract = {
+  preview: oc.route({ method: "GET", path: "/platform/billing-reset" }).output(z.object({ phrase: z.string(), stores: z.array(BillingResetStoreView) })),
+  run: oc
+    .route({ method: "POST", path: "/platform/billing-reset" })
+    .input(z.object({ tenantIds: z.array(z.string().uuid()).min(1).max(500), days: z.number().int().min(1).max(365), phrase: z.string().max(40), includeLifetime: z.boolean().optional() }))
+    .output(z.object({ reset: z.number().int(), failed: z.array(z.object({ tenantId: z.string().uuid(), name: z.string(), error: z.string() })) })),
+};
+
 export const platformPromotionsContract = {
   list: oc.route({ method: "GET", path: "/platform/promotions" }).output(z.array(PromotionView)),
   /** Platform owner only. A promotion lasts 1 to 12 months. */

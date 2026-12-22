@@ -1504,7 +1504,9 @@ export async function dropGatewaySubscription(rt: Runtime, tenantId: string, opt
     if (sub.queuedProviderSubscriptionId) await gateway.cancelSubscription(sub.queuedProviderSubscriptionId, { atCycleEnd: false });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (approved) throw new Error(`Bad Request: the payment provider would not cancel the subscription (${message}). Nothing was changed`, { cause: err });
+    // One the gateway says is already over (or has never heard of, for example made with other keys) cannot charge: unlink it.
+    const gone = /not cancellable in (cancelled|completed|expired) status|already (been )?cancelled|does not exist/i.test(message);
+    if (approved && !gone) throw new Error(`Bad Request: the payment provider would not cancel the subscription (${message}). Nothing was changed`, { cause: err });
     console.error("[billing] could not cancel an unapproved gateway subscription", { subscriptionId: sub.id, message });
   }
   await db
