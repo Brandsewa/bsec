@@ -595,6 +595,11 @@ export const platformTemplatesContract = {
       }),
     )
     .output(ThemeTemplateDetail),
+  /** A theme file built locally (themes/*.json), imported as a draft. */
+  importPackage: oc
+    .route({ method: "POST", path: "/platform/templates/import" })
+    .input(z.object({ theme: z.record(z.string(), z.unknown()) }))
+    .output(ThemeTemplateDetail),
   saveDraft: oc
     .route({ method: "POST", path: "/platform/templates/{code}/draft" })
     .input(

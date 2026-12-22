@@ -23,11 +23,13 @@ const HEADER_LAYOUTS: DropdownOption[] = [
   { value: "logoCenter", label: "Menu left, logo in the middle" },
   { value: "logoRight", label: "Logo right, menu left" },
   { value: "center", label: "Stacked: logo in the middle, menu below" },
+  { value: "floating", label: "Floating rounded bar" },
 ];
 const FOOTER_LAYOUTS: DropdownOption[] = [
   { value: "columns", label: "Columns: brand, link columns, newsletter" },
   { value: "centered", label: "Centred: brand on top, link columns in a row" },
   { value: "compact", label: "Compact: brand and links side by side" },
+  { value: "wordmark", label: "Wordmark: centred, with a very large store name" },
 ];
 const TONES: DropdownOption[] = [
   { value: "default", label: "Plain" },
@@ -69,6 +71,7 @@ function LayoutPreview({ layout }: { layout: string }) {
       {layout === "navCenter" && (<>{logo(8)}{nav(40)}{icons(100)}</>)}
       {layout === "logoCenter" && (<>{nav(8)}{logo(51)}{icons(100)}</>)}
       {layout === "logoRight" && (<>{icons(8)}{nav(30)}{logo(94)}</>)}
+      {layout === "floating" && (<><rect x={3} y={8} width={114} height={18} rx={9} fill="none" stroke="currentColor" opacity={0.4} />{logo(10)}{nav(40)}{icons(96)}</>)}
       {layout === "center" && (<>{logo(51, 7)}{nav(38, 22)}{icons(100, 6)}</>)}
     </svg>
   );

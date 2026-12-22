@@ -2311,3 +2311,21 @@ dialog.bsb-drawer::backdrop { background: #000; opacity: calc(var(--drawer-backd
   .bsb-ic-run { animation: none; }
   .bsb-ic .bsb-ic-run > .bsb-ic-copy, .bsb-ic-stop { display: none; }
 }
+
+/* Floating header: a rounded bar inset from the edges, menu in the middle. */
+.bsb-hl-floating.bsb-site-header { border-bottom: 0; background: transparent; padding: 0.5rem 0.75rem 0; }
+.bsb-hl-floating .bsb-site-header-row { border: 1px solid var(--b); border-radius: 999px; background: var(--bg); padding-inline: 1.25rem; box-shadow: 0 8px 24px color-mix(in srgb, var(--t) 8%, transparent); }
+.bsb-hl-floating .bsb-site-nav { justify-content: center; }
+
+/* Wordmark footer: everything centred under rules, closed by the store name set very large. */
+.bsb-fl-wordmark .bsb-site-footer-stack { text-align: center; justify-items: center; }
+.bsb-fl-wordmark .bsb-site-footer-row { border-block: 1px solid var(--b); padding-block: 2rem; width: 100%; justify-content: center; }
+.bsb-fl-wordmark .bsb-site-footer-links { justify-items: center; }
+.bsb-fl-wordmark .bsb-socials { justify-content: center; }
+.bsb-fl-wordmark .bsb-site-footer-news { max-width: 28rem; width: 100%; }
+.bsb-ft-wordmark { font-family: var(--bs-font-heading, inherit); font-size: clamp(2.5rem, 11vw, 9rem); line-height: 1; letter-spacing: -0.02em; text-align: center; overflow-wrap: anywhere; margin-block: 2rem 1rem; opacity: 0.9; }
+
+/* Editorial product page (editor preview; the storefront uses the same shape). */
+.bsb-pd-grid.bsb-pd-editorial { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.bsb-pd-editorial > * { width: 100%; max-width: 44rem; }
+.bsb-pd-editorial > :first-child { max-width: 56rem; }

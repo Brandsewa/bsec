@@ -1,3 +1,4 @@
+import { checkThemePackage } from "./package.ts";
 import { asc, eq, sql } from "drizzle-orm";
 import { schema } from "@bs/db";
 import { getBlockDefinition, validateBlockDocument, validateDefaultPages, type BlockInstance, type BlockType } from "@bs/blocks";
@@ -185,6 +186,36 @@ export async function createThemeTemplate(
       .returning();
     if (!row) throw new Error("Failed to create template");
     await writePlatformAudit(tx, staffUserId, "theme_template.create", "theme_template", row.code, null, { name: input.name, cloneFrom: input.cloneFromCode ?? null }, meta);
+    return detail(row);
+  });
+}
+
+/**
+ * Imports a theme file as a draft. A theme with the same code gets the file as its new draft; stores see nothing until
+ * it is published.
+ */
+export async function importThemePackage(rt: Runtime, staffUserId: string, input: unknown, meta?: AuditMeta): Promise<TemplateDetail> {
+  await assertThemeEditor(rt, staffUserId);
+  const { problems, theme } = checkThemePackage(input);
+  if (!theme) throw new Error(`Bad Request: ${problems.slice(0, 8).join("; ")}`);
+  const pages = validateTemplatePages(theme.pages);
+  return rt._db.db.transaction(async (tx) => {
+    const draft = { draftPages: pages, draftTokens: theme.tokens, updatedAt: new Date() };
+    const card = { name: theme.name, industry: theme.industry, description: theme.description ?? null, features: theme.features };
+    const [existing] = await tx.select({ id: schema.themeTemplates.id, publishedAt: schema.themeTemplates.publishedAt }).from(schema.themeTemplates).where(eq(schema.themeTemplates.code, theme.code)).limit(1);
+    const [row] = existing
+      ? await tx
+          .update(schema.themeTemplates)
+          // A published theme's library card is what stores read, so only an unpublished one takes the file's card.
+          .set(existing.publishedAt ? draft : { ...draft, ...card })
+          .where(eq(schema.themeTemplates.id, existing.id))
+          .returning()
+      : await tx
+          .insert(schema.themeTemplates)
+          .values({ code: theme.code, ...card, ...draft, defaultTokens: theme.tokens, defaultPages: {}, isActive: false })
+          .returning();
+    if (!row) throw new Error("Failed to import theme");
+    await writePlatformAudit(tx, staffUserId, "theme_template.import", "theme_template", row.code, null, { name: theme.name, replaced: Boolean(existing), pages: Object.keys(pages) }, meta);
     return detail(row);
   });
 }
