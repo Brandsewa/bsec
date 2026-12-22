@@ -13,6 +13,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 ### Added
 - **Full tracking history:** shoppers can open every tracking update of a parcel, not only the latest one.
 - **Themes like a theme library:** installed themes you can customise, publish or delete, and a preview that opens in a new tab.
+- **Themes:** an Active mark, duplicate and rename, updates that keep your old theme, and preview links that stay in the preview.
 - **B2B minimum order value** per price list.
 - **B2B pill and filter** in the order list, and a purchase order PDF.
 - **Theme updates keep your changes:** preview before publishing, and saved copies to switch back to.

@@ -2,9 +2,11 @@ import React from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
-import { getMerchantThemePreview, getThemePreview } from "@bs/domain";
-import { buildSampleRenderData, computeThemeTokens, googleFontsHref, THEME_PAGE_LABELS, type BlockInstance } from "@bs/blocks";
+import { getMerchantThemePreview, getPublishedPolicy, getStorefrontPageByPath, getThemePreview, resolvePageRenderData } from "@bs/domain";
+import { buildSampleRenderData, computeThemeTokens, renderBlockDocument, googleFontsHref, THEME_PAGE_LABELS, type BlockInstance } from "@bs/blocks";
 import { server } from "@/server/runtime.ts";
+import { RichBlocks } from "@/components/storefront/RichBlocks.tsx";
+import { PreviewLinks } from "./PreviewLinks.tsx";
 import { isPlatformMarketingHost } from "@/server/hosts.ts";
 import { sampleBlogCategories, sampleBlogList, sampleBlogPost, sampleCart, sampleCollection, sampleProductDetail } from "@/server/preview-samples.ts";
 import { BlogListingSection } from "@/components/blog/BlogListingSection.tsx";
@@ -39,6 +41,32 @@ function merchantAction(p: { kind: "template" | "copy" | "live"; ref: string; ad
     : [{ label: "Publish", href: to("publish"), primary: true }];
 }
 
+/** A store's own content or policy page, drawn inside the preview. */
+async function otherPage(rt: ReturnType<typeof server>["rt"], tenantId: string | null, path: string) {
+  const [, section, ...rest] = path.split("/");
+  if (tenantId && section === "pages" && rest.length > 0) {
+    const ctx = { tenantId, storeStatus: "live" as const, actor: { type: "system" as const }, roles: [], permissions: [], requestId: "theme-preview" };
+    const found = await getStorefrontPageByPath(rt, ctx, rest).catch(() => null);
+    const rendered = found ? renderBlockDocument(found.page.document) : null;
+    if (rendered?.success) return <BlockRenderer blocks={rendered.blocks} renderData={await resolvePageRenderData(rt, ctx, rendered.blocks)} />;
+  }
+  if (tenantId && section === "policies" && rest[0]) {
+    const policy = await getPublishedPolicy(rt._db.db, tenantId, rest[0] as Parameters<typeof getPublishedPolicy>[2]).catch(() => null);
+    if (policy)
+      return (
+        <article className="mx-auto max-w-4xl px-4 py-12">
+          <h1 className="mb-6 text-3xl font-bold">{policy.title}</h1>
+          <RichBlocks blocks={policy.content.blocks} />
+        </article>
+      );
+  }
+  return (
+    <p role="status" style={{ padding: "64px 16px", textAlign: "center" }}>
+      {section === "pages" || section === "policies" ? "Your store has not published this page yet." : "This page is not part of a theme preview."}
+    </p>
+  );
+}
+
 function Notice({ title, text }: { title: string; text: string }) {
   return (
     <main style={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: 24, fontFamily: "system-ui, sans-serif", textAlign: "center" }}>
@@ -50,12 +78,12 @@ function Notice({ title, text }: { title: string; text: string }) {
   );
 }
 
-export default async function ThemePreviewPage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ page?: string }> }) {
+export default async function ThemePreviewPage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ page?: string; path?: string }> }) {
   const h = await headers();
   if (!isPlatformMarketingHost(h.get("x-forwarded-host") ?? h.get("host"))) notFound();
 
   const { code } = await params;
-  const { page } = await searchParams;
+  const { page, path } = await searchParams;
   const { rt } = server();
   const secret = process.env.BETTER_AUTH_SECRET?.trim();
   const merchant = code.startsWith("m.") && secret ? await getMerchantThemePreview(rt, code, secret).catch(() => null) : null;
@@ -64,7 +92,9 @@ export default async function ThemePreviewPage({ params, searchParams }: { param
 
   const keys = [...ORDER.filter((k) => preview.pages[k]), ...Object.keys(preview.pages).filter((k) => !ORDER.includes(k) && k !== "header" && k !== "footer")];
   const current = page && keys.includes(page) ? page : (keys[0] ?? "home");
-  const blocks = preview.pages[current] ?? [];
+  // A content or policy page, or an address the theme has no page for: the theme's header and footer around it.
+  const other = page === "content" || page === "none" ? await otherPage(rt, merchant?.tenantId ?? null, page === "content" ? (path ?? "") : "") : null;
+  const blocks = other ? [] : (preview.pages[current] ?? []);
   const header = preview.pages["header"] ?? [];
   const footer = preview.pages["footer"] ?? [];
 
@@ -114,7 +144,7 @@ export default async function ThemePreviewPage({ params, searchParams }: { param
           {action ? (
             <span style={{ display: "flex", gap: 6 }}>
               {action.map((a) => (
-                <a key={a.label} href={a.href} style={{ padding: "4px 14px", borderRadius: 999, textDecoration: "none", fontWeight: 600, color: a.primary ? "#18181b" : "#fafafa", background: a.primary ? "#fafafa" : "transparent", border: "1px solid #fafafa" }}>
+                <a key={a.label} href={a.href} data-preview-own="" style={{ padding: "4px 14px", borderRadius: 999, textDecoration: "none", fontWeight: 600, color: a.primary ? "#18181b" : "#fafafa", background: a.primary ? "#fafafa" : "transparent", border: "1px solid #fafafa" }}>
                   {a.label}
                 </a>
               ))}
@@ -124,7 +154,9 @@ export default async function ThemePreviewPage({ params, searchParams }: { param
       </div>
 
       <ThemeChrome blocks={header} renderData={renderData} storeName={storeName} />
+      <PreviewLinks />
       <main>
+        {other}
         <BlockRenderer
           blocks={blocks}
           renderData={renderData}

@@ -179,7 +179,10 @@ import {
   activateTheme,
   previewThemeTemplate,
   installTheme,
-  installThemeUpdate,
+  getLiveTheme,
+  updateLiveTheme,
+  duplicateTheme,
+  renameTheme,
   getThemeCopy,
   saveThemeCopyDesign,
   deleteThemeCopy,
@@ -2796,12 +2799,33 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return installTheme(context.rt, context.tenantCtx, input);
         }),
-      installUpdate: os.admin.themes.installUpdate
+      live: os.admin.themes.live
         .use(requireAdmin)
         .use(requirePermission("content.write"))
         .handler(({ context }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return installThemeUpdate(context.rt, context.tenantCtx);
+          return getLiveTheme(context.rt, context.tenantCtx);
+        }),
+      upgrade: os.admin.themes.upgrade
+        .use(requireAdmin)
+        .use(requirePermission("theme.publish"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return updateLiveTheme(context.rt, context.tenantCtx);
+        }),
+      duplicate: os.admin.themes.duplicate
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return duplicateTheme(context.rt, context.tenantCtx, input);
+        }),
+      rename: os.admin.themes.rename
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return renameTheme(context.rt, context.tenantCtx, input);
         }),
       getCopy: os.admin.themes.getCopy
         .use(requireAdmin)

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Agent:** claude
-- **Branch:** `feat/theme-manager` (not merged yet)
+- **Branch:** `feat/theme-manager` (merged in #471, 69f9bf4c)
 - **Area:** domain, contracts, web, admin
 - **Type:** feature
 - **Supersedes:** the update dialog and "Saved copies" list of 2026-12-22-claude-owner-batch
