@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, notInArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { schema } from "@bs/db";
 import { THEME_SYSTEM_PAGES, THEME_SYSTEM_PAGE_KEYS, isThemeSystemPageKey, validateBlockDocument, type BlockInstance } from "@bs/blocks";
 import { clearDocumentMediaUsages, syncDocumentMediaUsages } from "../media/document-usages.ts";
@@ -33,8 +33,8 @@ const toStored = (base: unknown): unknown => {
   return b?.tokens ? ({ look: b.tokens, pages: b.pages ?? {} } satisfies StoredBase) : (base ?? null);
 };
 
-/** Saved copies kept per store; the oldest beyond this are removed. */
-const MAX_COPIES = 10;
+/** Installed (unpublished) themes a store can keep. Nothing is ever removed to make room: the merchant deletes. */
+export const MAX_COPIES = 20;
 
 export function validBlocks(value: unknown): BlockInstance[] | null {
   if (!Array.isArray(value)) return null;
@@ -106,15 +106,34 @@ export async function readInstalledTheme(tx: Tx, tenantId: string): Promise<{ to
   return { tokens: null, pages };
 }
 
-/** Keeps the store's theme as it is now, so it can be published again. */
-export async function saveThemeCopy(tx: Tx, tenantId: string, name: string, createdBy: string | null): Promise<void> {
+/** Refuses to add another installed theme when the store is at its limit. */
+export async function assertRoomForCopy(tx: Tx, tenantId: string): Promise<void> {
+  const rows = await tx.select({ id: schema.themeCopies.id }).from(schema.themeCopies).where(eq(schema.themeCopies.tenantId, tenantId));
+  if (rows.length >= MAX_COPIES) throw new Error(`Bad Request: You can keep up to ${MAX_COPIES} unpublished themes. Delete one you no longer need.`);
+}
+
+export interface NewCopy extends ThemeSnapshot {
+  name: string;
+  templateCode: string;
+  templateVersion: number;
+  /** As stored or as a template snapshot; see `toStored`. */
+  base: unknown;
+  createdBy: string | null;
+}
+
+export async function insertThemeCopy(tx: Tx, tenantId: string, copy: NewCopy): Promise<string> {
+  const [row] = await tx.insert(schema.themeCopies).values({ tenantId, ...copy, base: toStored(copy.base) }).returning({ id: schema.themeCopies.id });
+  if (!row) throw new Error("Failed to save the theme");
+  return row.id;
+}
+
+/** Keeps the store's live theme as an installed one, so it can be published again. */
+export async function saveThemeCopy(tx: Tx, tenantId: string, createdBy: string | null): Promise<void> {
   const [theme] = await tx.select().from(schema.themes).where(eq(schema.themes.tenantId, tenantId)).limit(1);
   if (!theme) return;
   const live = await readLiveTheme(tx, tenantId);
   if (!live.pages["home"]) return;
-  await tx.insert(schema.themeCopies).values({ tenantId, name, templateCode: theme.templateCode, templateVersion: theme.templateVersion, tokens: live.tokens, pages: live.pages, base: theme.base, createdBy });
-  const keep = await tx.select({ id: schema.themeCopies.id }).from(schema.themeCopies).where(eq(schema.themeCopies.tenantId, tenantId)).orderBy(desc(schema.themeCopies.createdAt), desc(schema.themeCopies.id)).limit(MAX_COPIES);
-  await tx.delete(schema.themeCopies).where(and(eq(schema.themeCopies.tenantId, tenantId), notInArray(schema.themeCopies.id, keep.map((k) => k.id))));
+  await insertThemeCopy(tx, tenantId, { ...live, name: `${theme.name} v${theme.templateVersion}`, templateCode: theme.templateCode, templateVersion: theme.templateVersion, base: theme.base, createdBy });
 }
 
 export interface WriteThemeInput extends ThemeSnapshot {

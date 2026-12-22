@@ -1,13 +1,14 @@
-import { isDeepStrictEqual } from "node:util";
 import { and, desc, eq } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import type { BlockInstance } from "@bs/blocks";
 import type { Runtime } from "../runtime.ts";
+import { audit } from "../b2b/common.ts";
+import { validateDefaultPages } from "@bs/blocks";
 import type { syncDocumentMediaUsages } from "../media/document-usages.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
 import { THEME_TOKENS_SOURCE } from "./system-pages.ts";
-import { readInstalledTheme, readLiveTheme, saveThemeCopy, templateSnapshot, validBlocks, writeTheme, type ThemeSnapshot } from "./apply.ts";
+import { assertRoomForCopy, insertThemeCopy, readInstalledTheme, readLiveTheme, saveThemeCopy, templateSnapshot, validBlocks, writeTheme, type ThemeSnapshot } from "./apply.ts";
 import { mergeBlocks, mergeSettings } from "./merge.ts";
 import { resolvePlatformSiteMedia } from "./block-data.ts";
 
@@ -90,7 +91,10 @@ export async function activateTheme(
     // Validate everything before writing anything.
     const next = templateSnapshot(tpl);
     const [current] = await tx.select({ name: schema.themes.name }).from(schema.themes).where(eq(schema.themes.tenantId, ctx.tenantId)).limit(1);
-    if (current) await saveThemeCopy(tx, ctx.tenantId, `${current.name} before activating ${tpl.name}`, createdBy);
+    if (current) {
+      await assertRoomForCopy(tx, ctx.tenantId);
+      await saveThemeCopy(tx, ctx.tenantId, createdBy);
+    }
     const touched = await writeTheme(tx, ctx, { ...next, code: tpl.code, name: tpl.name, templateVersion: tpl.version, base: next, createdBy, note: `Activated theme "${tpl.name}" v${tpl.version}` });
     return { code: tpl.code, name: tpl.name, version: tpl.version, touched };
   });
@@ -136,40 +140,10 @@ export interface ThemeView {
 
 const view = (name: string, version: number, snapshot: ThemeSnapshot, media: Record<string, string> = {}): ThemeView => ({ name, version, blocks: snapshot.pages["home"] ?? [], pages: snapshot.pages, tokens: snapshot.tokens, media });
 
-/** Saves a copy of the theme in use, then shows the update with the store's changes carried over. */
-export async function prepareThemeUpdate(rt: Runtime, ctx: TenantContext): Promise<ThemeView> {
-  assertPermission(ctx, "theme.publish");
-  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    const update = await mergedUpdate(tx, ctx.tenantId);
-    const [current] = await tx.select().from(schema.themes).where(eq(schema.themes.tenantId, ctx.tenantId)).limit(1);
-    const name = `${current?.name ?? update.name} v${current?.templateVersion ?? 1} before update`;
-    const [last] = await tx.select({ name: schema.themeCopies.name, tokens: schema.themeCopies.tokens, pages: schema.themeCopies.pages }).from(schema.themeCopies).where(eq(schema.themeCopies.tenantId, ctx.tenantId)).orderBy(desc(schema.themeCopies.createdAt), desc(schema.themeCopies.id)).limit(1);
-    const live = await readLiveTheme(tx, ctx.tenantId);
-    // Opening the preview twice must not fill the list with identical copies.
-    if (!last || last.name !== name || !isDeepStrictEqual([last.tokens, last.pages], [live.tokens, live.pages])) {
-      await saveThemeCopy(tx, ctx.tenantId, name, actorId(ctx));
-    }
-    return view(update.name, update.version, update.next);
-  });
-}
-
-export async function publishThemeUpdate(rt: Runtime, ctx: TenantContext): Promise<{ name: string; version: number }> {
-  assertPermission(ctx, "theme.publish");
-  const createdBy = actorId(ctx);
-  const result = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    // Merged again here, so edits made since the preview are carried over too.
-    const update = await mergedUpdate(tx, ctx.tenantId);
-    await saveThemeCopy(tx, ctx.tenantId, `${update.name} before publishing v${update.version}`, createdBy);
-    const touched = await writeTheme(tx, ctx, { ...update.next, code: update.code, name: update.name, templateVersion: update.version, base: update.base, createdBy, note: `Updated theme "${update.name}" to v${update.version}` });
-    return { name: update.name, version: update.version, touched };
-  });
-  await invalidate(rt, ctx, result.touched);
-  return { name: result.name, version: result.version };
-}
-
 export interface ThemeCopyItem {
   id: string;
   name: string;
+  templateCode: string;
   templateVersion: number;
   createdAt: string;
 }
@@ -177,22 +151,56 @@ export interface ThemeCopyItem {
 export async function listThemeCopies(rt: Runtime, ctx: TenantContext): Promise<ThemeCopyItem[]> {
   assertPermission(ctx, "content.write");
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const c = schema.themeCopies;
     const rows = await tx
-      .select({ id: schema.themeCopies.id, name: schema.themeCopies.name, templateVersion: schema.themeCopies.templateVersion, createdAt: schema.themeCopies.createdAt })
-      .from(schema.themeCopies)
-      .where(eq(schema.themeCopies.tenantId, ctx.tenantId))
-      .orderBy(desc(schema.themeCopies.createdAt), desc(schema.themeCopies.id));
+      .select({ id: c.id, name: c.name, templateCode: c.templateCode, templateVersion: c.templateVersion, createdAt: c.createdAt })
+      .from(c)
+      .where(eq(c.tenantId, ctx.tenantId))
+      .orderBy(desc(c.createdAt), desc(c.id));
     return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
+  });
+}
+
+/** Adds a library theme to the store's installed themes without publishing it. */
+export async function installTheme(rt: Runtime, ctx: TenantContext, input: { code: string }): Promise<{ id: string; name: string }> {
+  assertPermission(ctx, "content.write");
+  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const tpl = await publishedTemplate(tx, input.code);
+    const snapshot = templateSnapshot(tpl);
+    await assertRoomForCopy(tx, ctx.tenantId);
+    const id = await insertThemeCopy(tx, ctx.tenantId, { ...snapshot, name: tpl.name, templateCode: tpl.code, templateVersion: tpl.version, base: snapshot, createdBy: actorId(ctx) });
+    await audit(tx, ctx, "theme.installed", "theme", id, { name: tpl.name, code: tpl.code });
+    return { id, name: tpl.name };
+  });
+}
+
+/**
+ * Installs the newest version of the live theme with the store's changes carried over. The live theme is not touched.
+ * Asking twice returns the same installed theme, with whatever has been changed in it since.
+ */
+export async function installThemeUpdate(rt: Runtime, ctx: TenantContext): Promise<{ id: string; name: string; existed: boolean }> {
+  assertPermission(ctx, "content.write");
+  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const update = await mergedUpdate(tx, ctx.tenantId);
+    const name = `${update.name} v${update.version} (your changes)`;
+    const c = schema.themeCopies;
+    const [existing] = await tx.select({ id: c.id }).from(c).where(and(eq(c.tenantId, ctx.tenantId), eq(c.templateCode, update.code), eq(c.templateVersion, update.version), eq(c.name, name))).limit(1);
+    if (existing) return { id: existing.id, name, existed: true };
+    await assertRoomForCopy(tx, ctx.tenantId);
+    const id = await insertThemeCopy(tx, ctx.tenantId, { ...update.next, name, templateCode: update.code, templateVersion: update.version, base: update.base, createdBy: actorId(ctx) });
+    await audit(tx, ctx, "theme.update_installed", "theme", id, { name, version: update.version });
+    return { id, name, existed: false };
   });
 }
 
 async function copyRow(tx: Tx, tenantId: string, id: string) {
   const [row] = await tx.select().from(schema.themeCopies).where(and(eq(schema.themeCopies.tenantId, tenantId), eq(schema.themeCopies.id, id))).limit(1);
-  if (!row) throw new Error("Not Found: Theme copy not found");
+  if (!row) throw new Error("Not Found: Theme not found");
   return row;
 }
 
-export async function previewThemeCopy(rt: Runtime, ctx: TenantContext, input: { id: string }): Promise<ThemeView> {
+/** An installed theme, for the builder. */
+export async function getThemeCopy(rt: Runtime, ctx: TenantContext, input: { id: string }): Promise<ThemeView> {
   assertPermission(ctx, "content.write");
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const row = await copyRow(tx, ctx.tenantId, input.id);
@@ -200,15 +208,35 @@ export async function previewThemeCopy(rt: Runtime, ctx: TenantContext, input: {
   });
 }
 
-/** Switches back to a saved copy. The theme in use until now is saved first. */
+/** Saves the builder's work on an installed theme. Nothing on the storefront changes until it is published. */
+export async function saveThemeCopyDesign(rt: Runtime, ctx: TenantContext, input: { id: string; pages: Record<string, unknown[]>; tokens?: Record<string, unknown> | undefined }): Promise<{ ok: true }> {
+  assertPermission(ctx, "content.write");
+  const pages: Record<string, BlockInstance[]> = {};
+  for (const [key, blocks] of Object.entries(input.pages)) {
+    if (!/^[a-z0-9-]{1,40}$/.test(key)) throw new Error("Bad Request: Unknown page");
+    const valid = validBlocks(blocks);
+    if (!valid) throw new Error(`Bad Request: The ${key} page has a block that is not valid`);
+    pages[key] = valid;
+  }
+  if (!pages["home"]) throw new Error("Bad Request: A theme needs a home page");
+  if (input.tokens?.["defaultPages"] !== undefined) validateDefaultPages(input.tokens["defaultPages"]);
+  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const row = await copyRow(tx, ctx.tenantId, input.id);
+    const tokens = input.tokens ? { ...input.tokens, source: THEME_TOKENS_SOURCE } : row.tokens;
+    await tx.update(schema.themeCopies).set({ pages, tokens }).where(and(eq(schema.themeCopies.tenantId, ctx.tenantId), eq(schema.themeCopies.id, row.id)));
+    return { ok: true as const };
+  });
+}
+
+/** Makes an installed theme the live one. The theme that was live moves to the installed list. */
 export async function publishThemeCopy(rt: Runtime, ctx: TenantContext, input: { id: string }): Promise<{ name: string }> {
   assertPermission(ctx, "theme.publish");
   const createdBy = actorId(ctx);
   const result = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const row = await copyRow(tx, ctx.tenantId, input.id);
-    const [current] = await tx.select({ name: schema.themes.name }).from(schema.themes).where(eq(schema.themes.tenantId, ctx.tenantId)).limit(1);
     const [tpl] = await tx.select({ name: schema.themeTemplates.name }).from(schema.themeTemplates).where(eq(schema.themeTemplates.code, row.templateCode)).limit(1);
-    await saveThemeCopy(tx, ctx.tenantId, `${current?.name ?? "Theme"} before restoring a copy`, createdBy);
+    await tx.delete(schema.themeCopies).where(and(eq(schema.themeCopies.tenantId, ctx.tenantId), eq(schema.themeCopies.id, row.id)));
+    await saveThemeCopy(tx, ctx.tenantId, createdBy);
     const touched = await writeTheme(tx, ctx, {
       code: row.templateCode,
       name: tpl?.name ?? row.name,
@@ -217,12 +245,23 @@ export async function publishThemeCopy(rt: Runtime, ctx: TenantContext, input: {
       pages: row.pages as ThemeSnapshot["pages"],
       base: row.base,
       createdBy,
-      note: `Restored theme copy "${row.name}"`,
+      note: `Published theme "${row.name}"`,
     });
+    await audit(tx, ctx, "theme.published", "theme", row.id, { name: row.name });
     return { name: row.name, touched };
   });
   await invalidate(rt, ctx, result.touched);
   return { name: result.name };
+}
+
+export async function deleteThemeCopy(rt: Runtime, ctx: TenantContext, input: { id: string }): Promise<{ ok: true }> {
+  assertPermission(ctx, "theme.publish");
+  return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const row = await copyRow(tx, ctx.tenantId, input.id);
+    await tx.delete(schema.themeCopies).where(and(eq(schema.themeCopies.tenantId, ctx.tenantId), eq(schema.themeCopies.id, row.id)));
+    await audit(tx, ctx, "theme.deleted", "theme", row.id, { name: row.name });
+    return { ok: true as const };
+  });
 }
 
 /**

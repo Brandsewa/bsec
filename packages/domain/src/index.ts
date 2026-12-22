@@ -26,6 +26,7 @@ export * from "./content-services.ts";
 export * from "./blog/index.ts";
 export * from "./themes/block-data.ts";
 export * from "./themes/library.ts";
+export * from "./themes/merchant-preview.ts";
 export * from "./themes/system-pages.ts";
 export * from "./themes/templates.ts";
 export * from "./themes/previews.ts";

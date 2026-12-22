@@ -178,10 +178,13 @@ import {
   listThemeLibrary,
   activateTheme,
   previewThemeTemplate,
-  prepareThemeUpdate,
-  publishThemeUpdate,
+  installTheme,
+  installThemeUpdate,
+  getThemeCopy,
+  saveThemeCopyDesign,
+  deleteThemeCopy,
+  createThemePreviewToken,
   listThemeCopies,
-  previewThemeCopy,
   publishThemeCopy,
   previewPageRenderData,
   listProducts,
@@ -2749,20 +2752,6 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return previewThemeTemplate(context.rt, context.tenantCtx, input);
         }),
-      prepareUpdate: os.admin.themes.prepareUpdate
-        .use(requireAdmin)
-        .use(requirePermission("theme.publish"))
-        .handler(({ context }) => {
-          if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return prepareThemeUpdate(context.rt, context.tenantCtx);
-        }),
-      publishUpdate: os.admin.themes.publishUpdate
-        .use(requireAdmin)
-        .use(requirePermission("theme.publish"))
-        .handler(({ context }) => {
-          if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return publishThemeUpdate(context.rt, context.tenantCtx);
-        }),
       copies: os.admin.themes.copies
         .use(requireAdmin)
         .use(requirePermission("content.write"))
@@ -2770,12 +2759,33 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listThemeCopies(context.rt, context.tenantCtx);
         }),
-      previewCopy: os.admin.themes.previewCopy
+      install: os.admin.themes.install
         .use(requireAdmin)
         .use(requirePermission("content.write"))
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return previewThemeCopy(context.rt, context.tenantCtx, input);
+          return installTheme(context.rt, context.tenantCtx, input);
+        }),
+      installUpdate: os.admin.themes.installUpdate
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return installThemeUpdate(context.rt, context.tenantCtx);
+        }),
+      getCopy: os.admin.themes.getCopy
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getThemeCopy(context.rt, context.tenantCtx, input);
+        }),
+      saveCopy: os.admin.themes.saveCopy
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return saveThemeCopyDesign(context.rt, context.tenantCtx, input);
         }),
       publishCopy: os.admin.themes.publishCopy
         .use(requireAdmin)
@@ -2783,6 +2793,28 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return publishThemeCopy(context.rt, context.tenantCtx, input);
+        }),
+      deleteCopy: os.admin.themes.deleteCopy
+        .use(requireAdmin)
+        .use(requirePermission("theme.publish"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return deleteThemeCopy(context.rt, context.tenantCtx, input);
+        }),
+      previewLink: os.admin.themes.previewLink
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          const secret = process.env.BETTER_AUTH_SECRET?.trim();
+          if (!secret) throw new ORPCError("SERVICE_UNAVAILABLE", { message: "Theme previews are not configured on this server" });
+          // The preview's Install and Publish buttons link back to the admin that asked, so only a listed admin is accepted.
+          const origin = context.headers?.get("origin") ?? "";
+          const allowed = (process.env.ADMIN_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean);
+          const adminOrigin = allowed.includes(origin) ? origin : (allowed[0] ?? "");
+          const token = createThemePreviewToken(context.tenantCtx, { ...input, adminOrigin }, secret);
+          const marketing = process.env.PREVIEW_BASE_URL || `https://${process.env.MARKETING_HOST || process.env.PLATFORM_DOMAIN || "bcom.si"}`;
+          return { url: `${marketing.replace(/\/+$/, "")}/preview/${token}` };
         }),
       activate: os.admin.themes.activate
         .use(requireAdmin)

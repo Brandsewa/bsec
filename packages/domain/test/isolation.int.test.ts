@@ -182,10 +182,13 @@ import {
   listThemeLibrary,
   previewPageRenderData,
   previewThemeTemplate,
-  prepareThemeUpdate,
-  publishThemeUpdate,
+  installTheme,
+  installThemeUpdate,
+  getThemeCopy,
+  saveThemeCopyDesign,
+  deleteThemeCopy,
+  createThemePreviewToken,
   listThemeCopies,
-  previewThemeCopy,
   publishThemeCopy,
   addAdminOrderNote,
   adjustInventory,
@@ -1495,21 +1498,25 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await listThemeLibrary(rt, ctx);
       case "themes.preview":
         return await previewThemeTemplate(rt, ctx, { code: "essential-commerce" });
-      // An update or a copy needs a themed store: activating first gives it one (and, the second time, a saved copy).
-      case "themes.prepareUpdate":
-        await activateTheme(rt, ctx, { code: "essential-commerce" });
-        return await prepareThemeUpdate(rt, ctx);
-      case "themes.publishUpdate":
-        await activateTheme(rt, ctx, { code: "essential-commerce" });
-        return await publishThemeUpdate(rt, ctx);
+      // Installed themes need a themed store and something installed.
       case "themes.copies":
         return await listThemeCopies(rt, ctx);
-      case "themes.previewCopy":
-      case "themes.publishCopy": {
+      case "themes.install":
+        return await installTheme(rt, ctx, { code: "essential-commerce" });
+      case "themes.installUpdate":
         await activateTheme(rt, ctx, { code: "essential-commerce" });
-        await activateTheme(rt, ctx, { code: "essential-commerce" });
-        const [copy] = await listThemeCopies(rt, ctx);
-        return procPath === "themes.previewCopy" ? await previewThemeCopy(rt, ctx, { id: copy!.id }) : await publishThemeCopy(rt, ctx, { id: copy!.id });
+        return await installThemeUpdate(rt, ctx);
+      case "themes.previewLink":
+        return { url: createThemePreviewToken(ctx, { kind: "live", ref: "", adminOrigin: "" }, "isolation-secret") };
+      case "themes.getCopy":
+      case "themes.saveCopy":
+      case "themes.publishCopy":
+      case "themes.deleteCopy": {
+        const { id } = await installTheme(rt, ctx, { code: "essential-commerce" });
+        if (procPath === "themes.getCopy") return await getThemeCopy(rt, ctx, { id });
+        if (procPath === "themes.saveCopy") return await saveThemeCopyDesign(rt, ctx, { id, pages: (await getThemeCopy(rt, ctx, { id })).pages });
+        if (procPath === "themes.publishCopy") return await publishThemeCopy(rt, ctx, { id });
+        return await deleteThemeCopy(rt, ctx, { id });
       }
       case "themes.activate":
         return await activateTheme(rt, ctx, { code: "essential-commerce" });

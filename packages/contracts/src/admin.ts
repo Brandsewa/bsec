@@ -3880,14 +3880,28 @@ export const adminContract = {
       .route({ method: "GET", path: "/admin/themes/{code}/preview" })
       .input(z.object({ code: z.string().min(1).max(80) }))
       .output(ThemeView),
-    // Updating the theme in use: a copy is saved, then the new version with the store's changes is shown.
-    prepareUpdate: oc.route({ method: "POST", path: "/admin/themes/update/prepare" }).output(ThemeView),
-    publishUpdate: oc.route({ method: "POST", path: "/admin/themes/update/publish" }).output(z.object({ name: z.string(), version: z.number() })),
+    // Installed themes: drafts the store can customise, publish or delete. The live theme is separate.
     copies: oc
       .route({ method: "GET", path: "/admin/themes/copies" })
-      .output(z.array(z.object({ id: z.string().uuid(), name: z.string(), templateVersion: z.number(), createdAt: z.string() }))),
-    previewCopy: oc.route({ method: "GET", path: "/admin/themes/copies/{id}" }).input(z.object({ id: z.string().uuid() })).output(ThemeView),
+      .output(z.array(z.object({ id: z.string().uuid(), name: z.string(), templateCode: z.string(), templateVersion: z.number(), createdAt: z.string() }))),
+    install: oc
+      .route({ method: "POST", path: "/admin/themes/install" })
+      .input(z.object({ code: z.string().min(1).max(80) }))
+      .output(z.object({ id: z.string().uuid(), name: z.string() })),
+    // The newest version of the live theme with the store's changes, installed beside it.
+    installUpdate: oc.route({ method: "POST", path: "/admin/themes/update" }).output(z.object({ id: z.string().uuid(), name: z.string(), existed: z.boolean() })),
+    getCopy: oc.route({ method: "GET", path: "/admin/themes/copies/{id}" }).input(z.object({ id: z.string().uuid() })).output(ThemeView),
+    saveCopy: oc
+      .route({ method: "POST", path: "/admin/themes/copies/{id}" })
+      .input(z.object({ id: z.string().uuid(), pages: z.record(z.string(), z.array(z.unknown())), tokens: z.record(z.string(), z.unknown()).optional() }))
+      .output(z.object({ ok: z.literal(true) })),
     publishCopy: oc.route({ method: "POST", path: "/admin/themes/copies/{id}/publish" }).input(z.object({ id: z.string().uuid() })).output(z.object({ name: z.string() })),
+    deleteCopy: oc.route({ method: "POST", path: "/admin/themes/copies/{id}/delete" }).input(z.object({ id: z.string().uuid() })).output(z.object({ ok: z.literal(true) })),
+    // A short-lived link that shows a theme on a storefront page of its own.
+    previewLink: oc
+      .route({ method: "POST", path: "/admin/themes/preview-link" })
+      .input(z.object({ kind: z.enum(["template", "copy", "live"]), ref: z.string().max(80).default("") }))
+      .output(z.object({ url: z.string() })),
     activate: oc
       .route({ method: "POST", path: "/admin/themes/activate" })
       .input(z.object({ code: z.string().min(1).max(80) }))

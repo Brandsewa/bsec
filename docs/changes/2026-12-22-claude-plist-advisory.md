@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Agent:** claude
-- **Branch:** `fix/plist-advisory` (not merged yet)
+- **Branch:** `fix/plist-advisory` (merged in #468, 3c9483cc)
 - **Area:** dependencies
 - **Type:** fix
 - **Supersedes:** none
