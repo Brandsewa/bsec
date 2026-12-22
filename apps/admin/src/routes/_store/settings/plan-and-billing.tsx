@@ -302,7 +302,7 @@ export function PlanAndBillingPage() {
                   <p className="text-sm text-foreground">
                     Automatic payment is set up through {gatewayName}.{" "}
                     {billing.firstChargeAt
-                      ? `Your free trial runs until ${new Date(billing.firstChargeAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}; the first charge happens then, and you keep full access until it does.`
+                      ? `Your ${freePromotion(billing.promotion) ? "free period" : "free trial"} runs until ${new Date(billing.firstChargeAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}; the first charge happens then, and you keep full access until it does.`
                       : billing.activationRequired
                         ? "Your first payment has not come through yet. It is taken on the payment provider's schedule, usually within a day, and this page updates when it arrives. If you would rather pay now, stop automatic payment and choose your plan again."
                         : "Your first charge happens when your free period ends."}
