@@ -10,6 +10,11 @@ export async function downloadInvoicePdf(invoiceId: string, fallbackName: string
   await downloadPdf(`/api/admin/billing/invoices/${encodeURIComponent(invoiceId)}/pdf`, fallbackName);
 }
 
+/** The credit note of a refund Brand Sewa made to this store. */
+export async function downloadPlatformCreditNotePdf(refundId: string, fallbackName: string): Promise<void> {
+  await downloadPdf(`/api/admin/billing/credit-notes/${encodeURIComponent(refundId)}/pdf`, fallbackName);
+}
+
 /** The store's own GST invoice or credit note for a customer order. */
 export async function downloadOrderInvoicePdf(invoiceId: string, fallbackName: string): Promise<void> {
   await downloadPdf(`/api/admin/orders/invoices/${encodeURIComponent(invoiceId)}/pdf`, fallbackName);

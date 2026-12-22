@@ -481,6 +481,8 @@ import {
   getPlanAndBilling,
   subscribeToPlan,
   loadInvoicePdfData,
+  loadCreditNoteData,
+  renderCreditNotePdf,
   loadOrderInvoicePdfData,
   renderOrderInvoicePdf,
   renderPlatformInvoicePdf,
@@ -5540,6 +5542,25 @@ api.get("/health", async (c) => {
  * GST tax invoice PDF for one of the store's own platform plan payments (billing B6). Rendered on demand; the invoice must
  * belong to the signed-in store, so another store's id answers 404.
  */
+/** A credit note for one of the signed-in store's own refunds; another store's id answers 404. */
+api.get("/admin/billing/credit-notes/:id/pdf", async (c) => {
+  const session = await resolveStaffSession(c.req.raw.headers);
+  if (!session) return c.json({ error: "Unauthorized" }, 401);
+  const tenantCtx = await buildTenantContext(server().rt._db.db, { entryPath: "admin", headers: c.req.raw.headers, session, request: { method: c.req.method, path: c.req.path } });
+  if (!tenantCtx) return c.json({ error: "Store context required" }, 400);
+  try {
+    assertPermission(tenantCtx, "settings.read");
+  } catch {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+  const id = c.req.param("id");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ error: "Not found" }, 404);
+  const data = await loadCreditNoteData(server().rt, id, tenantCtx.tenantId);
+  if (!data) return c.json({ error: "Not found" }, 404);
+  const pdf = await renderCreditNotePdf(data);
+  return c.body(new Uint8Array(pdf), 200, { "content-type": "application/pdf", "content-disposition": `attachment; filename="${data.number.replaceAll("/", "-")}.pdf"` });
+});
+
 api.get("/admin/billing/invoices/:id/pdf", async (c) => {
   const session = await resolveStaffSession(c.req.raw.headers);
   if (!session) return c.json({ error: "Unauthorized" }, 401);

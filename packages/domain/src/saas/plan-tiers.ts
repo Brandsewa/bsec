@@ -10,6 +10,9 @@ export const TIER_FOR_PLAN: Record<string, SizeTier> = {
   starter: "S",
   growth: "M",
   pro: "L",
+  // The hidden live-billing test plans: a store on one keeps Growth's limits.
+  test_cashfree: "M",
+  test_razorpay: "M",
 };
 
 export const LAPSED_TRIAL_TIER: SizeTier = "XS";
