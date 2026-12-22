@@ -204,6 +204,7 @@ export function Promotions() {
                   </TableCell>
                   <TableCell className="text-xs text-foreground">
                     {describePromotion(p)}
+                    {p.kind === "percent_off" && p.percentOff !== 100 && !p.razorpayOfferIdTest && !p.razorpayOfferIdLive ? <div className="text-[11px] text-amber-600 dark:text-amber-400">No Razorpay offer yet</div> : null}
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">{p.appliesToPlanCodes.length === 0 ? "All plans" : p.appliesToPlanCodes.join(", ")}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">
@@ -283,6 +284,11 @@ function PromotionDrawer({ promo, isOwner, onClose, onSaved }: { promo: Promotio
   const [validUntil, setValidUntil] = useState<Date | undefined>(toDay(promo?.validUntil ?? null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [offerTest, setOfferTest] = useState(promo?.razorpayOfferIdTest ?? "");
+  const [offerLive, setOfferLive] = useState(promo?.razorpayOfferIdLive ?? "");
+  // Payment set-up is not a term: the owner can add it to a promotion stores have already used.
+  const offersEditable = isOwner && !archived;
+  const offersChanged = offerTest.trim() !== (promo?.razorpayOfferIdTest ?? "") || offerLive.trim() !== (promo?.razorpayOfferIdLive ?? "");
   const [pane, setPane] = useState<"settings" | "stores">("settings");
   const stores = useQuery({
     queryKey: ["platform", "promotion-stores", promo?.id],
@@ -310,6 +316,8 @@ function PromotionDrawer({ promo, isOwner, onClose, onSaved }: { promo: Promotio
       maxRedemptions: max.trim() ? Number(max) : null,
       validFrom: validFrom ? new Date(validFrom.getFullYear(), validFrom.getMonth(), validFrom.getDate(), 0, 0, 0).toISOString() : null,
       validUntil: validUntil ? new Date(validUntil.getFullYear(), validUntil.getMonth(), validUntil.getDate(), 23, 59, 59).toISOString() : null,
+      razorpayOfferIdTest: kind === "percent_off" ? offerTest.trim() || null : null,
+      razorpayOfferIdLive: kind === "percent_off" ? offerLive.trim() || null : null,
     };
     try {
       if (promo) {
@@ -322,6 +330,21 @@ function PromotionDrawer({ promo, isOwner, onClose, onSaved }: { promo: Promotio
       onSaved();
     } catch (err) {
       setError(messageOf(err, creating ? "Could not create the promotion" : "Could not save the promotion"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveOffers() {
+    if (!promo) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await client.promotions.update({ id: promo.id, razorpayOfferIdTest: offerTest.trim() || null, razorpayOfferIdLive: offerLive.trim() || null });
+      toast.success(`${promo.code}: offer IDs saved`);
+      onSaved();
+    } catch (err) {
+      setError(messageOf(err, "Could not save the offer IDs"));
     } finally {
       setBusy(false);
     }
@@ -476,6 +499,25 @@ function PromotionDrawer({ promo, isOwner, onClose, onSaved }: { promo: Promotio
             </div>
           </div>
 
+          {kind === "percent_off" ? (
+            <div className="grid gap-3">
+              <span className="font-semibold">Razorpay discount offer</span>
+              <p className="rounded-md bg-muted/50 p-3 text-muted-foreground">
+                Razorpay only discounts a subscription through an offer made in its Dashboard (Offers, then Create offer for Subscriptions). Make one with the same percentage ({percent || "?"}%), applied to the first {months || "?"} billing cycle{months === "1" ? "" : "s"}, for card and UPI, then paste its ID here. Without it, stores with this code cannot pay by Razorpay. PayPal needs nothing. Monthly billing only.
+              </p>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="promo-offer-test" className="text-xs font-semibold">Test mode offer ID</Label>
+                  <Input id="promo-offer-test" value={offerTest} disabled={!offersEditable} onChange={(e) => setOfferTest(e.target.value)} placeholder="offer_XXXXXXXXXXXXXX" className="font-mono" autoComplete="off" spellCheck={false} />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="promo-offer-live" className="text-xs font-semibold">Live mode offer ID</Label>
+                  <Input id="promo-offer-live" value={offerLive} disabled={!offersEditable} onChange={(e) => setOfferLive(e.target.value)} placeholder="offer_XXXXXXXXXXXXXX" className="font-mono" autoComplete="off" spellCheck={false} />
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {error ? (
             <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-2.5 font-medium text-destructive">
               {error}
@@ -487,6 +529,11 @@ function PromotionDrawer({ promo, isOwner, onClose, onSaved }: { promo: Promotio
           <Button variant="outline" size="sm" onClick={onClose} disabled={busy}>
             {locked || pane === "stores" ? "Close" : "Cancel"}
           </Button>
+          {locked && offersEditable && offersChanged && pane === "settings" && kind === "percent_off" ? (
+            <Button size="sm" onClick={() => void saveOffers()} disabled={busy}>
+              {busy ? "Saving..." : "Save offer IDs"}
+            </Button>
+          ) : null}
           {!locked && pane === "settings" ? (
             <Button size="sm" onClick={() => void submit()} disabled={busy || !code.trim() || !name.trim()}>
               {busy ? "Saving..." : creating ? "Create promotion" : "Save changes"}

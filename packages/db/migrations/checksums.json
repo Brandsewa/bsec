@@ -151,5 +151,6 @@
   "0155_saved_forms.sql": "1d8540d5efcea987113b3634ed5d67127a34fd6b13fe7d088dc07324bf2ef481",
   "0156_form_submission_answers.sql": "194b0a7d26216d82054bededf4a743429ea51569bc815e33763882e635ceef6e",
   "0157_forms_archived_status.sql": "0037342d0c5e4ec3849de377374a1b9c1857462b2d65c1e3ef74dde88e08141c",
-  "0158_promotion_archive_lifetime.sql": "c0028bd59c5b39bd98a43e229fc0069af51f14b84b1a776bb4395767f8c6c542"
+  "0158_promotion_archive_lifetime.sql": "c0028bd59c5b39bd98a43e229fc0069af51f14b84b1a776bb4395767f8c6c542",
+  "0159_promotion_razorpay_offer.sql": "8397fbe1b27dda35b76030460685154e3f045be9224e1146ea0755d666ad2522"
 }

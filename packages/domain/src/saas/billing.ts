@@ -35,6 +35,8 @@ export interface SubscriptionBillingProvider {
      * so this is how a first payment happens at sign-up.
      */
     chargeFirstCycleNow?: boolean;
+    /** Razorpay: the Dashboard offer that discounts this subscription's charges. */
+    offerId?: string;
     /** With `chargeFirstCycleNow`: what the first payment is, in paise, when a coupon discounts it. Renewals stay at the list price. */
     firstPaymentPaise?: number;
   }): Promise<{
@@ -78,6 +80,7 @@ export class RazorpaySubscriptionProvider implements SubscriptionBillingProvider
     planId?: string;
     startAt?: number;
     notes?: Record<string, string>;
+    offerId?: string;
   }): Promise<{
     providerSubscriptionId: string;
     shortUrl?: string;
@@ -103,6 +106,7 @@ export class RazorpaySubscriptionProvider implements SubscriptionBillingProvider
         total_count: params.interval === "yearly" ? 5 : 60,
         customer_notify: 1,
         ...(params.startAt ? { start_at: params.startAt } : {}),
+        ...(params.offerId ? { offer_id: params.offerId } : {}),
         notes: {
           tenant_id: params.tenantId,
           plan_code: params.planCode,
@@ -1278,6 +1282,21 @@ export async function getTenantSubscription(
   };
 }
 
+/** A running percent-off promotion (below 100) that applies to this plan, with the Razorpay offers that carry it. */
+async function activeDiscount(db: Db, tenantId: string, planCode: string): Promise<{ percentOff: number; durationMonths: number; offerTest: string | null; offerLive: string | null } | null> {
+  const [row] = await db
+    .select({ tp: schema.tenantPromotions, p: schema.promotions })
+    .from(schema.tenantPromotions)
+    .leftJoin(schema.promotions, eq(schema.promotions.id, schema.tenantPromotions.promotionId))
+    .where(and(eq(schema.tenantPromotions.tenantId, tenantId), eq(schema.tenantPromotions.status, "active"), eq(schema.tenantPromotions.kind, "percent_off"), sql`${schema.tenantPromotions.endsAt} > now()`))
+    .limit(1);
+  const percentOff = row?.tp.percentOff;
+  if (!row || !percentOff || percentOff >= 100) return null;
+  const plans = row.p?.appliesToPlanCodes ?? (row.tp.planCode ? [row.tp.planCode] : []);
+  if (plans.length > 0 && !plans.includes(planCode.toLowerCase())) return null;
+  return { percentOff, durationMonths: row.tp.durationMonths, offerTest: row.p?.razorpayOfferIdTest ?? null, offerLive: row.p?.razorpayOfferIdLive ?? null };
+}
+
 /**
  * Initiates an upgrade or plan change for a tenant.
  */
@@ -1351,6 +1370,26 @@ export async function changeTenantPlan(
     throw new Error(`Plan '${plan.code}' has no price for interval '${params.interval}', so it cannot be charged.`);
   }
 
+  // A promised discount is never silently dropped: a gateway that cannot apply it refuses (the caller may try the backup).
+  const discount = await activeDiscount(db, params.tenantId, params.planCode);
+  let offerId: string | undefined;
+  if (discount && gateway === "razorpay") {
+    if (razorpayUsd) throw new Error("Bad Request: your discount cannot be applied to card payments in US dollars. Please contact support");
+    if (params.interval === "yearly") throw new Error("Bad Request: your discount applies to monthly billing. Choose monthly to use it");
+    const mode = (await loadPlatformBillingCredentials(db, "razorpay"))?.mode ?? "test";
+    offerId = (mode === "live" ? discount.offerLive : discount.offerTest) ?? undefined;
+    if (!offerId) throw new Error("Bad Request: your discount is not set up for online payment yet. Please contact support");
+  }
+  if (discount && gateway === "cashfree" && !params.firstPaymentPaise) {
+    throw new Error("Bad Request: your discount cannot be applied to this payment method. Please contact support");
+  }
+  // PayPal takes one order per period, so the discount is simply a smaller amount: for a yearly order, the promoted months only.
+  const paypalPrice = (cents: number) => {
+    if (!discount) return cents;
+    const share = params.interval === "yearly" ? Math.min(discount.durationMonths, 12) / 12 : 1;
+    return Math.round(cents * (1 - (discount.percentOff / 100) * share));
+  };
+
   // Create provider subscription (Cashfree defines the plan inline, so it needs the amount instead of a stored plan id)
   const result = await billingProvider.createSubscription({
     planCode: params.planCode,
@@ -1365,16 +1404,18 @@ export async function changeTenantPlan(
     ...(razorpayPlanId ? { planId: razorpayPlanId } : {}),
     ...(razorpayUsd ? { notes: { currency: "USD" } } : {}),
     ...(gateway === "cashfree" ? { amountPaise: pricePaise } : {}),
+    ...(offerId ? { offerId } : {}),
     ...(gateway === "paypal"
       ? {
-          amountUsdCents:
+          amountUsdCents: paypalPrice(
             params.interval === "yearly"
               ? plan.priceYearlyUsdCents !== null
                 ? Number(plan.priceYearlyUsdCents)
                 : Math.round(plan.priceYearlyPaise / 80)
               : plan.priceMonthlyUsdCents !== null
-              ? Number(plan.priceMonthlyUsdCents)
-              : Math.round(plan.priceMonthlyPaise / 80),
+                ? Number(plan.priceMonthlyUsdCents)
+                : Math.round(plan.priceMonthlyPaise / 80),
+          ),
         }
       : {}),
     ...(params.startAt ? { startAt: params.startAt } : {}),
