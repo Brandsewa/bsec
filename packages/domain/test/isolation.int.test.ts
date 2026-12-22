@@ -19,7 +19,10 @@ import {
   checkDelhiveryPincode,
   clearDelhiveryToken,
   estimateDelhiveryCharge,
+  getDelhiveryDraftOptions,
   getDelhiveryLabel,
+  getDelhiveryLabelPdf,
+  quoteDelhiveryForDraft,
   getDelhiveryOrderPanel,
   getDelhiveryOverview,
   linkDelhiveryPickupPoint,
@@ -2969,6 +2972,12 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       case "blog.settings.update":
         return await updateBlogSettings(rt, ctx, { postsPerPage: 9 });
       // --- Delhivery app (ADR-067): stores here have no courier account, so each call stops at its own check after the permission check ---
+      case "delhivery.draftOptions":
+        return await getDelhiveryDraftOptions(rt, ctx, []).catch(notAvailable);
+      case "delhivery.quoteDraft":
+        return await quoteDelhiveryForDraft(rt, ctx, { pickupPointId: missingId, destinationPincode: "411001", weightGrams: 500, lengthCm: 10, breadthCm: 10, heightCm: 5, mode: "Surface", paymentMode: "Prepaid" }).catch(notAvailable);
+      case "delhivery.labelPdf":
+        return await getDelhiveryLabelPdf(rt, ctx, missingId).catch(notAvailable);
       case "delhivery.overview":
         return await getDelhiveryOverview(rt, ctx).catch(notAvailable);
       case "delhivery.saveToken":
@@ -2988,7 +2997,7 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       case "delhivery.orderPanel":
         return await getDelhiveryOrderPanel(rt, ctx, missingId).catch(notAvailable);
       case "delhivery.estimate":
-        return await estimateDelhiveryCharge(rt, ctx, { pickupPointId: missingId, destinationPincode: "411001", weightGrams: 500, mode: "Surface" }).catch(notAvailable);
+        return await estimateDelhiveryCharge(rt, ctx, { pickupPointId: missingId, destinationPincode: "411001", weightGrams: 500, lengthCm: 10, breadthCm: 10, heightCm: 5, mode: "Surface" }).catch(notAvailable);
       case "delhivery.book":
         return await bookDelhiveryParcel(rt, ctx, { orderId: missingId, pickupPointId: missingId, items: [{ orderItemId: missingId, quantity: 1 }], weightGrams: 500, lengthCm: 10, breadthCm: 10, heightCm: 5, shippingMode: "Surface", notify: false }).catch(notAvailable);
       case "delhivery.checkBooking":

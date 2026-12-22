@@ -112,6 +112,22 @@ function Parcel({ s, index, total, config }: { s: TrackingShipment; index: numbe
           {latest.location ? ` (${latest.location})` : ""} · {when(latest.occurredAt)}
         </p>
       ) : null}
+      {config.showTimeline && s.events.length > 1 ? (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs font-semibold text-foreground">Full tracking history ({s.events.length})</summary>
+          <ol className="ml-1.5 mt-2 space-y-2 border-l-2 border-border pl-3 text-xs">
+            {s.events.map((e, i) => (
+              <li key={i}>
+                <p className="text-foreground">{e.message}</p>
+                <p className="text-muted-foreground">
+                  {e.location ? `${e.location} · ` : ""}
+                  {when(e.occurredAt)}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </details>
+      ) : null}
       {config.showCarrierDetails && s.trackingUrl ? (
         <a
           href={s.trackingUrl}

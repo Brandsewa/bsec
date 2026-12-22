@@ -400,3 +400,31 @@ export const courierBookings = tenantTable(
     tenantForeignKey({ tableTenantId: t.tenantId, column: t.fulfillmentId, target: fulfillments, name: "courier_bookings_fulfillment_fk", onDelete: "cascade" }),
   ],
 );
+
+/** Courier app (ADR-067): a rate fetched for a manual order. `orderId` is set when an order is created from it. */
+export const courierQuotes = tenantTable(
+  "courier_quotes",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    provider: text("provider").notNull(),
+    environment: text("environment").notNull(),
+    orderId: uuid("order_id"),
+    pickupPointId: uuid("pickup_point_id").notNull(),
+    destinationPincode: text("destination_pincode").notNull(),
+    paymentMode: text("payment_mode").notNull(),
+    shippingMode: text("shipping_mode").notNull(),
+    weightGrams: integer("weight_grams").notNull(),
+    lengthCm: integer("length_cm").notNull(),
+    breadthCm: integer("breadth_cm").notNull(),
+    heightCm: integer("height_cm").notNull(),
+    chargeableGrams: integer("chargeable_grams").notNull(),
+    /** What the courier quoted, GST included. */
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [
+    unique("courier_quotes_tenant_id_uniq").on(t.tenantId, t.id),
+    index("courier_quotes_order_idx").on(t.tenantId, t.orderId),
+    tenantForeignKey({ tableTenantId: t.tenantId, column: t.orderId, target: orders, name: "courier_quotes_order_fk", onDelete: "cascade" }),
+  ],
+);

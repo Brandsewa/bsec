@@ -261,8 +261,12 @@ export class DelhiveryClient {
     const pkg = obj(list(data.packages)[0]);
     const waybill = str(pkg.waybill);
     if (str(pkg.status).toLowerCase() === "success" && waybill) return { waybill, sortCode: str(pkg.sort_code) || null };
+    const why = list(pkg.remarks).map(str).filter(Boolean).join(" ") || str(pkg.remarks) || reason(data);
+    // Seen live: a refusal that also says the package may exist. It must be looked up before anyone books again.
+    if (/partially saved|might have been/i.test(`${why} ${reason(data)}`)) {
+      throw new DelhiveryError("unclear", `Delhivery refused but may have saved the parcel: ${why || reason(data)}`);
+    }
     if (data.success === false || data.error === true || str(pkg.status)) {
-      const why = list(pkg.remarks).map(str).filter(Boolean).join(" ") || str(pkg.remarks) || reason(data);
       throw new DelhiveryError("rejected", `Delhivery did not accept the parcel: ${why || "no reason given"}`);
     }
     throw new DelhiveryError("unclear", "Delhivery sent a reply we could not read.");
@@ -303,6 +307,22 @@ export class DelhiveryClient {
     });
   }
 
+  /**
+   * Delhivery's own label as a PDF, when their packing slip offers one. The `pdf` option is not in the public docs, so
+   * anything unexpected means "no", and the caller draws its own label.
+   */
+  async labelPdfLink(waybill: string): Promise<string | null> {
+    const data = obj(await this.call(`/api/p/packing_slip?wbns=${encodeURIComponent(waybill)}&pdf=true&pdf_size=4R`));
+    const link = str(obj(list(data.packages)[0]).pdf_download_link);
+    try {
+      const url = new URL(link);
+      const trusted = ["delhivery.com", "amazonaws.com"].some((d) => url.hostname === d || url.hostname.endsWith(`.${d}`));
+      return url.protocol === "https:" && trusted ? url.href : null;
+    } catch {
+      return null;
+    }
+  }
+
   async requestPickup(input: { warehouseName: string; date: string; time: string; packageCount: number }): Promise<string> {
     const data = obj(
       await this.call("/fm/request/new/", {
@@ -322,6 +342,14 @@ export class DelhiveryClient {
   }
 }
 
+/**
+ * What Delhivery bills: the heavier of the scale weight and the volume weight (L x W x H in cm / 5000 = kg).
+ * The divisor is the usual one for their parcels; confirm it against the merchant's rate card.
+ */
+export function delhiveryChargeableGrams(weightGrams: number, lengthCm: number, breadthCm: number, heightCm: number): number {
+  return Math.max(Math.round(weightGrams), Math.ceil((lengthCm * breadthCm * heightCm) / 5));
+}
+
 /** The human part of an error reply, trimmed; Delhivery uses several different keys. */
 function reason(json: unknown): string {
   const d = obj(json);
@@ -330,7 +358,14 @@ function reason(json: unknown): string {
     const text = Array.isArray(v) ? v.map(str).join(" ") : str(v);
     if (text && text !== "true" && text !== "false") return text.slice(0, 200);
   }
-  return "";
+  // Field errors come as { pickup_time: ["..."], data: { message: "..." } }.
+  const parts = Object.entries(d).flatMap(([k, v]) => {
+    if (typeof v === "string" && v) return [`${k}: ${v}`];
+    if (Array.isArray(v)) return v.map(str).filter(Boolean).map((t) => `${k}: ${t}`);
+    const inner = v && typeof v === "object" ? reason(v) : "";
+    return inner ? [inner] : [];
+  });
+  return parts.join(" ").slice(0, 200);
 }
 
 export type CourierProgress = "label_created" | "in_transit" | "out_for_delivery" | "delivered" | "rto" | "rto_delivered" | "cancelled";

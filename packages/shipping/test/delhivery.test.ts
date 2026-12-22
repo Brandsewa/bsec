@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DelhiveryClient, DelhiveryError, mapDelhiveryStatus, cleanDelhiveryText, type DelhiveryShipmentRequest } from "../src/index.ts";
+import { DelhiveryClient, DelhiveryError, mapDelhiveryStatus, cleanDelhiveryText, delhiveryChargeableGrams, type DelhiveryShipmentRequest } from "../src/index.ts";
 
 const reply = (body: unknown, status = 200) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
 
@@ -73,6 +73,20 @@ describe("DelhiveryClient", () => {
       throw new Error("socket");
     });
     await expect(down.createShipment(parcel)).rejects.toBeInstanceOf(DelhiveryError);
+  });
+
+  it("treats 'may have been saved' as unclear, not refused", async () => {
+    const body = { success: false, packages: [{ status: "Fail", remarks: ["non serviceable pincode. Package might have been partially saved."] }] };
+    await expect(client(body).c.createShipment(parcel)).rejects.toMatchObject({ kind: "unclear" });
+  });
+
+  it("bills the heavier of scale and volume weight, and only follows a trusted label link", async () => {
+    expect(delhiveryChargeableGrams(300, 13, 13, 13)).toBe(440);
+    expect(delhiveryChargeableGrams(900, 13, 13, 13)).toBe(900);
+    const link = (url: string) => client({ packages: [{ pdf_download_link: url }] }).c.labelPdfLink("1");
+    await expect(link("https://files.s3.amazonaws.com/a.pdf")).resolves.toBeTruthy();
+    await expect(link("https://evil.example/a.pdf")).resolves.toBeNull();
+    await expect(link("javascript:alert(1)")).resolves.toBeNull();
   });
 
   it("keeps only scan fields from tracking, never the shopper's details", async () => {
