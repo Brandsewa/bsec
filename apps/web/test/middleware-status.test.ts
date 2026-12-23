@@ -73,7 +73,7 @@ describe("Storefront Status Middleware (PLAN §8.2, §8.3 & M3 Status Pipeline)"
       ["GET", "https://platform-root.test/api/public/google-signin"],
       // Without this the admin sign-in page only ever shows its built-in side panel.
       ["GET", "https://platform-root.test/api/public/login-panel"],
-      ["GET", "https://platform-root.test/api/public/email-link"],
+      ["GET", "https://platform-root.test/api/public/email-code"],
       ["GET", "https://platform-root.test/api/app-config/android"],
     ];
     for (const [method, url] of cases) {

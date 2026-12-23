@@ -5,7 +5,7 @@ import { AuthCardSkeleton, Button, Field, FieldError, FieldGroup } from "@bs/ui"
 import { FloatingInput, FloatingPassword } from "../components/floating-input.tsx";
 import { SplitAuthShell } from "../components/split-auth-shell.tsx";
 import { apiBase } from "../lib/config.ts";
-import { fetchEmailLinkEnabled, requestEmailLink, fetchMe, signIn, verifyBackupCode, verifyTotp } from "../lib/auth.ts";
+import { fetchEmailCodeEnabled, requestEmailCode, signInWithEmailCode, fetchMe, signIn, verifyBackupCode, verifyTotp } from "../lib/auth.ts";
 import { fetchGoogleSignin, signInWithGoogleInApp, startGoogleSignIn, startOneTap } from "../lib/google.ts";
 import { isNativeApp } from "../lib/native.ts";
 import { safeReturnTo } from "../lib/return-to.ts";
@@ -67,22 +67,49 @@ function LoginPage() {
 
   const { data: google } = useQuery({ queryKey: ["google-signin"], queryFn: fetchGoogleSignin, staleTime: 60_000 });
   const googleOn = Boolean(google?.enabled);
-  const { data: linkOn } = useQuery({ queryKey: ["email-link"], queryFn: fetchEmailLinkEnabled, staleTime: 60_000 });
-  const [linkSent, setLinkSent] = useState(false);
+  const { data: codeOn } = useQuery({ queryKey: ["email-code"], queryFn: fetchEmailCodeEnabled, staleTime: 60_000 });
+  // Set once a code has been asked for: the next screen asks for it.
+  const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
+  const [emailCode, setEmailCode] = useState("");
+  const [wait, setWait] = useState(0);
 
-  async function onEmailLink() {
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = setTimeout(() => setWait((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
+
+  async function sendEmailCode() {
     setError(null);
-    setLinkSent(false);
     if (!email.trim()) {
-      setError("Enter your email first, then ask for the link.");
+      setError("Enter your email first, then ask for a code.");
       document.getElementById("email")?.focus();
       return;
     }
     setBusy(true);
-    const res = await requestEmailLink(email.trim());
+    const res = await requestEmailCode(email.trim());
     setBusy(false);
-    if (res.ok) setLinkSent(true);
-    else setError(res.message);
+    if (!res.ok) {
+      setError(res.message);
+      return;
+    }
+    setCodeSentTo(email.trim());
+    setEmailCode("");
+    setWait(30);
+  }
+
+  async function submitEmailCode(value: string) {
+    if (!codeSentTo || value.length !== 6 || busy) return;
+    setBusy(true);
+    setError(null);
+    const res = await signInWithEmailCode(codeSentTo, value);
+    if (!res.ok) {
+      setError(res.message);
+      setBusy(false);
+      return;
+    }
+    queryClient.clear();
+    await afterSignIn();
   }
 
   useEffect(() => {
@@ -188,6 +215,54 @@ function LoginPage() {
     );
   }
 
+  if (codeSentTo) {
+    return (
+      <SplitAuthShell>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitEmailCode(emailCode);
+          }}
+          className="space-y-5"
+        >
+          <FieldGroup>
+            <h1 className="text-xl font-semibold">Enter your code</h1>
+            <p role="status" className="text-sm text-muted-foreground">
+              If {codeSentTo} has an account, we have emailed it a 6 digit code. It works for 10 minutes.
+            </p>
+            <Field>
+              <FloatingInput
+                id="email-code"
+                label="6 digit code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                required
+                value={emailCode}
+                onChange={(v) => {
+                  const digits = v.replace(/\D/g, "").slice(0, 6);
+                  setEmailCode(digits);
+                  if (digits.length === 6) void submitEmailCode(digits);
+                }}
+              />
+            </Field>
+            {error ? <FieldError>{error}</FieldError> : null}
+            <Button type="submit" size="lg" className="h-14 w-full text-base" disabled={busy || emailCode.length !== 6} loading={busy}>
+              {busy ? "Checking…" : "Sign in"}
+            </Button>
+            <div className="flex items-center justify-between text-sm">
+              <button type="button" className="text-muted-foreground hover:text-foreground hover:underline disabled:no-underline disabled:opacity-60" disabled={busy || wait > 0} onClick={() => void sendEmailCode()}>
+                {wait > 0 ? `Send again in ${wait}s` : "Send a new code"}
+              </button>
+              <button type="button" className="text-muted-foreground hover:text-foreground hover:underline" onClick={() => { setCodeSentTo(null); setEmailCode(""); setError(null); }}>
+                Use password instead
+              </button>
+            </div>
+          </FieldGroup>
+        </form>
+      </SplitAuthShell>
+    );
+  }
+
   return (
     <SplitAuthShell>
       <form onSubmit={onSubmit} className="space-y-5">
@@ -203,15 +278,10 @@ function LoginPage() {
           <Button type="submit" size="lg" className="h-14 w-full text-base" disabled={busy || !email || !password} loading={busy}>
             {busy ? "Signing in…" : "Sign in"}
           </Button>
-          {linkOn && !isNativeApp() ? (
-            <>
-              <Button type="button" variant="outline" size="lg" className="h-14 w-full text-base" disabled={busy} onClick={() => void onEmailLink()}>
-                Email me a sign-in link
-              </Button>
-              <p role="status" className="text-center text-sm text-muted-foreground">
-                {linkSent ? "If that address has an account, a sign-in link is on its way. It works for 15 minutes." : null}
-              </p>
-            </>
+          {codeOn ? (
+            <Button type="button" variant="outline" size="lg" className="h-14 w-full text-base" disabled={busy} onClick={() => void sendEmailCode()}>
+              Email me a sign-in code
+            </Button>
           ) : null}
           <div className="flex items-center justify-between text-sm">
             <a href={`${apiBase()}/signup`} className="text-muted-foreground hover:text-foreground hover:underline">

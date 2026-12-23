@@ -1,6 +1,6 @@
 # Auth management (essentials)
 
-Owner request 2026-12-22: one place in Super Admin to see and manage sign-ins (people and AI agents), magic link sign-in by email, rate limits everywhere, kept light on the current server. Decision record: [`adr/069-auth-management.md`](adr/069-auth-management.md).
+Owner request 2026-12-22: one place in Super Admin to see and manage sign-ins (people and AI agents), sign-in by an emailed code, rate limits everywhere, kept light on the current server. Decision record: [`adr/069-auth-management.md`](adr/069-auth-management.md).
 
 ## What already exists (read in code 2026-12-22)
 
@@ -16,7 +16,7 @@ Owner request 2026-12-22: one place in Super Admin to see and manage sign-ins (p
 1. Better Auth reads the client address only from a single-value `x-forwarded-for`. With more than one hop it finds none, so all platform sign-ins share one limiter bucket (anyone can lock staff out) and sessions store no IP.
 2. Platform staff cannot see or end another person's sessions, suspend a sign-in, or reset a lost authenticator.
 3. No platform-wide view of security events or connected AI agents.
-4. No magic link.
+4. No sign-in by email.
 
 ## Slices
 
@@ -33,15 +33,17 @@ One page: counts on top and three tabs. `platform_admin` and above; acting on pl
 - **Security events:** newest first, filter by type and person.
 - **Overview:** counts on top of the page (suspended people, live sessions, active agents, failed sign-in lockouts now).
 - Suspension blocks every new session, ends live ones and revokes that person's AI connections.
-- Done when: real-database tests cover role checks, suspension (password, Google and magic link refused), revoke, and audit rows.
+- Done when: real-database tests cover role checks, suspension (password, Google and email code refused), revoke, and audit rows.
 
-### S3. Magic link
+### S3. Sign-in code by email
+Built first as a link; changed to a code on the owner's request (2026-12-23), so the person stays on the same page and device.
 - Shoppers (storefront sign-in) and store staff (admin sign-in). **Not platform staff**, who keep password plus authenticator.
-- Single use, 15 minutes, hashed at rest, limited per email and per IP, same answer whether or not the account exists.
+- 6 digits, 10 minutes, single use, stored hashed; a new code replaces the old one; five tries for staff, six per 15 minutes for a shopper address; asking is limited per email and per IP; same answer whether or not the account exists.
+- One input with `autocomplete="one-time-code"`; the sixth digit signs in.
 - Refused for a store-staff account with an authenticator on, so the second step cannot be skipped.
-- Opening the link shows a button to finish (mail scanners open links and must not use them up).
 - Shown only when platform email is configured.
-- If the store-staff address was never verified, using the link first removes its password and sessions (the same rule as Google linking): the link is then the first proof of who owns the mailbox. "Forgot password" sets a new one.
+- If the store-staff address was never verified, using a code first removes its password and sessions (the same rule as Google linking). "Forgot password" sets a new one.
+- Of Better Auth's `emailOTP` plugin only "ask for a sign-in code" and "use it" are open; its password-reset and email-change endpoints answer 404.
 
 ### Fixed along the way
 Store staff with an authenticator could still sign in with Google, skipping it: the check read only the Super Admin authenticator flag.

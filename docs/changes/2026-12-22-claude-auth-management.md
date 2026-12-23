@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Agent:** claude
-- **Branch:** `feat/auth-management` (not merged yet)
+- **Branch:** `feat/auth-management` (merged in #480, 3e024b6f)
 - **Area:** auth, db, domain, contracts, platform, superadmin, web, admin
 - **Type:** feature
 - **Supersedes:** none

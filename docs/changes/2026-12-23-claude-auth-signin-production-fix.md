@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-23
 - **Agent:** claude
-- **Branch:** `fix/auth-client-ip-request` (not merged yet)
+- **Branch:** `fix/auth-client-ip-request` (merged in #481, 8ff8e878)
 - **Area:** auth, web, platform
 - **Type:** fix
 - **Supersedes:** none

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { AuthShell } from "@bs/ui";
 import { resolveStore } from "@/server/customer-session.ts";
 import { getCachedStoreName } from "@/server/cached-storefront.ts";
-import { isCustomerMagicLinkAvailable } from "@bs/domain";
+import { isCustomerEmailCodeAvailable } from "@bs/domain";
 import { LoginForm } from "@/components/account/LoginForm.tsx";
 
 export const metadata: Metadata = {
@@ -22,7 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const store = await resolveStore();
   const storeName = store ? await getCachedStoreName(store.tenantId).catch(() => "Store") : "Store";
 
-  const emailLink = store ? await isCustomerMagicLinkAvailable(store.rt._db.db, store.tenantId).catch(() => false) : false;
+  const emailCode = store ? await isCustomerEmailCodeAvailable(store.rt._db.db, store.tenantId).catch(() => false) : false;
 
   return (
     <AuthShell
@@ -31,7 +31,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       title="Sign in"
       description="Access your orders, addresses, and account details."
     >
-      <LoginForm initialTab="password" emailLink={emailLink} {...(next ? { redirectTo: next } : {})} />
+      <LoginForm initialTab="password" emailCode={emailCode} {...(next ? { redirectTo: next } : {})} />
     </AuthShell>
   );
 }
