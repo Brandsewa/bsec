@@ -2010,6 +2010,7 @@ export const PlanAndBillingInvoiceItem = z.object({
   currency: z.string().optional(),
   status: z.enum(["issued", "paid", "void", "trial"]),
   downloadable: z.boolean(),
+  refunds: z.array(z.object({ id: z.string().uuid(), amountPaise: z.number().int(), status: z.enum(["pending", "processed"]), creditNoteNumber: z.string().nullable() })),
 });
 export type PlanAndBillingInvoiceItem = z.infer<typeof PlanAndBillingInvoiceItem>;
 
@@ -2071,6 +2072,7 @@ export const PlanAndBillingView = z.object({
 export type PlanAndBillingView = z.infer<typeof PlanAndBillingView>;
 
 export const AvailablePlanSummary = z.object({
+  cycleDays: z.number().int().nullable().optional(),
   id: z.string().uuid(),
   code: z.string(),
   name: z.string(),

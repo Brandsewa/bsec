@@ -7,6 +7,7 @@ import { loadInvoiceProfile, loadPlatformBillingCredentials, type BillingProvide
 import { findRazorpayPlanId, usdCentsOf } from "../platform/billing-plans.ts";
 import { CashfreeApiError, cashfreeRequest, paiseToRupees, verifyCashfreeSignature, type CashfreeMode, PayPalProvider, toPayPalAmount, fromPayPalAmount } from "@bs/payments";
 import { enforceExtraMarketsQuota } from "../markets/service.ts";
+import { dispatchNotification } from "../notifications/dispatcher.ts";
 
 export interface SubscriptionBillingProvider {
   /** Which gateway this is. Providers written before Cashfree omit it and are Razorpay. */
@@ -37,6 +38,8 @@ export interface SubscriptionBillingProvider {
     chargeFirstCycleNow?: boolean;
     /** Razorpay: the Dashboard offer that discounts this subscription's charges. */
     offerId?: string;
+    /** A test plan billed every N days instead of monthly. */
+    cycleDays?: number;
     /** With `chargeFirstCycleNow`: what the first payment is, in paise, when a coupon discounts it. Renewals stay at the list price. */
     firstPaymentPaise?: number;
   }): Promise<{
@@ -231,8 +234,8 @@ export class CashfreeSubscriptionProvider implements SubscriptionBillingProvider
           plan_amount: amount,
           plan_max_amount: amount,
           plan_max_cycles: yearly ? 5 : 60,
-          plan_intervals: 1,
-          plan_interval_type: yearly ? "YEAR" : "MONTH",
+          plan_intervals: params.cycleDays ?? 1,
+          plan_interval_type: params.cycleDays ? "DAY" : yearly ? "YEAR" : "MONTH",
         },
         // UPI AutoPay and cards. eMandate (enach) is left out: Cashfree wants a zero authorisation amount for it, and this one is 1 rupee.
         authorization_details: params.chargeFirstCycleNow
@@ -241,7 +244,7 @@ export class CashfreeSubscriptionProvider implements SubscriptionBillingProvider
         subscription_meta: { ...(params.returnUrl ? { return_url: params.returnUrl } : {}), notification_channel: ["EMAIL"] },
         subscription_expiry_time: expiry.toISOString(),
         ...(params.chargeFirstCycleNow
-          ? { subscription_first_charge_time: addInterval(new Date(), params.interval).toISOString() }
+          ? { subscription_first_charge_time: addInterval(new Date(), params.interval, params.cycleDays).toISOString() }
           : params.startAt
             ? { subscription_first_charge_time: new Date(params.startAt * 1000).toISOString() }
             : {}),
@@ -508,6 +511,8 @@ type BillingEvent =
       planCodeNote?: string | undefined;
       amountPaise: number;
       paymentId: string | null;
+      /** Cashfree's merchant-side payment id, needed to refund it. */
+      gatewayPaymentId?: string | null | undefined;
       /** ISO currency of `amountPaise` (minor units); omitted means INR. PayPal charges are USD. */
       currency?: string | undefined;
       currentStart?: Date | undefined;
@@ -524,14 +529,45 @@ type BillingEvent =
 /** An authorisation payment at or above this many rupees is a plan payment, not the 1 rupee mandate check. */
 const AUTH_CHARGE_FLOOR_RUPEES = 10;
 
-function addInterval(from: Date, interval: string): Date {
+function addInterval(from: Date, interval: string, cycleDays?: number | null): Date {
   const d = new Date(from);
-  if (interval === "yearly") d.setUTCFullYear(d.getUTCFullYear() + 1);
+  if (cycleDays) d.setUTCDate(d.getUTCDate() + cycleDays);
+  else if (interval === "yearly") d.setUTCFullYear(d.getUTCFullYear() + 1);
   else d.setUTCMonth(d.getUTCMonth() + 1);
   return d;
 }
 
-async function applyBillingEvent(db: Db, ev: BillingEvent): Promise<string> {
+/** Tells the owner (and platform staff) that a plan payment arrived. A failure here never fails the webhook. */
+async function notifyPaid(db: Db, paid: { tenantId: string; invoiceId: string; number: string; amountMinor: number; currency: string }): Promise<void> {
+  const amount = new Intl.NumberFormat(paid.currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency: paid.currency }).format(paid.amountMinor / 100);
+  try {
+    const [t] = await db.select({ name: schema.tenants.name }).from(schema.tenants).where(eq(schema.tenants.id, paid.tenantId)).limit(1);
+    const line = `We received your payment of ${amount}. Invoice ${paid.number} is under Plan and billing, Invoices.`;
+    await dispatchNotification(db, {
+      eventKey: "billing_paid",
+      tenantId: paid.tenantId,
+      eventRef: `billing_paid_${paid.invoiceId}`,
+      title: `Payment of ${amount} received`,
+      body: line,
+      emailSubject: `Payment received: ${paid.number}`,
+      emailLines: [line],
+      link: "/settings/plan-and-billing",
+      ctaLabel: "View invoice",
+    });
+    await dispatchNotification(db, {
+      eventKey: "platform_billing_paid",
+      tenantId: paid.tenantId,
+      eventRef: `platform_billing_paid_${paid.invoiceId}`,
+      title: `Plan payment: ${t?.name ?? paid.tenantId}, ${amount}`,
+      body: `Invoice ${paid.number}.`,
+      link: `/tenants/${paid.tenantId}`,
+    });
+  } catch (err) {
+    console.error("[billing] could not send the payment notice", { invoiceId: paid.invoiceId, message: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+async function applyBillingEvent(db: Db, ev: BillingEvent, gateway?: BillingProviderId): Promise<string> {
   if (ev.kind === "ignored") return ev.note;
 
   if (ev.kind === "charged") {
@@ -555,7 +591,15 @@ async function applyBillingEvent(db: Db, ev: BillingEvent): Promise<string> {
 
     const activeSub = sub;
     const currentStart = ev.currentStart ?? new Date();
-    const currentEnd = ev.currentEnd === "interval" ? addInterval(currentStart, activeSub.interval) : (ev.currentEnd ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
+    // The plan being paid for: what the gateway says, else the one the checkout was started for, else the current one.
+    const [paidPlan] = ev.planCodeNote
+      ? await db.select({ id: schema.plans.id, cycleDays: schema.plans.cycleDays }).from(schema.plans).where(eq(schema.plans.code, ev.planCodeNote)).limit(1)
+      : (activeSub.pendingPlanId ?? activeSub.planId)
+        ? await db.select({ id: schema.plans.id, cycleDays: schema.plans.cycleDays }).from(schema.plans).where(eq(schema.plans.id, (activeSub.pendingPlanId ?? activeSub.planId) as string)).limit(1)
+        : [];
+    const currentEnd = ev.currentEnd === "interval" ? addInterval(currentStart, activeSub.interval, paidPlan?.cycleDays) : (ev.currentEnd ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
+    const mode = gateway ? ((await loadPlatformBillingCredentials(db, gateway))?.mode ?? null) : null;
+    let newInvoice: { id: string; number: string } | null = null;
 
     // The plan price is quoted inclusive of GST; the rate is Super Admin, Platform billing, Invoice details (default 18%).
     const gstRateBps = (await loadInvoiceProfile(db)).gstRateBps;
@@ -565,12 +609,7 @@ async function applyBillingEvent(db: Db, ev: BillingEvent): Promise<string> {
 
     // Do the invoice, subscription and tier writes in ONE transaction
     await db.transaction(async (tx) => {
-      // If planCodeNote is present, find plan by code and update planId
-      let newPlanId = activeSub.planId;
-      if (ev.planCodeNote) {
-        const [targetPlan] = await tx.select().from(schema.plans).where(eq(schema.plans.code, ev.planCodeNote)).limit(1);
-        if (targetPlan) newPlanId = targetPlan.id;
-      }
+      const newPlanId = paidPlan?.id ?? activeSub.planId;
 
       // Update subscription to active
       await tx
@@ -578,6 +617,7 @@ async function applyBillingEvent(db: Db, ev: BillingEvent): Promise<string> {
         .set({
           status: "active",
           ...(newPlanId ? { planId: newPlanId } : {}),
+          pendingPlanId: null,
           providerSubscriptionId: subId ?? undefined,
           // (Stores that took the earlier introductory offer, withdrawn 2026-12-12.) The queued subscription took its first payment: it is the live one now.
           ...(subId && activeSub.queuedProviderSubscriptionId === subId ? { queuedProviderSubscriptionId: null } : {}),
@@ -597,7 +637,11 @@ async function applyBillingEvent(db: Db, ev: BillingEvent): Promise<string> {
         : [];
       if (!already) {
         const issuedAt = new Date();
-        await tx.insert(schema.platformInvoices).values({
+        const [inserted] = await tx.insert(schema.platformInvoices).values({
+          gateway: gateway ?? null,
+          gatewayMode: mode,
+          gatewaySubscriptionId: subId ?? activeSub.providerSubscriptionId,
+          gatewayPaymentId: ev.gatewayPaymentId ?? null,
           tenantId: activeSub.tenantId,
           subscriptionId: activeSub.id,
           number: await nextPlatformInvoiceNumber(tx, issuedAt),
@@ -608,7 +652,8 @@ async function applyBillingEvent(db: Db, ev: BillingEvent): Promise<string> {
           issuedAt,
           paidAt: issuedAt,
           providerPaymentId: ev.paymentId,
-        });
+        }).returning({ id: schema.platformInvoices.id, number: schema.platformInvoices.number });
+        newInvoice = inserted ?? null;
       }
 
       // A store paused because its trial (or free period) ended with no plan opens again with its first payment. Only a pause written by
@@ -636,6 +681,8 @@ async function applyBillingEvent(db: Db, ev: BillingEvent): Promise<string> {
         await enforceExtraMarketsQuota(tx, activeSub.tenantId, maxExtra);
       }
     });
+    const invoiced = newInvoice as { id: string; number: string } | null;
+    if (invoiced) await notifyPaid(db, { tenantId: activeSub.tenantId, invoiceId: invoiced.id, number: invoiced.number, amountMinor: ev.amountPaise, currency: (ev.currency ?? "INR").toUpperCase() });
     return "subscription_activated_and_invoiced";
   }
 
@@ -786,7 +833,7 @@ async function processBillingWebhook(
   }
 
   try {
-    const actionTaken = await applyBillingEvent(db, await normalize());
+    const actionTaken = await applyBillingEvent(db, await normalize(), inboxProvider.replace("_platform", "") as BillingProviderId);
     await db
       .update(schema.webhookInbox)
       .set({ status: "processed", processedAt: new Date() })
@@ -969,7 +1016,7 @@ export async function handleCashfreeBillingWebhook(
       if (!authSucceeded) return { kind: "ignored", note: "authorisation_not_completed_noted" };
       if (typeof d.payment_amount === "number" && d.payment_amount >= AUTH_CHARGE_FLOOR_RUPEES) {
         const paymentId = d.cf_payment_id !== undefined ? String(d.cf_payment_id) : (d.payment_id ?? null);
-        return { kind: "charged", providerSubscriptionId: subId, amountPaise: Math.round(d.payment_amount * 100), paymentId, currentStart: new Date(), currentEnd: "interval" };
+        return { kind: "charged", providerSubscriptionId: subId, amountPaise: Math.round(d.payment_amount * 100), paymentId, gatewayPaymentId: d.payment_id ?? null, currentStart: new Date(), currentEnd: "interval" };
       }
       return { kind: "authorised", providerSubscriptionId: subId };
     }
@@ -979,7 +1026,7 @@ export async function handleCashfreeBillingWebhook(
       if (!isCharge) return { kind: "ignored", note: "authorisation_payment_noted" };
       if (typeof d.payment_amount !== "number") throw badRequest("Payment amount missing in SUBSCRIPTION_PAYMENT_SUCCESS webhook");
       const paymentId = d.cf_payment_id !== undefined ? String(d.cf_payment_id) : (d.payment_id ?? null);
-      return { kind: "charged", providerSubscriptionId: subId, amountPaise: Math.round(d.payment_amount * 100), paymentId, currentStart: new Date(), currentEnd: "interval" };
+      return { kind: "charged", providerSubscriptionId: subId, amountPaise: Math.round(d.payment_amount * 100), paymentId, gatewayPaymentId: d.payment_id ?? null, currentStart: new Date(), currentEnd: "interval" };
     }
     if (type === "SUBSCRIPTION_PAYMENT_FAILED") {
       return isCharge ? { kind: "past_due", providerSubscriptionId: subId } : { kind: "ignored", note: "authorisation_failure_noted" };
@@ -1341,6 +1388,10 @@ export async function changeTenantPlan(
   }
 
   const pricePaise = params.interval === "yearly" ? plan.priceYearlyPaise : plan.priceMonthlyPaise;
+  // A live-billing test plan is charged through its one gateway, every N days.
+  const cycleDays = plan.testGateway ? (plan.cycleDays ?? 1) : undefined;
+  if (plan.testGateway && gateway !== plan.testGateway) throw new Error(`Bad Request: this test plan is paid through ${plan.testGateway} only`);
+  if (plan.testGateway && params.interval !== "monthly") throw new Error("Bad Request: a test plan has one billing cycle. Choose monthly");
   let razorpayPlanId: string | undefined;
   const razorpayUsd = gateway === "razorpay" && params.currency === "USD";
   if (gateway === "razorpay") {
@@ -1348,8 +1399,8 @@ export async function changeTenantPlan(
     // (INR only: they predate USD plans). A USD subscription needs a USD plan synced at exactly today's USD price.
     const activeMode = (await loadPlatformBillingCredentials(db, "razorpay"))?.mode ?? "test";
     const synced = razorpayUsd
-      ? await findRazorpayPlanId(db, plan.id, params.interval, activeMode, usdCentsOf(plan, params.interval), "USD")
-      : await findRazorpayPlanId(db, plan.id, params.interval, activeMode, pricePaise);
+      ? await findRazorpayPlanId(db, plan.id, params.interval, activeMode, usdCentsOf(plan, params.interval), "USD", cycleDays)
+      : await findRazorpayPlanId(db, plan.id, params.interval, activeMode, pricePaise, "INR", cycleDays);
     const features = plan.features as Record<string, unknown> | null;
     const planIds = features?.razorpay_plan_ids as Record<string, string> | undefined;
     razorpayPlanId = razorpayUsd
@@ -1392,6 +1443,7 @@ export async function changeTenantPlan(
 
   // Create provider subscription (Cashfree defines the plan inline, so it needs the amount instead of a stored plan id)
   const result = await billingProvider.createSubscription({
+    ...(cycleDays ? { cycleDays } : {}),
     planCode: params.planCode,
     interval: params.interval,
     customerEmail: params.customerEmail,
@@ -1454,6 +1506,7 @@ export async function changeTenantPlan(
       .update(schema.subscriptions)
       .set({
         interval: params.interval,
+        pendingPlanId: plan.id,
         provider: gateway,
         providerSubscriptionId: result.providerSubscriptionId,
         queuedProviderSubscriptionId: null,

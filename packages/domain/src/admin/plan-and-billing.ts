@@ -1,5 +1,5 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { schema, withTenant, QUEUE_NAMES } from "@bs/db";
+import { schema, withTenant, QUEUE_NAMES, type Db } from "@bs/db";
 import { SaasNotConfiguredError, saasDb, type Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { cancelTenantSubscription, changeTenantPlan, dropGatewaySubscription, reconcileCashfreeSubscription, reconcileRazorpaySubscription, resolveBillingProvider } from "../saas/billing.ts";
@@ -29,6 +29,8 @@ export interface PlanAndBillingInvoiceItem {
   taxPaise: number;
   status: "issued" | "paid" | "void";
   downloadable: boolean;
+  /** Refunds of this invoice that are paid or on the way. */
+  refunds: Array<{ id: string; amountPaise: number; status: "pending" | "processed"; creditNoteNumber: string | null }>;
 }
 
 export interface PlanAndBillingView {
@@ -100,6 +102,8 @@ export interface AvailablePlanSummary {
   priceMonthlyUsdCents?: number | null | undefined;
   priceYearlyUsdCents?: number | null | undefined;
   isCurrent: boolean;
+  /** Set on a billing test plan: charged every this many days. */
+  cycleDays?: number | null | undefined;
   tagline?: string | null | undefined;
   badge?: string | null | undefined;
   bullets?: string[] | undefined;
@@ -236,6 +240,21 @@ export async function getPlanAndBilling(
       .orderBy(desc(schema.platformInvoices.issuedAt))
       .limit(20);
 
+    const refundsByInvoice = new Map<string, PlanAndBillingInvoiceItem["refunds"]>();
+    try {
+      const rows = await saasDb(rt)
+        .select()
+        .from(schema.platformRefunds)
+        .where(and(eq(schema.platformRefunds.tenantId, ctx.tenantId), sql`${schema.platformRefunds.status} <> 'failed'`));
+      for (const r of rows) {
+        const list = refundsByInvoice.get(r.invoiceId) ?? [];
+        list.push({ id: r.id, amountPaise: r.amountPaise, status: r.status as "pending" | "processed", creditNoteNumber: r.creditNoteNumber });
+        refundsByInvoice.set(r.invoiceId, list);
+      }
+    } catch (e) {
+      // Where the self-service role is not configured (local dev, tests) there are simply no refunds to show.
+      if (!(e instanceof SaasNotConfiguredError)) throw e;
+    }
     invoices = invRows.map((inv) => ({
       id: inv.id,
       number: inv.number,
@@ -246,6 +265,7 @@ export async function getPlanAndBilling(
       currency: inv.currency,
       status: inv.status as "issued" | "paid" | "void",
       downloadable: true, // rendered on demand (billing B6)
+      refunds: refundsByInvoice.get(inv.id) ?? [],
     }));
   }
 
@@ -405,7 +425,7 @@ export async function listAvailablePlans(
   const planRows = await db
     .select()
     .from(schema.plans)
-    .where(eq(schema.plans.isPublic, true))
+    .where(sql`${schema.plans.isPublic} = true OR ${ctx.tenantId}::uuid = ANY(${schema.plans.testTenantIds})`)
     .orderBy(schema.plans.sort);
 
   return planRows.map((p) => ({
@@ -417,6 +437,7 @@ export async function listAvailablePlans(
     priceMonthlyUsdCents: p.priceMonthlyUsdCents !== null ? Number(p.priceMonthlyUsdCents) : null,
     priceYearlyUsdCents: p.priceYearlyUsdCents !== null ? Number(p.priceYearlyUsdCents) : null,
     isCurrent: p.id === sub?.planId,
+    cycleDays: p.cycleDays,
     tagline: p.tagline,
     badge: p.badge,
     bullets: pub.get(p.code)?.bullets ?? [],
@@ -720,6 +741,10 @@ export async function subscribeToPlan(
     throw new Error("Bad Request: this store already has an active subscription. Cancel it before choosing another plan.");
   }
 
+  const [chosen] = await db.select().from(schema.plans).where(eq(schema.plans.code, input.planCode)).limit(1);
+  // A test plan is only for the stores it was offered to: the code alone must not be enough.
+  if (chosen?.testGateway && !chosen.testTenantIds.includes(ctx.tenantId)) throw new Error("Bad Request: choose a plan from the list");
+
   // Lifetime free: nothing to pay, ever, until staff end it (then the store gets the lapsed-trial grace period).
   const [lifetime] = await saasDb(rt)
     .select({ id: schema.tenantPromotions.id })
@@ -744,7 +769,8 @@ export async function subscribeToPlan(
     .where(and(eq(schema.tenantPromotions.tenantId, ctx.tenantId), eq(schema.tenantPromotions.status, "active"), eq(schema.tenantPromotions.kind, "percent_off"), sql`${schema.tenantPromotions.percentOff} >= 100`))
     .limit(1);
   if (freeAll) candidates.push(freeAll.endsAt.getTime());
-  const target = candidates.length > 0 ? Math.max(...candidates) : 0;
+  // A test plan charges from the start: waiting out a trial would defeat the test.
+  const target = chosen?.testGateway ? 0 : candidates.length > 0 ? Math.max(...candidates) : 0;
   const startAtMs = target > Date.now() + MIN_START_AHEAD_MS ? target : 0;
 
   // Nothing deferred: a percent-off coupon discounts the first payment (one use, the chosen plan must match the coupon's plan).
@@ -763,9 +789,14 @@ export async function subscribeToPlan(
   let res: Awaited<ReturnType<typeof changeTenantPlan>> | undefined;
   let creds: NonNullable<Awaited<ReturnType<typeof loadPlatformBillingCredentials>>> | undefined;
   let lastError: unknown;
-  for (const gateway of gateways) {
+  for (const gateway of chosen?.testGateway ? [chosen.testGateway as BillingProviderId] : gateways) {
     const candidate = await loadPlatformBillingCredentials(saasDb(rt), gateway);
     if (!candidate) continue;
+    // While testing with live keys, only the stores on a test plan may move real money.
+    if (candidate.mode === "live" && (await liveTestLocked(saasDb(rt), ctx.tenantId))) {
+      lastError = new Error("Bad Request: online payment is not open for your store yet. Please try again later");
+      break;
+    }
     if (candidate.provider === "cashfree" && !phoneOk) {
       lastError = new Error("Bad Request: a phone number is required to set up automatic payment (10 digits).");
       continue;
@@ -846,6 +877,14 @@ export async function redeemPlanPromo(rt: Runtime, ctx: TenantContext, input: { 
     });
   });
   return { ok: true as const };
+}
+
+/** True when the live-test lock is on and this store is not on any test plan. */
+async function liveTestLocked(db: Db, tenantId: string): Promise<boolean> {
+  const [settings] = await db.select({ lock: schema.platformBillingSettings.liveTestLock }).from(schema.platformBillingSettings).where(eq(schema.platformBillingSettings.id, "default")).limit(1);
+  if (!settings?.lock) return false;
+  const [mine] = await db.select({ id: schema.plans.id }).from(schema.plans).where(and(sql`${schema.plans.testGateway} IS NOT NULL`, sql`${tenantId}::uuid = ANY(${schema.plans.testTenantIds})`)).limit(1);
+  return !mine;
 }
 
 /** Cancels the store's paid subscription at the end of the paid period (billing B3). Owner only. */
