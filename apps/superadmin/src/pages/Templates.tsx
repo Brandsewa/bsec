@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, Layers, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
@@ -56,6 +56,38 @@ export function Templates() {
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.templates.list.key() });
   const fail = (what: string) => (err: Error) => toast.error(`Could not ${what}: ${err.message}`);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const importFile = useMutation({
+    mutationFn: async (file: File) => {
+      let theme: Record<string, unknown>;
+      try {
+        theme = JSON.parse(await file.text()) as Record<string, unknown>;
+      } catch {
+        throw new Error("The file is not valid JSON");
+      }
+      return client.templates.importPackage({ theme });
+    },
+    onSuccess: async (t) => {
+      toast.success(`${t.name} imported as a draft. Preview it in the editor, then publish.`);
+      await refresh();
+      void navigate({ to: "/templates/$code/editor", params: { code: t.code } });
+    },
+    onError: fail("import theme"),
+  });
+  const download = useMutation({
+    mutationFn: async (code: string) => {
+      const t = await client.templates.get({ code });
+      const file = { format: "bs-theme@1", code: t.code, name: t.name, industry: t.industry, ...(t.description ? { description: t.description } : {}), features: t.features, tokens: t.draftTokens, pages: t.draftPages };
+      const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${t.code}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    },
+    onError: fail("download theme"),
+  });
 
   const create = useMutation({
     mutationFn: () => client.templates.create({
@@ -124,10 +156,31 @@ export function Templates() {
         title="Themes"
         description="Themes stores can pick from their dashboard. Each theme has its own colours, fonts, buttons, corners and layouts for the home, collection, product and cart pages, header and footer. Build it visually, then publish it to the store theme library."
         aside={
-          <Button variant="primary" size="sm" onClick={() => { setTab("draft"); setCreating(true); }}>
-            <Plus className="mr-1.5 size-3.5" aria-hidden />
-            New theme
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdmin ? (
+              <>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  aria-label="Theme file"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) importFile.mutate(file);
+                  }}
+                />
+                <Button size="sm" loading={importFile.isPending} onClick={() => fileInput.current?.click()}>
+                  Import theme file
+                </Button>
+              </>
+            ) : null}
+            <Button variant="primary" size="sm" onClick={() => { setTab("draft"); setCreating(true); }}>
+              <Plus className="mr-1.5 size-3.5" aria-hidden />
+              New theme
+            </Button>
+          </div>
         }
       />
 
@@ -192,6 +245,9 @@ export function Templates() {
                       <Button size="sm" variant="default" className="h-7 px-2.5 text-xs shrink-0" onClick={() => void navigate({ to: "/templates/$code/editor", params: { code: t.code } })}>
                         <Pencil className="mr-1 size-3" aria-hidden />
                         Edit
+                      </Button>
+                      <Button size="sm" variant="default" className="h-7 px-2.5 text-xs shrink-0" onClick={() => download.mutate(t.code)}>
+                        Download
                       </Button>
                       <Button size="sm" variant="default" className="h-7 px-2.5 text-xs shrink-0" onClick={() => setEditing({ code: t.code, name: t.name, description: t.description ?? "", industry: t.industry })}>
                         <Settings2 className="mr-1 size-3" aria-hidden />

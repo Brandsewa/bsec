@@ -1,4 +1,4 @@
--- Auth management (ADR-066): suspending a person, and the platform-wide security feed. Expand-only.
+-- Auth management (ADR-069): suspending a person, and the platform-wide security feed. Expand-only.
 ALTER TABLE "users" ADD COLUMN "suspended_at" timestamp with time zone;
 --> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "suspended_reason" text;

@@ -1,3 +1,5 @@
+import { upgradeContentBlocks } from "@bs/blocks";
+import { templateSnapshot, writeTheme, type ThemeSnapshot } from "../themes/apply.ts";
 import { loadTrialPolicy } from "../platform/billing-settings.ts";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -11,7 +13,6 @@ import { buildOwnerInviteUrl, issueOwnerInviteInTx } from "./invite-token.ts";
 import { normalizeSubdomainSlug, validateSubdomainFormat } from "./subdomains.ts";
 import { defaultFooterMenuItems, defaultHeaderMenuItems } from "../menu-defaults.ts";
 import { redeemPromoCodeInTx } from "../platform/promotions.ts";
-import { syncDocumentMediaUsages } from "../media/document-usages.ts";
 
 export interface ProvisionOwnerInput {
   email: string;
@@ -467,411 +468,44 @@ export async function provisionTenant(
       },
     });
 
-    // 15. Starter Theme & Content Setup (PLAN §5.1, §7, ADR-009)
-    const templateRow = await tx.execute<{
-      name: string;
-      default_tokens: Record<string, unknown>;
-      default_pages: { home?: unknown[] };
-    }>(sql`
-      SELECT name, default_tokens, default_pages
-      FROM theme_templates
-      WHERE code = ${templateCode}
-      LIMIT 1;
-    `);
-
-    const defaultTokens = templateRow.rows[0]?.default_tokens ?? {};
-    const defaultPages = templateRow.rows[0]?.default_pages ?? {};
-
-    await tx.insert(schema.themes).values({
-      tenantId,
-      templateCode,
-      name: templateRow.rows[0]?.name ?? "Minimalist Essential",
-      tokens: defaultTokens,
-      status: "published",
-      publishedAt: new Date(),
+    // 15. Starter Theme & Content Setup (PLAN §5.1, §7, ADR-009). The store gets the newest version of the theme,
+    // every page of it, the same way activating it from the library would.
+    const [template] = await tx.select().from(schema.themeTemplates).where(eq(schema.themeTemplates.code, templateCode)).limit(1);
+    let starter: { name: string; version: number; snapshot: ThemeSnapshot } | null = null;
+    if (template && Object.keys((template.defaultPages ?? {}) as object).length > 0) {
+      starter = { name: template.name, version: template.version, snapshot: templateSnapshot(template) };
+    }
+    const snapshot: ThemeSnapshot = starter?.snapshot ?? {
+      tokens: (template?.defaultTokens ?? {}) as Record<string, unknown>,
+      pages: {
+        home: [
+          { id: "b-hero-01", type: "HeroSlider", version: 1, props: { slides: [{ title: `Welcome to ${storeName}`, subtitle: "Explore our premium handcrafted collections.", primaryLabel: "Shop Catalog", primaryHref: "/categories" }] } },
+          { id: "b-grid-01", type: "ProductShowcase", version: 1, props: { title: "Featured Products", limit: 8 } },
+        ],
+      },
+    };
+    await writeTheme(tx, { tenantId, actor: { type: "system" as const, role: "platform_admin" as const } } as Parameters<typeof writeTheme>[1], {
+      ...snapshot,
+      code: templateCode,
+      name: starter?.name ?? "Minimalist Essential",
+      templateVersion: starter?.version ?? 1,
+      base: starter ? starter.snapshot : null,
+      createdBy: ownerId,
+      note: "Initial template setup",
     });
 
-    // Starter Home Page with blocks and page version (ADR-009)
-    const homeBlocks = (defaultPages.home as unknown[]) ?? [
-      {
-        id: "b-hero-01",
-        type: "HeroSlider",
-        version: 1,
-        props: {
-          slides: [
-            {
-              title: `Welcome to ${storeName}`,
-              subtitle: "Explore our premium handcrafted collections.",
-              primaryLabel: "Shop Catalog",
-              primaryHref: "/categories",
-            },
-          ],
-        },
-      },
-      {
-        id: "b-grid-01",
-        type: "ProductShowcase",
-        version: 1,
-        props: {
-          title: "Featured Products",
-          limit: 8,
-        },
-      },
+    // Starter About Us, Privacy Policy and Terms of Service pages: plain text the merchant edits in the builder.
+    const starterPages = [
+      { slug: "about", title: "About Us", note: "Starter About page", id: "b-about-01", heading: `About ${storeName}`, body: `Welcome to ${storeName}. We craft high-quality products with passion and attention to detail.` },
+      { slug: "privacy", title: "Privacy Policy", note: "Starter Privacy Policy page", id: "b-privacy-01", heading: "Privacy Policy", body: `This Privacy Policy describes how ${storeName} collects, uses, and discloses your personal data when you visit our store or make a purchase.` },
+      { slug: "terms", title: "Terms of Service", note: "Starter Terms of Service page", id: "b-terms-01", heading: "Terms of Service", body: `By visiting our site or purchasing from ${storeName}, you agree to be bound by these Terms of Service.` },
     ];
-
-    const [homePage] = await tx
-      .insert(schema.pages)
-      .values({
-        tenantId,
-        type: "home",
-        title: "Home",
-        slug: "home",
-        status: "published",
-      })
-      .returning({ id: schema.pages.id });
-
-    if (homePage) {
-      const [homeVersion] = await tx
-        .insert(schema.pageVersions)
-        .values({
-          tenantId,
-          pageId: homePage.id,
-          document: { blocks: homeBlocks },
-          createdBy: ownerId,
-          note: "Initial template setup",
-        })
-        .returning({ id: schema.pageVersions.id });
-
-      if (homeVersion) {
-        await tx
-          .update(schema.pages)
-          .set({
-            publishedVersionId: homeVersion.id,
-            draftVersionId: homeVersion.id,
-          })
-          .where(eq(schema.pages.id, homePage.id));
-
-        const provCtx = {
-          tenantId,
-          actor: { type: "system" as const, role: "platform_admin" as const },
-        };
-        await syncDocumentMediaUsages(
-          tx,
-          provCtx,
-          {
-            ownerType: "page",
-            ownerId: homePage.id,
-            field: "published",
-            document: { blocks: homeBlocks },
-          },
-          { tolerant: true },
-        );
-        await syncDocumentMediaUsages(
-          tx,
-          provCtx,
-          {
-            ownerType: "page",
-            ownerId: homePage.id,
-            field: "draft",
-            document: { blocks: homeBlocks },
-          },
-          { tolerant: true },
-        );
-      }
-    }
-
-    // Starter About Us Page
-    const [aboutPage] = await tx
-      .insert(schema.pages)
-      .values({
-        tenantId,
-        type: "custom",
-        title: "About Us",
-        slug: "about",
-        status: "published",
-      })
-      .returning({ id: schema.pages.id });
-
-    if (aboutPage) {
-      const [aboutVersion] = await tx
-        .insert(schema.pageVersions)
-        .values({
-          tenantId,
-          pageId: aboutPage.id,
-          document: {
-            blocks: [
-              {
-                id: "b-about-01",
-                type: "Content",
-                version: 1,
-                props: {
-                  heading: `About ${storeName}`,
-                  body: `Welcome to ${storeName}. We craft high-quality products with passion and attention to detail.`,
-                },
-              },
-            ],
-          },
-          createdBy: ownerId,
-          note: "Starter About page",
-        })
-        .returning({ id: schema.pageVersions.id });
-
-      if (aboutVersion) {
-        await tx
-          .update(schema.pages)
-          .set({
-            publishedVersionId: aboutVersion.id,
-            draftVersionId: aboutVersion.id,
-          })
-          .where(eq(schema.pages.id, aboutPage.id));
-
-        const provCtx = {
-          tenantId,
-          actor: { type: "system" as const, role: "platform_admin" as const },
-        };
-        await syncDocumentMediaUsages(
-          tx,
-          provCtx,
-          {
-            ownerType: "page",
-            ownerId: aboutPage.id,
-            field: "published",
-            document: {
-              blocks: [
-                {
-                  id: "b-about-01",
-                  type: "Content",
-                  version: 1,
-                  props: {
-                    heading: `About ${storeName}`,
-                    body: `Welcome to ${storeName}. We craft high-quality products with passion and attention to detail.`,
-                  },
-                },
-              ],
-            },
-          },
-          { tolerant: true },
-        );
-        await syncDocumentMediaUsages(
-          tx,
-          provCtx,
-          {
-            ownerType: "page",
-            ownerId: aboutPage.id,
-            field: "draft",
-            document: {
-              blocks: [
-                {
-                  id: "b-about-01",
-                  type: "Content",
-                  version: 1,
-                  props: {
-                    heading: `About ${storeName}`,
-                    body: `Welcome to ${storeName}. We craft high-quality products with passion and attention to detail.`,
-                  },
-                },
-              ],
-            },
-          },
-          { tolerant: true },
-        );
-      }
-    }
-
-    // Starter Privacy Policy Page (/policies/privacy)
-    const [privacyPage] = await tx
-      .insert(schema.pages)
-      .values({
-        tenantId,
-        type: "custom",
-        title: "Privacy Policy",
-        slug: "privacy",
-        status: "published",
-      })
-      .returning({ id: schema.pages.id });
-
-    if (privacyPage) {
-      const [privacyVersion] = await tx
-        .insert(schema.pageVersions)
-        .values({
-          tenantId,
-          pageId: privacyPage.id,
-          document: {
-            blocks: [
-              {
-                id: "b-privacy-01",
-                type: "Content",
-                version: 1,
-                props: {
-                  heading: "Privacy Policy",
-                  body: `This Privacy Policy describes how ${storeName} collects, uses, and discloses your personal data when you visit our store or make a purchase.`,
-                },
-              },
-            ],
-          },
-          createdBy: ownerId,
-          note: "Starter Privacy Policy page",
-        })
-        .returning({ id: schema.pageVersions.id });
-
-      if (privacyVersion) {
-        await tx
-          .update(schema.pages)
-          .set({
-            publishedVersionId: privacyVersion.id,
-            draftVersionId: privacyVersion.id,
-          })
-          .where(eq(schema.pages.id, privacyPage.id));
-
-        const provCtx = {
-          tenantId,
-          actor: { type: "system" as const, role: "platform_admin" as const },
-        };
-        await syncDocumentMediaUsages(
-          tx,
-          provCtx,
-          {
-            ownerType: "page",
-            ownerId: privacyPage.id,
-            field: "published",
-            document: {
-              blocks: [
-                {
-                  id: "b-privacy-01",
-                  type: "Content",
-                  version: 1,
-                  props: {
-                    heading: "Privacy Policy",
-                    body: `This Privacy Policy describes how ${storeName} collects, uses, and discloses your personal data when you visit our store or make a purchase.`,
-                  },
-                },
-              ],
-            },
-          },
-          { tolerant: true },
-        );
-        await syncDocumentMediaUsages(
-          tx,
-          provCtx,
-          {
-            ownerType: "page",
-            ownerId: privacyPage.id,
-            field: "draft",
-            document: {
-              blocks: [
-                {
-                  id: "b-privacy-01",
-                  type: "Content",
-                  version: 1,
-                  props: {
-                    heading: "Privacy Policy",
-                    body: `This Privacy Policy describes how ${storeName} collects, uses, and discloses your personal data when you visit our store or make a purchase.`,
-                  },
-                },
-              ],
-            },
-          },
-          { tolerant: true },
-        );
-      }
-    }
-
-    // Starter Terms of Service Page (/policies/terms)
-    const [termsPage] = await tx
-      .insert(schema.pages)
-      .values({
-        tenantId,
-        type: "custom",
-        title: "Terms of Service",
-        slug: "terms",
-        status: "published",
-      })
-      .returning({ id: schema.pages.id });
-
-    if (termsPage) {
-      const [termsVersion] = await tx
-        .insert(schema.pageVersions)
-        .values({
-          tenantId,
-          pageId: termsPage.id,
-          document: {
-            blocks: [
-              {
-                id: "b-terms-01",
-                type: "Content",
-                version: 1,
-                props: {
-                  heading: "Terms of Service",
-                  body: `By visiting our site or purchasing from ${storeName}, you agree to be bound by these Terms of Service.`,
-                },
-              },
-            ],
-          },
-          createdBy: ownerId,
-          note: "Starter Terms of Service page",
-        })
-        .returning({ id: schema.pageVersions.id });
-
-      if (termsVersion) {
-        await tx
-          .update(schema.pages)
-          .set({
-            publishedVersionId: termsVersion.id,
-            draftVersionId: termsVersion.id,
-          })
-          .where(eq(schema.pages.id, termsPage.id));
-
-        const provCtx = {
-          tenantId,
-          actor: { type: "system" as const, role: "platform_admin" as const },
-        };
-        await syncDocumentMediaUsages(
-          tx,
-          provCtx,
-          {
-            ownerType: "page",
-            ownerId: termsPage.id,
-            field: "published",
-            document: {
-              blocks: [
-                {
-                  id: "b-terms-01",
-                  type: "Content",
-                  version: 1,
-                  props: {
-                    heading: "Terms of Service",
-                    body: `By visiting our site or purchasing from ${storeName}, you agree to be bound by these Terms of Service.`,
-                  },
-                },
-              ],
-            },
-          },
-          { tolerant: true },
-        );
-        await syncDocumentMediaUsages(
-          tx,
-          provCtx,
-          {
-            ownerType: "page",
-            ownerId: termsPage.id,
-            field: "draft",
-            document: {
-              blocks: [
-                {
-                  id: "b-terms-01",
-                  type: "Content",
-                  version: 1,
-                  props: {
-                    heading: "Terms of Service",
-                    body: `By visiting our site or purchasing from ${storeName}, you agree to be bound by these Terms of Service.`,
-                  },
-                },
-              ],
-            },
-          },
-          { tolerant: true },
-        );
-      }
+    for (const starterPage of starterPages) {
+      const [page] = await tx.insert(schema.pages).values({ tenantId, type: "custom", title: starterPage.title, slug: starterPage.slug, status: "published" }).returning({ id: schema.pages.id });
+      if (!page) continue;
+      const blocks = upgradeContentBlocks([{ id: starterPage.id, type: "Content", version: 1, props: { heading: starterPage.heading, body: starterPage.body } }]);
+      const [version] = await tx.insert(schema.pageVersions).values({ tenantId, pageId: page.id, document: { version: 1, blocks }, createdBy: ownerId, note: starterPage.note }).returning({ id: schema.pageVersions.id });
+      if (version) await tx.update(schema.pages).set({ publishedVersionId: version.id, draftVersionId: version.id }).where(eq(schema.pages.id, page.id));
     }
 
     // Navigation Menus (Header & Footer): full items with ids and types so the admin editor can open them.

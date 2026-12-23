@@ -1,3 +1,5 @@
+import { assertNoLiveCourierBooking } from "../shipping/guards.ts";
+import { claimCourierQuote, courierShippingAmount, loadCourierQuote } from "../shipping/quotes.ts";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, getTableColumns, gte, inArray, isNull, like, lt, notInArray, or, sql } from "drizzle-orm";
 import { publicMediaUrl } from "../media/storage.ts";
@@ -33,6 +35,8 @@ export interface ListOrdersInput {
   source?: string | undefined;
   /** Sales channel: online, or POS / offline. */
   channel?: "online" | "offline" | undefined;
+  /** B2B orders, or every other (retail) order. */
+  orderType?: "retail" | "b2b" | undefined;
   tag?: string | undefined;
   cod?: boolean | undefined;
   placedFrom?: string | undefined;
@@ -131,6 +135,8 @@ export async function listAdminOrders(
 
     if (input.source) conditions.push(eq(schema.orders.source, input.source));
     if (input.channel) conditions.push(eq(schema.orders.channel, input.channel));
+    if (input.orderType === "b2b") conditions.push(eq(schema.orders.source, "b2b"));
+    if (input.orderType === "retail") conditions.push(sql`${schema.orders.source} is distinct from 'b2b'`);
     if (input.tag) conditions.push(sql`${input.tag} = ANY(${schema.orders.tags})`);
     if (input.status) conditions.push(eq(schema.orders.status, input.status));
     if (input.paymentStatus) conditions.push(eq(schema.orders.paymentStatus, input.paymentStatus));
@@ -499,6 +505,22 @@ export interface EstimateDraftOrderInput {
     amount: number;
   } | undefined;
   shippingMethod?: string | undefined;
+  courierQuoteId?: string | undefined;
+}
+
+/** The rate tax applies to shipping: the highest line rate, as the tax engine does it. */
+async function shippingRateBps(
+  tx: Parameters<Parameters<typeof withTenant>[2]>[0],
+  tenantId: string,
+  classIds: Array<string | null>,
+  gstV2: boolean,
+  config: Record<string, unknown> | undefined,
+): Promise<number> {
+  if (!gstV2) return 1800;
+  if (config?.shippingTax === "none" || config?.taxCollection === false) return 0;
+  let rate = 0;
+  for (const id of classIds) rate = Math.max(rate, (await resolveTaxClass(tx, tenantId, id)).rateBps);
+  return rate;
 }
 
 /**
@@ -605,7 +627,8 @@ export async function estimateAdminDraftOrder(
         estimatedDays: r.estimatedDays,
       }));
 
-    const shippingTotal = input.shippingOverride
+    const courierQuote = input.courierQuoteId ? await loadCourierQuote(tx, ctx.tenantId, input.courierQuoteId, input.shippingAddress?.pincode) : null;
+    let shippingTotal = input.shippingOverride
       ? Math.min(opts.maxShippingPaise ?? 1_000_000, Math.max(0, Math.round(input.shippingOverride.amount)))
       : input.shippingMethod
         ? (availableShippingRates.find((r) => r.method === input.shippingMethod)?.amount ??
@@ -630,6 +653,10 @@ export async function estimateAdminDraftOrder(
     let destinationState: string;
 
     const mkt = await loadCheckoutMarket(tx, ctx.tenantId, null);
+    if (courierQuote) {
+      const rate = taxRegime(mkt) === "gst" ? await shippingRateBps(tx, ctx.tenantId, itemCalculations.map((it) => it.taxClassId), gstV2Enabled, rawTaxConfig) : 0;
+      shippingTotal = courierShippingAmount(courierQuote.amountPaise, rate, storeCfg.tax.pricesIncludeTax);
+    }
     // The estimate runs while staff are still typing; refuse only once a state has been chosen.
     if (inputDestState?.trim()) assertDeliveryAllowed(mkt, input.shippingAddress);
     if (taxRegime(mkt) !== "gst") {
@@ -790,6 +817,8 @@ export interface CreateAdminDraftOrderInput {
     reason: string;
   } | undefined;
   shippingMethod?: string | undefined;
+  /** A courier rate fetched for this order; its stored amount is the shipping charge. */
+  courierQuoteId?: string | undefined;
   paymentOutcome?: "paid" | "pending" | "due" | "cod" | undefined;
   paymentReference?: string | undefined;
   /** Where the sale happened; an order typed in by staff is offline unless they say it came from a website. */
@@ -963,7 +992,8 @@ export async function createAdminDraftOrder(
         estimatedDays: r.estimatedDays,
       }));
 
-    const shippingTotal = input.shippingOverride
+    const courierQuote = input.courierQuoteId ? await loadCourierQuote(tx, ctx.tenantId, input.courierQuoteId, input.shippingAddress["pincode"] as string | undefined) : null;
+    let shippingTotal = input.shippingOverride
       ? Math.min(opts.maxShippingPaise ?? 1_000_000, Math.max(0, Math.round(input.shippingOverride.amount)))
       : input.shippingMethod
         ? (availableShippingRates.find((r) => r.method === input.shippingMethod)?.amount ??
@@ -988,9 +1018,14 @@ export async function createAdminDraftOrder(
 
     const codFee = paymentOutcome === "cod" ? storeCfg.cod.feePaise : 0;
     // India GST taxes the COD fee with shipping (CGST Act s.15(2)(c)).
-    const taxedCharges = shippingTotal + codFee;
+    let taxedCharges = shippingTotal + codFee;
 
     const mkt = await loadCheckoutMarket(tx, ctx.tenantId, null);
+    if (courierQuote) {
+      const rate = taxRegime(mkt) === "gst" ? await shippingRateBps(tx, ctx.tenantId, itemCalculations.map((it) => it.taxClassId ?? null), gstV2Enabled, rawTaxConfig) : 0;
+      shippingTotal = courierShippingAmount(courierQuote.amountPaise, rate, taxRegime(mkt) === "gst" ? storeCfg.tax.pricesIncludeTax : mkt.pricesIncludeTax);
+      taxedCharges = shippingTotal + codFee;
+    }
     const regime = taxRegime(mkt);
     assertDeliveryAllowed(mkt, input.shippingAddress);
 
@@ -1250,6 +1285,7 @@ export async function createAdminDraftOrder(
     if (!order) {
       throw new Error("Failed to create draft order");
     }
+    if (courierQuote) await claimCourierQuote(tx, ctx.tenantId, courierQuote.id, order.id);
 
     const insertedItems: Array<{ id: string; quantity: number }> = [];
     for (let idx = 0; idx < itemCalculations.length; idx++) {
@@ -1939,6 +1975,7 @@ export async function deleteOrderRecords(tx: Db, rt: Runtime, ctx: TenantContext
   const ofOrder = <T extends { tenantId: AnyPgColumn; orderId: AnyPgColumn }>(table: T) =>
     and(eq(table.tenantId, ctx.tenantId), eq(table.orderId, id));
 
+  await assertNoLiveCourierBooking(tx, ctx.tenantId, id);
   const invoices = await tx.select({ number: schema.invoices.number, type: schema.invoices.type }).from(schema.invoices).where(ofOrder(schema.invoices));
   const refunds = await tx.select({ id: schema.refunds.id, amount: schema.refunds.amount }).from(schema.refunds).where(ofOrder(schema.refunds));
   const shipments = await tx.select({ id: schema.fulfillments.id }).from(schema.fulfillments).where(ofOrder(schema.fulfillments));

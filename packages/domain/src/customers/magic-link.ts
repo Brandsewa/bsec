@@ -1,5 +1,5 @@
 /**
- * Shopper sign-in link by e-mail (ADR-066, docs/AUTH-MANAGEMENT-PLAN.md S3): for an existing customer of this store,
+ * Shopper sign-in link by e-mail (ADR-069, docs/AUTH-MANAGEMENT-PLAN.md S3): for an existing customer of this store,
  * single use, 15 minutes, stored hashed. It follows the store's "email and password" sign-in switch. The answer to a
  * request is the same whether or not the address has an account.
  */

@@ -595,6 +595,11 @@ export const platformTemplatesContract = {
       }),
     )
     .output(ThemeTemplateDetail),
+  /** A theme file built locally (themes/*.json), imported as a draft. */
+  importPackage: oc
+    .route({ method: "POST", path: "/platform/templates/import" })
+    .input(z.object({ theme: z.record(z.string(), z.unknown()) }))
+    .output(ThemeTemplateDetail),
   saveDraft: oc
     .route({ method: "POST", path: "/platform/templates/{code}/draft" })
     .input(
@@ -935,6 +940,105 @@ export const TermQuoteView = z.object({
   lines: z.array(z.object({ fromMonth: z.number().int(), toMonth: z.number().int(), months: z.number().int(), monthlyPaise: z.number().int(), label: z.string() })),
 });
 export type TermQuoteView = z.infer<typeof TermQuoteView>;
+
+export const BillingResetStoreView = z.object({
+  tenantId: z.string().uuid(),
+  name: z.string(),
+  slug: z.string(),
+  storeStatus: z.string(),
+  planCode: z.string().nullable(),
+  subscriptionStatus: z.string().nullable(),
+  periodEnd: z.string().nullable(),
+  payment: z.enum(["approved", "unapproved"]).nullable(),
+  promotion: z.string().nullable(),
+  lifetimeFree: z.boolean(),
+});
+export type BillingResetStoreView = z.infer<typeof BillingResetStoreView>;
+
+/** Platform owner only: put chosen stores back to a fresh trial (payments cancelled, promotions ended). */
+export const platformBillingResetContract = {
+  preview: oc.route({ method: "GET", path: "/platform/billing-reset" }).output(z.object({ phrase: z.string(), stores: z.array(BillingResetStoreView) })),
+  run: oc
+    .route({ method: "POST", path: "/platform/billing-reset" })
+    .input(z.object({ tenantIds: z.array(z.string().uuid()).min(1).max(500), days: z.number().int().min(1).max(365), phrase: z.string().max(40), includeLifetime: z.boolean().optional() }))
+    .output(z.object({ reset: z.number().int(), failed: z.array(z.object({ tenantId: z.string().uuid(), name: z.string(), error: z.string() })) })),
+};
+
+export const RefundReason = z.enum(["duplicate_payment", "accidental_charge", "plan_change", "service_issue", "test_payment", "goodwill", "other"]);
+export type RefundReason = z.infer<typeof RefundReason>;
+
+export const RefundView = z.object({
+  id: z.string().uuid(),
+  invoiceId: z.string().uuid(),
+  invoiceNumber: z.string(),
+  tenantId: z.string().uuid(),
+  storeName: z.string(),
+  amountPaise: z.number().int(),
+  currency: z.string(),
+  reason: RefundReason,
+  note: z.string().nullable(),
+  method: z.enum(["gateway", "manual"]),
+  reference: z.string().nullable(),
+  status: z.enum(["pending", "processed", "failed"]),
+  failureReason: z.string().nullable(),
+  creditNoteNumber: z.string().nullable(),
+  createdAt: z.string(),
+  processedAt: z.string().nullable(),
+});
+export type RefundView = z.infer<typeof RefundView>;
+
+export const RefundableInvoice = z.object({
+  invoiceId: z.string().uuid(),
+  number: z.string(),
+  tenantId: z.string().uuid(),
+  storeName: z.string(),
+  issuedAt: z.string(),
+  amountPaise: z.number().int(),
+  currency: z.string(),
+  refundedPaise: z.number().int(),
+  gateway: z.enum(["razorpay", "cashfree", "paypal"]).nullable(),
+});
+export type RefundableInvoice = z.infer<typeof RefundableInvoice>;
+
+export const platformRefundsContract = {
+  invoices: oc.route({ method: "GET", path: "/platform/refunds/invoices" }).output(z.array(RefundableInvoice)),
+  list: oc.route({ method: "GET", path: "/platform/refunds" }).output(z.array(RefundView)),
+  /** Platform owner only. Whole or part of a paid platform invoice. */
+  create: oc
+    .route({ method: "POST", path: "/platform/refunds" })
+    .input(
+      z.object({
+        invoiceId: z.string().uuid(),
+        amountPaise: z.number().int().min(100),
+        reason: RefundReason,
+        note: z.string().max(500).optional(),
+        method: z.enum(["gateway", "manual"]),
+        reference: z.string().max(120).optional(),
+        cancelSubscription: z.boolean().optional(),
+      }),
+    )
+    .output(RefundView.extend({ subscriptionError: z.string().nullable() })),
+  check: oc.route({ method: "POST", path: "/platform/refunds/{id}/check" }).input(z.object({ id: z.string().uuid() })).output(RefundView),
+};
+
+const TestGateway = z.enum(["razorpay", "cashfree"]);
+export const BillingTestView = z.object({
+  liveTestLock: z.boolean(),
+  mode: z.enum(["test", "live"]),
+  plans: z.array(z.object({ gateway: TestGateway, code: z.string(), name: z.string(), pricePaise: z.number().int(), priceUsdCents: z.number().int().nullable(), cycleDays: z.number().int(), tenantIds: z.array(z.string().uuid()) })),
+  stores: z.array(z.object({ tenantId: z.string().uuid(), name: z.string(), slug: z.string() })),
+});
+export type BillingTestView = z.infer<typeof BillingTestView>;
+
+/** Platform owner only: the hidden live-billing test plans and the lock that limits live payments to their stores. */
+export const platformBillingTestContract = {
+  get: oc.route({ method: "GET", path: "/platform/billing-test" }).output(BillingTestView),
+  save: oc
+    .route({ method: "POST", path: "/platform/billing-test" })
+    .input(z.object({ gateway: TestGateway, pricePaise: z.number().int(), priceUsdCents: z.number().int().min(50).nullable().optional(), cycleDays: z.number().int(), tenantIds: z.array(z.string().uuid()).max(20) }))
+    .output(BillingTestView),
+  setLock: oc.route({ method: "POST", path: "/platform/billing-test/lock" }).input(z.object({ locked: z.boolean() })).output(BillingTestView),
+};
 
 export const platformPromotionsContract = {
   list: oc.route({ method: "GET", path: "/platform/promotions" }).output(z.array(PromotionView)),
@@ -1927,7 +2031,7 @@ export const BackupOverviewSchema = z.object({
   monitoring: z.enum(["running", "never_ran"]),
 });
 
-// ---- Auth management (ADR-066): people, sessions, AI agents and the security trail ----
+// ---- Auth management (ADR-069): people, sessions, AI agents and the security trail ----
 const AccessPage = z.coerce.number().int().min(0).max(10_000).optional();
 const AccessPageSize = z.coerce.number().int().min(1).max(100).optional();
 const AccessAgentSchema = z.object({

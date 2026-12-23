@@ -1,5 +1,5 @@
 /**
- * Auth management for platform staff (ADR-066, docs/AUTH-MANAGEMENT-PLAN.md): people, their sessions, AI agent
+ * Auth management for platform staff (ADR-069, docs/AUTH-MANAGEMENT-PLAN.md): people, their sessions, AI agent
  * connections and the security trail, across stores. Runs on app_platform only. Admin and above; acting on another
  * platform staff member needs the owner; nobody acts on themself. Every change writes platform_audit_logs.
  * Shopper accounts are deliberately absent: they belong to each store.

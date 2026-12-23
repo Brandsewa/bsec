@@ -12,6 +12,8 @@ export const platformBillingSettings = pgTable("platform_billing_settings", {
   // Which key set is in use. Switching to 'live' is a deliberate owner action.
   mode: text("mode").notNull().default("test"),
   enabled: boolean("enabled").notNull().default(false),
+  /** While testing with live keys, only stores listed on a test plan may start a payment. */
+  liveTestLock: boolean("live_test_lock").notNull().default(false),
   // PayPal bills stores outside India in USD; `provider` above is the national (INR) gateway only.
   paypalEnabled: boolean("paypal_enabled").notNull().default(false),
   // The international (USD) gateway: 'paypal' or 'razorpay'. The other one is the backup while the flag below is on; the national
@@ -79,6 +81,8 @@ export const platformRazorpayPlans = pgTable(
     id: uuid("id").default(sql`uuidv7()`).primaryKey(),
     planId: uuid("plan_id").notNull(),
     interval: text("interval").notNull(), // monthly | yearly
+    /** Set for a test plan billed every N days. */
+    cycleDays: integer("cycle_days"),
     mode: text("mode").notNull(), // test | live
     razorpayPlanId: text("razorpay_plan_id").notNull(),
     // INR for Indian stores, USD for stores outside India. `amountPaise` is the minor unit of this currency (paise or cents).
@@ -86,7 +90,7 @@ export const platformRazorpayPlans = pgTable(
     amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
-  (t) => [unique("platform_razorpay_plans_uniq").on(t.planId, t.interval, t.mode, t.currency, t.amountPaise)],
+  (t) => [unique("platform_razorpay_plans_uniq").on(t.planId, t.interval, t.mode, t.currency, t.amountPaise, t.cycleDays).nullsNotDistinct()],
 );
 
 /**

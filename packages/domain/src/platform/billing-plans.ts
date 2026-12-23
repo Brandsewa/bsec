@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { schema, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPlatformStaff, assertRoleAtLeast, writePlatformAudit, type AuditMeta } from "../platform-services.ts";
@@ -75,6 +75,7 @@ export async function findRazorpayPlanId(
   mode: BillingMode,
   amountPaise?: number,
   currency: BillingCurrency = "INR",
+  cycleDays?: number,
 ): Promise<{ razorpayPlanId: string; amountPaise: number } | null> {
   const [row] = await db
     .select({ razorpayPlanId: schema.platformRazorpayPlans.razorpayPlanId, amountPaise: schema.platformRazorpayPlans.amountPaise })
@@ -85,6 +86,7 @@ export async function findRazorpayPlanId(
         eq(schema.platformRazorpayPlans.interval, interval),
         eq(schema.platformRazorpayPlans.mode, mode),
         eq(schema.platformRazorpayPlans.currency, currency),
+        cycleDays ? eq(schema.platformRazorpayPlans.cycleDays, cycleDays) : isNull(schema.platformRazorpayPlans.cycleDays),
         ...(amountPaise !== undefined ? [eq(schema.platformRazorpayPlans.amountPaise, amountPaise)] : []),
       ),
     )
@@ -98,7 +100,7 @@ export async function listBillingPlans(rt: Runtime, staffUserId: string): Promis
   const db = rt._db.db;
   const creds = await loadPlatformBillingCredentials(db, "razorpay");
   const mode: BillingMode = creds?.mode ?? "test";
-  const plans = await db.select().from(schema.plans).orderBy(asc(schema.plans.sort));
+  const plans = await db.select().from(schema.plans).where(isNull(schema.plans.testGateway)).orderBy(asc(schema.plans.sort));
   const out: BillingPlanView[] = [];
   for (const p of plans) {
     const view = (interval: BillingInterval): Promise<BillingPlanIntervalView> =>
@@ -147,10 +149,13 @@ export async function syncBillingPlans(
   const result: SyncBillingPlansResult = { mode: creds.mode, created: 0, unchanged: 0, failed: [] };
 
   for (const p of plans) {
-    for (const interval of ["monthly", "yearly"] as const) {
+    // A test plan has one cycle of N days (Razorpay needs at least 7); a Cashfree test plan has no stored plan at all.
+    if (p.testGateway === "cashfree") continue;
+    const cycleDays = p.testGateway ? (p.cycleDays ?? 7) : undefined;
+    for (const interval of cycleDays ? (["monthly"] as const) : (["monthly", "yearly"] as const)) {
       const amount = currency === "USD" ? usdCentsOf(p, interval) : priceOf(p, interval);
       if (amount <= 0) continue;
-      const existing = await findRazorpayPlanId(db, p.id, interval, creds.mode, amount, currency);
+      const existing = await findRazorpayPlanId(db, p.id, interval, creds.mode, amount, currency, cycleDays);
       if (existing) {
         result.unchanged++;
         continue;
@@ -160,9 +165,9 @@ export async function syncBillingPlans(
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: auth },
           body: JSON.stringify({
-            period: PERIOD[interval],
-            interval: 1,
-            item: { name: `${p.name} (${interval}${currency === "USD" ? ", USD" : ""})`, amount, currency, description: `Brand Sewa ${p.name} plan, billed ${interval}` },
+            period: cycleDays ? "daily" : PERIOD[interval],
+            interval: cycleDays ?? 1,
+            item: { name: `${p.name} (${cycleDays ? `every ${cycleDays} days` : interval}${currency === "USD" ? ", USD" : ""})`, amount, currency, description: `Brand Sewa ${p.name} plan` },
             notes: { plan_code: p.code, plan_id: p.id },
           }),
           signal: AbortSignal.timeout(15_000),
@@ -179,7 +184,7 @@ export async function syncBillingPlans(
         }
         await db
           .insert(schema.platformRazorpayPlans)
-          .values({ planId: p.id, interval, mode: creds.mode, razorpayPlanId: data.id, currency, amountPaise: amount })
+          .values({ planId: p.id, interval, mode: creds.mode, razorpayPlanId: data.id, currency, amountPaise: amount, cycleDays: cycleDays ?? null })
           .onConflictDoNothing();
         result.created++;
       } catch (err) {

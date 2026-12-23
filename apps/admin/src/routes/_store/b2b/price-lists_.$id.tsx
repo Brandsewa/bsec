@@ -75,12 +75,15 @@ function ListRule({ list, lists }: { list: B2bPriceListItems["list"]; lists: B2b
   const [direction, setDirection] = useState(list.method === "margin_mrp" ? "margin" : list.adjustmentBps > 0 ? "up" : "down");
   const margin = direction === "margin";
   const [percent, setPercent] = useState(String(Math.abs(list.adjustmentBps) / 100));
+  const [minimum, setMinimum] = useState(fromMinor(list.minOrderValue));
   const save = useMutation({
     mutationFn: () => {
       const value = Number(percent || 0);
       if (!Number.isFinite(value) || value < 0) throw new Error("Enter the percentage as a number");
       const bps = Math.round(value * 100) * (direction === "up" ? 1 : -1);
-      return client.admin.b2b.priceLists.save({ id: list.id, name, basePriceListId: margin || base === NONE ? null : base, adjustmentBps: bps, method: margin ? "margin_mrp" : "percent" });
+      const minOrderValue = minimum.trim() ? toMinor(minimum) : null;
+      if (minimum.trim() && minOrderValue === null) throw new Error("Enter the minimum order value as a number");
+      return client.admin.b2b.priceLists.save({ id: list.id, name, basePriceListId: margin || base === NONE ? null : base, adjustmentBps: bps, method: margin ? "margin_mrp" : "percent", minOrderValue });
     },
     onSuccess: () => {
       toast.success("Price list saved");
@@ -92,7 +95,7 @@ function ListRule({ list, lists }: { list: B2bPriceListItems["list"]; lists: B2b
   return (
     <SectionCard title="List rule" description={margin ? "MRP is the product's compare-at price; a product without one is taken to sell at MRP. Applies where no price is set below." : "Applies to every product without its own price below."}>
       <form
-        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_10rem_8rem_auto]"
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_10rem_7rem_11rem_auto]"
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();
@@ -112,6 +115,7 @@ function ListRule({ list, lists }: { list: B2bPriceListItems["list"]; lists: B2b
           <SimpleSelect id="list-direction" value={direction} onChange={setDirection} options={[{ value: "down", label: "Lower by" }, { value: "up", label: "Higher by" }, { value: "margin", label: "Margin off MRP" }]} />
         </Field>
         <LabeledInput label="Percent" inputMode="decimal" value={percent} onChange={setPercent} />
+        <LabeledInput label="Minimum order value" inputMode="decimal" placeholder="No minimum" value={minimum} onChange={setMinimum} />
         {can("products.write") ? <Button type="submit" className="self-end" disabled={save.isPending}>Save rule</Button> : null}
       </form>
     </SectionCard>

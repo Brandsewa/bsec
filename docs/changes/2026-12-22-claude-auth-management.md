@@ -8,21 +8,21 @@
 - **Supersedes:** none
 
 ## Summary
-Platform staff now have one page for who can sign in, their devices, connected AI apps and security events, and can sign someone out, suspend them or reset a lost authenticator. Shoppers and store staff can sign in with an e-mailed link. Two weaknesses found on the way are fixed. Owner request 2026-12-22; plan `docs/AUTH-MANAGEMENT-PLAN.md`, decision ADR-066.
+Platform staff now have one page for who can sign in, their devices, connected AI apps and security events, and can sign someone out, suspend them or reset a lost authenticator. Shoppers and store staff can sign in with an e-mailed link. Two weaknesses found on the way are fixed. Owner request 2026-12-22; plan `docs/AUTH-MANAGEMENT-PLAN.md`, decision ADR-069.
 
 ## Release note
 You and your shoppers can now sign in with a one-time link sent by email, from the sign-in page. Accounts protected by an authenticator app still use it. We also closed a gap that let Google sign-in skip the authenticator on store accounts.
 
 ## What changed
 - Super Admin > Administration > **Access** (`platform_admin` and above).
-- Migration `0162_auth_suspension`: `users.suspended_at`, `users.suspended_reason`, index on `security_events.created_at`.
+- Migration `0166_auth_suspension`: `users.suspended_at`, `users.suspended_reason`, index on `security_events.created_at`.
 - A suspended person gets no new session by any method; live sessions end and their AI connections are revoked.
 - E-mail sign-in link (15 minutes, single use) for shoppers and store staff; `/api/public/email-link` tells the admin whether to offer it. Not for platform staff.
 - **Fix:** behind a proxy chain Better Auth could not tell the client address, so platform sign-ins shared one rate-limit bucket and sessions stored no address. Whether production's headers triggered this was not checked.
 - **Fix:** store staff with an authenticator could sign in with Google and skip it.
 
 ## Decisions and trade-offs
-- No Better Auth Infrastructure dashboard (paid, hosted) and no `admin`/`organization` plugin (second role system). ADR-066.
+- No Better Auth Infrastructure dashboard (paid, hosted) and no `admin`/`organization` plugin (second role system). ADR-069.
 - Shopper accounts are not in the platform view.
 - Using a sign-in link on a never-verified staff address removes its password (Better Auth's protection, same rule as Google linking).
 - No new dependency, service or queue.
@@ -36,12 +36,12 @@ You and your shoppers can now sign in with a one-time link sent by email, from t
 
 ## Docs updated
 - [x] `docs/ARCHITECTURE.md` (header, section 12, ADR list)
-- [x] ADR 066
+- [x] ADR 069
 - [x] `DEPLOYMENT.md` not needed: no new variable or service
 - [x] `progress.md` (in flight)
 
 ## Follow-ups and open questions
-- **Merge order:** `feat/owner-batch-2026-12-22` holds migrations 0160 and 0161. If this branch merges first, those two would be skipped, so they must merge first or this one's journal entry must be re-stamped.
+- Renumbered at merge time: migration 0162 became 0166 and ADR-066 became ADR-069, because main took those numbers first.
 - The link needs platform e-mail switched on in Super Admin; confirm with "Send test email".
 - Later: passkeys, phone sign-in, sign-in charts, security event retention, suspicious sign-in detection.
 

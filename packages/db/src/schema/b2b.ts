@@ -45,6 +45,8 @@ export const priceLists = tenantTable(
     adjustmentBps: integer("adjustment_bps").notNull().default(0),
     /** "percent" adjusts the parent list or product price; "margin_mrp" takes the margin off MRP (stored as a negative bps). */
     method: text("method").notNull().default("percent"),
+    /** Smallest goods total (paise) a purchase order on this list may have. Null means no minimum. */
+    minOrderValue: integer("min_order_value"),
     /** Human-readable id (BCPL-0001), numbered per store and never reused. */
     code: text("code"),
     createdAt: createdAt(),

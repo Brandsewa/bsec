@@ -1,103 +1,122 @@
-import { eq } from "drizzle-orm";
-import PDFDocument from "pdfkit";
+import { and, eq } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
-import type { Runtime } from "../runtime.ts";
 import { readStoreConfig } from "../admin/store-config.ts";
-import { pdfAmount } from "../saas/invoice-pdf.ts";
-import { addressLines } from "../orders/invoice-pdf.ts";
-import { getBuyerB2bOrder } from "./buyer.ts";
-import { bad, dbOf } from "./common.ts";
+import { assertPermission, type TenantContext } from "../context.ts";
+import { addressLines, loadSellerImages, readSellerIdentity, rupeesInWords, sellerLines, stateWithCode } from "../orders/invoice-pdf.ts";
+import { renderDocument, PDF_RIGHT, type PdfParty } from "../orders/pdf-document.ts";
+import { pdfAmount } from "../orders/pdf-money.ts";
+import type { Runtime } from "../runtime.ts";
+import { bad, dbOf, notFound } from "./common.ts";
 import type { Buyer } from "./companies.ts";
+import { buildOrderView, orderRow } from "./views.ts";
+
+export type TradeDocumentKind = "sales_order" | "purchase_order";
 
 /**
- * The sales order as the buyer can save or forward it. It is an offer, not a tax invoice: the GST invoice is issued at
- * dispatch (plan section 2.4).
+ * The purchase order (what the buyer asked for, at their list prices) or the sales order (the seller's offer). Neither is
+ * a tax invoice: the GST invoice is issued at dispatch (plan section 2.4). `companyId` limits a buyer to their own.
  */
-export async function salesOrderPdf(rt: Runtime, tenantId: string, buyer: Buyer, id: string): Promise<{ pdf: Buffer; number: string }> {
-  const order = await getBuyerB2bOrder(rt, tenantId, buyer, id);
-  if (!order.priced) throw bad("The seller has not sent a sales order yet");
-  const { store, gstin } = await withTenant(dbOf(rt), tenantId, async (tx) => {
-    const [row] = await tx.select().from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, tenantId)).limit(1);
-    return { store: row, gstin: (await readStoreConfig(tx)).tax.gstin };
+async function render(rt: Runtime, tenantId: string, id: string, kind: TradeDocumentKind, companyId: string | null): Promise<{ pdf: Buffer; number: string }> {
+  const data = await withTenant(dbOf(rt), tenantId, async (tx) => {
+    const row = await orderRow(tx, tenantId, id);
+    if (companyId && row.companyId !== companyId) throw notFound("Order");
+    const view = await buildOrderView(tx, tenantId, row);
+    const [company] = await tx.select().from(schema.b2bCompanies).where(and(eq(schema.b2bCompanies.tenantId, tenantId), eq(schema.b2bCompanies.id, row.companyId))).limit(1);
+    const [store] = await tx.select().from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, tenantId)).limit(1);
+    const gstin = (await readStoreConfig(tx)).tax.gstin ?? null;
+    return { order: view, billing: row.billingAddress as Record<string, string> | null, company, identity: await readSellerIdentity(tx, tenantId, store), gstin };
   });
+  const { order, company, identity } = data;
+  const sales = kind === "sales_order";
+  if (sales && order.version === 0) throw bad("The seller has not sent a sales order yet");
+  if (!sales && order.stage === "draft") throw bad("This purchase order has not been sent yet");
+
   const money = (minor: number) => pdfAmount(minor, order.currency);
+  const plain = (minor: number) => money(minor).replace(/^(Rs\.|[A-Z]{3}) /, "");
   const date = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
-  const seller = store?.legalName || store?.storeName || "Store";
+  const seller = { ...identity.party, gstin: data.gstin };
+  const images = await loadSellerImages(rt, identity);
 
-  const pdf = await new Promise<Buffer>((resolve, reject) => {
-    const doc = new PDFDocument({ size: "A4", margin: 40, bufferPages: true, info: { Title: `Sales order ${order.number}`, Author: seller } });
-    const chunks: Buffer[] = [];
-    doc.on("data", (c: Buffer) => chunks.push(c));
-    doc.on("end", () => resolve(Buffer.concat(chunks)));
-    doc.on("error", reject);
+  // The purchase order states what was asked, the sales order what is offered.
+  const lines = order.lines
+    .map((l) => ({ ...l, qty: sales ? l.quantity : l.requestedQty, rate: sales ? l.unitPrice : l.listUnitPrice }))
+    .filter((l) => l.qty > 0);
+  const goods = lines.reduce((n, l) => n + l.qty * l.rate, 0);
+  const total = sales ? order.grandTotal : goods;
 
-    const write = (value: string, o: { bold?: boolean; size?: number; align?: "left" | "right" } = {}) =>
-      doc.font(o.bold ? "Helvetica-Bold" : "Helvetica").fontSize(o.size ?? 9).text(value, 40, doc.y, { width: 515, align: o.align ?? "left" });
-
-    write("SALES ORDER", { bold: true, size: 18, align: "right" });
-    write(seller, { bold: true, size: 12 });
-    for (const line of addressLines(store?.address)) write(line);
-    if (gstin) write(`GSTIN: ${gstin}`);
-    doc.moveDown();
-    write(`Sales order ${order.number}${order.version > 1 ? ` (revision ${order.version})` : ""}`, { bold: true });
-    write(`Date: ${date(order.createdAt)}`);
-    if (order.validUntil) write(`Valid until: ${date(order.validUntil)}`);
-    if (order.buyerPoNumber) write(`Your PO number: ${order.buyerPoNumber}`);
-    doc.moveDown();
-    write("Deliver to", { bold: true });
-    write(buyer.company.name);
-    if (buyer.company.gstin) write(`GSTIN: ${buyer.company.gstin}`);
-    for (const line of addressLines(order.shippingAddress)) write(line);
-    doc.moveDown();
-
-    const draw = (cells: [string, string, string, string], bold: boolean) => {
-      const y = doc.y;
-      doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(9);
-      doc.text(cells[0], 40, y, { width: 270 });
-      const next = doc.y;
-      doc.text(cells[1], 315, y, { width: 40, align: "right" });
-      doc.text(cells[2], 360, y, { width: 90, align: "right" });
-      doc.text(cells[3], 455, y, { width: 100, align: "right" });
-      doc.y = Math.max(next, doc.y) + 3;
+  const party = (heading: string, address: Record<string, string> | null | undefined): PdfParty => {
+    const state = address?.state ? stateWithCode(address.state) : null;
+    return {
+      heading,
+      name: company?.name ?? "Buyer",
+      lines: [
+        ...(address?.fullName && address.fullName !== company?.name ? [`Attn: ${address.fullName}`] : []),
+        ...addressLines(address),
+        ...(state ? [`State: ${state}`] : []),
+        ...(address?.phone ? [`Phone: ${address.phone}`] : []),
+        ...(company?.gstin ? [{ text: `GSTIN: ${company.gstin}`, bold: true }] : []),
+      ],
     };
-    const heading: [string, string, string, string] = ["Item", "Qty", "Rate", "Amount"];
-    // A row is never split: the whole of it, however tall, moves to the next page under a repeated heading.
-    const row = (cells: [string, string, string, string], bold = false) => {
-      doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(9);
-      if (doc.y + doc.heightOfString(cells[0], { width: 270 }) > 780) {
-        doc.addPage();
-        draw(heading, true);
-      }
-      draw(cells, bold);
-    };
-    draw(heading, true);
-    for (const l of order.lines) {
-      if (l.quantity === 0) continue;
-      const name = l.variantTitle && l.variantTitle !== "Default Title" ? `${l.productTitle} (${l.variantTitle})` : l.productTitle;
-      row([l.sku ? `${name} [${l.sku}]` : name, String(l.quantity), l.unitPrice === 0 ? "Free" : money(l.unitPrice), money(l.unitPrice * l.quantity)]);
-    }
-    doc.moveDown(0.5);
-    const total = (label: string, amount: number, bold = false) => row([label, "", "", money(amount)], bold);
-    total("Goods", order.subtotal);
-    if (order.shippingAmount) total("Shipping", order.shippingAmount);
-    if (order.packagingAmount) total("Packaging", order.packagingAmount);
-    if (order.otherAmount) total(order.otherLabel || "Other charges", order.otherAmount);
-    if (order.taxTotal) total(order.taxIncluded ? "Includes GST of" : "GST", order.taxTotal);
-    total("Total", order.grandTotal, true);
-    doc.moveDown();
-    write(`Payment terms: ${order.termsText}`);
-    if (order.bankDetails) write(`Bank details: ${order.bankDetails}`);
-    if (order.merchantNote) write(`Note: ${order.merchantNote}`);
-    doc.moveDown();
-    write("This is not a tax invoice. The GST invoice is issued when the goods are dispatched.", { size: 8 });
-    const pages = doc.bufferedPageRange().count;
-    for (let i = 0; pages > 1 && i < pages; i++) {
-      doc.switchToPage(i);
-      // Below the text area: lift the bottom margin so writing there does not start a new page.
-      doc.page.margins.bottom = 0;
-      doc.font("Helvetica").fontSize(8).text(`${order.number} · Page ${i + 1} of ${pages}`, 40, 815, { width: 515, align: "right", lineBreak: false });
-    }
-    doc.end();
+  };
+
+  const totals: Array<[string, string]> = [["Goods", money(sales ? order.subtotal : goods)]];
+  if (sales) {
+    if (order.shippingAmount) totals.push(["Shipping", money(order.shippingAmount)]);
+    if (order.packagingAmount) totals.push(["Packaging", money(order.packagingAmount)]);
+    if (order.otherAmount) totals.push([order.otherLabel || "Other charges", money(order.otherAmount)]);
+    if (order.taxTotal) totals.push([order.taxIncluded ? "Includes GST of" : "GST", money(order.taxTotal)]);
+  }
+
+  const notes: Array<{ heading: string; text: string }> = [];
+  if (sales) {
+    notes.push({ heading: "PAYMENT TERMS", text: order.termsText });
+    const [settings] = await withTenant(dbOf(rt), tenantId, (tx) => tx.select().from(schema.b2bSettings).where(eq(schema.b2bSettings.tenantId, tenantId)).limit(1));
+    if (order.allowBankTransfer && settings?.bankDetails) notes.push({ heading: "BANK DETAILS", text: settings.bankDetails });
+    if (order.merchantNote) notes.push({ heading: "NOTE FROM THE SELLER", text: order.merchantNote });
+  } else if (order.buyerNote) notes.push({ heading: "NOTE FROM THE BUYER", text: order.buyerNote });
+
+  const pdf = await renderDocument({
+    infoTitle: `${sales ? "Sales" : "Purchase"} order ${order.number}`,
+    author: seller.name,
+    title: sales ? "SALES ORDER" : "PURCHASE ORDER",
+    notices: [{ text: "This is not a tax invoice", color: "#5f6368", size: 8 }],
+    logo: images.logo,
+    seller: { name: seller.name, ...sellerLines(seller) },
+    meta: [
+      [sales ? "Sales order no." : "Order no.", `${order.number}${sales && order.version > 1 ? ` (revision ${order.version})` : ""}`],
+      ["Date", date(order.createdAt)],
+      ...(sales && order.validUntil ? [["Valid until", date(order.validUntil)] as [string, string]] : []),
+      ...(order.buyerPoNumber ? [["Buyer PO no.", order.buyerPoNumber] as [string, string]] : []),
+    ],
+    parties: [party("BILLED TO", data.billing ?? order.shippingAddress), party("SHIPPED TO", order.shippingAddress)],
+    columns: [
+      { title: "#", x: 48, w: 14 },
+      { title: "Item", x: 66, w: 262 },
+      { title: "Qty", x: 336, w: 40, align: "right" },
+      { title: "Rate", x: 386, w: 70, align: "right" },
+      { title: "Amount", x: 466, w: PDF_RIGHT - 474, align: "right" },
+    ],
+    rows: lines.map((l, i) => {
+      const detail = [l.variantTitle && l.variantTitle !== "Default Title" ? l.variantTitle : null, l.sku ? `SKU: ${l.sku}` : null].filter(Boolean).join(" | ");
+      return { cells: [String(i + 1), l.productTitle, String(l.qty), l.rate === 0 ? "Free" : plain(l.rate), plain(l.rate * l.qty)], details: detail ? { 1: detail } : {} };
+    }),
+    totals,
+    grand: { label: sales ? "Total" : "Goods total", value: money(total), words: order.currency.toUpperCase() === "INR" ? rupeesInWords(total) : null },
+    notes,
+    signatory: null,
+    footer: sales
+      ? "This is not a tax invoice. The GST invoice is issued when the goods are dispatched."
+      : "This is not a tax invoice. Shipping, other charges and tax are added by the seller in the sales order.",
   });
-  return { pdf, number: order.number };
+  return { pdf, number: `${sales ? "SO" : "PO"}-${order.number}` };
+}
+
+/** A trade buyer's copy: only their own company's orders. */
+export function salesOrderPdf(rt: Runtime, tenantId: string, buyer: Buyer, id: string, kind: TradeDocumentKind = "sales_order") {
+  return render(rt, tenantId, id, kind, buyer.company.id);
+}
+
+export function tradeOrderPdf(rt: Runtime, ctx: TenantContext, id: string, kind: TradeDocumentKind) {
+  assertPermission(ctx, "orders.read");
+  return render(rt, ctx.tenantId, id, kind, null);
 }

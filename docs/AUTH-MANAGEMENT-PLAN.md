@@ -1,6 +1,6 @@
 # Auth management (essentials)
 
-Owner request 2026-12-22: one place in Super Admin to see and manage sign-ins (people and AI agents), magic link sign-in by email, rate limits everywhere, kept light on the current server. Decision record: [`adr/066-auth-management.md`](adr/066-auth-management.md).
+Owner request 2026-12-22: one place in Super Admin to see and manage sign-ins (people and AI agents), magic link sign-in by email, rate limits everywhere, kept light on the current server. Decision record: [`adr/069-auth-management.md`](adr/069-auth-management.md).
 
 ## What already exists (read in code 2026-12-22)
 

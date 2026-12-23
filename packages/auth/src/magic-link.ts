@@ -4,7 +4,7 @@ import { schema, type Db } from "@bs/db";
 
 /**
  * An e-mail link proves the mailbox, not the second factor, so an account with a store authenticator never gets a
- * session from it (ADR-066 decision 4). Links are not sent to such accounts either; this is the check that counts.
+ * session from it (ADR-069 decision 4). Links are not sent to such accounts either; this is the check that counts.
  */
 export function magicLinkSessionGuard(db: Db) {
   return async (session: { userId: string }, ctx: { path?: string } | null): Promise<void> => {

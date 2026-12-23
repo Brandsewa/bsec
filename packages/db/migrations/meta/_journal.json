@@ -1083,8 +1083,50 @@
     {
       "idx": 154,
       "version": "7",
+      "when": 1799160000000,
+      "tag": "0160_b2b_min_order_value",
+      "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1799246400000,
+      "tag": "0161_theme_copies",
+      "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
       "when": 1799332800000,
-      "tag": "0162_auth_suspension",
+      "tag": "0162_delhivery_app",
+      "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1799419200000,
+      "tag": "0163_delhivery_environment",
+      "breakpoints": true
+    },
+    {
+      "idx": 158,
+      "version": "7",
+      "when": 1799505600000,
+      "tag": "0164_courier_quotes",
+      "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1799592000000,
+      "tag": "0165_platform_refunds_billing_test",
+      "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1799678400000,
+      "tag": "0166_auth_suspension",
       "breakpoints": true
     }
   ]

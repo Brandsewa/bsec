@@ -1,4 +1,4 @@
-# ADR-066: One auth management surface in Super Admin, magic link, and suspension
+# ADR-069: One auth management surface in Super Admin, magic link, and suspension
 
 - **Status:** Accepted
 - **Date:** 2026-12-22

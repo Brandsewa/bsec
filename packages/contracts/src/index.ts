@@ -20,6 +20,9 @@ import {
   platformQuotasContract,
   platformFeaturesContract,
   platformPromotionsContract,
+  platformBillingResetContract,
+  platformRefundsContract,
+  platformBillingTestContract,
   platformStaffContract,
   platformAccountContract,
   platformAuditContract,
@@ -38,6 +41,7 @@ export * from "./admin.ts";
 export * from "./b2b.ts";
 export * from "./markets.ts";
 export * from "./apps.ts";
+export * from "./delhivery.ts";
 export * from "./ai.ts";
 export * from "./finance.ts";
 export * from "./analytics.ts";
@@ -116,6 +120,9 @@ export const platformContract = {
   },
   quotas: platformQuotasContract,
   features: platformFeaturesContract,
+  billingReset: platformBillingResetContract,
+  refunds: platformRefundsContract,
+  billingTest: platformBillingTestContract,
   promotions: platformPromotionsContract,
   marketplace: platformMarketplaceContract,
   staff: platformStaffContract,

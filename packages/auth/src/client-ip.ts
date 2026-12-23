@@ -1,6 +1,6 @@
 /**
  * Better Auth trusts `x-forwarded-for` only when it holds exactly one address. Behind a proxy chain it holds several, the
- * address is then unknown, every visitor shares one rate-limit bucket and sessions store no IP (ADR-066 decision 5).
+ * address is then unknown, every visitor shares one rate-limit bucket and sessions store no IP (ADR-069 decision 5).
  * So the server works out the address itself (getClientIp) and hands it over in a header only it can set.
  */
 export const CLIENT_IP_HEADER = "x-bs-client-ip";

@@ -770,7 +770,7 @@ export async function checkStaffTwoFactorRateLimit(db: Db, params: { ip: string 
   }
 }
 
-/** Staff sign-in links: per address so a mailbox cannot be flooded, per IP for both asking and using them (ADR-066). */
+/** Staff sign-in links: per address so a mailbox cannot be flooded, per IP for both asking and using them (ADR-069). */
 export async function checkStaffMagicLinkRateLimit(db: Db, params: { ip: string; email?: string | undefined }): Promise<void> {
   const checks = [{ key: `staff:link:ip:${params.ip}`, limit: 10 }];
   if (params.email !== undefined) checks.push({ key: `staff:link:email:${params.email.trim().toLowerCase()}`, limit: 3 });

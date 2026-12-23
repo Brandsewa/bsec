@@ -16,6 +16,7 @@ export * from "./render-tree.tsx";
 export * from "./theme-pages.ts";
 export * from "./default-pages.ts";
 export { SvgIcon } from "./svg-icon.tsx";
+export * from "./legacy-content.ts";
 export * from "./media.ts";
 export * from "./media-image.ts";
 export { BlogCard, formatBlogDate, type BlogCardOptions } from "./views-blog.tsx";

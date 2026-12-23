@@ -107,7 +107,7 @@ export function createStaffAuth(db: Db, opts: StaffAuthOptions = {}) {
         issuer: "Brand Sewa",
         schema: { user: { fields: { twoFactorEnabled: "storeTwoFactorEnabled" } }, twoFactor: { modelName: "staffTwoFactor" } },
       }), ...(opts.loadGoogle ? [oneTap({ disableSignup: true })] : []),
-      // Sign-in link by e-mail for existing staff only (ADR-066). Single use, stored hashed.
+      // Sign-in link by e-mail for existing staff only (ADR-069). Single use, stored hashed.
       ...(opts.onSendMagicLink
         ? [magicLink({ disableSignUp: true, expiresIn: 15 * 60, storeToken: "hashed", sendMagicLink: async ({ email, token }) => opts.onSendMagicLink?.({ email, token }) })]
         : []),

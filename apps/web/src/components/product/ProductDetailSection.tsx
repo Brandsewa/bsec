@@ -82,8 +82,9 @@ export function ProductDetailSection({
   const priceLabel = prices.length > 1 && Math.max(...prices) !== lowest ? `From ${fmt(lowest)}` : fmt(lowest);
   const usps = options.showUsps ? (options.usps ?? []).slice(0, 4) : [];
 
+  const editorial = options.detailLayout === "editorial";
   const gallery = (
-    <div className={`lg:sticky lg:top-24 ${options.galleryPosition === "right" ? "lg:order-2" : ""}`}>
+    <div className={editorial ? "w-full max-w-xl" : `lg:sticky lg:top-24 ${options.galleryPosition === "right" ? "lg:order-2" : ""}`}>
       <ProductGallery media={product.media} title={product.title} thumbPosition={options.thumbPosition ?? "bottom"} />
     </div>
   );
@@ -252,11 +253,11 @@ export function ProductDetailSection({
         </nav>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-6 sm:gap-10 lg:grid-cols-2 lg:gap-16 items-start">
+      <div className={editorial ? "grid grid-cols-1 justify-items-center gap-6 sm:gap-10" : "grid grid-cols-1 gap-6 sm:gap-10 lg:grid-cols-2 lg:gap-16 items-start"}>
         {gallery}
 
         <ProductBuyProvider product={product}>
-          <div className={`flex flex-col gap-5 ${options.stickyBuyBox ? "lg:sticky lg:top-24" : ""}`}>
+          <div className={`flex flex-col gap-5 ${editorial ? "w-full max-w-2xl" : options.stickyBuyBox ? "lg:sticky lg:top-24" : ""}`}>
             {/* Once the offer is earned, the "Offer unlocked" card shows right at the top, above the title. */}
             {offers.some((o) => o.autoAdd) ? <OfferSlot /> : null}
             {orderedNodes}

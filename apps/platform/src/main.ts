@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/node";
 import { serve } from "@hono/node-server";
-import { warnIfEncryptionKeyMissing, createLogger, createRuntime, endDuePromotions, runBillingDunningSweep, endDueCashfreeCancellations, markOverdueSubscriptionsPastDue, issueTrialStatements, runTrialLapseSweep, runDueTenantDeletions } from "@bs/domain";
+import { warnIfEncryptionKeyMissing, createLogger, createRuntime, endDuePromotions, syncPendingRefunds, runBillingDunningSweep, endDueCashfreeCancellations, markOverdueSubscriptionsPastDue, issueTrialStatements, runTrialLapseSweep, runDueTenantDeletions } from "@bs/domain";
 import { createApp } from "./app.ts";
 
 warnIfEncryptionKeyMissing();
@@ -58,6 +58,9 @@ setTimeout(() => void promoSweep(), 20_000).unref();
 // Paid subscriptions that fail to charge: failure notice, reminder, then limit after the grace period (billing B5).
 const dunningSweep = async () => {
   try {
+    // Refunds the gateway had not finished, or never answered for.
+    const refunds = await syncPendingRefunds(rt);
+    if (refunds.checked > 0) log.info(refunds, "pending refunds checked");
     const res = await runBillingDunningSweep(rt);
     if (res.notified > 0 || res.reminded > 0 || res.limited > 0) log.info(res, "billing dunning sweep");
     // Cashfree cancels at once, so a cancelled store keeps its plan until the paid period ends; end those here (ADR-037).

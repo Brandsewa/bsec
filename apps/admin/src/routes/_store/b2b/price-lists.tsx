@@ -7,6 +7,8 @@ import type { B2bPriceList } from "@bs/contracts";
 import { DataTable, type Column } from "../../../components/data-table/data-table.tsx";
 import { LabeledInput } from "../../../components/b2b/b2b-parts.tsx";
 import { useAccess } from "../../../lib/use-can.ts";
+import { money } from "../../../components/order-parts.tsx";
+import { useStoreCurrency } from "../../../lib/use-store-currency.ts";
 import { B2bPlanNotice, useB2bPlanIncluded } from "../../../components/b2b/plan-notice.tsx";
 import { errorMessage } from "../../../lib/errors.ts";
 import { client, orpc } from "../../../lib/orpc.ts";
@@ -29,6 +31,7 @@ function PriceListsPage() {
   const queryClient = useQueryClient();
   const query = useQuery(orpc.admin.b2b.priceLists.list.queryOptions({}));
   const navigate = useNavigate();
+  const currency = useStoreCurrency();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [base, setBase] = useState(NONE);
@@ -72,6 +75,7 @@ function PriceListsPage() {
     { id: "code", header: "Price list ID", className: "whitespace-nowrap", cell: (l) => <span className="font-mono">{l.code}</span> },
     { id: "name", header: "Name", cell: (l) => <span className="block max-w-64 truncate font-medium" title={l.name}>{l.name}</span> },
     { id: "rule", header: "Price rule", cell: (l) => rule(l) },
+    { id: "minimum", header: "Minimum order", className: "text-right whitespace-nowrap", cell: (l) => (l.minOrderValue ? money(l.minOrderValue, currency) : <span className="text-muted-foreground">None</span>) },
     { id: "items", header: "Item rules", className: "text-right", cell: (l) => l.overrides },
     { id: "companies", header: "Companies", className: "text-right", cell: (l) => l.companies },
   ];

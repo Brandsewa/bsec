@@ -11,7 +11,17 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 ## 2026-12
 
 ### Added
+- **Payment notices and refunds:** you are told when a plan payment is received; refunds show under your invoices with a credit note.
+- **Full tracking history:** shoppers can open every tracking update of a parcel, not only the latest one.
+- **Themes like a theme library:** installed themes you can customise, publish or delete, and a preview that opens in a new tab.
+- **Themes:** an Active mark, duplicate and rename, updates that keep your old theme, and preview links that stay in the preview.
+- Fixed: the starter About, Privacy and Terms pages of a new store open instead of showing "not found".
+- **B2B minimum order value** per price list.
+- **B2B pill and filter** in the order list, and a purchase order PDF.
+- **Theme updates keep your changes:** preview before publishing, and saved copies to switch back to.
+- **All downloadable documents** now share the new invoice design.
 - **Sign in with an email link:** shoppers and store staff can ask for a one-time link instead of typing a password. Accounts with an authenticator app still use it. Details: [`docs/changes/2026-12-22-claude-auth-management.md`](docs/changes/2026-12-22-claude-auth-management.md).
+
 - **Percentage promo codes now apply at payment** (Razorpay monthly billing and PayPal).
 - **Promo codes in Plan and billing:** apply a code after signup too. A free-months code now replaces the free trial, and your dashboard shows the promotion and when it ends.
 - **Tell your stores apart in AI apps:** each store reports its own name and domain, and Settings > AI access suggests a name to use when adding it to Claude, ChatGPT or Google Antigravity. Details: [`docs/changes/2026-12-21-claude-mcp-store-identity.md`](docs/changes/2026-12-21-claude-mcp-store-identity.md).

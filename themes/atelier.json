@@ -1,0 +1,304 @@
+{
+  "format": "bs-theme@1",
+  "code": "atelier",
+  "name": "Atelier",
+  "industry": "fashion",
+  "description": "A warm, editorial look: floating header, pictures-first product page and a large wordmark footer.",
+  "features": [
+    "Floating header",
+    "Editorial product page",
+    "Wordmark footer"
+  ],
+  "tokens": {
+    "colors": {
+      "primary": "#7a2e1d",
+      "secondary": "#4a3f35",
+      "accent": "#c8913f",
+      "background": "#faf6ef",
+      "surface": "#f1e9dc",
+      "text": "#241c15"
+    },
+    "fonts": {
+      "heading": "Playfair Display",
+      "body": "Inter"
+    },
+    "radius": "lg",
+    "buttons": {
+      "style": "solid",
+      "uppercase": true
+    }
+  },
+  "pages": {
+    "home": [
+      {
+        "id": "at-hero",
+        "type": "HeroSlider",
+        "version": 1,
+        "props": {
+          "slides": [
+            {
+              "title": "Objects worth keeping",
+              "subtitle": "Made slowly, in small numbers.",
+              "primaryLabel": "Shop the collection",
+              "primaryHref": "/products/all",
+              "secondaryLabel": "Our story",
+              "secondaryHref": "/pages/about"
+            }
+          ]
+        }
+      },
+      {
+        "id": "at-new",
+        "type": "ProductShowcase",
+        "version": 1,
+        "props": {
+          "title": "Just in",
+          "subtitle": "The latest from the workshop",
+          "tabs": [
+            {
+              "label": "New arrivals",
+              "source": "newest",
+              "collectionSlug": ""
+            }
+          ],
+          "limit": 8
+        }
+      },
+      {
+        "id": "at-story",
+        "type": "Section",
+        "version": 1,
+        "props": {
+          "content": [
+            {
+              "id": "at-story-box",
+              "type": "Container",
+              "version": 1,
+              "props": {
+                "content": [
+                  {
+                    "id": "at-story-h",
+                    "type": "Heading",
+                    "version": 1,
+                    "props": {
+                      "text": "Made by hand, made to last",
+                      "level": "h2",
+                      "align": "center"
+                    }
+                  },
+                  {
+                    "id": "at-story-t",
+                    "type": "Text",
+                    "version": 1,
+                    "props": {
+                      "text": "Tell shoppers who makes your products and why it matters.",
+                      "align": "center",
+                      "muted": true
+                    }
+                  },
+                  {
+                    "id": "at-story-b",
+                    "type": "Button",
+                    "version": 1,
+                    "props": {
+                      "label": "Read our story",
+                      "href": "/pages/about",
+                      "variant": "outline",
+                      "size": "md",
+                      "fullWidth": false,
+                      "align": "center"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "at-reviews",
+        "type": "ReviewsMarquee",
+        "version": 1,
+        "props": {
+          "eyebrow": "Reviews",
+          "title": "Kept and loved",
+          "description": "From people who bought from us.",
+          "tone": "surface"
+        }
+      },
+      {
+        "id": "at-usp",
+        "type": "TrustStrip",
+        "version": 1,
+        "props": {
+          "items": [
+            {
+              "icon": "truck",
+              "title": "Free shipping",
+              "description": "On qualifying orders"
+            },
+            {
+              "icon": "shield",
+              "title": "Secure checkout",
+              "description": "UPI, cards and cash on delivery"
+            },
+            {
+              "icon": "returns",
+              "title": "Easy returns",
+              "description": "7-day return guarantee"
+            },
+            {
+              "icon": "headphones",
+              "title": "Friendly support",
+              "description": "Phone and WhatsApp"
+            }
+          ]
+        }
+      }
+    ],
+    "collection": [
+      {
+        "id": "at-collection",
+        "type": "CollectionListing",
+        "version": 1,
+        "props": {
+          "columns": "3",
+          "showFilters": true,
+          "showDescription": true
+        }
+      }
+    ],
+    "product": [
+      {
+        "id": "at-product",
+        "type": "ProductDetail",
+        "version": 1,
+        "props": {
+          "detailLayout": "editorial",
+          "thumbPosition": "bottom",
+          "variantStyle": "buttons",
+          "showBreadcrumb": true,
+          "showRating": true,
+          "showDescription": true,
+          "showTags": true
+        }
+      },
+      {
+        "id": "at-product-usp",
+        "type": "TrustStrip",
+        "version": 1,
+        "props": {
+          "items": [
+            {
+              "icon": "truck",
+              "title": "Free shipping",
+              "description": "On qualifying orders"
+            },
+            {
+              "icon": "shield",
+              "title": "Secure checkout",
+              "description": "UPI, cards and cash on delivery"
+            },
+            {
+              "icon": "returns",
+              "title": "Easy returns",
+              "description": "7-day return guarantee"
+            },
+            {
+              "icon": "headphones",
+              "title": "Friendly support",
+              "description": "Phone and WhatsApp"
+            }
+          ]
+        }
+      },
+      {
+        "id": "at-product-more",
+        "type": "ProductShowcase",
+        "version": 1,
+        "props": {
+          "title": "You may also like",
+          "tabs": [
+            {
+              "label": "Related",
+              "source": "related",
+              "collectionSlug": ""
+            }
+          ],
+          "limit": 4
+        }
+      }
+    ],
+    "header": [
+      {
+        "id": "at-header",
+        "type": "SiteHeader",
+        "version": 1,
+        "props": {
+          "links": [
+            {
+              "label": "Home",
+              "href": "/"
+            },
+            {
+              "label": "Shop",
+              "href": "/products/all"
+            },
+            {
+              "label": "Our story",
+              "href": "/pages/about"
+            }
+          ],
+          "layout": "floating",
+          "showSearch": true,
+          "showCart": true,
+          "sticky": true,
+          "tone": "default"
+        }
+      }
+    ],
+    "footer": [
+      {
+        "id": "at-footer",
+        "type": "SiteFooter",
+        "version": 1,
+        "props": {
+          "layout": "wordmark",
+          "about": "Small-batch products, made with care.",
+          "columns": [
+            {
+              "title": "Shop",
+              "links": [
+                {
+                  "label": "All products",
+                  "href": "/products/all"
+                },
+                {
+                  "label": "Search",
+                  "href": "/search"
+                }
+              ]
+            },
+            {
+              "title": "Policies",
+              "links": [
+                {
+                  "label": "Privacy Policy",
+                  "href": "/policies/privacy"
+                },
+                {
+                  "label": "Terms of Service",
+                  "href": "/policies/terms"
+                }
+              ]
+            }
+          ],
+          "showNewsletter": true,
+          "newsletterTitle": "Letters from the workshop",
+          "newsletterText": "New work and offers, now and then.",
+          "tone": "surface"
+        }
+      }
+    ]
+  }
+}

@@ -89,7 +89,7 @@ export async function transitionFulfillment(
   event: FulfillmentTransitionEvent,
   tx?: Db,
   /** `notify: false` records the transition but does not queue the customer's shipping email (the staff "Notify customer" switch). */
-  opts?: { notify?: boolean },
+  opts?: { notify?: boolean; recordScan?: boolean },
 ): Promise<TransitionFulfillmentResult> {
   const runner = async (db: Db): Promise<TransitionFulfillmentResult> => {
     // 1. Fetch current fulfillment
@@ -187,7 +187,8 @@ export async function transitionFulfillment(
       .where(and(eq(fulfillments.tenantId, ctx.tenantId), eq(fulfillments.id, fulfillmentId)));
 
     // 3. Optional tracking event append
-    if (isTrackingEvent) {
+    // `recordScan: false`: the courier's own scans are stored instead of this generic line.
+    if (isTrackingEvent && opts?.recordScan !== false) {
       await db.insert(trackingEvents).values({
         tenantId: ctx.tenantId,
         fulfillmentId,

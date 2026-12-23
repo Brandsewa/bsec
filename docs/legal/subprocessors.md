@@ -12,6 +12,7 @@ The following third-party service providers are utilized by Brand Sewa to delive
 | **Cloudflare, Inc.** | Edge CDN, DDoS mitigation, DNS resolution, and Cloudflare R2 object storage | Global Edge Network / India Edge | HTTP network traffic, static media assets, IP addresses |
 | **Razorpay Software Pvt. Ltd.** | Indian payment gateway integration (UPI, Netbanking, Cards) | India | Payment order references, transaction statuses, billing amounts (no raw card data on Brand Sewa servers) |
 | **Shiprocket (BigFoot Retail Solutions Pvt. Ltd.)** | Shipping aggregation & carrier logistics integration | India | Delivery addresses, consignee names, telephone numbers, package dimensions |
+| **Delhivery Limited** (only for stores that install the app) | Courier booking and tracking under the merchant's own account | India | Delivery addresses, consignee names, telephone numbers, package contents and weight |
 | **Resend, Inc.** | Transactional email delivery (order confirmations, owner invites) | US / Global | Merchant emails, customer order notification emails |
 | **Functional Software, Inc. (Sentry)** | Application exception tracking & crash diagnostics | Global / US | Anonymized application error stack traces, request URLs (PII scrubbed by SDK) |
 

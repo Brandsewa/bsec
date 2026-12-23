@@ -41,6 +41,10 @@ export const plans = pgTable("plans", {
   razorpayPlanIdMonthly: text("razorpay_plan_id_monthly"),
   razorpayPlanIdYearly: text("razorpay_plan_id_yearly"),
   isPublic: boolean("is_public").notNull().default(true),
+  /** Set only on a live-billing test plan (never public): the one gateway it is charged through, its cycle, and the stores offered it. */
+  testGateway: text("test_gateway"),
+  cycleDays: integer("cycle_days"),
+  testTenantIds: uuid("test_tenant_ids").array().notNull().default(sql`ARRAY[]::uuid[]`),
   sort: integer("sort").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
@@ -88,6 +92,8 @@ export const subscriptions = pgTable("subscriptions", {
   introEndsAt: timestamp("intro_ends_at", { withTimezone: true }),
   introNextPlanCode: text("intro_next_plan_code"),
   cancelAt: timestamp("cancel_at", { withTimezone: true }),
+  /** The plan a checkout was started for; the first charge applies it. */
+  pendingPlanId: uuid("pending_plan_id"),
   // When the merchant finished authorising automatic payment on the gateway (null until then).
   authorizedAt: timestamp("authorized_at", { withTimezone: true }),
   // True while a self-service store created with the free trial off has not paid yet; the admin shows "Activate your store".
@@ -120,8 +126,37 @@ export const platformInvoices = pgTable("platform_invoices", {
   pdfKey: text("pdf_key"),
   // The provider payment this invoice is for (unique when set), so one payment is never invoiced twice.
   providerPaymentId: text("provider_payment_id"),
+  // Which gateway took the money, in which mode, and the ids a refund needs.
+  gateway: text("gateway"),
+  gatewayMode: text("gateway_mode"),
+  gatewaySubscriptionId: text("gateway_subscription_id"),
+  gatewayPaymentId: text("gateway_payment_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
+});
+
+/** Refunds of platform invoices (migration 0165, ADR-068). The invoice never changes; a processed refund carries a credit note. */
+export const platformRefunds = pgTable("platform_refunds", {
+  id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+  invoiceId: uuid("invoice_id").notNull().references(() => platformInvoices.id, { onDelete: "restrict" }),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+  taxPaise: bigint("tax_paise", { mode: "number" }).notNull(),
+  currency: char("currency", { length: 3 }).notNull(),
+  reason: text("reason").notNull(),
+  note: text("note"),
+  /** gateway: sent back through the payment provider. manual: returned outside it, recorded here. */
+  method: text("method").notNull(),
+  reference: text("reference"),
+  gateway: text("gateway"),
+  gatewayRefundId: text("gateway_refund_id"),
+  /** pending | processed | failed */
+  status: text("status").notNull().default("pending"),
+  failureReason: text("failure_reason"),
+  creditNoteNumber: text("credit_note_number").unique(),
+  requestedBy: uuid("requested_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  processedAt: timestamp("processed_at", { withTimezone: true }),
 });
 
 /**

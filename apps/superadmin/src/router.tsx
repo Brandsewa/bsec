@@ -32,6 +32,9 @@ import { Domains } from "./pages/Domains.tsx";
 import { Plans } from "./pages/Plans.tsx";
 import { Ledger } from "./pages/Ledger.tsx";
 import { Promotions } from "./pages/Promotions.tsx";
+import { BillingReset } from "./pages/BillingReset.tsx";
+import { Refunds } from "./pages/Refunds.tsx";
+import { BillingTest } from "./pages/BillingTest.tsx";
 import { Marketplace } from "./pages/Marketplace.tsx";
 import { Signups } from "./pages/Signups.tsx";
 import { Templates } from "./pages/Templates.tsx";
@@ -282,6 +285,42 @@ const marketplaceRoute = createRoute({
     <PageContainer>
       <PageHeaderSkeleton />
       <DataTableSkeleton columns={4} rows={4} />
+    </PageContainer>
+  ),
+});
+
+const billingResetRoute = createRoute({
+  getParentRoute: () => authLayoutRoute,
+  path: "/billing-reset",
+  component: BillingReset,
+  pendingComponent: () => (
+    <PageContainer>
+      <PageHeaderSkeleton />
+      <DataTableSkeleton columns={7} rows={6} />
+    </PageContainer>
+  ),
+});
+
+const refundsRoute = createRoute({
+  getParentRoute: () => authLayoutRoute,
+  path: "/refunds",
+  component: Refunds,
+  pendingComponent: () => (
+    <PageContainer>
+      <PageHeaderSkeleton />
+      <DataTableSkeleton columns={6} rows={5} />
+    </PageContainer>
+  ),
+});
+
+const billingTestRoute = createRoute({
+  getParentRoute: () => authLayoutRoute,
+  path: "/billing-test",
+  component: BillingTest,
+  pendingComponent: () => (
+    <PageContainer>
+      <PageHeaderSkeleton />
+      <DataTableSkeleton columns={6} rows={5} />
     </PageContainer>
   ),
 });
@@ -792,6 +831,9 @@ export const routeTree = rootRoute.addChildren([
     plansRoute,
     ledgerRoute,
     promotionsRoute,
+    billingResetRoute,
+    refundsRoute,
+    billingTestRoute,
     marketplaceRoute,
     signupsRoute,
     templatesRoute,

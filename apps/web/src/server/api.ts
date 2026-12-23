@@ -57,6 +57,7 @@ import {
   adjustInventory,
   assertPermission,
   b2bVoucherPdf,
+  tradeOrderPdf,
   buildTenantContext,
   getAdminMe,
   getAccountProfile,
@@ -179,6 +180,17 @@ import {
   listThemeLibrary,
   activateTheme,
   previewThemeTemplate,
+  installTheme,
+  getLiveTheme,
+  updateLiveTheme,
+  duplicateTheme,
+  renameTheme,
+  getThemeCopy,
+  saveThemeCopyDesign,
+  deleteThemeCopy,
+  createThemePreviewToken,
+  listThemeCopies,
+  publishThemeCopy,
   previewPageRenderData,
   listProducts,
   listStoreFeatureFlags,
@@ -258,6 +270,26 @@ import {
   getOrCreateCart,
   listStoreApps,
   installApp,
+  addDelhiveryPickupPoint,
+  bookDelhiveryParcel,
+  cancelDelhiveryParcel,
+  checkDelhiveryBooking,
+  checkDelhiveryPincode,
+  clearDelhiveryToken,
+  estimateDelhiveryCharge,
+  getDelhiveryDraftOptions,
+  getDelhiveryLabel,
+  getDelhiveryLabelPdf,
+  quoteDelhiveryForDraft,
+  getDelhiveryOrderPanel,
+  getDelhiveryOverview,
+  linkDelhiveryPickupPoint,
+  refreshDelhiveryTracking,
+  releaseDelhiveryBooking,
+  removeDelhiveryPickupPoint,
+  requestDelhiveryPickup,
+  saveDelhiveryToken,
+  testDelhiveryConnection,
   setAppStatus,
   uninstallApp,
   updateAppSettings,
@@ -451,6 +483,8 @@ import {
   getPlanAndBilling,
   subscribeToPlan,
   loadInvoicePdfData,
+  loadCreditNoteData,
+  renderCreditNotePdf,
   loadOrderInvoicePdfData,
   renderOrderInvoicePdf,
   renderPlatformInvoicePdf,
@@ -1123,6 +1157,188 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return setVariantStatePrices(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+    },
+    delhivery: {
+      overview: os.admin.delhivery.overview
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getDelhiveryOverview(context.rt, context.tenantCtx).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      saveToken: os.admin.delhivery.saveToken
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return saveDelhiveryToken(context.rt, context.tenantCtx, input.token, input.environment).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      clearToken: os.admin.delhivery.clearToken
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return clearDelhiveryToken(context.rt, context.tenantCtx, input.environment).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      testConnection: os.admin.delhivery.testConnection
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return testDelhiveryConnection(context.rt, context.tenantCtx).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      addPickupPoint: os.admin.delhivery.addPickupPoint
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return addDelhiveryPickupPoint(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      linkPickupPoint: os.admin.delhivery.linkPickupPoint
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return linkDelhiveryPickupPoint(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      removePickupPoint: os.admin.delhivery.removePickupPoint
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return removeDelhiveryPickupPoint(context.rt, context.tenantCtx, input.id).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      checkPincode: os.admin.delhivery.checkPincode
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return checkDelhiveryPincode(context.rt, context.tenantCtx, input.pincode).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      draftOptions: os.admin.delhivery.draftOptions
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getDelhiveryDraftOptions(context.rt, context.tenantCtx, input.items).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      quoteDraft: os.admin.delhivery.quoteDraft
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return quoteDelhiveryForDraft(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      labelPdf: os.admin.delhivery.labelPdf
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getDelhiveryLabelPdf(context.rt, context.tenantCtx, input.bookingId).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      orderPanel: os.admin.delhivery.orderPanel
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getDelhiveryOrderPanel(context.rt, context.tenantCtx, input.orderId).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      estimate: os.admin.delhivery.estimate
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return estimateDelhiveryCharge(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      book: os.admin.delhivery.book
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return bookDelhiveryParcel(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      checkBooking: os.admin.delhivery.checkBooking
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return checkDelhiveryBooking(context.rt, context.tenantCtx, input.bookingId).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      releaseBooking: os.admin.delhivery.releaseBooking
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return releaseDelhiveryBooking(context.rt, context.tenantCtx, input.bookingId).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      cancel: os.admin.delhivery.cancel
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return cancelDelhiveryParcel(context.rt, context.tenantCtx, input.bookingId).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      requestPickup: os.admin.delhivery.requestPickup
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return requestDelhiveryPickup(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      label: os.admin.delhivery.label
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getDelhiveryLabel(context.rt, context.tenantCtx, input.bookingId).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      refresh: os.admin.delhivery.refresh
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return refreshDelhiveryTracking(context.rt, context.tenantCtx, input.orderId).catch((e) => {
             throw mapAuthError(e);
           });
         }),
@@ -2572,6 +2788,91 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return previewThemeTemplate(context.rt, context.tenantCtx, input);
+        }),
+      copies: os.admin.themes.copies
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listThemeCopies(context.rt, context.tenantCtx);
+        }),
+      install: os.admin.themes.install
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return installTheme(context.rt, context.tenantCtx, input);
+        }),
+      live: os.admin.themes.live
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getLiveTheme(context.rt, context.tenantCtx);
+        }),
+      upgrade: os.admin.themes.upgrade
+        .use(requireAdmin)
+        .use(requirePermission("theme.publish"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return updateLiveTheme(context.rt, context.tenantCtx);
+        }),
+      duplicate: os.admin.themes.duplicate
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return duplicateTheme(context.rt, context.tenantCtx, input);
+        }),
+      rename: os.admin.themes.rename
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return renameTheme(context.rt, context.tenantCtx, input);
+        }),
+      getCopy: os.admin.themes.getCopy
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getThemeCopy(context.rt, context.tenantCtx, input);
+        }),
+      saveCopy: os.admin.themes.saveCopy
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return saveThemeCopyDesign(context.rt, context.tenantCtx, input);
+        }),
+      publishCopy: os.admin.themes.publishCopy
+        .use(requireAdmin)
+        .use(requirePermission("theme.publish"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return publishThemeCopy(context.rt, context.tenantCtx, input);
+        }),
+      deleteCopy: os.admin.themes.deleteCopy
+        .use(requireAdmin)
+        .use(requirePermission("theme.publish"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return deleteThemeCopy(context.rt, context.tenantCtx, input);
+        }),
+      previewLink: os.admin.themes.previewLink
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          const secret = process.env.BETTER_AUTH_SECRET?.trim();
+          if (!secret) throw new ORPCError("SERVICE_UNAVAILABLE", { message: "Theme previews are not configured on this server" });
+          // The preview's Install and Publish buttons link back to the admin that asked, so only a listed admin is accepted.
+          const origin = context.headers?.get("origin") ?? "";
+          const allowed = (process.env.ADMIN_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean);
+          const adminOrigin = allowed.includes(origin) ? origin : (allowed[0] ?? "");
+          const token = createThemePreviewToken(context.tenantCtx, { ...input, adminOrigin }, secret);
+          const marketing = process.env.PREVIEW_BASE_URL || `https://${process.env.MARKETING_HOST || process.env.PLATFORM_DOMAIN || "bcom.si"}`;
+          return { url: `${marketing.replace(/\/+$/, "")}/preview/${token}` };
         }),
       activate: os.admin.themes.activate
         .use(requireAdmin)
@@ -5265,6 +5566,25 @@ api.get("/health", async (c) => {
  * GST tax invoice PDF for one of the store's own platform plan payments (billing B6). Rendered on demand; the invoice must
  * belong to the signed-in store, so another store's id answers 404.
  */
+/** A credit note for one of the signed-in store's own refunds; another store's id answers 404. */
+api.get("/admin/billing/credit-notes/:id/pdf", async (c) => {
+  const session = await resolveStaffSession(c.req.raw.headers);
+  if (!session) return c.json({ error: "Unauthorized" }, 401);
+  const tenantCtx = await buildTenantContext(server().rt._db.db, { entryPath: "admin", headers: c.req.raw.headers, session, request: { method: c.req.method, path: c.req.path } });
+  if (!tenantCtx) return c.json({ error: "Store context required" }, 400);
+  try {
+    assertPermission(tenantCtx, "settings.read");
+  } catch {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+  const id = c.req.param("id");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ error: "Not found" }, 404);
+  const data = await loadCreditNoteData(server().rt, id, tenantCtx.tenantId);
+  if (!data) return c.json({ error: "Not found" }, 404);
+  const pdf = await renderCreditNotePdf(data);
+  return c.body(new Uint8Array(pdf), 200, { "content-type": "application/pdf", "content-disposition": `attachment; filename="${data.number.replaceAll("/", "-")}.pdf"` });
+});
+
 api.get("/admin/billing/invoices/:id/pdf", async (c) => {
   const session = await resolveStaffSession(c.req.raw.headers);
   if (!session) return c.json({ error: "Unauthorized" }, 401);
@@ -5344,6 +5664,34 @@ api.get("/admin/b2b/vouchers/:id/pdf", async (c) => {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ error: "Not found" }, 404);
   try {
     const { pdf, number } = await b2bVoucherPdf(server().rt, tenantCtx, id);
+    return new Response(new Uint8Array(pdf), {
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${number.replace(/[^A-Za-z0-9-]/g, "-")}.pdf"`, "Cache-Control": "private, no-store" },
+    });
+  } catch {
+    return c.json({ error: "Not found" }, 404);
+  }
+});
+
+/** A trade order's purchase order (?type=po) or sales order (ADR-062). */
+api.get("/admin/b2b/orders/:id/pdf", async (c) => {
+  const session = await resolveStaffSession(c.req.raw.headers);
+  if (!session) return c.json({ error: "Unauthorized" }, 401);
+  const tenantCtx = await buildTenantContext(server().rt._db.db, {
+    entryPath: "admin",
+    headers: c.req.raw.headers,
+    session,
+    request: { method: c.req.method, path: c.req.path },
+  });
+  if (!tenantCtx) return c.json({ error: "Store context required" }, 400);
+  try {
+    assertPermission(tenantCtx, "orders.read");
+  } catch {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+  const id = c.req.param("id");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ error: "Not found" }, 404);
+  try {
+    const { pdf, number } = await tradeOrderPdf(server().rt, tenantCtx, id, c.req.query("type") === "po" ? "purchase_order" : "sales_order");
     return new Response(new Uint8Array(pdf), {
       headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${number.replace(/[^A-Za-z0-9-]/g, "-")}.pdf"`, "Cache-Control": "private, no-store" },
     });

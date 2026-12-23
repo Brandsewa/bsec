@@ -69,6 +69,17 @@ import {
   restorePlatformTenant,
   restoreDeletedTenant,
   previewPlatformReset,
+  previewBillingReset,
+  listRefundableInvoices,
+  listRefunds,
+  createRefund,
+  checkRefund,
+  getBillingTest,
+  saveBillingTestPlan,
+  setLiveTestLock,
+  loadCreditNoteData,
+  renderCreditNotePdf,
+  runBillingReset,
   resetPlatformData,
   archivePlatformTenant,
   changePlatformTenantPlan,
@@ -187,6 +198,7 @@ import {
   getThemeTemplate,
   createThemeTemplate,
   saveThemeTemplateDraft,
+  importThemePackage,
   publishThemeTemplate,
   updateThemeTemplateMeta,
   deleteThemeTemplate,
@@ -766,6 +778,9 @@ export const platformRouter = os.router({
     create: os.templates.create.use(requireStaff("platform_admin")).handler(({ context, input }) => {
       return createThemeTemplate(context.rt, actor(context), input, context.meta);
     }),
+    importPackage: os.templates.importPackage.use(requireStaff("platform_admin")).handler(({ context, input }) => {
+      return importThemePackage(context.rt, actor(context), input.theme, context.meta);
+    }),
     saveDraft: os.templates.saveDraft.use(requireStaff("platform_admin")).handler(({ context, input }) => {
       return saveThemeTemplateDraft(
         context.rt,
@@ -870,6 +885,21 @@ export const platformRouter = os.router({
     setSuspended: os.marketplace.setSuspended
       .use(requireStaff("platform_admin"))
       .handler(({ context, input }) => setTenantAppSuspended(context.rt, actor(context), input.tenantId, input.key, input.suspended, context.meta)),
+  },
+  refunds: {
+    invoices: os.refunds.invoices.use(requirePlatformStaff).handler(({ context }) => listRefundableInvoices(context.rt, actor(context))),
+    list: os.refunds.list.use(requirePlatformStaff).handler(({ context }) => listRefunds(context.rt, actor(context))),
+    create: os.refunds.create.use(requireStaff("platform_owner")).handler(({ context, input }) => createRefund(context.rt, actor(context), input, context.meta)),
+    check: os.refunds.check.use(requireStaff("platform_owner")).handler(({ context, input }) => checkRefund(context.rt, actor(context), input.id, context.meta)),
+  },
+  billingTest: {
+    get: os.billingTest.get.use(requireStaff("platform_owner")).handler(({ context }) => getBillingTest(context.rt, actor(context))),
+    save: os.billingTest.save.use(requireStaff("platform_owner")).handler(({ context, input }) => saveBillingTestPlan(context.rt, actor(context), input, context.meta)),
+    setLock: os.billingTest.setLock.use(requireStaff("platform_owner")).handler(({ context, input }) => setLiveTestLock(context.rt, actor(context), input.locked, context.meta)),
+  },
+  billingReset: {
+    preview: os.billingReset.preview.use(requireStaff("platform_owner")).handler(({ context }) => previewBillingReset(context.rt, actor(context))),
+    run: os.billingReset.run.use(requireStaff("platform_owner")).handler(({ context, input }) => runBillingReset(context.rt, actor(context), input, context.meta)),
   },
   promotions: {
     list: os.promotions.list.use(requirePlatformStaff).handler(({ context }) => listPromotions(context.rt, actor(context))),
@@ -1352,6 +1382,22 @@ export function createApp(rt: Runtime, rootLog: Logger, contentRt?: Runtime) {
    * A merchant's platform invoice as a PDF for Super Admin: shown in the browser by default, `?download=1` saves it. Same
    * session and MFA rules as the invoice list (any platform staff role may read it).
    */
+  app.get("/api/platform/refunds/:id/credit-note", async (c) => {
+    const session = await readPlatformSession(rt, c.req.raw.headers);
+    if (!session) return c.text("Unauthorized: sign in first", 401);
+    try {
+      await assertPlatformStaff(rt, session.user.id, { createdAt: session.createdAt });
+    } catch {
+      return c.text("Forbidden", 403);
+    }
+    const id = c.req.param("id");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return c.text("Not found", 404);
+    const data = await loadCreditNoteData(rt, id);
+    if (!data) return c.text("Not found", 404);
+    const pdf = await renderCreditNotePdf(data);
+    return c.body(new Uint8Array(pdf), 200, { "content-type": "application/pdf", "content-disposition": `attachment; filename="${data.number.replaceAll("/", "-")}.pdf"` });
+  });
+
   app.get("/api/platform/invoices/:id/pdf", async (c) => {
     const session = await readPlatformSession(rt, c.req.raw.headers);
     if (!session) return c.text("Unauthorized: sign in first", 401);

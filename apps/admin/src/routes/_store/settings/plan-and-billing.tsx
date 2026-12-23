@@ -16,7 +16,7 @@ import type { PlanAndBillingView } from "@bs/contracts";
 import { SettingsCard, SettingsPageFrame } from "../../../components/settings/settings-page.tsx";
 import { orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
-import { downloadInvoicePdf } from "../../../lib/invoice-download.ts";
+import { downloadInvoicePdf, downloadPlatformCreditNotePdf } from "../../../lib/invoice-download.ts";
 import { openCashfreeCheckout } from "../../../lib/cashfree-checkout.ts";
 import { openRazorpaySubscriptionCheckout } from "../../../lib/razorpay-subscription-checkout.ts";
 import { freePromotion, promotionLine, promotionName } from "../../../components/billing/promotion-text.ts";
@@ -302,7 +302,7 @@ export function PlanAndBillingPage() {
                   <p className="text-sm text-foreground">
                     Automatic payment is set up through {gatewayName}.{" "}
                     {billing.firstChargeAt
-                      ? `Your free trial runs until ${new Date(billing.firstChargeAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}; the first charge happens then, and you keep full access until it does.`
+                      ? `Your ${freePromotion(billing.promotion) ? "free period" : "free trial"} runs until ${new Date(billing.firstChargeAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}; the first charge happens then, and you keep full access until it does.`
                       : billing.activationRequired
                         ? "Your first payment has not come through yet. It is taken on the payment provider's schedule, usually within a day, and this page updates when it arrives. If you would rather pay now, stop automatic payment and choose your plan again."
                         : "Your first charge happens when your free period ends."}
@@ -353,7 +353,7 @@ export function PlanAndBillingPage() {
                           : (payInterval === "yearly" ? p.priceYearlyPaise : p.priceMonthlyPaise);
                         return {
                           value: p.code,
-                          label: `${p.name} (${formatMoney(amount, billingCurrency)}/${payInterval === "yearly" ? "yr" : "mo"})`,
+                          label: `${p.name} (${formatMoney(amount, billingCurrency)}${p.cycleDays ? ` every ${p.cycleDays} day${p.cycleDays === 1 ? "" : "s"}` : payInterval === "yearly" ? "/yr" : "/mo"})`,
                         };
                       })}
                     />
@@ -481,7 +481,23 @@ export function PlanAndBillingPage() {
                   <tbody className="divide-y divide-border">
                     {invoices.map((inv) => (
                       <tr key={inv.id} className="hover:bg-muted/20">
-                        <td className="p-3 font-medium text-foreground">{inv.number}</td>
+                        <td className="p-3 font-medium text-foreground">
+                          {inv.number}
+                          {inv.refunds.map((r) => (
+                            <div key={r.id} className="mt-1 text-[11px] font-normal text-muted-foreground">
+                              {r.status === "processed" ? "Refunded" : "Refund on the way"} {formatMoney(r.amountPaise, inv.currency ?? billingCurrency)}
+                              {r.creditNoteNumber ? (
+                                <button
+                                  type="button"
+                                  className="ml-2 underline underline-offset-2"
+                                  onClick={() => downloadPlatformCreditNotePdf(r.id, r.creditNoteNumber ?? "credit-note").catch((e) => toast.error(errorMessage(e)))}
+                                >
+                                  Credit note
+                                </button>
+                              ) : null}
+                            </div>
+                          ))}
+                        </td>
                         <td className="p-3 text-muted-foreground">
                           {new Date(inv.issuedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                         </td>

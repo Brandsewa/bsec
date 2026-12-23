@@ -44,6 +44,15 @@ async function mkStore(slug?: string) {
   return { tenantId: r.tenantId, slug: s, ownerId: r.ownerId, email: `owner@${s}.test` };
 }
 
+async function mkPaidInvoice(): Promise<string> {
+  const s = await mkStore();
+  const [inv] = await rt._db.db
+    .insert(schema.platformInvoices)
+    .values({ tenantId: s.tenantId, number: `T-REF-${++seq}-${Math.random().toString(36).slice(2, 6)}`, amountPaise: 11_800, taxPaise: 1800, status: "paid", issuedAt: new Date(), providerPaymentId: `pay_cov_${seq}_${Math.random().toString(36).slice(2, 6)}` })
+    .returning({ id: schema.platformInvoices.id });
+  return inv!.id;
+}
+
 /** A digest of every table a platform mutation can change. A failed (rolled back) mutation must leave it untouched. */
 async function snapshot(): Promise<string> {
   const tables = [
@@ -123,6 +132,11 @@ const CASES: Record<string, Case> = {
     role: "platform_admin",
     action: "theme_template.draft_save",
     input: async () => ({ code: await mkTemplate(), pages: { home: [{ id: "h1", type: "Heading", version: 1, props: { text: "Hello" } }] } }),
+  },
+  "templates.importPackage": {
+    role: "platform_admin",
+    action: "theme_template.import",
+    input: async () => ({ theme: { format: "bs-theme@1", code: `imported-${++seq}`, name: "Imported", tokens: {}, pages: { home: [{ id: "h", type: "Heading", version: 1, props: { text: "Hi" } }] } } }),
   },
   "templates.publish": { role: "platform_admin", action: "theme_template.publish", input: async () => ({ code: await mkTemplate() }) },
   "templates.createPreview": { role: "platform_admin", action: "theme_template.preview_create", input: async () => ({ code: await mkTemplate() }) },
@@ -367,6 +381,37 @@ const CASES: Record<string, Case> = {
       await rt._db.db.update(schema.subscriptions).set({ providerSubscriptionId: `sub_cov_${++seq}` }).where(eq(schema.subscriptions.tenantId, s.tenantId));
       return { tenantId: s.tenantId };
     },
+  },
+  "refunds.create": {
+    role: "platform_owner",
+    action: "billing.refund_requested",
+    input: async () => ({ invoiceId: await mkPaidInvoice(), amountPaise: 5000, reason: "goodwill" as const, method: "manual" as const, reference: "UTR-1" }),
+  },
+  "refunds.check": {
+    role: "platform_owner",
+    action: "billing.refund_checked",
+    input: async () => {
+      const invoiceId = await mkPaidInvoice();
+      const [inv] = await rt._db.db.select().from(schema.platformInvoices).where(eq(schema.platformInvoices.id, invoiceId));
+      // A manual, already settled refund: checking it records the request and changes nothing.
+      const [r] = await rt._db.db.insert(schema.platformRefunds).values({ invoiceId, tenantId: inv!.tenantId, amountPaise: 100, taxPaise: 0, currency: "INR", reason: "other", method: "manual", requestedBy: inv!.tenantId }).returning({ id: schema.platformRefunds.id });
+      return { id: r!.id };
+    },
+  },
+  "billingTest.save": {
+    role: "platform_owner",
+    action: "billing.test_plan_saved",
+    input: async () => ({ gateway: "cashfree" as const, pricePaise: 10_000 + ++seq, cycleDays: 1, tenantIds: [(await mkStore()).tenantId] }),
+  },
+  "billingTest.setLock": {
+    role: "platform_owner",
+    action: "billing.live_test_lock",
+    input: async () => ({ locked: false }),
+  },
+  "billingReset.run": {
+    role: "platform_owner",
+    action: "billing.reset",
+    input: async () => ({ tenantIds: [(await mkStore()).tenantId], days: 30, phrase: "RESET BILLING" }),
   },
   "features.retire": {
     role: "platform_admin",

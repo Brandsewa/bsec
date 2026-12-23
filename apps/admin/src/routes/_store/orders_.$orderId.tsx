@@ -1,3 +1,4 @@
+import { DelhiveryCard } from "../../components/order/delhivery-card.tsx";
 import { useAccess } from "../../lib/use-can.ts";
 import { createFileRoute, Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, BadgeIndianRupee, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle, ExternalLink, Image as ImageIcon } from "lucide-react";
@@ -383,32 +384,40 @@ function OrderDetailPage() {
         </CardContent>
       </Card>
 
+      <DelhiveryCard orderId={orderId} canWrite={can("orders.write")} onChanged={() => void detail.refetch()} />
+
       {fulfillments.length > 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle>Shipments</CardTitle>
+            <CardTitle className="flex items-center justify-between gap-2">
+              Shipments
+              {fulfillments.length === 1 && fulfillments[0] ? <StatusBadge status={fulfillments[0].status} /> : <Badge variant="secondary">{fulfillments.length} parcels</Badge>}
+            </CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-3">
-            {fulfillments.map((f) => (
-              <div key={f.id} className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-medium text-foreground">{f.carrier ?? "Carrier pending"}{f.awb ? ` · ${f.awb}` : ""}</p>
-                  {f.deliveredAt ? (
-                    <p className="text-muted-foreground">Delivered {new Date(f.deliveredAt).toLocaleString()}</p>
-                  ) : f.shippedAt ? (
-                    <p className="text-muted-foreground">Shipped {new Date(f.shippedAt).toLocaleString()}</p>
-                  ) : null}
-                </div>
-                <div className="flex items-center gap-2">
-                  <StatusBadge status={f.status} className="max-md:h-auto max-md:px-1 max-md:py-px max-md:text-[9px]" />
-                  {f.trackingUrl ? (
-                    <Button variant="outline" size="sm" nativeButton={false} render={<a href={f.trackingUrl} target="_blank" rel="noreferrer" />}>
-                      Track
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            ))}
+          <CardContent>
+            <ul className="divide-y divide-border">
+              {fulfillments.map((f) => (
+                <li key={f.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground">{f.carrier ?? "Carrier pending"}</p>
+                    {f.awb ? <p className="font-mono text-sm font-semibold break-all text-foreground">{f.awb}</p> : null}
+                    {f.deliveredAt ? (
+                      <p className="text-xs text-muted-foreground">Delivered {new Date(f.deliveredAt).toLocaleString()}</p>
+                    ) : f.shippedAt ? (
+                      <p className="text-xs text-muted-foreground">Shipped {new Date(f.shippedAt).toLocaleString()}</p>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {fulfillments.length > 1 ? <StatusBadge status={f.status} className="max-md:h-auto max-md:px-1 max-md:py-px max-md:text-[9px]" /> : null}
+                    {f.trackingUrl ? (
+                      <Button size="sm" nativeButton={false} render={<a href={f.trackingUrl} target="_blank" rel="noreferrer" />}>
+                        Track
+                      </Button>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       ) : null}

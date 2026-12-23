@@ -2,6 +2,7 @@ import { b2bAdminContract } from "./b2b.ts";
 import { oc } from "@orpc/contract";
 import { marketsContract } from "./markets.ts";
 import { appsContract } from "./apps.ts";
+import { delhiveryContract } from "./delhivery.ts";
 import { aiContract } from "./ai.ts";
 import { z } from "zod";
 import { PublicPlanCompareGroup } from "./plan-content.ts";
@@ -1206,6 +1207,16 @@ export const PageDetail = PageItem.extend({
 });
 export type PageDetail = z.infer<typeof PageDetail>;
 
+export const ThemeView = z.object({
+  name: z.string(),
+  version: z.number(),
+  blocks: z.array(z.unknown()),
+  pages: z.record(z.string(), z.array(z.unknown())),
+  tokens: z.record(z.string(), z.unknown()),
+  media: z.record(z.string(), z.string()),
+});
+export type ThemeView = z.infer<typeof ThemeView>;
+
 export const ThemeLibraryItem = z.object({
   code: z.string(),
   name: z.string(),
@@ -1999,6 +2010,7 @@ export const PlanAndBillingInvoiceItem = z.object({
   currency: z.string().optional(),
   status: z.enum(["issued", "paid", "void", "trial"]),
   downloadable: z.boolean(),
+  refunds: z.array(z.object({ id: z.string().uuid(), amountPaise: z.number().int(), status: z.enum(["pending", "processed"]), creditNoteNumber: z.string().nullable() })),
 });
 export type PlanAndBillingInvoiceItem = z.infer<typeof PlanAndBillingInvoiceItem>;
 
@@ -2060,6 +2072,7 @@ export const PlanAndBillingView = z.object({
 export type PlanAndBillingView = z.infer<typeof PlanAndBillingView>;
 
 export const AvailablePlanSummary = z.object({
+  cycleDays: z.number().int().nullable().optional(),
   id: z.string().uuid(),
   code: z.string(),
   name: z.string(),
@@ -2505,6 +2518,7 @@ export const adminContract = {
 
   markets: marketsContract,
   apps: appsContract,
+  delhivery: delhiveryContract,
   ai: aiContract,
   support: {
     list: oc.route({ method: "GET", path: "/admin/support/sessions" }).output(z.array(StoreSupportSession)),
@@ -3867,15 +3881,35 @@ export const adminContract = {
     preview: oc
       .route({ method: "GET", path: "/admin/themes/{code}/preview" })
       .input(z.object({ code: z.string().min(1).max(80) }))
-      .output(
-        z.object({
-          name: z.string(),
-          version: z.number(),
-          blocks: z.array(z.unknown()),
-          pages: z.record(z.string(), z.array(z.unknown())),
-          tokens: z.record(z.string(), z.unknown()),
-        }),
-      ),
+      .output(ThemeView),
+    // Installed themes: drafts the store can customise, publish or delete. The live theme is separate.
+    copies: oc
+      .route({ method: "GET", path: "/admin/themes/copies" })
+      .output(z.array(z.object({ id: z.string().uuid(), name: z.string(), templateCode: z.string(), templateVersion: z.number(), createdAt: z.string() }))),
+    install: oc
+      .route({ method: "POST", path: "/admin/themes/install" })
+      .input(z.object({ code: z.string().min(1).max(80) }))
+      .output(z.object({ id: z.string().uuid(), name: z.string() })),
+    live: oc
+      .route({ method: "GET", path: "/admin/themes/live" })
+      .output(z.object({ name: z.string(), templateCode: z.string(), version: z.number(), updateVersion: z.number().nullable() }).nullable()),
+    // Updates the live theme; the theme as it was is kept in the installed list.
+    upgrade: oc.route({ method: "POST", path: "/admin/themes/upgrade" }).output(z.object({ name: z.string(), version: z.number() })),
+    // `id` null means the live theme.
+    duplicate: oc.route({ method: "POST", path: "/admin/themes/duplicate" }).input(z.object({ id: z.string().uuid().nullable() })).output(z.object({ id: z.string().uuid(), name: z.string() })),
+    rename: oc.route({ method: "POST", path: "/admin/themes/rename" }).input(z.object({ id: z.string().uuid().nullable(), name: z.string().min(1).max(80) })).output(z.object({ ok: z.literal(true) })),
+    getCopy: oc.route({ method: "GET", path: "/admin/themes/copies/{id}" }).input(z.object({ id: z.string().uuid() })).output(ThemeView),
+    saveCopy: oc
+      .route({ method: "POST", path: "/admin/themes/copies/{id}" })
+      .input(z.object({ id: z.string().uuid(), pages: z.record(z.string(), z.array(z.unknown())), tokens: z.record(z.string(), z.unknown()).optional() }))
+      .output(z.object({ ok: z.literal(true) })),
+    publishCopy: oc.route({ method: "POST", path: "/admin/themes/copies/{id}/publish" }).input(z.object({ id: z.string().uuid() })).output(z.object({ name: z.string() })),
+    deleteCopy: oc.route({ method: "POST", path: "/admin/themes/copies/{id}/delete" }).input(z.object({ id: z.string().uuid() })).output(z.object({ ok: z.literal(true) })),
+    // A short-lived link that shows a theme on a storefront page of its own.
+    previewLink: oc
+      .route({ method: "POST", path: "/admin/themes/preview-link" })
+      .input(z.object({ kind: z.enum(["template", "copy", "live"]), ref: z.string().max(80).default("") }))
+      .output(z.object({ url: z.string() })),
     activate: oc
       .route({ method: "POST", path: "/admin/themes/activate" })
       .input(z.object({ code: z.string().min(1).max(80) }))
@@ -4034,6 +4068,8 @@ export const adminContract = {
             source: z.string().optional(),
             /** Sales channel: online, or POS / offline. */
             channel: z.enum(["online", "offline"]).optional(),
+            /** B2B orders (placed from a sales order), or every other (retail) order. */
+            orderType: z.enum(["retail", "b2b"]).optional(),
             tag: z.string().optional(),
             /** Cash-on-delivery orders only (payment status cod_*). */
             cod: z.boolean().optional(),
@@ -4232,6 +4268,7 @@ export const adminContract = {
             })
             .optional(),
           shippingMethod: z.string().optional(),
+          courierQuoteId: z.string().uuid().optional(),
         }),
       )
       .output(
@@ -4290,6 +4327,7 @@ export const adminContract = {
             })
             .optional(),
           shippingMethod: z.string().optional(),
+          courierQuoteId: z.string().uuid().optional(),
           /** pending: email the customer a pay link; due: record that payment is owed and send nothing; paid; cod. */
           paymentOutcome: z.enum(["paid", "pending", "due", "cod"]).default("pending"),
           paymentReference: z.string().optional(),

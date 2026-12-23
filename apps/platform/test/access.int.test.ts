@@ -56,7 +56,7 @@ afterAll(async () => {
   await env?.stop();
 });
 
-describe("auth management (ADR-066, real database)", () => {
+describe("auth management (ADR-069, real database)", () => {
   it("stores the address the server worked out, not what x-forwarded-for chains to", async () => {
     const s = await mkStore();
     const res = await signIn(s.email, { "x-bs-client-ip": "203.0.113.9", "x-forwarded-for": "198.51.100.1, 203.0.113.9" });
