@@ -19,6 +19,7 @@ bsec is a multi-tenant commerce SaaS for Indian D2C stores (pnpm + Turborepo mon
 
 1. This file.
 2. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): what the system is and where everything lives. Use it to find files instead of grepping blindly.
+   Before changing a function other code depends on, run `pnpm code:map impact <name>` (or `callers <name>`): it lists callers and the admin procedures, screens, jobs and cache tags the change can reach. It reads the current source each run (about 15 s). It cannot see names held in variables, plain `fetch` calls, SQL or tests, so an empty answer is not proof; still search for string keys.
 3. [`docs/changes/`](docs/changes/README.md): the most recent change records (newest file names sort last). Another agent may have touched your area, or be mid-change on another branch.
 4. [`progress.md`](progress.md): milestone status, known gaps, the "In flight" list. [`CHANGELOG.md`](CHANGELOG.md): the whole product's history by month, in one read.
 5. The ADR(s) for your area ([`docs/adr/`](docs/adr/README.md)). If your work contradicts an ADR, stop and write a new ADR first.

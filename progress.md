@@ -20,6 +20,7 @@ Merged in #469 (366f5a9), #470 (939d815) and #472 (b9401ec). A private first-par
 
 ## In flight
 
+- Claude · `feat/code-map` · developer tool `scripts/code-map.mjs` (who calls what, impact), no product code · 2026-12-23
 - Claude · `feat/auth-management` · Super Admin Access page, suspension, e-mail sign-in link, migration 0166 (owner-batch holds 0160 and 0161: merge those first) · 2026-12-22 · plan `docs/AUTH-MANAGEMENT-PLAN.md`
 - Claude · `feat/saved-forms` · saved forms library (Admin > Forms, `Form` block, pop-up, subscribe and lead forms; old Contact form untouched) · 2026-12-19 · plan `docs/FORMS-LIBRARY-PLAN.md`
 
