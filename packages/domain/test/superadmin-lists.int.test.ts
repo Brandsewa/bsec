@@ -1,5 +1,5 @@
 /** Super Admin figures, lists and per-store controls on real Postgres, as app_platform (docs/SUPERADMIN-IMPROVEMENT-PLAN.md). */
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
@@ -12,6 +12,8 @@ import {
 
 let env: TestDb;
 let rt: Runtime;
+/** Other roles' connections, closed before the database is dropped. */
+const others: Runtime[] = [];
 let owner: string;
 let support: string;
 const rand = Math.random().toString(36).slice(2, 7);
@@ -38,7 +40,7 @@ const auditOf = async (tenantId: string, action: string) =>
   rt._db.db.select().from(schema.platformAuditLogs).where(and(eq(schema.platformAuditLogs.tenantId, tenantId), eq(schema.platformAuditLogs.action, action)));
 
 beforeAll(async () => {
-  env = await startTestDb();
+  env = await startTestDb({ ownDatabase: true }); // the figures are platform-wide
   rt = createRuntime({ service: "platform", databaseUrl: env.as("app_platform"), poolMax: 8 });
   owner = await staff("platform_owner");
   support = await staff("platform_support");
@@ -57,6 +59,11 @@ beforeAll(async () => {
   await store("late", "starter", { status: "past_due", pastDueSince: new Date(Date.now() - 3 * DAY), currentPeriodEnd: new Date(Date.now() - 3 * DAY) });
 }, 300_000);
 
+afterAll(async () => {
+  await Promise.all([rt, ...others].map((r) => r?.close()));
+  await env?.stop();
+});
+
 describe("recurring revenue", () => {
   it("counts paying stores only: yearly as a twelfth, discounts applied, dollars apart, no free or test stores", async () => {
     const [growth] = await rt._db.db.select().from(schema.plans).where(eq(schema.plans.code, "growth"));
@@ -74,6 +81,7 @@ describe("recurring revenue", () => {
 
   it("stores one row a day for the trend, also as app_saas, and overwrites the same day", async () => {
     const saas = createRuntime({ service: "worker", databaseUrl: env.as("app_saas"), poolMax: 2 });
+    others.push(saas);
     await recordDailyMetrics(saas._db.db);
     await recordDailyMetrics(saas._db.db);
     const { revenueByDay, billing } = await getPlatformInsights(rt, owner);
@@ -195,6 +203,7 @@ describe("plan requests", () => {
   it("reaches staff's inbox once, as the worker role", async () => {
     const requestId = await ask(id.trial!);
     const worker = createRuntime({ service: "worker", databaseUrl: env.as("app_rw"), poolMax: 2 });
+    others.push(worker);
     const notice = await planRequestNotice(worker._db.db, { requestId, tenantId: id.trial! });
     expect(notice).toMatchObject({ eventKey: "platform_plan_request", title: `Plan request: trial ${rand}` });
     expect((await dispatchNotification(worker._db.db, notice!)).inApp).toBeGreaterThan(0);

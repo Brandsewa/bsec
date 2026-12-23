@@ -236,7 +236,8 @@ describe("B2: app_saas write surface stays intentional", () => {
             or has_table_privilege('app_rw', c.oid, 'DELETE'))
         order by 1`,
     );
-    expect(rows.map((r) => r.table_name)).toEqual([...APP_SAAS_WRITABLE_TABLES].sort());
+    // platform_daily_metrics (0167) is granted on its own: INSERT and UPDATE for the hourly sweep, no DELETE.
+    expect(rows.map((r) => r.table_name)).toEqual([...APP_SAAS_WRITABLE_TABLES, "platform_daily_metrics"].sort());
   });
 });
 
