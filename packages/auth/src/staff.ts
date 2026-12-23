@@ -3,8 +3,8 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { schema, type Db } from "@bs/db";
 import { CLIENT_IP_HEADER } from "./client-ip.ts";
 import { suspensionGuard } from "./suspension.ts";
-import { magicLinkSessionGuard } from "./magic-link.ts";
-import { magicLink, oneTap, twoFactor } from "better-auth/plugins";
+import { emailCodeOnlySignIn, emailCodeSessionGuard } from "./email-code.ts";
+import { emailOTP, oneTap, twoFactor } from "better-auth/plugins";
 import { STAFF_COOKIE_PREFIX } from "./index.ts";
 import { googleAccountLinkGuard, googleSessionGuard, googleSocialProvider, type GoogleConfigLoader } from "./google.ts";
 
@@ -23,8 +23,8 @@ export interface StaffAuthOptions {
   onSendResetPassword?: (data: { user: { id: string; email: string; name?: string }; url: string; token: string }) => Promise<void> | void;
   /** Callback invoked after password reset completes */
   onPasswordReset?: (data: { user: { id: string; email: string; name?: string } }) => Promise<void> | void;
-  /** Set to offer the e-mail sign-in link; the callback decides whether to send it. */
-  onSendMagicLink?: (data: { email: string; token: string }) => Promise<void>;
+  /** Set to offer sign-in with an e-mailed code; the callback decides whether to send it. */
+  onSendSignInCode?: (data: { email: string; code: string }) => Promise<void>;
   advanced?: BetterAuthOptions["advanced"];
   /** Platform Google client (Tier A). Omit to keep Google sign-in off. */
   loadGoogle?: GoogleConfigLoader;
@@ -107,14 +107,24 @@ export function createStaffAuth(db: Db, opts: StaffAuthOptions = {}) {
         issuer: "Brand Sewa",
         schema: { user: { fields: { twoFactorEnabled: "storeTwoFactorEnabled" } }, twoFactor: { modelName: "staffTwoFactor" } },
       }), ...(opts.loadGoogle ? [oneTap({ disableSignup: true })] : []),
-      // Sign-in link by e-mail for existing staff only (ADR-069). Single use, stored hashed.
-      ...(opts.onSendMagicLink
-        ? [magicLink({ disableSignUp: true, expiresIn: 15 * 60, storeToken: "hashed", sendMagicLink: async ({ email, token }) => opts.onSendMagicLink?.({ email, token }) })]
+      // Sign-in with an e-mailed code, for existing staff only (ADR-069). Single use, stored hashed, five tries.
+      ...(opts.onSendSignInCode
+        ? [emailOTP({
+            disableSignUp: true,
+            otpLength: 6,
+            expiresIn: 10 * 60,
+            allowedAttempts: 5,
+            storeOTP: "hashed",
+            sendVerificationOTP: async ({ email, otp, type }) => {
+              if (type === "sign-in") await opts.onSendSignInCode?.({ email, code: otp });
+            },
+          })]
         : []),
     ],
+    hooks: { before: emailCodeOnlySignIn },
     databaseHooks: {
       account: { create: { before: async (account, ctx) => { await googleAccountLinkGuard(db)(account, ctx); } } },
-      session: { create: { before: async (session, ctx) => { await suspensionGuard(db)(session); await magicLinkSessionGuard(db)(session, ctx); await googleSessionGuard(db, { requirePlatformStaff: false })(session, ctx); } } },
+      session: { create: { before: async (session, ctx) => { await suspensionGuard(db)(session); await emailCodeSessionGuard(db)(session, ctx); await googleSessionGuard(db, { requirePlatformStaff: false })(session, ctx); } } },
     },
     // Our own Postgres-backed limiter (checkAdminLoginLimit) guards sign-in; Better Auth's in-memory
     // limiter would not be shared across containers.

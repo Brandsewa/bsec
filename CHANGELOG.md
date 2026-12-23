@@ -20,7 +20,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 - **B2B pill and filter** in the order list, and a purchase order PDF.
 - **Theme updates keep your changes:** preview before publishing, and saved copies to switch back to.
 - **All downloadable documents** now share the new invoice design.
-- **Sign in with an email link:** shoppers and store staff can ask for a one-time link instead of typing a password. Accounts with an authenticator app still use it. Details: [`docs/changes/2026-12-22-claude-auth-management.md`](docs/changes/2026-12-22-claude-auth-management.md).
+- **Sign in with an emailed code:** shoppers and store staff can get a 6-digit code by email instead of typing a password. Accounts with an authenticator app still use it. Details: [`docs/changes/2026-12-23-claude-email-sign-in-code.md`](docs/changes/2026-12-23-claude-email-sign-in-code.md).
 
 - **Percentage promo codes now apply at payment** (Razorpay monthly billing and PayPal).
 - **Promo codes in Plan and billing:** apply a code after signup too. A free-months code now replaces the free trial, and your dashboard shows the promotion and when it ends.

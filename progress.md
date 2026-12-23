@@ -20,7 +20,7 @@ Merged in #469 (366f5a9), #470 (939d815) and #472 (b9401ec). A private first-par
 
 ## In flight
 
-- Claude · `feat/auth-management` · Super Admin Access page, suspension, e-mail sign-in link, migration 0166 (owner-batch holds 0160 and 0161: merge those first) · 2026-12-22 · plan `docs/AUTH-MANAGEMENT-PLAN.md`
+- Claude · `feat/email-sign-in-code` · sign-in code by email replaces the sign-in link (admin and storefront) · 2026-12-23 · plan `docs/AUTH-MANAGEMENT-PLAN.md`
 - Claude · `feat/saved-forms` · saved forms library (Admin > Forms, `Form` block, pop-up, subscribe and lead forms; old Contact form untouched) · 2026-12-19 · plan `docs/FORMS-LIBRARY-PLAN.md`
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)

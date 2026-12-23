@@ -112,7 +112,7 @@ import {
   setStandingSupportConsent,
   acceptInvitation,
   checkRateLimit,
-  checkStaffMagicLinkRateLimit,
+  checkStaffEmailCodeRateLimit,
   isPlatformEmailReady,
   clearLoginFailures,
   loginRetryAfter,
@@ -5166,8 +5166,8 @@ api.get("/saas/google-signin", async (c) => {
   return c.json(cfg, 200, { "cache-control": "no-store" });
 });
 
-/** Whether the admin sign-in page should offer the e-mail link. */
-api.get("/public/email-link", async (c) => c.json({ enabled: await isPlatformEmailReady(server().rt._db.db) }, 200, { "cache-control": "no-store" }));
+/** Whether the admin sign-in page should offer the e-mailed code. */
+api.get("/public/email-code", async (c) => c.json({ enabled: await isPlatformEmailReady(server().rt._db.db) }, 200, { "cache-control": "no-store" }));
 
 /** Public content for the panel beside the admin sign-in form (text, colours, picture). */
 api.get("/public/login-panel", async (c) => {
@@ -5277,21 +5277,22 @@ api.all("/auth/*", async (c) => {
     return res;
   }
 
-  if (path.endsWith("/sign-in/magic-link") || path.endsWith("/magic-link/verify")) {
+  // Sign-in with an e-mailed code: asking for one and using one are limited separately.
+  const codeStep = path.endsWith("/email-otp/send-verification-otp") ? "send" : path.endsWith("/sign-in/email-otp") ? "use" : null;
+  if (req.method === "POST" && codeStep) {
     const db = server().rt._db.db;
     const ip = clientIp(req.headers);
+    const email = String(((await req.clone().json().catch(() => ({}))) as { email?: unknown }).email ?? "");
     try {
-      const email = req.method === "POST" ? String(((await req.clone().json().catch(() => ({}))) as { email?: unknown }).email ?? "") : undefined;
-      await checkStaffMagicLinkRateLimit(db, { ip, email });
+      await checkStaffEmailCodeRateLimit(db, { ip, email, step: codeStep });
     } catch (err) {
       if (err instanceof RateLimitExceededError) return c.json({ error: err.message }, 429, { "retry-after": String(err.retryAfter) });
       throw err;
     }
     const res = await cfg.auth.handler(req);
-    // Opening a valid link ends in a redirect with a session cookie: that is the sign-in.
-    if (req.method === "GET" && res.headers.getSetCookie().length) {
-      const session = await resolveStaffSession(new Headers({ cookie: res.headers.getSetCookie().map((v) => v.split(";")[0]).join("; ") }));
-      if (session) await recordSecurityEvent(db, { userId: session.user.id, type: "sign_in", ip, userAgent: req.headers.get("user-agent") });
+    if (codeStep === "use" && res.ok) {
+      const body = (await res.clone().json().catch(() => ({}))) as { user?: { id?: string } };
+      if (body.user?.id) await recordSecurityEvent(db, { userId: body.user.id, type: "sign_in", ip, userAgent: req.headers.get("user-agent") });
     }
     return res;
   }

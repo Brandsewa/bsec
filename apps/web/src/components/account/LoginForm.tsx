@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GoogleSignIn } from "./GoogleSignIn.tsx";
 import { Button, Field, FieldLabel, Input, Alert, AlertDescription, Tabs, TabsList, TabsTrigger } from "@bs/ui";
 
-export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLogin = false, emailLink = false }: { initialTab?: "password" | "otp"; /** Where to go after signing in (a same-site path). */ redirectTo?: string; /** Sign in with a phone code. Off for now: the code step is not set up yet, so only email and password show. */ phoneLogin?: boolean; /** Offer "email me a sign-in link" (platform e-mail is on). */ emailLink?: boolean }) {
+export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLogin = false, emailCode = false }: { initialTab?: "password" | "otp"; /** Where to go after signing in (a same-site path). */ redirectTo?: string; /** Sign in with a phone code. Off for now: the code step is not set up yet, so only email and password show. */ phoneLogin?: boolean; /** Offer "email me a sign-in code" (platform e-mail is on). */ emailCode?: boolean }) {
   const router = useRouter();
   const [tab, setTab] = useState<"password" | "otp">(phoneLogin ? initialTab : "password");
 
@@ -22,7 +22,16 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [linkSent, setLinkSent] = useState(false);
+  // Set once a code has been asked for: the next screen asks for it.
+  const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
+  const [signInCode, setSignInCode] = useState("");
+  const [wait, setWait] = useState(0);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = setTimeout(() => setWait((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
 
   async function post(path: string, body: unknown) {
     const res = await fetch(path, {
@@ -50,21 +59,36 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
     }
   }
 
-  async function sendLink() {
+  async function sendSignInCode() {
     setError(null);
-    setLinkSent(false);
     if (!email.trim()) {
-      setError("Enter your email address first, then ask for the link.");
+      setError("Enter your email address first, then ask for a code.");
       document.getElementById("login-email")?.focus();
       return;
     }
     setBusy(true);
     try {
-      await post("/api/storefront/customer/magic-link/request", { email: email.trim() });
-      setLinkSent(true);
+      await post("/api/storefront/customer/email-code/request", { email: email.trim() });
+      setCodeSentTo(email.trim());
+      setSignInCode("");
+      setWait(30);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send the link");
+      setError(err instanceof Error ? err.message : "Could not send the code");
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitSignInCode(value: string) {
+    if (!codeSentTo || value.length !== 6 || busy) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await post("/api/storefront/customer/email-code/verify", { email: codeSentTo, code: value });
+      router.replace(redirectTo);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That code is wrong or has expired");
       setBusy(false);
     }
   }
@@ -126,7 +150,50 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
         </Alert>
       ) : null}
 
-      {tab === "password" ? (
+      {codeSentTo ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitSignInCode(signInCode);
+          }}
+          className="space-y-4"
+        >
+          <p role="status" className="text-xs text-[var(--muted-foreground)]">
+            If {codeSentTo} has an account here, we have emailed it a 6 digit code. It works for 10 minutes.
+          </p>
+          <Field className="space-y-1.5">
+            <FieldLabel htmlFor="login-email-code">6 digit code</FieldLabel>
+            <Input
+              id="login-email-code"
+              required
+              autoFocus
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              value={signInCode}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
+                setSignInCode(digits);
+                if (digits.length === 6) void submitSignInCode(digits);
+              }}
+              className="h-12 text-center font-mono text-xl tracking-[0.35em]"
+            />
+          </Field>
+          <Button type="submit" size="md" disabled={busy || signInCode.length !== 6} loading={busy} className="w-full">
+            {busy ? "Checking…" : "Sign in"}
+          </Button>
+          <div className="flex items-center justify-between text-xs">
+            <button type="button" className="text-[var(--brand-ink)] hover:opacity-70 disabled:opacity-60" disabled={busy || wait > 0} onClick={() => void sendSignInCode()}>
+              {wait > 0 ? `Send again in ${wait}s` : "Send a new code"}
+            </button>
+            <button type="button" className="text-[var(--brand-ink)] hover:opacity-70" onClick={() => { setCodeSentTo(null); setSignInCode(""); setError(null); }}>
+              Use password instead
+            </button>
+          </div>
+        </form>
+      ) : tab === "password" ? (
         <form onSubmit={handlePasswordLogin} className="space-y-4">
           <Field className="space-y-1.5">
             <FieldLabel htmlFor="login-email">Email address</FieldLabel>
@@ -183,15 +250,10 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
             {busy ? "Signing in…" : "Sign in"}
           </Button>
 
-          {emailLink ? (
-            <>
-              <Button type="button" variant="outline" size="md" disabled={busy} className="w-full" onClick={() => void sendLink()}>
-                Email me a sign-in link
-              </Button>
-              <p role="status" className="text-center text-xs text-[var(--muted-foreground)]">
-                {linkSent ? "If that address has an account here, a sign-in link is on its way. It works for 15 minutes." : null}
-              </p>
-            </>
+          {emailCode ? (
+            <Button type="button" variant="outline" size="md" disabled={busy} className="w-full" onClick={() => void sendSignInCode()}>
+              Email me a sign-in code
+            </Button>
           ) : null}
 
           <p className="pt-1 text-center text-xs text-[var(--muted-foreground)]">

@@ -770,10 +770,16 @@ export async function checkStaffTwoFactorRateLimit(db: Db, params: { ip: string 
   }
 }
 
-/** Staff sign-in links: per address so a mailbox cannot be flooded, per IP for both asking and using them (ADR-069). */
-export async function checkStaffMagicLinkRateLimit(db: Db, params: { ip: string; email?: string | undefined }): Promise<void> {
-  const checks = [{ key: `staff:link:ip:${params.ip}`, limit: 10 }];
-  if (params.email !== undefined) checks.push({ key: `staff:link:email:${params.email.trim().toLowerCase()}`, limit: 3 });
+/**
+ * Staff sign-in codes (ADR-069): asking is limited so a mailbox cannot be flooded, using so a code cannot be guessed
+ * (on top of the five tries each code allows).
+ */
+export async function checkStaffEmailCodeRateLimit(db: Db, params: { ip: string; email: string; step: "send" | "use" }): Promise<void> {
+  const email = params.email.trim().toLowerCase();
+  const checks = [
+    { key: `staff:code:${params.step}:ip:${params.ip}`, limit: params.step === "send" ? 10 : 20 },
+    { key: `staff:code:${params.step}:email:${email}`, limit: params.step === "send" ? 3 : 10 },
+  ];
   for (const { key, limit } of checks) {
     const res = await checkRateLimit(db, { key, limit, windowSeconds: 900 });
     if (!res.allowed) throw new RateLimitExceededError(`Too many attempts. Please retry after ${res.retryAfter} seconds.`, res.retryAfter, res.limit, key);

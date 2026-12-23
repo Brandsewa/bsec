@@ -401,18 +401,18 @@ const TEMPLATES: Record<string, Builder> = {
     const text = `Reset your password\n\nWe received a request to reset your password. This link will expire in 1 hour.\n\nReset password: ${resetUrl}\n\nIf you didn't ask to reset your password, you can safely ignore this email.${footerText(brand)}`;
     return { html, text };
   },
-  magic_link: (brand, data, subject) => {
-    const linkUrl = String(data.linkUrl ?? "");
+  sign_in_code: (brand, data, subject) => {
+    const code = String(data.code ?? "");
     const html = layout(
       brand,
       subject,
-      `${heading("Sign in")}${para(`Use this link to sign in to ${escapeHtml(brand.storeName)}. It works once and expires in 15 minutes.`)}${button("Sign in", linkUrl)}${para("If you did not ask for this, you can safely ignore this email.")}`,
+      `${heading("Your sign-in code")}${para(`Enter this code to sign in to ${escapeHtml(brand.storeName)}. It works once and expires in 10 minutes.`)}<p style="font-size:30px;font-weight:700;letter-spacing:8px;margin:16px 0">${escapeHtml(code)}</p>${para("Never share this code. If you did not ask for it, you can safely ignore this email.")}`,
     );
-    const text = `Sign in\n\nUse this link to sign in to ${brand.storeName}. It works once and expires in 15 minutes.\n\n${linkUrl}\n\nIf you did not ask for this, you can safely ignore this email.${footerText(brand)}`;
+    const text = `Your sign-in code\n\nEnter this code to sign in to ${brand.storeName}. It works once and expires in 10 minutes.\n\n${code}\n\nNever share this code. If you did not ask for it, you can safely ignore this email.${footerText(brand)}`;
     return { html, text };
   },
-  magic_link_unavailable: (brand, _data, subject) => {
-    const line = "Your account uses an authenticator, so a sign-in link cannot be used. Sign in with your email, password and authenticator code.";
+  sign_in_code_unavailable: (brand, _data, subject) => {
+    const line = "Your account uses an authenticator, so an email code cannot be used. Sign in with your email, password and authenticator code.";
     const html = layout(brand, subject, `${heading("Sign in with your password")}${para(line)}`);
     const text = `Sign in with your password\n\n${line}${footerText(brand)}`;
     return { html, text };

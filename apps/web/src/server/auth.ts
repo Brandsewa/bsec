@@ -1,5 +1,5 @@
 import { createStaffAuth, googleConfigFingerprint, STAFF_COOKIE_PREFIX, type GoogleAuthConfig, type StaffAuth } from "@bs/auth";
-import { isPlatformEmailReady, loadPlatformGoogleRuntimeConfig, recordSecurityEvent, staffMagicLinkDecision, removeAllPushSubscriptions, renderEmail, sendPlatformEmail } from "@bs/domain";
+import { isPlatformEmailReady, loadPlatformGoogleRuntimeConfig, recordSecurityEvent, staffEmailCodeDecision, removeAllPushSubscriptions, renderEmail, sendPlatformEmail } from "@bs/domain";
 import { server } from "./runtime.ts";
 import type { ApiContext } from "./api.ts";
 
@@ -96,24 +96,21 @@ export function getStaffAuth(): { auth: StaffAuth; settings: AuthSettings } | nu
         }
       });
     },
-    onSendMagicLink: async ({ email, token }) => {
+    onSendSignInCode: async ({ email, code }) => {
       const rt = server().rt;
-      const decision = await staffMagicLinkDecision(rt._db.db, email);
+      const decision = await staffEmailCodeDecision(rt._db.db, email);
       if (decision === "ignore" || !(await isPlatformEmailReady(rt._db.db))) return;
-      const adminUrl = settings.adminOrigins[0] ?? settings.baseURL;
-      const brand = { storeName: "Brand Sewa Admin", baseUrl: adminUrl };
-      const subject = "Your sign-in link";
-      // An account with an authenticator gets no link, only the reason, so its owner is not left waiting.
+      const brand = { storeName: "Brand Sewa Admin", baseUrl: settings.adminOrigins[0] ?? settings.baseURL };
+      const subject = "Your sign-in code";
+      // An account with an authenticator gets no code, only the reason, so its owner is not left waiting.
       const { html, text } =
-        decision === "send"
-          ? renderEmail("magic_link", brand, { linkUrl: `${adminUrl}/magic-link?token=${encodeURIComponent(token)}` }, subject)
-          : renderEmail("magic_link_unavailable", brand, {}, subject);
+        decision === "send" ? renderEmail("sign_in_code", brand, { code }, subject) : renderEmail("sign_in_code_unavailable", brand, {}, subject);
       // Not awaited: waiting only when the account exists would tell a visitor which addresses have one.
       queueMicrotask(async () => {
         try {
-          await sendPlatformEmail(rt._db.db, { to: email, subject, html, text, fromName: "Brand Sewa Admin", template: "magic_link" });
+          await sendPlatformEmail(rt._db.db, { to: email, subject, html, text, fromName: "Brand Sewa Admin", template: "sign_in_code" });
         } catch (err) {
-          server().log.error({ err }, "Failed to send staff sign-in link");
+          server().log.error({ err }, "Failed to send staff sign-in code");
         }
       });
     },

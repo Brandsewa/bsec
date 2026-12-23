@@ -207,28 +207,32 @@ export async function changePassword(currentPassword: string, newPassword: strin
   }
 }
 
-/** Whether the server can e-mail sign-in links. */
-export async function fetchEmailLinkEnabled(): Promise<boolean> {
+/** Whether the server can e-mail sign-in codes. */
+export async function fetchEmailCodeEnabled(): Promise<boolean> {
   try {
-    const res = await fetch(`${apiBase()}/api/public/email-link`, { credentials: "include" });
+    const res = await fetch(`${apiBase()}/api/public/email-code`, { credentials: "include" });
     return res.ok && Boolean(((await res.json()) as { enabled?: boolean }).enabled);
   } catch {
     return false;
   }
 }
 
-export async function requestEmailLink(email: string): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function requestEmailCode(email: string): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    const res = await postJson("/api/auth/sign-in/magic-link", { email });
-    return res.ok ? { ok: true } : { ok: false, message: await failure(res, "Could not send the link. Use your password instead.") };
+    const res = await postJson("/api/auth/email-otp/send-verification-otp", { email, type: "sign-in" });
+    return res.ok ? { ok: true } : { ok: false, message: await failure(res, "Could not send the code. Use your password instead.") };
   } catch {
     return { ok: false, message: "Could not reach the server. Check your connection and try again." };
   }
 }
 
-/** Opening this address signs in and sends the browser back to the admin. */
-export function emailLinkVerifyUrl(token: string): string {
-  const query = new URLSearchParams({ token, callbackURL: `${window.location.origin}/`, errorCallbackURL: `${window.location.origin}/magic-link?failed=1` });
-  return new URL(`${apiBase()}/api/auth/magic-link/verify?${query}`, window.location.origin).toString();
+export async function signInWithEmailCode(email: string, code: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    const res = await postJson("/api/auth/sign-in/email-otp", { email, otp: code });
+    if (res.ok) return { ok: true };
+    // The server's reason for a second factor or a suspension is worth showing; anything else is a bad code.
+    return { ok: false, message: res.status === 400 ? "That code is wrong or has expired." : await failure(res, "That code is wrong or has expired.") };
+  } catch {
+    return { ok: false, message: "Could not reach the server. Check your connection and try again." };
+  }
 }
-
