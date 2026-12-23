@@ -1154,6 +1154,22 @@ export async function startJobs(opts: {
     }
   });
 
+  // A merchant asked to change plan: tell platform staff (the merchant is told that they were).
+  await boss.work<{ requestId: string; tenantId: string }>(QUEUE_NAMES.PLAN_CHANGE_REQUESTED, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      try {
+        const { planRequestNotice } = await import("./platform/plan-notices.ts");
+        const { dispatchNotification } = await import("./notifications/dispatcher.ts");
+        const notice = await planRequestNotice(db, job.data);
+        const res = notice ? await dispatchNotification(db, notice) : null;
+        opts.log.info({ job_id: job.id, requestId: job.data.requestId, inApp: res?.inApp ?? 0 }, "plan.change_requested processed");
+      } catch (err) {
+        opts.log.error({ err, job_id: job.id }, "plan.change_requested failed");
+        throw err;
+      }
+    }
+  });
+
   // "Send a test alert" from the admin app (ADR-063): providers are never called inside the request.
   await boss.work<{ userId: string; tenantId: string }>(QUEUE_NAMES.NOTIFICATION_PUSH_TEST, { localConcurrency: 1 }, async (batch) => {
     for (const job of batch) {
@@ -1239,6 +1255,18 @@ export async function startJobs(opts: {
           continue;
         }
         const res = await runTrialExpirySweep(opts.saasDb);
+        // Super Admin: today's revenue and store counts for the trend, and an alert to staff before a trial ends. Neither may fail the sweep.
+        try {
+          const { recordDailyMetrics } = await import("./platform/store-billing.ts");
+          await recordDailyMetrics(opts.saasDb);
+          const { trialEndingNotices } = await import("./platform/plan-notices.ts");
+          for (const notice of await trialEndingNotices(opts.saasDb)) {
+            // One job per store and end date per day: the dispatcher drops repeats, this keeps the queue quiet.
+            await boss.send(QUEUE_NAMES.NOTIFICATION_DISPATCH, notice, { singletonKey: notice.eventRef, singletonSeconds: 86_400 });
+          }
+        } catch (err) {
+          opts.log.error({ err, job_id: job.id }, "daily platform figures or trial alerts failed");
+        }
         opts.log.info({ job_id: job.id, expiredCount: res.expired }, "subscription.trial_expiry_sweep processed");
       } catch (err) {
         opts.log.error({ err, job_id: job.id }, "subscription.trial_expiry_sweep failed");

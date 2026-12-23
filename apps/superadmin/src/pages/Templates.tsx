@@ -1,9 +1,10 @@
 import { useState, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Layers, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Download, Pencil, Plus, Settings2, Trash2, Upload } from "lucide-react";
 import {
   Button,
+  ConfirmDialog,
   Dialog,
   DialogClose,
   DialogContent,
@@ -11,24 +12,23 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  EmptyState,
   Input,
   Label,
   PageContainer,
   PageHeader,
   PageSkeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  toast,
+  ScrollTabs,
   SimpleSelect,
+  StatusBadge,
+  toast,
 } from "@bs/ui";
+import { LoadError } from "../components/page-state.tsx";
+import { StaticTable } from "../components/parts.tsx";
+import { RowMenu } from "../components/row-menu.tsx";
 import { client, orpc } from "../lib/orpc.ts";
+import { words } from "../lib/format.ts";
 import { useHasRole } from "../lib/user-context.tsx";
-import { useCreateIntent } from "../lib/url-intents.ts";
+import { useCreateIntent, useTab } from "../lib/url-intents.ts";
 
 type Tab = "published" | "draft" | "archived";
 const TABS: ReadonlyArray<{ key: Tab; label: string; empty: string }> = [
@@ -39,10 +39,19 @@ const TABS: ReadonlyArray<{ key: Tab; label: string; empty: string }> = [
 
 const INDUSTRIES = ["general", "fashion", "food", "beauty", "electronics", "home", "other"];
 
+type Theme = Awaited<ReturnType<typeof client.templates.list>>[number];
+
+const status = (t: Theme) => (
+  <span className="flex flex-wrap items-center gap-1.5">
+    <StatusBadge tone={t.status === "published" ? "success" : t.status === "draft" ? "warning" : "neutral"} label={t.status} />
+    {t.status === "published" && t.hasUnpublishedChanges ? <StatusBadge tone="warning" label="Unpublished changes" className="normal-case" /> : null}
+  </span>
+);
+
 export function Templates() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { data: templates, isLoading, isError, error } = useQuery(orpc.templates.list.queryOptions());
+  const { data: templates, isLoading, isError, error, refetch } = useQuery(orpc.templates.list.queryOptions());
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [cloneFrom, setCloneFrom] = useState("");
@@ -51,7 +60,7 @@ export function Templates() {
   // Library card details of an existing theme (name, description, industry).
   const [editing, setEditing] = useState<{ code: string; name: string; description: string; industry: string } | null>(null);
 
-  const [tab, setTab] = useState<Tab>("published");
+  const [tab, setTab] = useTab(["published", "draft", "archived"]);
   const [deleting, setDeleting] = useState<{ code: string; name: string } | null>(null);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.templates.list.key() });
@@ -148,13 +157,14 @@ export function Templates() {
 
   if (isLoading) return <PageSkeleton />;
 
+  const openEditor = (code: string) => void navigate({ to: "/templates/$code/editor", params: { code } });
   const visible = (templates ?? []).filter((t) => t.status === tab);
 
   return (
     <PageContainer size="full">
       <PageHeader
         title="Themes"
-        description="Themes stores can pick from their dashboard. Each theme has its own colours, fonts, buttons, corners and layouts for the home, collection, product and cart pages, header and footer. Build it visually, then publish it to the store theme library."
+        description="Designs stores can pick from their dashboard. Build one as a draft, then publish it."
         aside={
           <div className="flex flex-wrap items-center gap-2">
             {isAdmin ? (
@@ -171,116 +181,65 @@ export function Templates() {
                     if (file) importFile.mutate(file);
                   }}
                 />
-                <Button size="sm" loading={importFile.isPending} onClick={() => fileInput.current?.click()}>
+                <Button size="sm" variant="outline" className="bg-card" loading={importFile.isPending} onClick={() => fileInput.current?.click()}>
                   Import theme file
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setTab("draft");
+                    setCreating(true);
+                  }}
+                >
+                  <Plus aria-hidden /> New theme
                 </Button>
               </>
             ) : null}
-            <Button variant="primary" size="sm" onClick={() => { setTab("draft"); setCreating(true); }}>
-              <Plus className="mr-1.5 size-3.5" aria-hidden />
-              New theme
-            </Button>
           </div>
         }
       />
 
-      <div role="tablist" aria-label="Theme status" className="mb-4 flex gap-1 border-b">
-        {TABS.map((t) => {
-          const count = (templates ?? []).filter((x) => x.status === t.key).length;
-          const on = tab === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              onClick={() => setTab(t.key)}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors ${on ? "border-primary text-foreground font-semibold" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-            >
-              {t.label} <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-xs font-normal">{count}</span>
-            </button>
-          );
-        })}
-      </div>
+      <ScrollTabs value={tab} onChange={(v) => setTab(v as Tab)} tabs={TABS.map((t) => ({ id: t.key, label: t.label, count: (templates ?? []).filter((x) => x.status === t.key).length }))} />
 
       {isError ? (
-        <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-          Could not load themes: {error.message}
-        </div>
-      ) : visible.length === 0 ? (
-        <EmptyState icon={Layers} title={`No ${TABS.find((x) => x.key === tab)?.label.toLowerCase()} themes`} description={TABS.find((x) => x.key === tab)?.empty ?? ""} />
+        <LoadError error={error} what="the themes" onRetry={() => void refetch()} />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-muted/40 hover:bg-muted/40">
-                <TableHead className="px-4 w-[280px]">Theme</TableHead>
-                <TableHead className="w-[120px]">Industry</TableHead>
-                <TableHead className="w-[140px]">Code</TableHead>
-                <TableHead className="w-[90px]">Version</TableHead>
-                <TableHead className="w-[150px]">Status</TableHead>
-                <TableHead className="text-right px-4">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((t) => (
-                <TableRow key={t.code} className="hover:bg-muted/30 transition-colors">
-                  <TableCell className="px-4">
-                    <div className="font-semibold text-sm text-foreground">{t.name}</div>
-                    {t.description ? <div className="text-xs text-muted-foreground line-clamp-2 mt-0.5 max-w-sm">{t.description}</div> : null}
-                  </TableCell>
-                  <TableCell className="text-xs capitalize font-medium">{t.industry}</TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">{t.code}</TableCell>
-                  <TableCell className="font-mono text-xs font-medium">v{t.version}</TableCell>
-                  <TableCell className="text-xs">
-                    <span className={`inline-flex rounded-full px-2 py-0.5 font-medium ${t.status === "published" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : t.status === "draft" ? "bg-amber-500/10 text-amber-700 dark:text-amber-400" : "bg-muted text-muted-foreground"}`}>
-                      {t.status === "published" ? "Published" : t.status === "draft" ? "Draft" : "Archived"}
-                    </span>
-                    {t.status === "published" && t.hasUnpublishedChanges ? (
-                      <span className="block mt-1 text-[11px] text-amber-700 dark:text-amber-400 font-medium">Unpublished edits</span>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="px-4 text-right">
-                    <div className="flex items-center justify-end gap-1.5 flex-nowrap">
-                      <Button size="sm" variant="default" className="h-7 px-2.5 text-xs shrink-0" onClick={() => void navigate({ to: "/templates/$code/editor", params: { code: t.code } })}>
-                        <Pencil className="mr-1 size-3" aria-hidden />
-                        Edit
-                      </Button>
-                      <Button size="sm" variant="default" className="h-7 px-2.5 text-xs shrink-0" onClick={() => download.mutate(t.code)}>
-                        Download
-                      </Button>
-                      <Button size="sm" variant="default" className="h-7 px-2.5 text-xs shrink-0" onClick={() => setEditing({ code: t.code, name: t.name, description: t.description ?? "", industry: t.industry })}>
-                        <Settings2 className="mr-1 size-3" aria-hidden />
-                        Details
-                      </Button>
-                      {!t.isActive || t.hasUnpublishedChanges ? (
-                        <Button size="sm" variant="primary" className="h-7 px-2.5 text-xs shrink-0" loading={publish.isPending && publish.variables === t.code} onClick={() => publish.mutate(t.code)}>
-                          Publish
-                        </Button>
-                      ) : null}
-                      {t.status === "published" ? (
-                        <Button size="sm" variant="default" className="h-7 px-2.5 text-xs shrink-0" loading={setArchived.isPending && setArchived.variables?.code === t.code} onClick={() => setArchived.mutate({ code: t.code, archived: true })}>
-                          <Archive className="mr-1 size-3" aria-hidden />
-                          Archive
-                        </Button>
-                      ) : null}
-                      {t.status === "archived" ? (
-                        <Button size="sm" variant="default" className="h-7 px-2.5 text-xs shrink-0" onClick={() => setArchived.mutate({ code: t.code, archived: false })}>
-                          Restore
-                        </Button>
-                      ) : null}
-                      {t.status !== "published" ? (
-                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive hover:bg-destructive/10 shrink-0" onClick={() => setDeleting({ code: t.code, name: t.name })}>
-                          <Trash2 className="size-3" aria-hidden />
-                        </Button>
-                      ) : null}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <StaticTable
+          rows={visible}
+          getRowId={(t) => t.code}
+          {...(isAdmin ? { onOpen: (t: Theme) => openEditor(t.code) } : {})}
+          empty={{ title: tab === "archived" ? "Nothing archived" : `No ${tab === "draft" ? "drafts" : "published themes"}`, description: TABS.find((x) => x.key === tab)?.empty ?? "" }}
+          columns={[
+            {
+              id: "theme",
+              header: "Theme",
+              cell: (t) => (
+                <div className="max-w-md">
+                  <div className="font-medium text-foreground">{t.name}</div>
+                  {t.description ? <div className="line-clamp-2 text-xs text-muted-foreground">{t.description}</div> : null}
+                </div>
+              ),
+            },
+            { id: "industry", header: "Best for", cell: (t) => words(t.industry) },
+            { id: "version", header: "Version", cell: (t) => t.version },
+            { id: "status", header: "Status", cell: status },
+          ]}
+          rowActions={(t) => (
+            <RowMenu
+              label={t.name}
+              actions={[
+                isAdmin && { label: "Edit", icon: Pencil, onSelect: () => openEditor(t.code) },
+                isAdmin && { label: "Name and details", icon: Settings2, onSelect: () => setEditing({ code: t.code, name: t.name, description: t.description ?? "", industry: t.industry }) },
+                { label: "Download", icon: Download, onSelect: () => download.mutate(t.code) },
+                isAdmin && t.status !== "archived" && (!t.isActive || t.hasUnpublishedChanges) && { label: t.status === "published" ? "Publish changes" : "Publish", icon: Upload, separated: true, disabled: publish.isPending, onSelect: () => publish.mutate(t.code) },
+                isAdmin && t.status === "published" && { label: "Archive", icon: Archive, separated: true, onSelect: () => setArchived.mutate({ code: t.code, archived: true }) },
+                isAdmin && t.status === "archived" && { label: "Move to drafts", icon: ArchiveRestore, separated: true, onSelect: () => setArchived.mutate({ code: t.code, archived: false }) },
+                isAdmin && t.status !== "published" && { label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleting({ code: t.code, name: t.name }) },
+              ]}
+            />
+          )}
+          card={(t) => ({ title: t.name, badge: status(t), lines: [`${words(t.industry)}, version ${t.version}`, t.description] })}
+        />
       )}
 
       <Dialog open={creating} onOpenChange={setCreating}>
@@ -327,30 +286,24 @@ export function Templates() {
             </div>
           </div>
           <DialogFooter>
-            <DialogClose render={<Button>Cancel</Button>} />
-            <Button variant="primary" loading={create.isPending} disabled={!name.trim()} onClick={() => create.mutate()}>
+            <DialogClose render={<Button size="sm" variant="outline" className="bg-card" />}>Cancel</DialogClose>
+            <Button size="sm" loading={create.isPending} disabled={!name.trim()} onClick={() => create.mutate()}>
               Create and open editor
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={deleting !== null} onOpenChange={(o) => !o && setDeleting(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete theme</DialogTitle>
-            <DialogDescription>
-              {deleting ? `Permanently delete "${deleting.name}"? Its layouts and draft are removed and cannot be recovered. Stores that already activated it keep their own copy of the pages and settings; they just can no longer pick it from the library.` : null}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose render={<Button>Cancel</Button>} />
-            <Button variant="primary" loading={remove.isPending} onClick={() => deleting && remove.mutate(deleting.code)}>
-              Delete theme
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Delete ${deleting?.name ?? "theme"}?`}
+        description="Its layouts and draft are removed and cannot be recovered. Stores that already use it keep their own copy, but can no longer pick it."
+        confirmLabel="Delete theme"
+        destructive
+        pending={remove.isPending}
+        onConfirm={() => deleting && remove.mutate(deleting.code)}
+      />
 
       <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent>
@@ -383,8 +336,8 @@ export function Templates() {
             </div>
           ) : null}
           <DialogFooter>
-            <DialogClose render={<Button>Cancel</Button>} />
-            <Button variant="primary" loading={saveDetails.isPending} disabled={!editing?.name.trim()} onClick={() => editing && saveDetails.mutate(editing)}>
+            <DialogClose render={<Button size="sm" variant="outline" className="bg-card" />}>Cancel</DialogClose>
+            <Button size="sm" loading={saveDetails.isPending} disabled={!editing?.name.trim()} onClick={() => editing && saveDetails.mutate(editing)}>
               Save
             </Button>
           </DialogFooter>

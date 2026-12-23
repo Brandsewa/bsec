@@ -10,6 +10,7 @@ import { Switch } from "@bs/ui";
 import { Input } from "@bs/ui";
 import { RadioGroup, RadioGroupItem } from "@bs/ui";
 import { ConfirmDialog } from "@bs/ui";
+import { DateTimePicker } from "@bs/ui";
 import { Field } from "@bs/ui";
 import { HeaderActions, SettingsCard, SettingsPageFrame, useUnsavedGuard } from "../settings-page.tsx";
 import { orpc } from "../host.ts";
@@ -107,8 +108,8 @@ function StorefrontForm({ current, view, website, isOwner }: { current: Storefro
   const [confirmCancelScheduleOpen, setConfirmCancelScheduleOpen] = useState(false);
 
   // Scheduled maintenance form state
-  const [scheduleStartsAt, setScheduleStartsAt] = useState("");
-  const [scheduleEndsAt, setScheduleEndsAt] = useState("");
+  const [scheduleStartsAt, setScheduleStartsAt] = useState<Date | undefined>();
+  const [scheduleEndsAt, setScheduleEndsAt] = useState<Date | undefined>();
   const [allowStaffPreview, setAllowStaffPreview] = useState(current.maintenanceAllowStaffPreview ?? true);
   const [copiedAnnouncement, setCopiedAnnouncement] = useState(false);
 
@@ -164,12 +165,8 @@ function StorefrontForm({ current, view, website, isOwner }: { current: Storefro
       toast.error("Please specify both start and end time.");
       return;
     }
-    const starts = new Date(scheduleStartsAt);
-    const ends = new Date(scheduleEndsAt);
-    if (isNaN(starts.getTime()) || isNaN(ends.getTime())) {
-      toast.error("Invalid dates provided.");
-      return;
-    }
+    const starts = scheduleStartsAt;
+    const ends = scheduleEndsAt;
     if (ends.getTime() <= starts.getTime()) {
       toast.error("End time must be after start time.");
       return;
@@ -192,8 +189,8 @@ function StorefrontForm({ current, view, website, isOwner }: { current: Storefro
       },
       {
         onSuccess: () => {
-          setScheduleStartsAt("");
-          setScheduleEndsAt("");
+          setScheduleStartsAt(undefined);
+          setScheduleEndsAt(undefined);
           refresh();
           toast.success("Maintenance window scheduled.");
         },
@@ -411,22 +408,10 @@ function StorefrontForm({ current, view, website, isOwner }: { current: Storefro
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field id="schedule-start" label="Starts at (local time)" hint="At least 2 minutes in future">
-                  <Input
-                    id="schedule-start"
-                    type="datetime-local"
-                    value={scheduleStartsAt}
-                    onChange={(e) => setScheduleStartsAt(e.target.value)}
-                    disabled={!isOwner}
-                  />
+                  <DateTimePicker id="schedule-start" value={scheduleStartsAt} onChange={setScheduleStartsAt} disabled={!isOwner} />
                 </Field>
                 <Field id="schedule-end" label="Ends at (local time)" hint="Maximum 72 hours window">
-                  <Input
-                    id="schedule-end"
-                    type="datetime-local"
-                    value={scheduleEndsAt}
-                    onChange={(e) => setScheduleEndsAt(e.target.value)}
-                    disabled={!isOwner}
-                  />
+                  <DateTimePicker id="schedule-end" value={scheduleEndsAt} onChange={setScheduleEndsAt} disabled={!isOwner} />
                 </Field>
               </div>
 

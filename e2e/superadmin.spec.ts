@@ -38,7 +38,7 @@ async function signInWithCode(page: Page, secret: string) {
   await fillCredentials(page);
   await page.getByLabel("Authenticator Code (6 digits)").fill(totp(secret));
   await page.getByRole("button", { name: "Verify & Complete Login" }).click();
-  await expect(page.getByRole("heading", { name: "Platform Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
 }
 
 test.describe.serial("Super Admin (M9)", () => {
@@ -53,7 +53,7 @@ test.describe.serial("Super Admin (M9)", () => {
   });
 
   test("an anonymous visitor is sent to the login page, and a wrong password is refused", async ({ page }) => {
-    await page.goto(`${SUPERADMIN}/tenants`);
+    await page.goto(`${SUPERADMIN}/stores`);
     await expect(page).toHaveURL(/\/login/);
     await fillCredentials(page, "definitely-the-wrong-password");
     await expect(page.getByRole("alert")).toContainText("Incorrect email or password");
@@ -83,7 +83,7 @@ test.describe.serial("Super Admin (M9)", () => {
     await expect(page.getByRole("alert")).toBeVisible();
     await page.getByLabel("Authenticator Code (6 digits)").fill(totp(secret));
     await page.getByRole("button", { name: "Verify & Complete Login" }).click();
-    await expect(page.getByRole("heading", { name: "Platform Overview" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
     // The signed-in staff email lives in the account menu (the top banner that used to show it was removed on 2026-11-20).
     await page.getByRole("button", { name: "Staff account menu" }).click();
     await expect(page.getByText(STAFF_EMAIL)).toBeVisible();
@@ -92,21 +92,21 @@ test.describe.serial("Super Admin (M9)", () => {
   test("create a store for a client: the owner gets a single-use invite link, nothing is faked", async ({ page }) => {
     await signInWithCode(page, secret);
 
-    await page.goto(`${SUPERADMIN}/tenants/create`);
-    await expect(page.getByRole("heading", { name: "Provision New Store" })).toBeVisible();
+    await page.goto(`${SUPERADMIN}/stores/new`);
+    await expect(page.getByRole("heading", { name: "Create store" })).toBeVisible();
     const slug = `e2e-${Date.now().toString(36)}`;
-    await page.getByLabel(/Store \/ Business Name/).fill("E2E Client Store");
-    await page.getByLabel(/Subdomain Slug/).fill(slug);
-    await page.getByLabel(/Store Owner Email/).fill(`${slug}@client.example`);
-    await page.getByRole("button", { name: /Provision Store/ }).click();
+    await page.getByLabel("Store name").fill("E2E Client Store");
+    await page.getByLabel("Free address").fill(slug);
+    await page.getByLabel("Email", { exact: true }).fill(`${slug}@client.example`);
+    await page.getByRole("button", { name: "Create store" }).click();
 
-    await expect(page.getByText("Store Provisioned Successfully!")).toBeVisible();
-    const link = await page.locator("input.select-all").inputValue();
+    await expect(page.getByRole("heading", { name: "E2E Client Store is ready" })).toBeVisible();
+    const link = await page.getByLabel(/Sign-in link for/).inputValue();
     expect(link).toMatch(/\/accept-invite\?token=[0-9a-f]{64}$/);
 
     // the store is listed and its page opens
-    await page.goto(`${SUPERADMIN}/tenants`);
-    await page.getByPlaceholder(/Search/i).fill(slug);
+    await page.goto(`${SUPERADMIN}/stores`);
+    await page.getByLabel("Search stores").fill(slug);
     await expect(page.getByText("E2E Client Store").first()).toBeVisible();
     await page.getByText("E2E Client Store").first().click();
     await expect(page.getByRole("heading", { name: "E2E Client Store" })).toBeVisible();
@@ -120,29 +120,29 @@ test.describe.serial("Super Admin (M9)", () => {
     await expect(page.getByRole("heading", { name: "E2E Client Store" })).toBeVisible();
 
     // a support session starts read-only and hands over a one-time link
-    await page.getByRole("button", { name: "Support Session" }).click();
-    await page.getByPlaceholder(/Investigating checkout/).fill("E2E check of the support flow");
-    await page.getByPlaceholder("e.g. TICKET-9481").fill("E2E-1");
-    await page.getByRole("button", { name: "Start Support Session" }).click();
+    await page.getByRole("button", { name: "Support session" }).click();
+    await page.getByLabel(/^Reason/).fill("E2E check of the support flow");
+    await page.getByLabel("Ticket or message reference").fill("E2E-1");
+    await page.getByRole("button", { name: "Start session" }).click();
     await expect(page.getByRole("heading", { name: "Support session created" })).toBeVisible();
-    const supportLink = await page.locator("input.select-all").last().inputValue();
+    const supportLink = await page.getByLabel("Link to the store's dashboard").inputValue();
     expect(supportLink).toMatch(/\/support#token=sup_[0-9a-f]{64}&store=/);
     await page.keyboard.press("Escape");
 
-    // suspend and restore, both audited
-    // Suspend now lives in the "More" menu so it does not stand out beside the everyday actions.
+    // suspend and restore, both audited; both live in the "More actions" menu
     await page.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Suspend" }).click();
-    await page.getByPlaceholder(/Non-payment/).fill("E2E suspension check");
-    await page.getByRole("button", { name: "Confirm Suspension" }).click();
-    await expect(page.getByRole("button", { name: "Restore Store" })).toBeVisible();
-    await page.getByRole("button", { name: "Restore Store" }).click();
-    await expect(page.getByRole("button", { name: "More actions" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Restore Store" })).toHaveCount(0);
+    await page.getByLabel("Reason").fill("E2E suspension check");
+    await page.getByRole("button", { name: "Suspend store" }).click();
+    await expect(page.getByText("Store suspended")).toBeVisible();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Restore store" }).click();
+    await page.getByRole("button", { name: "Restore store" }).click();
+    await expect(page.getByText("Store restored")).toBeVisible();
 
     await page.goto(`${SUPERADMIN}/audit`);
-    await expect(page.getByText("tenant.suspend").first()).toBeVisible();
-    await expect(page.getByText("tenant.provisioned").first()).toBeVisible();
+    await expect(page.getByText(/Suspended/).first()).toBeVisible();
+    await expect(page.getByText(/Created the store/).first()).toBeVisible();
   });
 
   test("signing out ends the session", async ({ page }) => {
@@ -150,7 +150,7 @@ test.describe.serial("Super Admin (M9)", () => {
     await page.getByRole("button", { name: "Staff account menu" }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login/);
-    await page.goto(`${SUPERADMIN}/tenants`);
+    await page.goto(`${SUPERADMIN}/stores`);
     await expect(page).toHaveURL(/\/login/);
   });
 });

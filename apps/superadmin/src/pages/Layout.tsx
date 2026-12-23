@@ -138,7 +138,7 @@ export function Layout({ user, onLogout }: LayoutProps) {
       <AppShell
         brand={<BrandMark tokens={brandTokens} />}
         groups={groups}
-        activeHref={location.pathname.startsWith("/integrations") ? "/integrations" : location.pathname}
+        activeHref={location.pathname}
         topRight={
           <div className="flex items-center gap-2">
             <GlobalSearch role={user.role} onPassword={openPassword} onSignOut={handleSignOut} />

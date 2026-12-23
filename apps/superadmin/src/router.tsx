@@ -25,16 +25,19 @@ import { Layout } from "./pages/Layout.tsx";
 import { Login } from "./pages/Login.tsx";
 import { AcceptInvitation } from "./pages/AcceptInvitation.tsx";
 import { Overview } from "./pages/Overview.tsx";
-import { TenantsList } from "./pages/TenantsList.tsx";
-import { TenantCreate } from "./pages/TenantCreate.tsx";
-import { TenantDetail } from "./pages/TenantDetail.tsx";
+import { StoresList } from "./pages/stores/StoresList.tsx";
+import { StoreCreate } from "./pages/stores/StoreCreate.tsx";
+import { StoreDetail } from "./pages/stores/StoreDetail.tsx";
+import { BillingSummary } from "./pages/billing/Summary.tsx";
+import { Subscriptions } from "./pages/billing/Subscriptions.tsx";
+import { Invoices } from "./pages/billing/Invoices.tsx";
+import { PlansAndLimits } from "./pages/billing/PlansAndLimits.tsx";
+import { BillingSettings } from "./pages/billing/BillingSettings.tsx";
+import { GatewaySettings } from "./pages/billing/GatewaySettings.tsx";
+import { DangerZone } from "./pages/DangerZone.tsx";
 import { Domains } from "./pages/Domains.tsx";
-import { Plans } from "./pages/Plans.tsx";
-import { Ledger } from "./pages/Ledger.tsx";
 import { Promotions } from "./pages/Promotions.tsx";
-import { BillingReset } from "./pages/BillingReset.tsx";
 import { Refunds } from "./pages/Refunds.tsx";
-import { BillingTest } from "./pages/BillingTest.tsx";
 import { Marketplace } from "./pages/Marketplace.tsx";
 import { Signups } from "./pages/Signups.tsx";
 import { Templates } from "./pages/Templates.tsx";
@@ -51,7 +54,6 @@ import { MediaScreen, validateMediaSearch } from "@bs/content-admin/media/MediaS
 import { Support } from "./pages/Support.tsx";
 import { System } from "./pages/System.tsx";
 import { Backups } from "./pages/Backups.tsx";
-import { Quotas } from "./pages/Quotas.tsx";
 import { Features } from "./pages/Features.tsx";
 import { Staff } from "./pages/Staff.tsx";
 import { Access } from "./pages/Access.tsx";
@@ -63,12 +65,9 @@ import { Branding } from "./pages/Branding.tsx";
 import { MobileApps } from "./pages/MobileApps.tsx";
 import { NotificationManager } from "./pages/NotificationManager.tsx";
 import { IntegrationsHub } from "./pages/integrations/IntegrationsHub.tsx";
-import { NotificationsHub } from "./pages/integrations/NotificationsHub.tsx";
 import { ChannelPage } from "./pages/integrations/ChannelPage.tsx";
 import { PaymentsIntegrations } from "./pages/integrations/PaymentsIntegrations.tsx";
 import { AuthHub } from "./pages/integrations/AuthHub.tsx";
-import { BillingIntegrations } from "./pages/integrations/BillingIntegrations.tsx";
-import { BillingGateway } from "./pages/integrations/BillingGateway.tsx";
 import { ForgotPassword } from "./pages/ForgotPassword.tsx";
 import { ResetPassword } from "./pages/ResetPassword.tsx";
 import { Kit } from "./pages/Kit.tsx";
@@ -206,22 +205,27 @@ const overviewRoute = createRoute({
   ),
 });
 
-const tenantsListRoute = createRoute({
-  getParentRoute: () => authLayoutRoute,
-  path: "/tenants",
-  component: TenantsList,
-  pendingComponent: () => (
-    <PageContainer>
-      <PageHeaderSkeleton />
-      <DataTableSkeleton columns={6} rows={8} />
-    </PageContainer>
-  ),
-});
+const listPending = (columns: number) =>
+  function ListPending() {
+    return (
+      <PageContainer size="full">
+        <PageHeaderSkeleton />
+        <DataTableSkeleton columns={columns} rows={8} />
+      </PageContainer>
+    );
+  };
+const cardsPending = () => (
+  <PageContainer size="full">
+    <PageHeaderSkeleton />
+    <MetricCardsSkeleton count={4} />
+  </PageContainer>
+);
 
-const tenantCreateRoute = createRoute({
+const storesRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/stores", component: StoresList, pendingComponent: listPending(7) });
+const storeNewRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
-  path: "/tenants/create",
-  component: TenantCreate,
+  path: "/stores/new",
+  component: StoreCreate,
   pendingComponent: () => (
     <PageContainer size="small">
       <PageHeaderSkeleton />
@@ -229,17 +233,53 @@ const tenantCreateRoute = createRoute({
     </PageContainer>
   ),
 });
-
-const tenantDetailRoute = createRoute({
+const storeRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
-  path: "/tenants/$id",
-  component: TenantDetail,
+  path: "/stores/$id",
+  component: StoreDetail,
   pendingComponent: () => (
-    <PageContainer>
+    <PageContainer size="full">
       <DetailPageSkeleton />
     </PageContainer>
   ),
 });
+
+const billingRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing", component: BillingSummary, pendingComponent: cardsPending });
+const subscriptionsRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/subscriptions", component: Subscriptions, pendingComponent: listPending(7) });
+const invoicesRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/invoices", component: Invoices, pendingComponent: listPending(7) });
+const refundsRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/refunds", component: Refunds, pendingComponent: listPending(6) });
+const plansRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/plans", component: PlansAndLimits, pendingComponent: cardsPending });
+const promotionsRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/promotions", component: Promotions, pendingComponent: listPending(6) });
+const billingSettingsRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/settings", component: BillingSettings, pendingComponent: cardsPending });
+const gatewayRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/settings/$gateway", component: GatewaySettings, pendingComponent: cardsPending });
+const dangerRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/system/danger", component: DangerZone, pendingComponent: () => <PageSkeleton /> });
+
+/** An address that moved: old bookmarks, emails and notifications still open the right page, with their parameters. */
+const moved = <P extends string>(from: P, to: string, extra: Record<string, string> = {}) =>
+  createRoute({
+    getParentRoute: () => authLayoutRoute,
+    path: from,
+    beforeLoad: ({ params, search }) => {
+      throw redirect({ to, params, search: { ...extra, ...(search as object) }, replace: true } as never);
+    },
+    pendingComponent: () => <PageSkeleton />,
+    component: () => null,
+  });
+const movedRoutes = [
+  moved("/tenants", "/stores"),
+  moved("/tenants/create", "/stores/new"),
+  moved("/tenants/$id", "/stores/$id"),
+  moved("/plans", "/billing/plans"),
+  moved("/quotas", "/billing/plans", { tab: "limits" }),
+  moved("/ledger", "/billing/invoices"),
+  moved("/refunds", "/billing/refunds"),
+  moved("/promotions", "/billing/promotions"),
+  moved("/billing-test", "/billing/settings", { tab: "tools" }),
+  moved("/billing-reset", "/billing/settings", { tab: "tools" }),
+  moved("/integrations/billing", "/billing/settings", { tab: "gateways" }),
+  moved("/integrations/billing/$gateway", "/billing/settings/$gateway"),
+  moved("/integrations/notifications", "/integrations/notifications/email"),
+];
 
 const domainsRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
@@ -253,30 +293,6 @@ const domainsRoute = createRoute({
   ),
 });
 
-const plansRoute = createRoute({
-  getParentRoute: () => authLayoutRoute,
-  path: "/plans",
-  component: Plans,
-  pendingComponent: () => (
-    <PageContainer>
-      <PageHeaderSkeleton />
-      <DataTableSkeleton columns={4} rows={4} />
-    </PageContainer>
-  ),
-});
-
-const ledgerRoute = createRoute({
-  getParentRoute: () => authLayoutRoute,
-  path: "/ledger",
-  component: Ledger,
-  pendingComponent: () => (
-    <PageContainer>
-      <PageHeaderSkeleton />
-      <DataTableSkeleton columns={4} rows={4} />
-    </PageContainer>
-  ),
-});
-
 const marketplaceRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
   path: "/marketplace",
@@ -285,54 +301,6 @@ const marketplaceRoute = createRoute({
     <PageContainer>
       <PageHeaderSkeleton />
       <DataTableSkeleton columns={4} rows={4} />
-    </PageContainer>
-  ),
-});
-
-const billingResetRoute = createRoute({
-  getParentRoute: () => authLayoutRoute,
-  path: "/billing-reset",
-  component: BillingReset,
-  pendingComponent: () => (
-    <PageContainer>
-      <PageHeaderSkeleton />
-      <DataTableSkeleton columns={7} rows={6} />
-    </PageContainer>
-  ),
-});
-
-const refundsRoute = createRoute({
-  getParentRoute: () => authLayoutRoute,
-  path: "/refunds",
-  component: Refunds,
-  pendingComponent: () => (
-    <PageContainer>
-      <PageHeaderSkeleton />
-      <DataTableSkeleton columns={6} rows={5} />
-    </PageContainer>
-  ),
-});
-
-const billingTestRoute = createRoute({
-  getParentRoute: () => authLayoutRoute,
-  path: "/billing-test",
-  component: BillingTest,
-  pendingComponent: () => (
-    <PageContainer>
-      <PageHeaderSkeleton />
-      <DataTableSkeleton columns={6} rows={5} />
-    </PageContainer>
-  ),
-});
-
-const promotionsRoute = createRoute({
-  getParentRoute: () => authLayoutRoute,
-  path: "/promotions",
-  component: Promotions,
-  pendingComponent: () => (
-    <PageContainer>
-      <PageHeaderSkeleton />
-      <DataTableSkeleton columns={6} rows={4} />
     </PageContainer>
   ),
 });
@@ -414,7 +382,7 @@ const marketingMediaRoute = createRoute({
   pendingComponent: marketingPending,
 });
 
-// Older links: Marketing was renamed Storefront.
+// Older links: Marketing was renamed.
 const marketingOldRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
   path: "/marketing",
@@ -530,18 +498,6 @@ const backupsRoute = createRoute({
   ),
 });
 
-const quotasRoute = createRoute({
-  getParentRoute: () => authLayoutRoute,
-  path: "/quotas",
-  component: Quotas,
-  pendingComponent: () => (
-    <PageContainer>
-      <PageHeaderSkeleton />
-      <DataTableSkeleton columns={4} rows={4} />
-    </PageContainer>
-  ),
-});
-
 const featuresRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
   path: "/features",
@@ -647,18 +603,6 @@ const integrationsRoute = createRoute({
   ),
 });
 
-const integrationsNotificationsRoute = createRoute({
-  getParentRoute: () => authLayoutRoute,
-  path: "/integrations/notifications",
-  component: NotificationsHub,
-  pendingComponent: () => (
-    <PageContainer>
-      <PageHeaderSkeleton />
-      <MetricCardsSkeleton count={3} />
-    </PageContainer>
-  ),
-});
-
 const integrationsEmailRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
   path: "/integrations/notifications/email",
@@ -741,30 +685,6 @@ const integrationsStorageRoute = createRoute({
   ),
 });
 
-const integrationsBillingRoute = createRoute({
-  getParentRoute: () => authLayoutRoute,
-  path: "/integrations/billing",
-  component: BillingIntegrations,
-  pendingComponent: () => (
-    <PageContainer>
-      <PageHeaderSkeleton />
-      <MetricCardsSkeleton count={3} />
-    </PageContainer>
-  ),
-});
-
-const integrationsBillingGatewayRoute = createRoute({
-  getParentRoute: () => authLayoutRoute,
-  path: "/integrations/billing/$gateway",
-  component: BillingGateway,
-  pendingComponent: () => (
-    <PageContainer>
-      <PageHeaderSkeleton />
-      <MetricCardsSkeleton count={3} />
-    </PageContainer>
-  ),
-});
-
 const integrationsPaymentsRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
   path: "/integrations/payments",
@@ -824,23 +744,26 @@ export const routeTree = rootRoute.addChildren([
     marketingBlogCategoriesRoute,
     marketingBlogNewRoute,
     marketingBlogPostRoute,
-    tenantsListRoute,
-    tenantCreateRoute,
-    tenantDetailRoute,
+    storesRoute,
+    storeNewRoute,
+    storeRoute,
     domainsRoute,
+    billingRoute,
+    subscriptionsRoute,
+    invoicesRoute,
     plansRoute,
-    ledgerRoute,
+    billingSettingsRoute,
+    gatewayRoute,
+    dangerRoute,
+    ...movedRoutes,
     promotionsRoute,
-    billingResetRoute,
     refundsRoute,
-    billingTestRoute,
     marketplaceRoute,
     signupsRoute,
     templatesRoute,
     supportRoute,
     systemRoute,
     backupsRoute,
-    quotasRoute,
     featuresRoute,
     staffRoute,
     accessRoute,
@@ -851,7 +774,6 @@ export const routeTree = rootRoute.addChildren([
     storageRoute,
     integrationsRoute,
     notificationsRoute,
-    integrationsNotificationsRoute,
     integrationsEmailRoute,
     integrationsSmsRoute,
     integrationsWhatsAppRoute,
@@ -860,8 +782,6 @@ export const routeTree = rootRoute.addChildren([
     mobileAppsRoute,
     integrationsPaymentsRoute,
     integrationsAuthRoute,
-    integrationsBillingRoute,
-    integrationsBillingGatewayRoute,
   ]),
 ]);
 

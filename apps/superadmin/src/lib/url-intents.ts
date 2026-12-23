@@ -39,3 +39,11 @@ export function useCreateIntent(allowed: boolean, open: () => void): void {
     if (allowed) openRef.current();
   }, [wanted, allowed, navigate]);
 }
+
+/** The open tab of a page, kept in `?tab=` so a link can open one directly. The first id is the default. */
+export function useTab<T extends string>(ids: readonly [T, ...T[]], aliases: Partial<Record<string, T>> = {}): [T, (next: T) => void] {
+  const raw = useParam("tab");
+  const navigate = useNavigate();
+  const tab = ids.find((t) => t === raw) ?? aliases[raw] ?? ids[0];
+  return [tab, (next) => void navigate({ to: ".", search: (next === ids[0] ? {} : { tab: next }) as never, replace: true })];
+}

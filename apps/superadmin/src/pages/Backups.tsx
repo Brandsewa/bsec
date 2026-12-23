@@ -224,7 +224,7 @@ export function Backups() {
         title="Backups & recovery"
         description="Is the database backed up, can it be restored, and who is told when it is not. Backup schedule and WAL settings are changed in Coolify and Postgres, then checked here."
         aside={
-          <Button size="sm" variant="default" onClick={() => void refetch()} disabled={isFetching}>
+          <Button size="sm" variant="outline" className="bg-card" onClick={() => void refetch()} disabled={isFetching}>
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Refresh
           </Button>
         }

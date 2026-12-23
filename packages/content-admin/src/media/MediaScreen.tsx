@@ -45,7 +45,7 @@ import {
   text,
   useDebouncedValue,
 } from "../use-table-state.ts";
-import { client, orpc } from "../host.ts";
+import { client, orpc, siteName } from "../host.ts";
 import { mediaUploadQueue } from "./media-upload-queue.ts";
 import { MediaUploadTray } from "./media-upload-tray.tsx";
 import { MediaDetailSheet } from "./media-detail-sheet.tsx";
@@ -424,7 +424,7 @@ export function MediaScreen({ search: searchParams }: { search: MediaSearchParam
     onSuccess: (res) => {
       if (res.blocked.length > 0) {
         toast.error(
-          `${res.blocked.length} file(s) could not be deleted because they are still used in your store.`,
+          `${res.blocked.length} file(s) could not be deleted because they are still used in ${siteName}.`,
         );
       }
       if (res.deleted > 0) {
@@ -587,7 +587,7 @@ export function MediaScreen({ search: searchParams }: { search: MediaSearchParam
 
       <PageHeader
         title="Media"
-        description="Upload and organize images, videos, and documents for your store."
+        description={`Upload and organize images, videos, and documents for ${siteName}.`}
         aside={
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             {/* Storage Meter */}
@@ -956,7 +956,7 @@ export function MediaScreen({ search: searchParams }: { search: MediaSearchParam
                 {selectedUsedCount} of the selected files are currently used in your catalog.
               </p>
               <p>
-                They will continue to be shown on your storefront until removed from products or
+                They will continue to be shown on {siteName} until removed from products or
                 collections.
               </p>
             </div>
@@ -977,7 +977,7 @@ export function MediaScreen({ search: searchParams }: { search: MediaSearchParam
         open={bulkDeleteConfirmOpen}
         onOpenChange={setBulkDeleteConfirmOpen}
         title={`Permanently delete ${selection.selectedIds.size} files?`}
-        description="Permanently deletes the selected files and removes their storage objects. This cannot be undone. Any files still used in your store will be protected and refused."
+        description={`Permanently deletes the selected files. This cannot be undone. Files still used in ${siteName} are kept.`}
         confirmLabel="Delete permanently"
         destructive
         onConfirm={() => {
@@ -1018,7 +1018,7 @@ export function MediaScreen({ search: searchParams }: { search: MediaSearchParam
             <Upload className="h-16 w-16 text-primary animate-bounce" />
             <h3 className="text-xl font-bold text-foreground">Drop files to upload</h3>
             <p className="text-sm text-muted-foreground">
-              Release files here to immediately queue them into your store media library.
+              Release files here to add them to the media library.
             </p>
           </div>
         </div>

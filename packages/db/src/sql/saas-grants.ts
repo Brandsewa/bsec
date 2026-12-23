@@ -36,6 +36,10 @@ BEGIN
     IF to_regclass('public.platform_refunds') IS NOT NULL THEN
       GRANT SELECT ON TABLE "platform_refunds" TO app_saas;
     END IF;
+    -- Added in 0167: the trial sweep records the day's recurring revenue and store counts.
+    IF to_regclass('public.platform_daily_metrics') IS NOT NULL THEN
+      GRANT SELECT, INSERT, UPDATE ON TABLE "platform_daily_metrics" TO app_saas;
+    END IF;
     -- Added in 0136: a test that migrates only part-way has no such table yet.
     IF to_regclass('public.platform_intro_plans') IS NOT NULL THEN
       GRANT SELECT ON TABLE "platform_intro_plans" TO app_saas;

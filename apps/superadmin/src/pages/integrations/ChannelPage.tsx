@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
-  ArrowLeft,
   Eye,
   Info,
   Mail,
@@ -30,6 +29,7 @@ import {
   Input,
   Label,
   PageContainer,
+  ScrollTabs,
   Select,
   SelectContent,
   SelectItem,
@@ -378,18 +378,15 @@ export function ChannelPage({ channel }: ChannelPageProps) {
 
   return (
     <PageContainer>
-      {/* Top back navigation */}
-      <div className="mb-4">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="gap-1.5 text-muted-foreground hover:text-foreground"
-          onClick={() => navigate({ to: "/integrations/notifications" })}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Notifications</span>
-        </Button>
-      </div>
+      <ScrollTabs
+        value={channel}
+        onChange={(c) => void navigate({ to: `/integrations/notifications/${c}` })}
+        tabs={[
+          { id: "email", label: "Email" },
+          { id: "sms", label: "SMS" },
+          { id: "whatsapp", label: "WhatsApp" },
+        ]}
+      />
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
@@ -637,7 +634,7 @@ export function ChannelPage({ channel }: ChannelPageProps) {
                             className="text-primary hover:underline"
                             onClick={(e) => {
                               e.stopPropagation();
-                              navigate({ to: `/tenants/${tx.tenantId}` });
+                              void navigate({ to: `/stores/${tx.tenantId}` });
                             }}
                           >
                             {tx.tenantName ?? tx.tenantId.slice(0, 8)}

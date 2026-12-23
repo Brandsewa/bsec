@@ -104,7 +104,7 @@ export function DataTable<T>({
     return (
       <button
         type="button"
-        className="-mx-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-none"
+        className="uppercase -mx-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-none"
         onClick={() => onSortChange(dir === "desc" ? keys.asc : keys.desc)}
       >
         {col.header}
@@ -144,7 +144,7 @@ export function DataTable<T>({
                   {headerFor(col)}
                 </TableHead>
               ))}
-              {rowActions ? <TableHead className={cn(stickyHead, "w-10")}><span className="sr-only">Actions</span></TableHead> : null}
+              {rowActions ? <TableHead className={cn(stickyHead, "right-0 z-20 w-10")}><span className="sr-only">Actions</span></TableHead> : null}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -199,7 +199,7 @@ export function DataTable<T>({
                       </TableCell>
                     ))}
                     {rowActions ? (
-                      <TableCell className="w-10 text-right" onClick={stop}>
+                      <TableCell className="sticky right-0 w-10 bg-background text-right" onClick={stop}>
                         {rowActions(row)}
                       </TableCell>
                     ) : null}

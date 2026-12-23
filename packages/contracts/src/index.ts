@@ -1,3 +1,4 @@
+import { platformListsContract } from "./platform-lists.ts";
 import { oc } from "@orpc/contract";
 import type { ContractRouterClient } from "@orpc/contract";
 import { z } from "zod";
@@ -8,6 +9,7 @@ import {
   platformTenantsContract,
   platformOverviewContract,
   platformDomainsContract,
+  platformDomainActionsContract,
   platformPlansContract,
   platformLedgerContract,
   platformSignupsContract,
@@ -101,8 +103,9 @@ export const platformContract = {
   access: platformAccessContract,
   backups: platformBackupsContract,
   overview: platformOverviewContract,
+  lists: platformListsContract,
   tenants: platformTenantsContract,
-  domains: platformDomainsContract,
+  domains: { ...platformDomainsContract, ...platformDomainActionsContract },
   plans: platformPlansContract,
   ledger: platformLedgerContract,
   signups: platformSignupsContract,
@@ -148,3 +151,4 @@ export * from "./countries.ts";
 export * from "./units.ts";
 export * from "./policy-links.ts";
 export * from "./search.ts";
+export * from "./platform-lists.ts";

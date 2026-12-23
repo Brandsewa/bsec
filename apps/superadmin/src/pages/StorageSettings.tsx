@@ -1,9 +1,7 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
-  ArrowLeft,
   CheckCircle2,
   Database,
   ExternalLink,
@@ -50,7 +48,6 @@ import { useHasRole } from "../lib/user-context.tsx";
 import type { PlatformStorageConnectionView } from "@bs/contracts";
 
 export function StorageSettings() {
-  const navigate = useNavigate();
   const canEdit = useHasRole("platform_admin");
 
   const {
@@ -300,21 +297,9 @@ export function StorageSettings() {
 
   return (
     <PageContainer>
-      <div className="mb-4">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="gap-1.5 text-muted-foreground hover:text-foreground"
-          onClick={() => navigate({ to: "/integrations" })}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to Integrations</span>
-        </Button>
-      </div>
-
       <PageHeader
-        title="Storage Connections"
-        description="Configure S3-compatible, Cloudflare R2, or local storage. Credentials are encrypted at rest with AES-256-GCM. Direct browser uploads and server-proxied streaming are supported."
+        title="File storage"
+        description="Where images and files are kept. Keys are stored encrypted."
         aside={
           canEdit ? (
             <div className="flex items-center gap-2">

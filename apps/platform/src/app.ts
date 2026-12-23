@@ -10,6 +10,23 @@ import { createPlatformAuth, googleConfigFingerprint, PLATFORM_COOKIE_PREFIX, wi
 import {
   acceptPlatformStaffInvitation,
   listPlatformDomains,
+  listStores,
+  listDomains,
+  listSubscriptions,
+  listInvoices,
+  listSignups,
+  listSupportSessionsPage,
+  listAudit,
+  auditFilterOptions,
+  getPlatformInsights,
+  checkStoreAddress,
+  getStoreControls,
+  setStoreLimit,
+  setStoreFeature,
+  recheckStoreDomain,
+  setStorePrimaryDomain,
+  updateStoreNote,
+  bulkExtendPlatformTenantTrials,
   listPlatformFeatureFlags,
   listPlatformInvoices,
   listPlatformPlans,
@@ -607,6 +624,17 @@ export const platformRouter = os.router({
       const staffUserId = actor(context);
       return getPlatformOverviewMetrics(context.rt, staffUserId);
     }),
+    insights: os.overview.insights.use(requirePlatformStaff).handler(({ context }) => getPlatformInsights(context.rt, actor(context))),
+  },
+  lists: {
+    stores: os.lists.stores.use(requirePlatformStaff).handler(({ context, input }) => listStores(context.rt, actor(context), input)),
+    domains: os.lists.domains.use(requirePlatformStaff).handler(({ context, input }) => listDomains(context.rt, actor(context), input)),
+    subscriptions: os.lists.subscriptions.use(requirePlatformStaff).handler(({ context, input }) => listSubscriptions(context.rt, actor(context), input)),
+    invoices: os.lists.invoices.use(requirePlatformStaff).handler(({ context, input }) => listInvoices(context.rt, actor(context), input)),
+    signups: os.lists.signups.use(requirePlatformStaff).handler(({ context, input }) => listSignups(context.rt, actor(context), input)),
+    support: os.lists.support.use(requirePlatformStaff).handler(({ context, input }) => listSupportSessionsPage(context.rt, actor(context), input)),
+    audit: os.lists.audit.use(requirePlatformStaff).handler(({ context, input }) => listAudit(context.rt, actor(context), input)),
+    auditFilters: os.lists.auditFilters.use(requirePlatformStaff).handler(({ context }) => auditFilterOptions(context.rt, actor(context))),
   },
   tenants: {
     list: os.tenants.list.use(requirePlatformStaff).handler(({ context, input }) => {
@@ -687,6 +715,12 @@ export const platformRouter = os.router({
       const staffUserId = actor(context);
       return addPlatformTenantNote(context.rt, staffUserId, input.id, input.body, context.meta);
     }),
+    updateNote: os.tenants.updateNote.use(requirePlatformStaff).handler(({ context, input: { id, ...rest } }) => updateStoreNote(context.rt, actor(context), { tenantId: id, ...rest }, context.meta)),
+    checkAddress: os.tenants.checkAddress.use(requirePlatformStaff).handler(({ context, input }) => checkStoreAddress(context.rt, actor(context), input.slug)),
+    controls: os.tenants.controls.use(requirePlatformStaff).handler(({ context, input }) => getStoreControls(context.rt, actor(context), input.id)),
+    setLimit: os.tenants.setLimit.use(requireStaff("platform_admin")).handler(({ context, input: { id, ...rest } }) => setStoreLimit(context.rt, actor(context), { tenantId: id, ...rest }, context.meta)),
+    setFeature: os.tenants.setFeature.use(requireStaff("platform_admin")).handler(({ context, input: { id, ...rest } }) => setStoreFeature(context.rt, actor(context), { tenantId: id, ...rest }, context.meta)),
+    bulkExtendTrial: os.tenants.bulkExtendTrial.use(requireStaff("platform_admin")).handler(({ context, input }) => bulkExtendPlatformTenantTrials(context.rt, actor(context), input.tenantIds, input.additionalDays, context.meta)),
     bulkSuspend: os.tenants.bulkSuspend.use(requireStaff("platform_admin")).handler(async ({ context, input }) => {
       const staffUserId = actor(context);
       return bulkSuspendPlatformTenants(context.rt, staffUserId, input.tenantIds, input.reason, input.confirmation, context.meta);
@@ -746,6 +780,8 @@ export const platformRouter = os.router({
   },
   domains: {
     list: os.domains.list.use(requirePlatformStaff).handler(({ context, input }) => listPlatformDomains(context.rt, input)),
+    recheck: os.domains.recheck.use(requireStaff("platform_admin")).handler(({ context, input }) => recheckStoreDomain(context.rt, actor(context), input, context.meta)),
+    setPrimary: os.domains.setPrimary.use(requireStaff("platform_admin")).handler(({ context, input }) => setStorePrimaryDomain(context.rt, actor(context), input, context.meta)),
   },
   ledger: {
     storeTransactions: os.ledger.storeTransactions.use(requirePlatformStaff).handler(({ context, input }) => listPlatformStoreTransactions(context.rt, input)),

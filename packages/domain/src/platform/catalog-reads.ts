@@ -1,7 +1,8 @@
-import { desc, eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { asc, desc, eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { schema } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { escapeLikePattern } from "../media-services.ts";
+import { loadPlanStoreCounts } from "./store-billing.ts";
 import { addCustomDomain } from "../domains/service.ts";
 import { assertPlatformStaff, assertRoleAtLeast, writePlatformAudit, type AuditMeta } from "../platform-services.ts";
 
@@ -54,13 +55,8 @@ export async function listPlatformDomains(rt: Runtime, page?: Page) {
 }
 
 export async function listPlatformPlans(rt: Runtime) {
-  const plans = await rt._db.db.select().from(schema.plans);
-  const subCounts = await rt._db.db
-    .select({ planId: schema.subscriptions.planId, count: sql<number>`count(*)::int` })
-    .from(schema.subscriptions)
-    .where(eq(schema.subscriptions.status, "active"))
-    .groupBy(schema.subscriptions.planId);
-  const countMap = new Map(subCounts.map((s) => [s.planId, s.count]));
+  const plans = await rt._db.db.select().from(schema.plans).orderBy(asc(schema.plans.sort));
+  const counts = await loadPlanStoreCounts(rt._db.db);
 
   return plans.map((p) => ({
     id: p.id,
@@ -70,7 +66,12 @@ export async function listPlatformPlans(rt: Runtime) {
     priceYearlyPaise: Number(p.priceYearlyPaise),
     priceMonthlyUsdCents: p.priceMonthlyUsdCents !== null ? Number(p.priceMonthlyUsdCents) : null,
     priceYearlyUsdCents: p.priceYearlyUsdCents !== null ? Number(p.priceYearlyUsdCents) : null,
-    activeSubscribersCount: countMap.get(p.id) ?? 0,
+    activeSubscribersCount: counts.get(p.id)?.paid ?? 0,
+    trialStoresCount: counts.get(p.id)?.trial ?? 0,
+    freeStoresCount: counts.get(p.id)?.free ?? 0,
+    pastDueStoresCount: counts.get(p.id)?.pastDue ?? 0,
+    isTest: p.testGateway !== null,
+    isPublic: p.isPublic,
     features: p.limits,
   }));
 }

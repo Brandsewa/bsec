@@ -16,7 +16,7 @@ export function ScrollTabs({
     <Tabs className="min-w-0" value={value} onValueChange={onChange}>
       <TabsList variant="line" className="h-auto w-full flex-nowrap justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map((t) => (
-          <TabsTrigger key={t.id} value={t.id} className="flex-none px-3 whitespace-nowrap">
+          <TabsTrigger key={t.id} value={t.id} className="min-h-8 flex-none px-3 whitespace-nowrap">
             {t.label}
             {t.count !== undefined ? <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums text-muted-foreground">{t.count}</span> : null}
           </TabsTrigger>

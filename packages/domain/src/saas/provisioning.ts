@@ -565,7 +565,7 @@ export async function provisionTenant(
       title: `New store: ${storeName}`,
       body: `${ownerEmail} created ${provisioned.hostname} on the ${planCode} plan.`,
       emailLines: [`${storeName} (${provisioned.hostname}) was created for ${ownerEmail} on the ${planCode} plan.`],
-      link: `/tenants/${provisioned.tenantId}`,
+      link: `/stores/${provisioned.tenantId}`,
       ctaLabel: "Open store",
     });
   } catch {

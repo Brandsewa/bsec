@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Gift } from "lucide-react";
 import {
   Button,
   Checkbox,
@@ -13,16 +12,19 @@ import {
   DialogTitle,
   Input,
   SimpleSelect,
+  StatusBadge,
   toast,
 } from "@bs/ui";
 import type { TenantPromotionView, TermQuoteView } from "@bs/contracts";
-import { formatMoney } from "@bs/contracts/money";
+import { Panel } from "../components/parts.tsx";
 import { client } from "../lib/orpc.ts";
+import { fmtDate, money } from "../lib/format.ts";
+import { gatewayName } from "../lib/labels.tsx";
 import { messageOf } from "../lib/errors.ts";
 import { useHasRole } from "../lib/user-context.tsx";
 import { describePromotion } from "./Promotions.tsx";
 
-const inr = (paise: number, currency = "INR") => formatMoney(paise, currency);
+const inr = (paise: number) => money(paise, "INR");
 
 /** Promotions of one store: what is active, what ended, and (platform owner) give or cancel one. Shown on the Billing tab. */
 export function TenantPromotions({ tenantId, planCode }: { tenantId: string; planCode: string }) {
@@ -31,6 +33,7 @@ export function TenantPromotions({ tenantId, planCode }: { tenantId: string; pla
   const { data, refetch } = useQuery({ queryKey: ["platform", "tenant-promotions", tenantId], queryFn: () => client.promotions.listForTenant({ tenantId }) });
   const active = (data ?? []).find((g) => g.status === "active");
   const subscription = useQuery({ queryKey: ["platform", "tenant-subscription", tenantId], queryFn: () => client.promotions.subscription({ tenantId }) });
+  const [ending, setEnding] = useState<TenantPromotionView | null>(null);
   const [confirmStop, setConfirmStop] = useState(false);
   const [stopping, setStopping] = useState(false);
 
@@ -38,7 +41,7 @@ export function TenantPromotions({ tenantId, planCode }: { tenantId: string; pla
     setStopping(true);
     try {
       const res = await client.promotions.cancelSubscription({ tenantId });
-      toast.success(res.cancelAt ? `Automatic payment ends on ${new Date(res.cancelAt).toLocaleDateString("en-IN")}` : "Automatic payment cancelled");
+      toast.success(res.cancelAt ? `Automatic payment ends on ${fmtDate(res.cancelAt)}` : "Automatic payment cancelled");
       void subscription.refetch();
     } catch (err) {
       toast.error(messageOf(err, "Could not cancel the subscription"));
@@ -59,27 +62,26 @@ export function TenantPromotions({ tenantId, planCode }: { tenantId: string; pla
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <Gift className="h-4 w-4 text-muted-foreground" aria-hidden /> Promotions and free periods
-        </h3>
-        {isOwner && !active ? (
-          <Button size="sm" variant="outline" onClick={() => setGranting(true)}>
-            Grant promotion
+    <Panel
+      title="Promotions and free periods"
+      action={
+        isOwner && !active ? (
+          <Button size="sm" variant="outline" className="bg-card" onClick={() => setGranting(true)}>
+            Give a promotion
           </Button>
-        ) : null}
-      </div>
+        ) : undefined
+      }
+    >
 
       {subscription.data?.hasSubscription ? (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 p-3 text-xs">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 p-3 text-sm">
           <p className="text-muted-foreground">
-            {subscription.data.approved ? "Automatic payment is set up" : "A payment checkout was started but not approved"} ({subscription.data.gateway})
-            {subscription.data.cancelAt ? `. It ends on ${new Date(subscription.data.cancelAt).toLocaleDateString("en-IN")}` : ""}.
+            {subscription.data.approved ? "Automatic payment is set up" : "A payment checkout was started but not approved"} ({gatewayName(subscription.data.gateway)})
+            {subscription.data.cancelAt ? `. It ends on ${fmtDate(subscription.data.cancelAt)}` : ""}.
           </p>
           {isOwner && !subscription.data.cancelAt ? (
             <Button size="sm" variant="outline" onClick={() => setConfirmStop(true)}>
-              Cancel subscription
+              Stop automatic payment
             </Button>
           ) : null}
         </div>
@@ -88,9 +90,9 @@ export function TenantPromotions({ tenantId, planCode }: { tenantId: string; pla
       <ConfirmDialog
         open={confirmStop}
         onOpenChange={setConfirmStop}
-        title="Cancel this store's subscription?"
+        title="Stop automatic payment?"
         description="An active subscription ends at the end of the paid period. One that has not charged yet is cancelled at once and the trial carries on."
-        confirmLabel="Cancel subscription"
+        confirmLabel="Stop payment"
         cancelLabel="Keep"
         destructive
         pending={stopping}
@@ -98,9 +100,9 @@ export function TenantPromotions({ tenantId, planCode }: { tenantId: string; pla
       />
 
       {(data ?? []).length === 0 ? (
-        <p className="text-xs text-muted-foreground">No promotions for this store.</p>
+        <p className="text-sm text-muted-foreground">No promotions for this store.</p>
       ) : (
-        <ul className="divide-y divide-border/60 text-xs">
+        <ul className="divide-y divide-border-soft text-sm">
           {(data ?? []).map((g) => (
             <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
               <div>
@@ -109,17 +111,15 @@ export function TenantPromotions({ tenantId, planCode }: { tenantId: string; pla
                   {g.promotionCode ? <span className="ml-2 font-mono text-muted-foreground">{g.promotionCode}</span> : <span className="ml-2 text-muted-foreground">custom</span>}
                 </div>
                 <div className="text-muted-foreground">
-                  {g.source === "code" ? "Redeemed at signup" : "Granted by staff"}{g.kind === "lifetime_free" ? "" : ` · ${g.termMonths}-month prepaid term`} · {new Date(g.startsAt).toLocaleDateString("en-IN")} to {g.kind === "lifetime_free" ? "no end" : new Date(g.endsAt).toLocaleDateString("en-IN")}
+                  {g.source === "code" ? "Used at signup" : "Given by staff"}{g.kind === "lifetime_free" ? "" : ` · ${g.termMonths}-month prepaid term`} · {fmtDate(g.startsAt)} to {g.kind === "lifetime_free" ? "no end" : fmtDate(g.endsAt)}
                   {g.note ? ` · ${g.note}` : ""}
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className={g.status === "active" ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400" : "rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium capitalize text-muted-foreground"}>
-                  {g.status}
-                </span>
+                <StatusBadge tone={g.status === "active" ? "success" : "neutral"} label={g.status} />
                 {g.status === "active" && isOwner ? (
-                  <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void cancel(g)}>
-                    Cancel
+                  <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setEnding(g)}>
+                    End
                   </Button>
                 ) : null}
               </div>
@@ -128,11 +128,11 @@ export function TenantPromotions({ tenantId, planCode }: { tenantId: string; pla
         </ul>
       )}
       {active?.kind === "lifetime_free" ? (
-        <p className="mt-3 text-[11px] text-muted-foreground">This store never pays and keeps this on any plan it chooses. If you cancel it, the store gets the usual grace period to choose a plan, then is paused until it pays.</p>
+        <p className="mt-3 text-xs text-muted-foreground">This store never pays and keeps this on any plan it chooses. If you cancel it, the store gets the usual grace period to choose a plan, then is paused until it pays.</p>
       ) : null}
       {active?.kind === "free_months" ? (
-        <p className="mt-3 text-[11px] text-muted-foreground">
-          When the free period ends on {new Date(active.endsAt).toLocaleDateString("en-IN")}, the store is suspended until its owner chooses a plan, unless it has started paying.
+        <p className="mt-3 text-xs text-muted-foreground">
+          When the free period ends on {fmtDate(active.endsAt)}, the store is suspended until its owner chooses a plan, unless it has started paying.
         </p>
       ) : null}
 
@@ -148,7 +148,19 @@ export function TenantPromotions({ tenantId, planCode }: { tenantId: string; pla
           void subscription.refetch();
         }}
       />
-    </div>
+      <ConfirmDialog
+        open={ending !== null}
+        onOpenChange={(o) => !o && setEnding(null)}
+        title="End this promotion?"
+        description={ending?.kind === "lifetime_free" ? "The store gets the usual grace period to choose a plan, then is paused until it pays." : "The store goes back to the normal price."}
+        confirmLabel="End promotion"
+        cancelLabel="Keep"
+        destructive
+        onConfirm={() => {
+          if (ending) void cancel(ending).then(() => setEnding(null));
+        }}
+      />
+    </Panel>
   );
 }
 
@@ -191,7 +203,7 @@ function GrantDialog({ open, tenantId, planCode, approvedSubscription, onClose, 
   const quoteQuery = useQuery({
     queryKey: ["platform", "promotion-quote", planCode, term, JSON.stringify(t0)],
     queryFn: () => client.promotions.quote({ planCode, termMonths: Number(term) as 6 | 12 | 36, ...(t0 as NonNullable<typeof t0>) }),
-    enabled: open && t0 !== null,
+    enabled: open && t0 !== null && planCode !== "",
     retry: false,
   });
   const quote: TermQuoteView | null = t0 !== null && quoteQuery.data ? quoteQuery.data : null;
@@ -204,10 +216,10 @@ function GrantDialog({ open, tenantId, planCode, approvedSubscription, onClose, 
     setBusy(true);
     try {
       await client.promotions.grant({ tenantId, termMonths: (lifetime ? 12 : Number(term)) as 6 | 12 | 36, note: note.trim() || undefined, ...(needsCancel ? { cancelSubscription: true } : {}), ...t });
-      toast.success("Promotion granted");
+      toast.success("Promotion given");
       onGranted();
     } catch (err) {
-      setError(messageOf(err, "Could not grant the promotion"));
+      setError(messageOf(err, "Could not give the promotion"));
     } finally {
       setBusy(false);
     }
@@ -217,28 +229,28 @@ function GrantDialog({ open, tenantId, planCode, approvedSubscription, onClose, 
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Grant a promotion</DialogTitle>
+          <DialogTitle>Give a promotion</DialogTitle>
           <DialogDescription>The store keeps the promotion if it changes plan. One promotion at a time: at most 12 months, or free for life.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 py-2 text-xs">
+        <div className="grid gap-4 py-2 text-sm">
           <div className="grid gap-1.5">
-            <span className="font-semibold">Use</span>
+            <span className="font-medium">Use</span>
             <SimpleSelect ariaLabel="Promotion source" value={mode} onChange={(v) => setMode(v as typeof mode)} options={[{ value: "custom", label: "Custom terms (for example a free year)" }, { value: "promotion", label: "An existing promotion" }]} />
           </div>
           {mode === "promotion" ? (
             <div className="grid gap-1.5">
-              <span className="font-semibold">Promotion</span>
-              <SimpleSelect ariaLabel="Promotion" value={promotionId} onChange={setPromotionId} placeholder="Choose..." options={activePromos.map((p) => ({ value: p.id, label: `${p.code}: ${describePromotion(p)}` }))} />
+              <span className="font-medium">Promotion</span>
+              <SimpleSelect ariaLabel="Promotion" value={promotionId} onChange={setPromotionId} placeholder="Choose…" options={activePromos.map((p) => ({ value: p.id, label: `${p.code}: ${describePromotion(p)}` }))} />
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-3">
               <div className="grid gap-1.5">
-                <span className="font-semibold">Type</span>
+                <span className="font-medium">Type</span>
                 <SimpleSelect ariaLabel="Type" value={kind} onChange={(v) => setKind(v as typeof kind)} options={[{ value: "free_months", label: "Free months" }, { value: "percent_off", label: "Percent off" }, { value: "lifetime_free", label: "Lifetime free" }]} />
               </div>
               {kind === "percent_off" ? (
                 <div className="grid gap-1.5">
-                  <label htmlFor="grant-pct" className="font-semibold">Percent off</label>
+                  <label htmlFor="grant-pct" className="font-medium">Percent off</label>
                   <Input id="grant-pct" type="number" min={1} max={100} value={percent} onChange={(e) => setPercent(e.target.value)} />
                 </div>
               ) : (
@@ -248,7 +260,7 @@ function GrantDialog({ open, tenantId, planCode, approvedSubscription, onClose, 
                 <div />
               ) : (
                 <div className="grid gap-1.5">
-                  <label htmlFor="grant-months" className="font-semibold">Months (max 12)</label>
+                  <label htmlFor="grant-months" className="font-medium">Months (max 12)</label>
                   <Input id="grant-months" type="number" min={1} max={12} value={months} onChange={(e) => setMonths(e.target.value)} />
                 </div>
               )}
@@ -256,12 +268,12 @@ function GrantDialog({ open, tenantId, planCode, approvedSubscription, onClose, 
           )}
           {lifetime ? null : (
             <div className="grid gap-1.5">
-              <span className="font-semibold">Prepaid term (for the price preview)</span>
+              <span className="font-medium">Prepaid term (for the price preview)</span>
               <SimpleSelect ariaLabel="Prepaid term" value={term} onChange={setTerm} options={[{ value: "6", label: "6 months" }, { value: "12", label: "1 year" }, { value: "36", label: "3 years" }]} />
             </div>
           )}
           <div className="grid gap-1.5">
-            <label htmlFor="grant-note" className="font-semibold">Note (optional)</label>
+            <label htmlFor="grant-note" className="font-medium">Note (optional)</label>
             <Input id="grant-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Why this store gets it" />
           </div>
 
@@ -285,7 +297,7 @@ function GrantDialog({ open, tenantId, planCode, approvedSubscription, onClose, 
                   </li>
                 ))}
               </ul>
-              <p className="mt-1 text-[11px] text-muted-foreground">Preview only. No GST for now, and billing is not live yet.</p>
+              <p className="mt-1 text-xs text-muted-foreground">A preview of the price with these terms, in rupees.</p>
             </div>
           ) : null}
 
@@ -300,7 +312,7 @@ function GrantDialog({ open, tenantId, planCode, approvedSubscription, onClose, 
             Cancel
           </Button>
           <Button onClick={() => void submit()} disabled={busy}>
-            {busy ? "Granting..." : "Grant promotion"}
+            {busy ? "Saving…" : "Give promotion"}
           </Button>
         </DialogFooter>
       </DialogContent>

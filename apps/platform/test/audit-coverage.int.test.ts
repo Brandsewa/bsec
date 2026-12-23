@@ -63,6 +63,7 @@ async function snapshot(): Promise<string> {
     "quota_tiers", "quota_tier_limits", "quota_definitions",
     "agent_connections", "two_factors", "staff_two_factors",
     "platform_channel_providers", "platform_message_log", "platform_backup_settings", "platform_restore_drills",
+    "tenant_quota_overrides", "tenant_feature_overrides",
   ];
   const parts = tables.map((t) => `SELECT '${t}' || ':' || x::text AS r FROM ${t} x`);
   parts.push(`SELECT 'job:' || j.id::text || j.state::text FROM pgboss.job j`);
@@ -95,6 +96,12 @@ const F = {
 async function mkTemplate(): Promise<string> {
   const t = (await proc("templates.create")({ name: `Cov Theme ${++seq}` }, { context: ctxFor(owner.userId, owner.freshSessionAt) })) as { code: string };
   return t.code;
+}
+
+async function mkDomain() {
+  const { tenantId } = await mkStore();
+  const [d] = await rt._db.db.insert(schema.domains).values({ tenantId, hostname: `cov-${++seq}.invalid`, type: "custom", status: "active" }).returning({ id: schema.domains.id });
+  return { tenantId, domainId: d!.id };
 }
 
 const CASES: Record<string, Case> = {
@@ -205,6 +212,28 @@ const CASES: Record<string, Case> = {
     },
   },
   "tenants.addNote": { role: "platform_support", action: "tenant.add_note", input: async () => ({ id: (await mkStore()).tenantId, body: "called the client" }) },
+  "tenants.updateNote": {
+    role: "platform_support",
+    action: "tenant.update_note",
+    input: async () => {
+      const s = await mkStore();
+      const note = (await proc("tenants.addNote")({ id: s.tenantId, body: "first" }, { context: ctxFor(owner.userId, owner.freshSessionAt) })) as { id: string };
+      return { id: s.tenantId, noteId: note.id, pinned: true };
+    },
+  },
+  "tenants.setLimit": { role: "platform_admin", action: "tenant.limit_set", input: async () => ({ id: (await mkStore()).tenantId, key: "products", value: 5, reason: "deal" }) },
+  "tenants.setFeature": {
+    role: "platform_admin",
+    action: "tenant.feature_set",
+    input: async () => {
+      const key = `cov_store_flag_${++seq}`;
+      await rt._db.db.insert(schema.featureFlags).values({ key });
+      return { id: (await mkStore()).tenantId, key, enabled: true, reason: "pilot" };
+    },
+  },
+  "tenants.bulkExtendTrial": { role: "platform_admin", action: "tenant.extend_trial", input: async () => ({ tenantIds: [(await mkStore()).tenantId], additionalDays: 7 }) },
+  "domains.recheck": { role: "platform_admin", action: "domain.recheck", input: mkDomain },
+  "domains.setPrimary": { role: "platform_admin", action: "domain.set_primary", input: mkDomain },
   "tenants.bulkSuspend": {
     role: "platform_admin",
     action: "tenant.bulk_suspend",

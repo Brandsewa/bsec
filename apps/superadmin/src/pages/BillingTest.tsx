@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Checkbox, EmptyState, Input, Label, PageContainer, PageHeader, PageSkeleton, Switch, toast } from "@bs/ui";
+import { Button, Checkbox, EmptyState, Input, Label, Switch, toast } from "@bs/ui";
 import type { BillingTestView } from "@bs/contracts";
+import { ToolHeading } from "../components/parts.tsx";
 import { client } from "../lib/orpc.ts";
 import { messageOf } from "../lib/errors.ts";
 import { useHasRole } from "../lib/user-context.tsx";
@@ -16,19 +17,19 @@ export function BillingTest() {
 
   if (!isOwner) {
     return (
-      <PageContainer size="full">
-        <PageHeader title="Billing test" />
+      <section className="grid grid-cols-1 gap-4">
+        <ToolHeading title="Billing test" />
         <EmptyState title="Platform owner only" description="Only the platform owner can set up billing tests." />
-      </PageContainer>
+      </section>
     );
   }
-  if (query.isLoading) return <PageSkeleton />;
+  if (query.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!query.data) {
     return (
-      <PageContainer size="full">
-        <PageHeader title="Billing test" />
+      <section className="grid grid-cols-1 gap-4">
+        <ToolHeading title="Billing test" />
         <EmptyState title="Could not load" description={messageOf(query.error, "Try again.")} />
-      </PageContainer>
+      </section>
     );
   }
   const data = query.data;
@@ -47,11 +48,11 @@ export function BillingTest() {
   }
 
   return (
-    <PageContainer size="full">
-      <PageHeader title="Billing test" description="Two hidden plans for testing real subscription charges. Only the ticked stores see them; your real plans are not touched." />
+    <section className="grid grid-cols-1 gap-4">
+      <ToolHeading title="Billing test" description="Two hidden plans for testing real subscription charges. Only the ticked stores see them; your real plans are not touched." />
 
-      <div className="mb-6 flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-5 shadow-xs">
-        <div className="text-xs">
+      <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card p-4">
+        <div className="text-sm">
           <p className="text-sm font-semibold text-foreground">Limit live payments to test stores</p>
           <p className="text-muted-foreground">While the keys are live, no other store can start a payment. Payments are in {data.mode} mode now.</p>
         </div>
@@ -63,7 +64,7 @@ export function BillingTest() {
           <PlanCard key={p.gateway} plan={p} stores={data.stores} onSaved={() => void query.refetch()} />
         ))}
       </div>
-    </PageContainer>
+    </section>
   );
 }
 
@@ -79,7 +80,7 @@ function PlanCard({ plan, stores, onSaved }: { plan: Plan; stores: BillingTestVi
     setBusy(true);
     try {
       await client.billingTest.save({ gateway: plan.gateway, pricePaise: Math.round(Number(price) * 100), priceUsdCents: usd.trim() ? Math.round(Number(usd) * 100) : null, cycleDays: Number(days), tenantIds: [...chosen] });
-      toast.success(razorpay ? "Saved. Now sync plans in Integrations, Platform billing" : "Saved");
+      toast.success(razorpay ? "Saved. Now sync plans in Billing settings, Gateways, Razorpay" : "Saved");
       onSaved();
     } catch (err) {
       toast.error(messageOf(err, "Could not save"));
@@ -89,25 +90,25 @@ function PlanCard({ plan, stores, onSaved }: { plan: Plan; stores: BillingTestVi
   }
 
   return (
-    <div className="grid content-start gap-4 rounded-xl border border-border bg-card p-5 text-xs shadow-xs">
+    <div className="grid content-start gap-4 rounded-lg border border-border bg-card p-4 text-sm">
       <div>
         <p className="text-sm font-semibold text-foreground">{plan.name}</p>
         <p className="text-muted-foreground">
-          {razorpay ? "Razorpay's shortest cycle is 7 days. After saving, sync plans in Integrations, Platform billing." : "Cashfree can charge every day with UPI AutoPay."}
+          {razorpay ? "Razorpay's shortest cycle is 7 days. After saving, sync plans in Billing settings, Gateways, Razorpay." : "Cashfree can charge every day with UPI AutoPay."}
         </p>
       </div>
       <div className="grid grid-cols-3 gap-3">
         <div className="grid gap-1.5">
-          <Label htmlFor={`${plan.gateway}-price`} className="text-xs font-semibold">Price (₹)</Label>
+          <Label htmlFor={`${plan.gateway}-price`}>Price (₹)</Label>
           <Input id={`${plan.gateway}-price`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor={`${plan.gateway}-days`} className="text-xs font-semibold">Every (days)</Label>
+          <Label htmlFor={`${plan.gateway}-days`}>Every (days)</Label>
           <Input id={`${plan.gateway}-days`} type="number" min={razorpay ? 7 : 1} max={365} value={days} onChange={(e) => setDays(e.target.value)} />
         </div>
         {razorpay ? (
           <div className="grid gap-1.5">
-            <Label htmlFor={`${plan.gateway}-usd`} className="text-xs font-semibold">USD (optional)</Label>
+            <Label htmlFor={`${plan.gateway}-usd`}>USD (optional)</Label>
             <Input id={`${plan.gateway}-usd`} inputMode="decimal" value={usd} onChange={(e) => setUsd(e.target.value)} />
           </div>
         ) : null}
@@ -134,7 +135,7 @@ function PlanCard({ plan, stores, onSaved }: { plan: Plan; stores: BillingTestVi
         </div>
       </fieldset>
       <div>
-        <Button size="sm" disabled={busy} onClick={() => void save()}>{busy ? "Saving..." : "Save plan"}</Button>
+        <Button size="sm" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save plan"}</Button>
       </div>
     </div>
   );

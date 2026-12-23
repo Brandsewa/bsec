@@ -31,7 +31,7 @@ import {
   toast,
 } from "@bs/ui";
 import type { MediaDetailItem, MediaItem } from "@bs/contracts";
-import { client, orpc } from "../host.ts";
+import { client, orpc, siteName } from "../host.ts";
 import { replaceMediaFile } from "./media-upload-queue.ts";
 
 function formatBytes(bytes: number): string {
@@ -211,7 +211,7 @@ function MediaDetailContent({
           .map((u) => u.label)
           .join(", ");
         toast.error(
-          `Cannot permanently delete: this file is still used in ${owners || "your store"}. Remove it there first.`,
+          `Cannot permanently delete: this file is still used in ${owners || siteName}. Remove it there first.`,
         );
         return;
       }

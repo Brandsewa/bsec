@@ -14,6 +14,8 @@ export interface DateTimePickerProps {
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  /** For a `<label htmlFor>`. */
+  id?: string;
 }
 
 export function DateTimePicker({
@@ -22,6 +24,7 @@ export function DateTimePicker({
   placeholder = "Pick date and time",
   disabled,
   className,
+  id,
 }: DateTimePickerProps) {
   const [selectedDate, setSelectedDate] = React.useState<Date | undefined>(value);
   const [timeStr, setTimeStr] = React.useState<string>(
@@ -66,6 +69,7 @@ export function DateTimePicker({
   return (
     <Popover>
       <PopoverTrigger
+        id={id}
         disabled={disabled}
         className={cn(
           "inline-flex items-center justify-start text-left font-normal h-8 px-3 rounded-[var(--radius-button)] border border-[var(--border)] bg-transparent text-[var(--foreground)] hover:bg-[var(--muted)] text-xs cursor-pointer",
@@ -88,9 +92,10 @@ export function DateTimePicker({
           required={false}
         />
         <div className="flex items-center gap-2 pt-2 border-t border-[var(--border)]">
-          <Clock className="h-4 w-4 text-[var(--muted-foreground)]" />
+          <Clock className="h-4 w-4 text-[var(--muted-foreground)]" aria-hidden />
           <Input
             type="time"
+            aria-label="Time"
             value={timeStr}
             onChange={handleTimeChange}
             className="h-8 text-xs w-full"

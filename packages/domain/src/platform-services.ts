@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, sql, type SQL } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import { hashPassword, verifyPassword } from "@bs/auth";
 import type { Runtime } from "./runtime.ts";
@@ -8,6 +8,15 @@ import { assertStoreTenants } from "./platform/platform-site.ts";
 import { tierForPlan } from "./saas/plan-tiers.ts";
 import { purgeAvailableFrom } from "./platform/purge-retention.ts";
 import { enforceExtraMarketsQuota } from "./markets/service.ts";
+import {
+  LIVE_STORE,
+  loadStoreBillingTotals,
+  STORE_BILLING_CURRENCY,
+  STORE_BILLING_JOINS,
+  STORE_BILLING_STATE,
+  STORE_PERIOD_AMOUNT,
+  type StoreBillingState,
+} from "./platform/store-billing.ts";
 
 export interface AuditMeta {
   ip?: string | undefined;
@@ -288,11 +297,17 @@ export async function listPlatformTenants(
     filtered = filtered.filter((r) => r.planId === params.planId);
   }
   if (params?.search) {
-    const q = params.search.toLowerCase();
+    const q = params.search.trim().toLowerCase();
+    const byDomain = await db
+      .select({ tenantId: schema.domains.tenantId })
+      .from(schema.domains)
+      .where(ilike(schema.domains.hostname, `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`));
+    const matched = new Set(byDomain.map((d) => d.tenantId));
     filtered = filtered.filter(
       (r) =>
         r.name.toLowerCase().includes(q) ||
         r.slug.toLowerCase().includes(q) ||
+        matched.has(r.id) ||
         (r.ownerEmail && r.ownerEmail.toLowerCase().includes(q)),
     );
   }
@@ -411,12 +426,18 @@ export async function getPlatformTenantDetail(
       .where(eq(schema.memberships.tenantId, tenantId)),
   );
 
-  // Billing & subscription
+  // Billing & subscription: the same rules as the lists and the revenue figure (store-billing.ts).
   const [sub] = await db
     .select()
     .from(schema.subscriptions)
     .where(eq(schema.subscriptions.tenantId, tenantId))
+    .orderBy(desc(schema.subscriptions.createdAt))
     .limit(1);
+  const [plan] = sub?.planId ? await db.select().from(schema.plans).where(eq(schema.plans.id, sub.planId)).limit(1) : [];
+  const billingRes = await db.execute<{ state: StoreBillingState; currency: "INR" | "USD"; amount: string | null }>(sql`
+    SELECT ${STORE_BILLING_STATE} AS state, ${STORE_BILLING_CURRENCY} AS currency, ${STORE_PERIOD_AMOUNT}::text AS amount
+    FROM tenants t ${STORE_BILLING_JOINS} WHERE t.id = ${tenantId}`);
+  const billing = billingRes.rows[0];
 
   const invoices = await db
     .select()
@@ -432,21 +453,30 @@ export async function getPlatformTenantDetail(
   const [ordersCountRes] = await withTenant(db, tenantId, (tx) =>
     tx.select({
       count: sql<number>`count(*)::int`,
-      gmv: sql<number>`coalesce(sum(${schema.orders.grandTotal}), 0)::bigint`,
+      last30: sql<number>`(count(*) FILTER (WHERE ${schema.orders.createdAt} >= now() - interval '30 days' AND ${schema.orders.status} <> 'cancelled'))::int`,
+      lastAt: sql<string | null>`max(${schema.orders.createdAt})`,
     }).from(schema.orders).where(eq(schema.orders.tenantId, tenantId)),
   );
+  const salesRows = await withTenant(db, tenantId, (tx) => tx.execute<{ currency: string; total: string }>(salesByCurrency(sql`tenant_id = ${tenantId} AND`)));
 
   // Health: webhook failures
   const webhookErrors = await db
     .select()
     .from(schema.webhookInbox)
     .where(and(eq(schema.webhookInbox.tenantId, tenantId), eq(schema.webhookInbox.status, "failed")))
+    .orderBy(desc(schema.webhookInbox.receivedAt))
     .limit(10);
+  const [webhookErrorCount] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(schema.webhookInbox)
+    .where(and(eq(schema.webhookInbox.tenantId, tenantId), eq(schema.webhookInbox.status, "failed")));
 
   // Audit: platform actions on this tenant
+  const [auditCount] = await db.select({ count: sql<number>`count(*)::int` }).from(schema.platformAuditLogs).where(eq(schema.platformAuditLogs.tenantId, tenantId));
   const auditLogs = await db
-    .select()
+    .select({ log: schema.platformAuditLogs, actorEmail: schema.users.email })
     .from(schema.platformAuditLogs)
+    .leftJoin(schema.users, eq(schema.users.id, schema.platformAuditLogs.actorUserId))
     .where(eq(schema.platformAuditLogs.tenantId, tenantId))
     .orderBy(desc(schema.platformAuditLogs.createdAt))
     .limit(25);
@@ -456,14 +486,16 @@ export async function getPlatformTenantDetail(
     .select({
       id: schema.tenantNotes.id,
       body: schema.tenantNotes.body,
+      pinnedAt: schema.tenantNotes.pinnedAt,
       createdAt: schema.tenantNotes.createdAt,
+      updatedAt: schema.tenantNotes.updatedAt,
       authorEmail: schema.users.email,
       authorName: schema.users.name,
     })
     .from(schema.tenantNotes)
     .innerJoin(schema.users, eq(schema.users.id, schema.tenantNotes.authorId))
     .where(eq(schema.tenantNotes.tenantId, tenantId))
-    .orderBy(desc(schema.tenantNotes.createdAt));
+    .orderBy(sql`${schema.tenantNotes.pinnedAt} DESC NULLS LAST`, desc(schema.tenantNotes.createdAt));
 
   // Open deletion (grace period / in progress)
   const [openDeletion] = await db
@@ -487,7 +519,11 @@ export async function getPlatformTenantDetail(
       slug: tenant.slug,
       status: tenant.status,
       planId: tenant.planId,
-      tier: tier?.tier ?? "S",
+      planCode: plan?.code ?? null,
+      planName: plan?.name ?? null,
+      billing: billing?.state ?? "none",
+      // A store without a tier row is given the largest limits (resolveEffectiveQuota).
+      tier: tier?.tier ?? "L",
       country: tenant.country,
       currency: tenant.currency,
       trialEndsAt: tenant.trialEndsAt ? tenant.trialEndsAt.toISOString() : null,
@@ -522,6 +558,12 @@ export async function getPlatformTenantDetail(
             currentPeriodStart: sub.currentPeriodStart?.toISOString(),
             currentPeriodEnd: sub.currentPeriodEnd?.toISOString(),
             paymentRequired: sub.paymentRequired,
+            gateway: sub.providerSubscriptionId ? sub.provider : null,
+            paymentApproved: Boolean(sub.authorizedAt) || (Boolean(sub.providerSubscriptionId) && sub.status === "active"),
+            cancelAt: sub.cancelAt?.toISOString() ?? null,
+            pastDueSince: sub.pastDueSince?.toISOString() ?? null,
+            amount: billing?.state === "free" ? 0 : Number(billing?.amount ?? 0),
+            currency: billing?.currency ?? "INR",
           }
         : null,
       invoices: invoices.map((i) => ({
@@ -529,6 +571,7 @@ export async function getPlatformTenantDetail(
         number: i.number,
         amountPaise: i.amountPaise,
         taxPaise: i.taxPaise,
+        currency: i.currency,
         status: i.status,
         issuedAt: i.issuedAt.toISOString(),
       })),
@@ -536,10 +579,14 @@ export async function getPlatformTenantDetail(
     usage: {
       productsCount: productsCountRes?.count ?? 0,
       ordersCount: ordersCountRes?.count ?? 0,
-      gmvPaise: Number(ordersCountRes?.gmv ?? 0),
+      ordersLast30: ordersCountRes?.last30 ?? 0,
+      lastOrderAt: ordersCountRes?.lastAt ? new Date(ordersCountRes.lastAt).toISOString() : null,
+      /** Kept for an older browser bundle: rupees only, never a sum of different currencies. */
+      gmvPaise: Number(salesRows.rows.find((r) => r.currency === "INR")?.total ?? 0),
+      salesByCurrency: salesRows.rows.map((r) => ({ currency: r.currency, total: Number(r.total) })),
     },
     health: {
-      failedWebhooksCount: webhookErrors.length,
+      failedWebhooksCount: webhookErrorCount?.count ?? 0,
       recentErrors: webhookErrors.map((w) => ({
         id: w.id,
         provider: w.provider,
@@ -548,16 +595,20 @@ export async function getPlatformTenantDetail(
         receivedAt: w.receivedAt.toISOString(),
       })),
     },
-    audit: auditLogs.map((a) => ({
+    auditTotal: auditCount?.count ?? 0,
+    audit: auditLogs.map(({ log: a, actorEmail }) => ({
       id: a.id,
       action: a.action,
       actorType: a.actorType,
+      actorEmail,
       diff: a.diff,
       createdAt: a.createdAt.toISOString(),
     })),
     notes: notes.map((n) => ({
       id: n.id,
       body: n.body,
+      pinned: Boolean(n.pinnedAt),
+      edited: n.updatedAt.getTime() - n.createdAt.getTime() > 1000,
       authorEmail: n.authorEmail,
       authorName: n.authorName,
       createdAt: n.createdAt.toISOString(),
@@ -579,6 +630,12 @@ export async function getPlatformTenantDetail(
   };
 }
 
+/** Store sales per currency. An order paid in another currency counts at its value in the store's own currency (null on older orders). */
+function salesByCurrency(scope: SQL): SQL {
+  return sql`SELECT CASE WHEN base_grand_total IS NOT NULL THEN coalesce(base_currency, currency)::text ELSE currency::text END AS currency, sum(coalesce(base_grand_total, grand_total))::text AS total
+    FROM orders WHERE ${scope} status NOT IN ('cancelled', 'failed') GROUP BY 1 ORDER BY sum(coalesce(base_grand_total, grand_total)) DESC`;
+}
+
 /**
  * Calculates platform overview metrics from real PostgreSQL tables (PLAN §6 Overview).
  * Zero hardcoded numbers.
@@ -593,7 +650,6 @@ export async function getPlatformOverviewMetrics(
   const now = new Date();
   const d7 = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const d30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
   // Active stores count
   const [activeStoresRes] = await db
@@ -621,53 +677,21 @@ export async function getPlatformOverviewMetrics(
   const [ordersTodayRes] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(schema.orders)
-    .where(gte(schema.orders.createdAt, todayStart));
+    // "Today" is the Indian day, not the server's UTC day (which starts at 05:30 IST).
+    .where(sql`${schema.orders.createdAt} >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'`);
 
-  const [gmvRes] = await db
-    .select({
-      totalGmv: sql<number>`coalesce(sum(${schema.orders.grandTotal}), 0)::bigint`,
-    })
-    .from(schema.orders)
-    .where(sql`${schema.orders.status} NOT IN ('cancelled', 'failed')`);
+  const gmvRows = await db.execute<{ currency: string; total: string }>(salesByCurrency(sql``));
 
-  // Active subscriptions & MRR: each subscription counts at its own interval (yearly / 12) and in its own currency. Stores
-  // outside India are billed in USD, so they add to the USD figure instead of being priced in rupees.
-  const subRows = await db
-    .select({
-      interval: schema.subscriptions.interval,
-      country: schema.tenants.country,
-      priceMonthlyPaise: schema.plans.priceMonthlyPaise,
-      priceYearlyPaise: schema.plans.priceYearlyPaise,
-      priceMonthlyUsdCents: schema.plans.priceMonthlyUsdCents,
-      priceYearlyUsdCents: schema.plans.priceYearlyUsdCents,
-    })
-    .from(schema.subscriptions)
-    .innerJoin(schema.plans, eq(schema.plans.id, schema.subscriptions.planId))
-    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.subscriptions.tenantId))
-    .where(eq(schema.subscriptions.status, "active"));
-
-  let mrrPaise = 0;
-  let mrrUsdCents = 0;
-  for (const s of subRows) {
-    const yearly = s.interval === "yearly";
-    if (s.country && s.country !== "IN") {
-      const cents = yearly ? (s.priceYearlyUsdCents ?? Math.round(Number(s.priceYearlyPaise) / 80)) : (s.priceMonthlyUsdCents ?? Math.round(Number(s.priceMonthlyPaise) / 80));
-      mrrUsdCents += Math.round(Number(cents) / (yearly ? 12 : 1));
-    } else {
-      mrrPaise += Math.round(Number(yearly ? s.priceYearlyPaise : s.priceMonthlyPaise) / (yearly ? 12 : 1));
-    }
-  }
+  // Recurring revenue counts paying stores only: not free for life, not a live-billing test plan (store-billing.ts).
+  const billing = await loadStoreBillingTotals(db);
 
   // Conversion rate (trial -> active paid)
   const totalLeads = Number(signups30dRes?.count ?? 0);
   // Same group on both sides: of the stores that signed up in the last 30 days, how many are paying now. (Counting every active
   // subscription ever against only the last 30 days of signups overstated it.)
-  const [cohortPaid] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(schema.subscriptions)
-    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.subscriptions.tenantId))
-    .where(and(eq(schema.subscriptions.status, "active"), gte(schema.tenants.createdAt, d30)));
-  const conversionRatePct = totalLeads > 0 ? Math.min(100, Math.round((Number(cohortPaid?.count ?? 0) / totalLeads) * 100)) : 0;
+  const cohortPaid = await db.execute<{ count: number }>(sql`
+    SELECT count(*)::int AS count FROM tenants t ${STORE_BILLING_JOINS} WHERE ${LIVE_STORE} AND ${STORE_BILLING_STATE} = 'paid' AND t.created_at >= ${d30.toISOString()}::timestamptz`);
+  const conversionRatePct = totalLeads > 0 ? Math.min(100, Math.round((Number(cohortPaid.rows[0]?.count ?? 0) / totalLeads) * 100)) : 0;
 
   // Failed jobs & DB size
   let failedJobsCount: number;
@@ -701,10 +725,14 @@ export async function getPlatformOverviewMetrics(
     newSignups7d: Number(signups7dRes?.count ?? 0),
     newSignups30d: totalLeads,
     conversionRatePct,
-    platformGmvPaise: Number(gmvRes?.totalGmv ?? 0),
+    /** Rupees only; `gmvByCurrency` has every currency. Different currencies are never added together. */
+    platformGmvPaise: Number(gmvRows.rows.find((r) => r.currency === "INR")?.total ?? 0),
+    gmvByCurrency: gmvRows.rows.map((r) => ({ currency: r.currency, total: Number(r.total) })),
+    paidStores: billing.paid,
+    trialStores: billing.trial,
     ordersToday: Number(ordersTodayRes?.count ?? 0),
-    mrrPaise,
-    mrrUsdCents,
+    mrrPaise: billing.mrrPaise,
+    mrrUsdCents: billing.mrrUsdCents,
     failedJobsCount,
     webhookErrorsCount: Number(webhookFailuresRes?.count ?? 0),
     dbSizeBytes,
@@ -936,6 +964,25 @@ export async function extendPlatformTenantTrial(
 
     return { ok: true, trialEndsAt: newTrialEnd.toISOString() };
   });
+}
+
+/** Extends several trials. Each store is its own transaction with its own audit row; one that cannot be extended is reported, not skipped silently. */
+export async function bulkExtendPlatformTenantTrials(rt: Runtime, platformStaffUserId: string, tenantIds: string[], additionalDays: number, meta?: AuditMeta) {
+  assertRoleAtLeast((await assertPlatformStaff(rt, platformStaffUserId)).role, "platform_admin", "extending trials");
+  const failed: { tenantId: string; error: string }[] = [];
+  let extended = 0;
+  for (const tenantId of new Set(tenantIds)) {
+    try {
+      await extendPlatformTenantTrial(rt, platformStaffUserId, tenantId, additionalDays, meta);
+      extended++;
+    } catch (err) {
+      // Only a rule about this store is reported per store; anything else (such as a failed audit write) stops the run.
+      const refusal = err instanceof Error ? /^(?:Bad Request|Conflict|Not Found): (.+)$/s.exec(err.message)?.[1] : undefined;
+      if (!refusal) throw err;
+      failed.push({ tenantId, error: refusal });
+    }
+  }
+  return { extended, failed };
 }
 
 /**
@@ -1213,6 +1260,7 @@ export async function listPlatformStaffMembers(
       email: schema.users.email,
       name: schema.users.name,
       twoFactorEnabled: schema.users.twoFactorEnabled,
+      lastSignInAt: sql<string | null>`(SELECT max(s.created_at) FROM sessions s WHERE s.user_id = ${schema.platformStaff.userId})`,
       createdAt: schema.platformStaff.createdAt,
     })
     .from(schema.platformStaff)
@@ -1227,6 +1275,7 @@ export async function listPlatformStaffMembers(
     isActive: r.isActive,
     mfaRequired: r.mfaRequired,
     twoFactorEnabled: Boolean(r.twoFactorEnabled),
+    lastSignInAt: r.lastSignInAt ? new Date(r.lastSignInAt).toISOString() : null,
     createdAt: r.createdAt.toISOString(),
   }));
 }

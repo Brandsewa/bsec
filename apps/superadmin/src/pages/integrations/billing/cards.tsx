@@ -119,7 +119,7 @@ export function KeysCard({
               autoComplete="off"
               disabled={!canEdit}
             />
-            <p className="text-[11px] text-muted-foreground">Starts with {prefix}. {view.keyId ? "Saved; type to replace." : "Not saved yet."}</p>
+            <p className="text-xs text-muted-foreground">Starts with {prefix}. {view.keyId ? "Saved; type to replace." : "Not saved yet."}</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`${mode}-key-secret`}>Key secret</Label>
@@ -131,7 +131,7 @@ export function KeysCard({
               autoComplete="new-password"
               disabled={!canEdit}
             />
-            <p className="text-[11px] text-muted-foreground">Write-only. It is encrypted and never shown again.</p>
+            <p className="text-xs text-muted-foreground">Write-only. It is encrypted and never shown again.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`${mode}-webhook`}>Webhook secret</Label>
@@ -143,12 +143,12 @@ export function KeysCard({
               autoComplete="new-password"
               disabled={!canEdit}
             />
-            <p className="text-[11px] text-muted-foreground">The secret you type when adding the webhook in Razorpay (see the URL below).</p>
+            <p className="text-xs text-muted-foreground">The secret you type when adding the webhook in Razorpay (see the URL below).</p>
           </div>
         </CardContent>
         <CardFooter className="gap-2">
           <Button type="submit" size="sm" disabled={!canEdit || !dirty || saving}>
-            {saving ? "Saving..." : "Save keys"}
+            {saving ? "Saving…" : "Save keys"}
           </Button>
           <Button type="button" size="sm" variant="outline" disabled={!canEdit || testing || !view.secretConfigured} onClick={() => void test()}>
             {testing ? "Testing..." : "Test connection"}
@@ -231,7 +231,7 @@ export function CashfreeKeysCard({
           <div className="space-y-1.5">
             <Label htmlFor={`cf-${mode}-id`}>App ID</Label>
             <Input id={`cf-${mode}-id`} value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} placeholder={view.keyId ?? ""} autoComplete="off" disabled={!canEdit} />
-            <p className="text-[11px] text-muted-foreground">{view.keyId ? "Saved; type to replace." : "Not saved yet."}</p>
+            <p className="text-xs text-muted-foreground">{view.keyId ? "Saved; type to replace." : "Not saved yet."}</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`cf-${mode}-secret`}>Secret key</Label>
@@ -243,12 +243,12 @@ export function CashfreeKeysCard({
               autoComplete="new-password"
               disabled={!canEdit}
             />
-            <p className="text-[11px] text-muted-foreground">Write-only. It is encrypted and never shown again. Cashfree also signs its webhooks with it, so there is no separate webhook secret.</p>
+            <p className="text-xs text-muted-foreground">Write-only. It is encrypted and never shown again. Cashfree also signs its webhooks with it, so there is no separate webhook secret.</p>
           </div>
         </CardContent>
         <CardFooter className="gap-2">
           <Button type="submit" size="sm" disabled={!canEdit || !dirty || saving}>
-            {saving ? "Saving..." : "Save keys"}
+            {saving ? "Saving…" : "Save keys"}
           </Button>
           <Button type="button" size="sm" variant="outline" disabled={!canEdit || testing || !view.secretConfigured} onClick={() => void test()}>
             {testing ? "Testing..." : "Test connection"}
@@ -332,7 +332,7 @@ export function PayPalKeysCard({
           <div className="space-y-1.5">
             <Label htmlFor={`pp-${mode}-id`}>Client ID</Label>
             <Input id={`pp-${mode}-id`} value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} placeholder={view.keyId ?? ""} autoComplete="off" disabled={!canEdit} />
-            <p className="text-[11px] text-muted-foreground">{view.keyId ? "Saved; type to replace." : "Not saved yet."}</p>
+            <p className="text-xs text-muted-foreground">{view.keyId ? "Saved; type to replace." : "Not saved yet."}</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`pp-${mode}-secret`}>Client Secret</Label>
@@ -344,17 +344,17 @@ export function PayPalKeysCard({
               autoComplete="new-password"
               disabled={!canEdit}
             />
-            <p className="text-[11px] text-muted-foreground">Write-only. Encrypted with platform secrets and never returned.</p>
+            <p className="text-xs text-muted-foreground">Write-only. Encrypted with platform secrets and never returned.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`pp-${mode}-webhook`}>Webhook ID</Label>
             <Input id={`pp-${mode}-webhook`} value={form.webhookId} onChange={(e) => setForm({ ...form, webhookId: e.target.value })} placeholder={view.webhookSecretConfigured ? "Configured" : ""} autoComplete="off" disabled={!canEdit} />
-            <p className="text-[11px] text-muted-foreground">From PayPal Developer Dashboard when registering the webhook URL below. Needed to verify webhook signatures.</p>
+            <p className="text-xs text-muted-foreground">From PayPal Developer Dashboard when registering the webhook URL below. Needed to verify webhook signatures.</p>
           </div>
         </CardContent>
         <CardFooter className="gap-2">
           <Button type="submit" size="sm" disabled={!canEdit || !dirty || saving}>
-            {saving ? "Saving..." : "Save credentials"}
+            {saving ? "Saving…" : "Save credentials"}
           </Button>
           <Button type="button" size="sm" variant="outline" disabled={!canEdit || testing || !view.secretConfigured} onClick={() => void test()}>
             {testing ? "Testing..." : "Test connection"}
@@ -395,14 +395,14 @@ export function TrialCard({ view, canEdit, onSaved }: { view: PlatformBillingSet
       <CardHeader>
         <CardTitle>Free trial</CardTitle>
         <CardDescription>
-          What a new store gets when it is created, by signup or by you. Stores already on a trial keep their end date (extend one on its Tenant page). With the trial off, a new store starts on the restricted plan until its owner pays, which also lets you test a first charge straight away.
+          What a new store gets when it is created, by signup or by you. Stores already on a trial keep their end date (extend one on its store page). With the trial off, a new store starts on the restricted plan until its owner pays, which also lets you test a first charge straight away.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex items-center justify-between gap-4 rounded-md border border-border p-3">
           <div>
             <div className="text-sm font-medium text-foreground">Offer a free trial</div>
-            <div className="text-[11px] text-muted-foreground">Currently {view.enabled ? `on, ${view.days} days` : "off"}.</div>
+            <div className="text-xs text-muted-foreground">Currently {view.enabled ? `on, ${view.days} days` : "off"}.</div>
           </div>
           <Switch aria-label="Offer a free trial" checked={enabled} disabled={!canEdit} onCheckedChange={setEnabled} />
         </div>
@@ -411,12 +411,12 @@ export function TrialCard({ view, canEdit, onSaved }: { view: PlatformBillingSet
             <Label htmlFor="trial-days">Trial length (days)</Label>
             <Input id="trial-days" type="number" min={1} max={90} className="w-28" value={days} onChange={(e) => setDays(e.target.value)} disabled={!canEdit || !enabled} />
           </div>
-          <p className="text-[11px] text-muted-foreground">1 to 90 days. The signup page and the first charge date follow this.</p>
+          <p className="text-xs text-muted-foreground">1 to 90 days. The signup page and the first charge date follow this.</p>
         </div>
       </CardContent>
       <CardFooter>
         <Button size="sm" disabled={!canEdit || !dirty || !valid || saving} onClick={() => void save()}>
-          {saving ? "Saving..." : "Save trial settings"}
+          {saving ? "Saving…" : "Save trial settings"}
         </Button>
       </CardFooter>
     </Card>
@@ -462,7 +462,7 @@ export function WebhookDeliveriesCard({ gateway }: { gateway: "razorpay" | "cash
                   <TableCell className="text-xs">{d.eventType}</TableCell>
                   <TableCell>
                     {!d.signatureValid ? <Badge variant="destructive">Refused (secret mismatch){d.attempts > 1 ? ` x${d.attempts}` : ""}</Badge> : d.status === "processed" ? <Badge variant="secondary">Processed</Badge> : <Badge variant="destructive">{d.status}</Badge>}
-                    {d.error && d.signatureValid ? <div className="mt-1 text-[11px] text-muted-foreground">{d.error}</div> : null}
+                    {d.error && d.signatureValid ? <div className="mt-1 text-xs text-muted-foreground">{d.error}</div> : null}
                   </TableCell>
                 </TableRow>
               ))}
@@ -510,7 +510,7 @@ export function InvoiceDetailsCard({ view, canEdit, onSaved }: { view: PlatformB
     <div className="space-y-1.5">
       <Label htmlFor={`inv-${id}`}>{label}</Label>
       <Input id={`inv-${id}`} value={form[id]} onChange={(e) => setForm({ ...form, [id]: e.target.value })} placeholder={placeholder} disabled={!canEdit} autoComplete="off" />
-      {hint ? <p className="text-[11px] text-muted-foreground">{hint}</p> : null}
+      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );
 
@@ -533,7 +533,7 @@ export function InvoiceDetailsCard({ view, canEdit, onSaved }: { view: PlatformB
         </CardContent>
         <CardFooter>
           <Button type="submit" size="sm" disabled={!canEdit || saving}>
-            {saving ? "Saving..." : "Save invoice details"}
+            {saving ? "Saving…" : "Save invoice details"}
           </Button>
         </CardFooter>
       </form>
