@@ -61,6 +61,7 @@ async function snapshot(): Promise<string> {
     "export_files", "tenant_owner_invites", "users", "sessions", "organizations", "store_settings", "roles", "theme_templates",
     "platform_email_settings", "plan_change_requests", "platform_storage_connections",
     "quota_tiers", "quota_tier_limits", "quota_definitions",
+    "agent_connections", "two_factors", "staff_two_factors",
     "platform_channel_providers", "platform_message_log", "platform_backup_settings", "platform_restore_drills",
   ];
   const parts = tables.map((t) => `SELECT '${t}' || ':' || x::text AS r FROM ${t} x`);
@@ -448,6 +449,27 @@ const CASES: Record<string, Case> = {
         })
         .returning({ id: schema.planChangeRequests.id });
       return { id: req!.id, decision: "approved" as const, note: "Approved" };
+    },
+  },
+  "access.signOut": { role: "platform_admin", action: "access.sign_out", input: async () => ({ userId: (await mkStore()).ownerId }) },
+  "access.suspend": { role: "platform_admin", action: "access.suspend", input: async () => ({ userId: (await mkStore()).ownerId, reason: "Coverage test" }) },
+  "access.restore": {
+    role: "platform_admin",
+    action: "access.restore",
+    input: async () => {
+      const s = await mkStore();
+      await rt._db.db.update(schema.users).set({ suspendedAt: new Date() }).where(eq(schema.users.id, s.ownerId));
+      return { userId: s.ownerId };
+    },
+  },
+  "access.resetAuthenticator": { role: "platform_admin", action: "access.reset_authenticator", input: async () => ({ userId: (await mkStore()).ownerId, kind: "store" }) },
+  "access.revokeAgent": {
+    role: "platform_admin",
+    action: "access.revoke_agent",
+    input: async () => {
+      const s = await mkStore();
+      const [c] = await superDb.db.insert(schema.agentConnections).values({ tenantId: s.tenantId, userId: s.ownerId, clientId: "cov", clientName: "Coverage app" }).returning({ id: schema.agentConnections.id });
+      return { connectionId: c!.id };
     },
   },
   "staff.invite": { role: "platform_admin", action: "platform_staff.invite", input: async () => ({ email: `invitee${++seq}@platform.test`, role: "platform_support" }) },

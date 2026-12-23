@@ -32,6 +32,7 @@ import {
   Sliders,
   Smartphone,
   UserCheck,
+  ShieldCheck,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -100,6 +101,7 @@ export const NAV: readonly NavSection[] = [
     label: "Administration",
     items: [
       { label: "Platform Staff", href: "/staff", icon: UserCheck, min: "platform_admin", keywords: "team users invite" },
+      { label: "Access", href: "/access", icon: ShieldCheck, min: "platform_admin", keywords: "users sessions security sign in suspend ai agents mcp" },
       { label: "Sign-in page", href: "/login-page", icon: LogIn, keywords: "login" },
       { label: "Branding", href: "/branding", icon: Palette, keywords: "logo colours" },
       { label: "Mobile apps", href: "/mobile-apps", icon: Smartphone, keywords: "android ios app icon name version release" },

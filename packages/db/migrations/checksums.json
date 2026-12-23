@@ -158,5 +158,6 @@
   "0162_delhivery_app.sql": "b0110cc57c65c845aa4b85681e68c6bdd635130615b6a569c778c93c1950e957",
   "0163_delhivery_environment.sql": "b17a9a0e7c3483ff272fe66f9909e5b9f62007ddf9ae518fce453907ddae7b21",
   "0164_courier_quotes.sql": "c2ddc228a20ebc3003c57ce36ba6e20b1d394760cec46d7b60cf22d03090e2a7",
-  "0165_platform_refunds_billing_test.sql": "9a07fbb39fcc65ec979a31573e22720cecbe5de7a7cba4933b3a5ccdb707e9cc"
+  "0165_platform_refunds_billing_test.sql": "9a07fbb39fcc65ec979a31573e22720cecbe5de7a7cba4933b3a5ccdb707e9cc",
+  "0166_auth_suspension.sql": "a5390259b9eb9d171b37bc5bee238ab1737052419b25ebbf7f439170fa897510"
 }

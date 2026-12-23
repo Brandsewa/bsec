@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { AuthShell } from "@bs/ui";
 import { LoginForm } from "@/components/account/LoginForm.tsx";
 import { AccountSidebar } from "@/components/account/AccountSidebar.tsx";
-import { getB2bBuyer } from "@bs/domain";
+import { getB2bBuyer, isCustomerMagicLinkAvailable } from "@bs/domain";
 import { currentCustomer, resolveStore } from "@/server/customer-session.ts";
 import { getCachedStoreName } from "@/server/cached-storefront.ts";
 
@@ -15,6 +15,7 @@ export async function AccountGate({ children }: { children: React.ReactNode }) {
   const storeName = await getCachedStoreName(store.tenantId).catch(() => "Store");
 
   if (!customer) {
+    const emailLink = await isCustomerMagicLinkAvailable(store.rt._db.db, store.tenantId).catch(() => false);
     return (
       <AuthShell
         variant="store"
@@ -22,7 +23,7 @@ export async function AccountGate({ children }: { children: React.ReactNode }) {
         title="Sign in"
         description="Sign in to view your orders, make a payment and manage your account details."
       >
-        <LoginForm />
+        <LoginForm emailLink={emailLink} />
       </AuthShell>
     );
   }

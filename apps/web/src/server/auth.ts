@@ -1,5 +1,5 @@
 import { createStaffAuth, googleConfigFingerprint, STAFF_COOKIE_PREFIX, type GoogleAuthConfig, type StaffAuth } from "@bs/auth";
-import { loadPlatformGoogleRuntimeConfig, recordSecurityEvent, removeAllPushSubscriptions, renderEmail, sendPlatformEmail } from "@bs/domain";
+import { isPlatformEmailReady, loadPlatformGoogleRuntimeConfig, recordSecurityEvent, staffMagicLinkDecision, removeAllPushSubscriptions, renderEmail, sendPlatformEmail } from "@bs/domain";
 import { server } from "./runtime.ts";
 import type { ApiContext } from "./api.ts";
 
@@ -93,6 +93,27 @@ export function getStaffAuth(): { auth: StaffAuth; settings: AuthSettings } | nu
           });
         } catch (err) {
           server().log.error({ err, email: user.email }, "Failed to send staff password reset email");
+        }
+      });
+    },
+    onSendMagicLink: async ({ email, token }) => {
+      const rt = server().rt;
+      const decision = await staffMagicLinkDecision(rt._db.db, email);
+      if (decision === "ignore" || !(await isPlatformEmailReady(rt._db.db))) return;
+      const adminUrl = settings.adminOrigins[0] ?? settings.baseURL;
+      const brand = { storeName: "Brand Sewa Admin", baseUrl: adminUrl };
+      const subject = "Your sign-in link";
+      // An account with an authenticator gets no link, only the reason, so its owner is not left waiting.
+      const { html, text } =
+        decision === "send"
+          ? renderEmail("magic_link", brand, { linkUrl: `${adminUrl}/magic-link?token=${encodeURIComponent(token)}` }, subject)
+          : renderEmail("magic_link_unavailable", brand, {}, subject);
+      // Not awaited: waiting only when the account exists would tell a visitor which addresses have one.
+      queueMicrotask(async () => {
+        try {
+          await sendPlatformEmail(rt._db.db, { to: email, subject, html, text, fromName: "Brand Sewa Admin", template: "magic_link" });
+        } catch (err) {
+          server().log.error({ err }, "Failed to send staff sign-in link");
         }
       });
     },

@@ -91,6 +91,12 @@ export async function loadPlatformEmailSettings(db: Db) {
   return row ?? null;
 }
 
+/** Whether platform e-mail is switched on and has a server: sign-in links are offered only then. */
+export async function isPlatformEmailReady(db: Db): Promise<boolean> {
+  const row = await loadPlatformEmailSettings(db);
+  return Boolean(row?.enabled && row.host);
+}
+
 /**
  * Checks rate limits for sending platform emails (anti-mail bombing):
  * - Max 5 reset mails per recipient per hour (3600s)

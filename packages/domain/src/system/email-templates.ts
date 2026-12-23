@@ -401,6 +401,22 @@ const TEMPLATES: Record<string, Builder> = {
     const text = `Reset your password\n\nWe received a request to reset your password. This link will expire in 1 hour.\n\nReset password: ${resetUrl}\n\nIf you didn't ask to reset your password, you can safely ignore this email.${footerText(brand)}`;
     return { html, text };
   },
+  magic_link: (brand, data, subject) => {
+    const linkUrl = String(data.linkUrl ?? "");
+    const html = layout(
+      brand,
+      subject,
+      `${heading("Sign in")}${para(`Use this link to sign in to ${escapeHtml(brand.storeName)}. It works once and expires in 15 minutes.`)}${button("Sign in", linkUrl)}${para("If you did not ask for this, you can safely ignore this email.")}`,
+    );
+    const text = `Sign in\n\nUse this link to sign in to ${brand.storeName}. It works once and expires in 15 minutes.\n\n${linkUrl}\n\nIf you did not ask for this, you can safely ignore this email.${footerText(brand)}`;
+    return { html, text };
+  },
+  magic_link_unavailable: (brand, _data, subject) => {
+    const line = "Your account uses an authenticator, so a sign-in link cannot be used. Sign in with your email, password and authenticator code.";
+    const html = layout(brand, subject, `${heading("Sign in with your password")}${para(line)}`);
+    const text = `Sign in with your password\n\n${line}${footerText(brand)}`;
+    return { html, text };
+  },
   staff_invite: (brand, data, subject) => {
     const inviteUrl = String(data.inviteUrl ?? "");
     const store = String(data.inviteStoreName ?? "");

@@ -39,7 +39,7 @@ import { implement, onError, ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { storeContract } from "@bs/contracts";
-import { hasPermission, type StorePermission } from "@bs/auth";
+import { hasPermission, withClientIp, type StorePermission } from "@bs/auth";
 import {
   approveAuthorizationRequest,
   denyAuthorizationRequest,
@@ -112,6 +112,8 @@ import {
   setStandingSupportConsent,
   acceptInvitation,
   checkRateLimit,
+  checkStaffMagicLinkRateLimit,
+  isPlatformEmailReady,
   clearLoginFailures,
   loginRetryAfter,
   recordLoginFailure,
@@ -5164,6 +5166,9 @@ api.get("/saas/google-signin", async (c) => {
   return c.json(cfg, 200, { "cache-control": "no-store" });
 });
 
+/** Whether the admin sign-in page should offer the e-mail link. */
+api.get("/public/email-link", async (c) => c.json({ enabled: await isPlatformEmailReady(server().rt._db.db) }, 200, { "cache-control": "no-store" }));
+
 /** Public content for the panel beside the admin sign-in form (text, colours, picture). */
 api.get("/public/login-panel", async (c) => {
   const panel = await getPublicLoginPanel(server().rt._db.db);
@@ -5183,7 +5188,7 @@ api.all("/auth/*", async (c) => {
   if (!cfg) {
     return c.json({ error: "Admin sign-in is not configured on this server (BETTER_AUTH_URL / BETTER_AUTH_SECRET)." }, 503);
   }
-  const req = c.req.raw;
+  const req = withClientIp(c.req.raw, clientIp(c.req.raw.headers));
   const path = new URL(req.url).pathname;
 
   if (req.method === "POST" && path.endsWith("/request-password-reset")) {
@@ -5268,6 +5273,25 @@ api.all("/auth/*", async (c) => {
       // A password that needs a second step is only a sign-in once the code is accepted (recorded above).
       const body = (await res.clone().json().catch(() => ({}))) as { user?: { id?: string }; twoFactorRedirect?: boolean };
       if (body.user?.id && !body.twoFactorRedirect) await recordSecurityEvent(db, { userId: body.user.id, type: "sign_in", ip, userAgent: req.headers.get("user-agent") });
+    }
+    return res;
+  }
+
+  if (path.endsWith("/sign-in/magic-link") || path.endsWith("/magic-link/verify")) {
+    const db = server().rt._db.db;
+    const ip = clientIp(req.headers);
+    try {
+      const email = req.method === "POST" ? String(((await req.clone().json().catch(() => ({}))) as { email?: unknown }).email ?? "") : undefined;
+      await checkStaffMagicLinkRateLimit(db, { ip, email });
+    } catch (err) {
+      if (err instanceof RateLimitExceededError) return c.json({ error: err.message }, 429, { "retry-after": String(err.retryAfter) });
+      throw err;
+    }
+    const res = await cfg.auth.handler(req);
+    // Opening a valid link ends in a redirect with a session cookie: that is the sign-in.
+    if (req.method === "GET" && res.headers.getSetCookie().length) {
+      const session = await resolveStaffSession(new Headers({ cookie: res.headers.getSetCookie().map((v) => v.split(";")[0]).join("; ") }));
+      if (session) await recordSecurityEvent(db, { userId: session.user.id, type: "sign_in", ip, userAgent: req.headers.get("user-agent") });
     }
     return res;
   }

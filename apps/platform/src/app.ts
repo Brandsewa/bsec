@@ -6,7 +6,7 @@ import { implement, onError, ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { platformContract } from "@bs/contracts";
-import { createPlatformAuth, googleConfigFingerprint, PLATFORM_COOKIE_PREFIX, type GoogleAuthConfig, type PlatformAuth } from "@bs/auth";
+import { createPlatformAuth, googleConfigFingerprint, PLATFORM_COOKIE_PREFIX, withClientIp, type GoogleAuthConfig, type PlatformAuth } from "@bs/auth";
 import {
   acceptPlatformStaffInvitation,
   listPlatformDomains,
@@ -269,6 +269,16 @@ import {
   requestLogger,
   resolveRequestId,
   getClientIp,
+  getAccessOverview,
+  getAccessPerson,
+  listAccessAgents,
+  listAccessEvents,
+  listAccessPeople,
+  resetPersonAuthenticator,
+  restorePerson,
+  revokeAgentConnection,
+  signOutPerson,
+  suspendPerson,
   type Logger,
   type Runtime,
 } from "@bs/domain";
@@ -927,6 +937,18 @@ export const platformRouter = os.router({
       return reactivatePlatformStaffMember(context.rt, staffUserId, input.userId, context.meta);
     }),
   },
+  access: {
+    overview: os.access.overview.use(requireStaff("platform_admin")).handler(({ context }) => getAccessOverview(context.rt, actor(context))),
+    people: os.access.people.use(requireStaff("platform_admin")).handler(({ context, input }) => listAccessPeople(context.rt, actor(context), input)),
+    person: os.access.person.use(requireStaff("platform_admin")).handler(({ context, input }) => getAccessPerson(context.rt, actor(context), input.userId)),
+    agents: os.access.agents.use(requireStaff("platform_admin")).handler(({ context, input }) => listAccessAgents(context.rt, actor(context), input)),
+    events: os.access.events.use(requireStaff("platform_admin")).handler(({ context, input }) => listAccessEvents(context.rt, actor(context), input)),
+    signOut: os.access.signOut.use(requireStaff("platform_admin")).handler(({ context, input }) => signOutPerson(context.rt, actor(context), input.userId, context.meta)),
+    suspend: os.access.suspend.use(requireStaff("platform_admin")).handler(({ context, input }) => suspendPerson(context.rt, actor(context), input, context.meta)),
+    restore: os.access.restore.use(requireStaff("platform_admin")).handler(({ context, input }) => restorePerson(context.rt, actor(context), input.userId, context.meta)),
+    resetAuthenticator: os.access.resetAuthenticator.use(requireStaff("platform_admin")).handler(({ context, input }) => resetPersonAuthenticator(context.rt, actor(context), input, context.meta)),
+    revokeAgent: os.access.revokeAgent.use(requireStaff("platform_admin")).handler(({ context, input }) => revokeAgentConnection(context.rt, actor(context), input.connectionId, context.meta)),
+  },
   account: {
     get: os.account.get.use(requirePlatformStaff).handler(({ context }) => getPlatformAccount(context.rt, actor(context))),
     update: os.account.update.use(requirePlatformStaff).handler(({ context, input }) => updatePlatformAccount(context.rt, actor(context), input, context.meta)),
@@ -1215,7 +1237,7 @@ export function createApp(rt: Runtime, rootLog: Logger, contentRt?: Runtime) {
 
   app.all("/api/auth/*", async (c) => {
     await ensurePlatformAuthFresh(rt);
-    const req = c.req.raw;
+    const req = withClientIp(c.req.raw, getClientIp(c.req.raw.headers));
     const path = new URL(req.url).pathname;
     if (req.method === "POST" && path.endsWith("/change-password")) {
       const res = await getPlatformAuth(rt).handler(req);
