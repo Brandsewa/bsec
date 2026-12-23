@@ -104,6 +104,8 @@ export const PlanEditorPlan = z.object({
   tier: z.string(),
   limits: z.record(z.string(), z.number()),
   activeSubscribersCount: z.number(),
+      trialStoresCount: z.number(),
+      isTest: z.boolean(),
 });
 export type PlanEditorPlan = z.infer<typeof PlanEditorPlan>;
 

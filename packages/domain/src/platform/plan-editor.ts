@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { schema, type Db } from "@bs/db";
 import { PLAN_LIMIT_KEYS, type PlanCell, type PlanCompareRowInput, type PlanEditorView, type PlanLimitKey, type PlanUpdateInput } from "@bs/contracts";
 import type { Runtime } from "../runtime.ts";
+import { loadPlanStoreCounts } from "./store-billing.ts";
 import { writePlatformAudit, type AuditMeta } from "../platform-services.ts";
 import { TIER_FOR_PLAN, tierForPlan } from "../saas/plan-tiers.ts";
 import { updatePlatformQuotaLimits } from "./quotas.ts";
@@ -46,12 +47,7 @@ export async function loadEnforcedPlanLimits(
 
 export async function getPlanEditor(rt: Runtime): Promise<PlanEditorView> {
   const plans = await rt._db.db.select().from(schema.plans).orderBy(asc(schema.plans.sort));
-  const counts = await rt._db.db
-    .select({ planId: schema.subscriptions.planId, count: sql<number>`count(*)::int` })
-    .from(schema.subscriptions)
-    .where(eq(schema.subscriptions.status, "active"))
-    .groupBy(schema.subscriptions.planId);
-  const countMap = new Map(counts.map((c) => [c.planId, c.count]));
+  const counts = await loadPlanStoreCounts(rt._db.db);
   const limits = await loadEnforcedPlanLimits(rt._db.db, plans);
   const rows = await rt._db.db.select().from(schema.planCompareRows).orderBy(asc(schema.planCompareRows.sort), asc(schema.planCompareRows.createdAt));
 
@@ -72,7 +68,9 @@ export async function getPlanEditor(rt: Runtime): Promise<PlanEditorView> {
       sort: p.sort,
       tier: tierForPlan(p.code),
       limits: limits.get(p.code) ?? {},
-      activeSubscribersCount: countMap.get(p.id) ?? 0,
+      activeSubscribersCount: counts.get(p.id)?.paid ?? 0,
+      trialStoresCount: counts.get(p.id)?.trial ?? 0,
+      isTest: p.testGateway !== null,
     })),
     compareRows: rows.map((r) => ({
       id: r.id,

@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   char,
+  date,
   index,
   integer,
   jsonb,
@@ -132,6 +133,18 @@ export const platformInvoices = pgTable("platform_invoices", {
   gatewaySubscriptionId: text("gateway_subscription_id"),
   gatewayPaymentId: text("gateway_payment_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
+});
+
+/** One row per IST day: recurring revenue and store counts, for the Super Admin trend (migration 0167). */
+export const platformDailyMetrics = pgTable("platform_daily_metrics", {
+  day: date("day").primaryKey(),
+  mrrPaise: bigint("mrr_paise", { mode: "number" }).notNull().default(0),
+  mrrUsdCents: bigint("mrr_usd_cents", { mode: "number" }).notNull().default(0),
+  paidStores: integer("paid_stores").notNull().default(0),
+  trialStores: integer("trial_stores").notNull().default(0),
+  pastDueStores: integer("past_due_stores").notNull().default(0),
+  freeStores: integer("free_stores").notNull().default(0),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
 });
 

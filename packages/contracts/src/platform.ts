@@ -1,5 +1,6 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
+import { StoreBillingState } from "./platform-lists.ts";
 import { PlanCompareRowInput, PlanEditorView, PlanUpdateInput } from "./plan-content.ts";
 
 export const PlatformTenant = z.object({
@@ -25,6 +26,9 @@ export const PlatformTenantDetail = z.object({
     slug: z.string(),
     status: z.string(),
     planId: z.string().nullable().optional(),
+    planCode: z.string().nullable(),
+    planName: z.string().nullable(),
+    billing: StoreBillingState,
     tier: z.string(),
     country: z.string().nullable().optional(),
     currency: z.string().nullable().optional(),
@@ -63,12 +67,21 @@ export const PlatformTenantDetail = z.object({
       currentPeriodStart: z.string().optional(),
       currentPeriodEnd: z.string().optional(),
       paymentRequired: z.boolean().optional(),
+      /** Set only when automatic payment exists at a gateway. */
+      gateway: z.string().nullable(),
+      paymentApproved: z.boolean(),
+      cancelAt: z.string().nullable(),
+      pastDueSince: z.string().nullable(),
+      /** Per billing period after a running discount, in minor units of `currency`. */
+      amount: z.number(),
+      currency: z.enum(["INR", "USD"]),
     }).nullable(),
     invoices: z.array(z.object({
       id: z.string(),
       number: z.string(),
       amountPaise: z.number(),
       taxPaise: z.number(),
+      currency: z.string(),
       status: z.string(),
       issuedAt: z.string(),
     })),
@@ -77,6 +90,9 @@ export const PlatformTenantDetail = z.object({
     productsCount: z.number(),
     ordersCount: z.number(),
     gmvPaise: z.number(),
+    ordersLast30: z.number(),
+    lastOrderAt: z.string().nullable(),
+    salesByCurrency: z.array(z.object({ currency: z.string(), total: z.number() })),
   }),
   health: z.object({
     failedWebhooksCount: z.number(),
@@ -88,16 +104,20 @@ export const PlatformTenantDetail = z.object({
       receivedAt: z.string(),
     })),
   }),
+  auditTotal: z.number(),
   audit: z.array(z.object({
     id: z.string(),
     action: z.string(),
     actorType: z.string(),
+    actorEmail: z.string().nullable(),
     diff: z.any().nullable().optional(),
     createdAt: z.string(),
   })),
   notes: z.array(z.object({
     id: z.string(),
     body: z.string(),
+    pinned: z.boolean(),
+    edited: z.boolean(),
     authorEmail: z.string().nullable().optional(),
     authorName: z.string().nullable().optional(),
     createdAt: z.string(),
@@ -129,7 +149,11 @@ export const PlatformOverviewMetrics = z.object({
   newSignups7d: z.number(),
   newSignups30d: z.number(),
   conversionRatePct: z.number(),
+  /** Rupees only. */
   platformGmvPaise: z.number(),
+  gmvByCurrency: z.array(z.object({ currency: z.string(), total: z.number() })),
+  paidStores: z.number(),
+  trialStores: z.number(),
   ordersToday: z.number(),
   mrrPaise: z.number(),
   /** Monthly recurring revenue from stores billed in USD (outside India), in cents. */
@@ -239,11 +263,73 @@ export const PlatformSystemDataSchema = z.object({
 });
 export type PlatformSystemDataSchema = z.infer<typeof PlatformSystemDataSchema>;
 
+export const PlatformAttentionItem = z.object({
+  kind: z.enum(["plan_requests", "past_due", "trials_ending", "waiting_payment", "domains", "refunds", "webhooks", "jobs"]),
+  count: z.number().int(),
+  /** The first few stores; `detail` is a date, hostname, plan or status, depending on the kind. */
+  stores: z.array(z.object({ tenantId: z.string(), name: z.string(), detail: z.string().nullable() })),
+});
+export type PlatformAttentionItem = z.infer<typeof PlatformAttentionItem>;
+
+export const PlatformInsights = z.object({
+  attention: z.array(PlatformAttentionItem),
+  billing: z.object({
+    mrrPaise: z.number(),
+    mrrUsdCents: z.number(),
+    paid: z.number(),
+    trial: z.number(),
+    pastDue: z.number(),
+    free: z.number(),
+    test: z.number(),
+    trialsEnding7d: z.number(),
+    openRequests: z.number(),
+    /** Stores that paid at least once and do not pay now. */
+    stoppedPaying: z.number(),
+    collectedThisMonthPaise: z.number(),
+    collectedThisMonthUsdCents: z.number(),
+  }),
+  days: z.array(z.object({ day: z.string(), orders: z.number(), newStores: z.number() })),
+  collectedByMonth: z.array(z.object({ month: z.string(), currency: z.string(), amount: z.number() })),
+  /** One row per day since the figures started being stored (migration 0167). */
+  revenueByDay: z.array(z.object({ day: z.string(), mrrPaise: z.number(), mrrUsdCents: z.number(), paidStores: z.number(), trialStores: z.number() })),
+});
+export type PlatformInsights = z.infer<typeof PlatformInsights>;
+
 export const platformOverviewContract = {
   get: oc
     .route({ method: "GET", path: "/platform/overview" })
     .output(PlatformOverviewMetrics),
+  insights: oc.route({ method: "GET", path: "/platform/overview/insights" }).output(PlatformInsights),
 };
+
+export const StoreControls = z.object({
+  tier: z.string(),
+  limits: z.array(
+    z.object({
+      key: z.string(),
+      label: z.string(),
+      unit: z.string(),
+      used: z.number(),
+      limit: z.number(),
+      counted: z.boolean(),
+      override: z.object({ value: z.number(), reason: z.string().nullable(), expiresAt: z.string().nullable(), expired: z.boolean() }).nullable(),
+      editable: z.boolean(),
+    }),
+  ),
+  features: z.array(
+    z.object({
+      key: z.string(),
+      description: z.string().nullable(),
+      platformOn: z.boolean(),
+      /** The platform-wide emergency stop is on: no store setting can turn the feature on. */
+      stopped: z.boolean(),
+      override: z.object({ enabled: z.boolean(), reason: z.string().nullable() }).nullable(),
+      on: z.boolean(),
+    }),
+  ),
+  apps: z.array(z.object({ key: z.string(), name: z.string(), category: z.string(), status: z.string(), suspended: z.boolean() })),
+});
+export type StoreControls = z.infer<typeof StoreControls>;
 
 export const platformTenantsContract = {
   list: oc
@@ -345,6 +431,26 @@ export const platformTenantsContract = {
     .route({ method: "POST", path: "/platform/tenants/{id}/notes" })
     .input(z.object({ id: z.string().uuid(), body: z.string().min(1) }))
     .output(z.object({ ok: z.boolean(), id: z.string(), createdAt: z.string() })),
+  updateNote: oc
+    .route({ method: "PATCH", path: "/platform/tenants/{id}/notes/{noteId}" })
+    .input(z.object({ id: z.string().uuid(), noteId: z.string().uuid(), body: z.string().min(1).max(5000).optional(), pinned: z.boolean().optional() }))
+    .output(z.object({ ok: z.literal(true) })),
+  /** Limits, feature switches and installed apps of one store. */
+  controls: oc.route({ method: "GET", path: "/platform/tenants/{id}/controls" }).input(z.object({ id: z.string().uuid() })).output(StoreControls),
+  /** `value: null` puts the store back on its tier's limit. */
+  setLimit: oc
+    .route({ method: "PUT", path: "/platform/tenants/{id}/limits/{key}" })
+    .input(z.object({ id: z.string().uuid(), key: z.string().max(60), value: z.number().int().min(0).max(2_000_000_000).nullable(), reason: z.string().max(300).optional(), expiresAt: z.string().nullable().optional() }))
+    .output(z.object({ ok: z.literal(true) })),
+  /** `enabled: null` makes the store follow the platform setting again. */
+  setFeature: oc
+    .route({ method: "PUT", path: "/platform/tenants/{id}/features/{key}" })
+    .input(z.object({ id: z.string().uuid(), key: z.string().max(100), enabled: z.boolean().nullable(), reason: z.string().max(300).optional() }))
+    .output(z.object({ ok: z.literal(true) })),
+  bulkExtendTrial: oc
+    .route({ method: "POST", path: "/platform/tenants/bulk-extend-trial" })
+    .input(z.object({ tenantIds: z.array(z.string().uuid()).min(1).max(100), additionalDays: z.number().int().min(1).max(365) }))
+    .output(z.object({ extended: z.number().int(), failed: z.array(z.object({ tenantId: z.string(), error: z.string() })) })),
   bulkSuspend: oc
     .route({ method: "POST", path: "/platform/tenants/bulk-suspend" })
     .input(z.object({ tenantIds: z.array(z.string().uuid()).min(1), reason: z.string().min(1), confirmation: z.string() }))
@@ -423,6 +529,17 @@ export const platformDomainsContract = {
     }))),
 };
 
+export const platformDomainActionsContract = {
+  recheck: oc
+    .route({ method: "POST", path: "/platform/domains/{domainId}/recheck" })
+    .input(z.object({ tenantId: z.string().uuid(), domainId: z.string().uuid() }))
+    .output(z.object({ status: z.string(), sslStatus: z.string().nullable(), routingStatus: z.string().nullable(), changed: z.boolean() })),
+  setPrimary: oc
+    .route({ method: "POST", path: "/platform/domains/{domainId}/primary" })
+    .input(z.object({ tenantId: z.string().uuid(), domainId: z.string().uuid() }))
+    .output(z.object({ ok: z.literal(true), hostname: z.string() })),
+};
+
 export const platformLedgerContract = {
   storeTransactions: oc
     .route({ method: "GET", path: "/platform/ledger/store-transactions" })
@@ -474,7 +591,13 @@ export const platformPlansContract = {
       priceYearlyPaise: z.number(),
       priceMonthlyUsdCents: z.number().nullable().optional(),
       priceYearlyUsdCents: z.number().nullable().optional(),
+      /** Paying stores. */
       activeSubscribersCount: z.number(),
+      trialStoresCount: z.number(),
+      freeStoresCount: z.number(),
+      pastDueStoresCount: z.number(),
+      isTest: z.boolean(),
+      isPublic: z.boolean(),
       features: z.any(),
     }))),
   invoices: oc
@@ -525,6 +648,8 @@ export const platformPlansContract = {
         id: z.string().uuid(),
         decision: z.enum(["approved", "declined"]),
         note: z.string().max(500).optional(),
+        /** With an approval: also move the store to the requested plan. */
+        applyPlan: z.boolean().optional(),
       }),
     )
     .output(
@@ -1457,6 +1582,7 @@ export const PlatformIntegrationsOverview = z.object({
   }),
   payments: z.object({
     enabledProviders: z.array(z.string()),
+    providers: z.array(z.object({ provider: z.string(), name: z.string(), enabled: z.boolean(), liveAllowed: z.boolean(), connectedStores: z.number(), activeStores: z.number() })),
     totalConnectedStores: z.number(),
   }),
 });

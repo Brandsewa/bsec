@@ -286,6 +286,28 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventDef[] = [
     tab: "billing",
     defaultRoles: PLATFORM_ADMINS,
   },
+  {
+    key: "platform_plan_request",
+    audience: "platform",
+    category: "Billing",
+    label: "A store asked to change plan",
+    description: "A merchant sent a plan request from Plan and billing. It waits for staff to approve or decline it.",
+    locked: false,
+    channels: { in_app: true, email: true },
+    tab: "billing",
+    defaultRoles: PLATFORM_ADMINS,
+  },
+  {
+    key: "platform_trial_ending",
+    audience: "platform",
+    category: "Billing",
+    label: "A store's trial ends soon",
+    description: "The free trial ends within three days and no payment is set up.",
+    locked: false,
+    channels: { in_app: true, email: false },
+    tab: "billing",
+    defaultRoles: PLATFORM_ADMINS,
+  },
 ];
 
 const BY_KEY = new Map(NOTIFICATION_EVENTS.map((e) => [e.key, e]));

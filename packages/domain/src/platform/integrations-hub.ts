@@ -151,6 +151,7 @@ export async function getPlatformIntegrationsOverview(
       totalFiles: Number(mediaStats?.totalFiles ?? 0),
     },
     payments: {
+      providers: payProviders.map((p) => ({ provider: p.provider, name: p.displayName, enabled: p.enabled, liveAllowed: p.liveModeAllowed, connectedStores: p.connectedStores, activeStores: p.activeStores })),
       enabledProviders: payProviders.filter((p) => p.enabled).map((p) => p.provider),
       totalConnectedStores: payProviders.reduce((n, p) => n + p.connectedStores, 0),
     },

@@ -4,6 +4,7 @@ import type { Runtime } from "../runtime.ts";
 import {
   assertPlatformStaff,
   assertRoleAtLeast,
+  changePlatformTenantPlan,
   writePlatformAudit,
   type AuditMeta,
 } from "../platform-services.ts";
@@ -33,6 +34,8 @@ export interface DecidePlanChangeRequestInput {
   id: string;
   decision: "approved" | "declined";
   note?: string | undefined;
+  /** With an approval: also move the store to the requested plan. */
+  applyPlan?: boolean | undefined;
 }
 
 /**
@@ -138,6 +141,18 @@ export async function decidePlatformPlanChangeRequest(
 
   const now = new Date();
 
+  // The plan moves first: if it cannot, the request stays open. A store that pays by itself is refused, because the gateway would
+  // go on charging the old price.
+  if (input.decision === "approved" && input.applyPlan) {
+    const [plan] = await db.select({ code: schema.plans.code }).from(schema.plans).where(eq(schema.plans.id, req.toPlanId)).limit(1);
+    if (!plan) throw new Error("Not Found: the requested plan no longer exists");
+    const [sub] = await db.select().from(schema.subscriptions).where(eq(schema.subscriptions.tenantId, req.tenantId as string)).orderBy(desc(schema.subscriptions.createdAt)).limit(1);
+    if (sub?.providerSubscriptionId && (sub.authorizedAt || sub.status === "active")) {
+      throw new Error("Conflict: this store pays automatically, so its owner must change the plan in Plan and billing. You can still approve or decline the request without moving the plan");
+    }
+    await changePlatformTenantPlan(rt, staffUserId, req.tenantId as string, plan.code, meta);
+  }
+
   await db.transaction(async (tx) => {
     await tx
       .update(schema.planChangeRequests)
@@ -168,8 +183,8 @@ export async function decidePlatformPlanChangeRequest(
 
   const msg =
     input.decision === "approved"
-      ? "Plan change request approved. Please perform the plan change in Tenant details if required."
-      : "Plan change request declined.";
+      ? input.applyPlan ? "Request approved and the store moved to the new plan." : "Request approved. The store's plan has not been changed."
+      : "Request declined.";
 
   return {
     id: input.id,

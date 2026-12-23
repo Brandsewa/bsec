@@ -562,6 +562,8 @@ export async function setPrimaryDomainInternal(
   tenantId: string,
   domainId: string,
   ctx?: TenantContext,
+  /** Extra writes that belong to the same change, such as the platform audit row when staff do this. */
+  inTx?: (tx: Db, domain: typeof schema.domains.$inferSelect) => Promise<void>,
 ): Promise<{ success: boolean; primaryHostname: string }> {
   const db = rt._db.db;
 
@@ -616,6 +618,7 @@ export async function setPrimaryDomainInternal(
         },
       });
     }
+    await inTx?.(tx, domain);
   });
 
   return { success: true, primaryHostname: domain.hostname };
