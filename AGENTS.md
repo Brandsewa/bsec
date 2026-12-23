@@ -224,7 +224,7 @@ apps/worker     pg-boss consumers                             app_rw
 packages/       db domain contracts auth blocks block-editor payments shipping ui config
 ```
 
-Dev ports: web 3000, platform 4000, worker health 4100, admin 5173 (dev) / 8080 (compose), superadmin 5174 (dev) / 8081. Node 26.15, pnpm 10.34.5. Production domain `bcom.si`. Live today: COD checkout, admin, Super Admin, themes. Not live: online payment, courier, email delivery.
+Dev ports: web 3000, platform 4000, worker health 4100, admin 5173 (dev) / 8080 (compose), superadmin 5174 (dev) / 8081. Node 26.15, pnpm 10.34.5. Production domain `bcom.si`. Live today: COD checkout, admin, Super Admin, themes. Not live: online payment, courier. Email delivery (platform SMTP) is live (owner, 2026-12-23).
 
 ## 9. Production database and backups: strict rules for every session
 

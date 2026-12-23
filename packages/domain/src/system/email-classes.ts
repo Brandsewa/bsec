@@ -27,7 +27,7 @@ export const EMAIL_CLASS: Record<string, EmailClass> = {
   // Security (cannot be disabled or suppressed by preferences or consent)
   password_reset: "security",
   password_changed: "security",
-  magic_link: "security",
+  sign_in_code: "security",
   customer_welcome: "security",
   customer_password_reset: "security",
   customer_account_setup: "security",
@@ -206,7 +206,7 @@ export function getTemplatePreferenceField(template: string): keyof Notification
       return "preorderReminders";
     case "password_reset":
     case "password_changed":
-    case "magic_link":
+    case "sign_in_code":
     case "customer_welcome":
     case "customer_password_reset":
     case "customer_account_setup":

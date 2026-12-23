@@ -2,10 +2,10 @@ import { eq } from "drizzle-orm";
 import { schema, type Db } from "@bs/db";
 
 /**
- * What to do when someone asks for a staff sign-in link. The caller answers the visitor the same way in every case, so
+ * What to do when someone asks for a staff sign-in code. The caller answers the visitor the same way in every case, so
  * this never reveals whether an address has an account.
  */
-export async function staffMagicLinkDecision(db: Db, email: string): Promise<"send" | "use_password" | "ignore"> {
+export async function staffEmailCodeDecision(db: Db, email: string): Promise<"send" | "use_password" | "ignore"> {
   const [user] = await db
     .select({ suspendedAt: schema.users.suspendedAt, authenticator: schema.users.storeTwoFactorEnabled })
     .from(schema.users)
