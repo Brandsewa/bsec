@@ -1237,7 +1237,7 @@ export function createApp(rt: Runtime, rootLog: Logger, contentRt?: Runtime) {
 
   app.all("/api/auth/*", async (c) => {
     await ensurePlatformAuthFresh(rt);
-    const req = withClientIp(c.req.raw, getClientIp(c.req.raw.headers));
+    const req = await withClientIp(c.req.raw, getClientIp(c.req.raw.headers));
     const path = new URL(req.url).pathname;
     if (req.method === "POST" && path.endsWith("/change-password")) {
       const res = await getPlatformAuth(rt).handler(req);
