@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call } from "@orpc/server";
 import { platformContract } from "@bs/contracts";
+import { schema } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import { seedPlatformStaff } from "@bs/db/test-fixtures";
 import { createLogger, createPlatformStorageConnection, createRuntime, provisionTenant, startSupportSession, type Runtime } from "@bs/domain";
@@ -11,6 +12,7 @@ let rt: Runtime;
 let context: PlatformContext;
 let tenantId: string;
 let storageId: string;
+let ownerId: string;
 
 /**
  * Every read (GET) procedure of the platform API, called through the real router against a database that has data.
@@ -41,6 +43,11 @@ const INPUTS: Record<string, () => unknown> = {
   "quotas.matrix": () => undefined,
   "features.list": () => undefined,
   "staff.list": () => undefined,
+  "access.overview": () => undefined,
+  "access.people": () => ({}),
+  "access.person": () => ({ userId: ownerId }),
+  "access.agents": () => ({}),
+  "access.events": () => ({}),
   "account.get": () => undefined,
   "account.sessions": () => undefined,
   "account.securityEvents": () => undefined,
@@ -89,6 +96,10 @@ beforeAll(async () => {
   context = { rt, log: createLogger("read-endpoints-test"), session: { user: { id: staff.userId }, type: "platform_staff", createdAt: staff.freshSessionAt }, meta: {} };
   const r = await provisionTenant(rt, { storeName: "Read Test", slug: "read-test", owner: { email: "owner@read-test.test", name: "Owner" }, planCode: "growth", source: "platform_admin", actorUserId: staff.userId });
   tenantId = r.tenantId;
+  ownerId = r.ownerId;
+  // one row of each, so the access lists are checked against their contracts with data in them
+  await rt._db.db.insert(schema.agentConnections).values({ tenantId, userId: ownerId, clientId: "read-test", clientName: "Read Test App" });
+  await rt._db.db.insert(schema.securityEvents).values({ userId: ownerId, type: "sign_in", ip: "203.0.113.5" });
   await startSupportSession(rt, staff.userId, { tenantId, reason: "read endpoint check", ticketRef: "R-1", consent: "emergency" });
   const storage = await createPlatformStorageConnection(rt, staff.userId, {
     name: "Read Test S3",
