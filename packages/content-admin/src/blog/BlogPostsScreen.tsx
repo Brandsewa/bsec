@@ -32,7 +32,7 @@ import {
 import type { BlogPostListItem, BlogSettings } from "@bs/contracts";
 import { TableToolbar } from "../table-toolbar.tsx";
 import { errorMessage } from "../errors.ts";
-import { orpc, paths } from "../host.ts";
+import { orpc, paths, siteName } from "../host.ts";
 
 type StatusFilter = "all" | "published" | "scheduled" | "draft";
 const STATUS_TABS: ReadonlyArray<{ id: StatusFilter; label: string }> = [
@@ -130,7 +130,7 @@ export function BlogPostsScreen({ search }: { search: BlogListSearch }) {
     <PageContainer size="full">
       <PageHeader
         title="Blog"
-        description="Write posts, group them in categories and publish them on your store's blog."
+        description={`Write posts, group them in categories and publish them on the blog of ${siteName}.`}
         aside={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>

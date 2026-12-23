@@ -33,6 +33,8 @@ export interface ContentHost {
   hiddenMenuLinkTypes?: readonly string[];
   /** Line under the Pages heading. */
   pagesIntro: string;
+  /** What the texts call the site these screens manage. Default "your store". */
+  siteName?: string;
   /** Store admin only: the home page can be duplicated into homepage versions and one made active (needs `pages.activateHome`). */
   homeVersions?: boolean;
 }
@@ -46,6 +48,7 @@ export let hiddenMenuLinkTypes: readonly string[] = [];
 export let contentWriteAllowed = false;
 export let pagesIntro = "";
 export let homeVersions = false;
+export let siteName = "your store";
 
 export function configureContentHost(host: ContentHost): void {
   client = host.client;
@@ -57,4 +60,5 @@ export function configureContentHost(host: ContentHost): void {
   contentWriteAllowed = host.contentWriteAllowed ?? false;
   pagesIntro = host.pagesIntro;
   homeVersions = host.homeVersions ?? false;
+  siteName = host.siteName ?? "your store";
 }

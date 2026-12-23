@@ -19,16 +19,16 @@ interface SearchKind {
 }
 
 const byQuery = (to: string, extra: Record<string, string> = {}) => (q: string): Target => ({ to, search: { ...extra, q } });
-const tenant = (id: string, tab?: string): Target => ({ to: `/tenants/${encodeURIComponent(id)}`, ...(tab ? { search: { tab } } : {}) });
+const tenant = (id: string, tab?: string): Target => ({ to: `/stores/${encodeURIComponent(id)}`, ...(tab ? { search: { tab } } : {}) });
 
 export const SEARCH_KINDS: Record<PlatformSearchType, SearchKind> = {
-  tenant: { label: "Stores", open: (h) => tenant(h.id), all: byQuery("/tenants") },
+  tenant: { label: "Stores", open: (h) => tenant(h.id), all: byQuery("/stores") },
   domain: { label: "Domains", open: (h) => (h.tenantId ? tenant(h.tenantId, "domains") : byQuery("/domains")(h.title)), all: byQuery("/domains") },
-  invoice: { label: "Invoices", open: (h) => byQuery("/ledger", { tab: "invoices" })(h.title), all: byQuery("/ledger", { tab: "invoices" }) },
+  invoice: { label: "Invoices", open: (h) => byQuery("/billing/invoices")(h.title), all: byQuery("/billing/invoices") },
   support_session: { label: "Support sessions", open: (h) => byQuery("/support")(h.title), all: byQuery("/support") },
   signup: { label: "Signups", open: (h) => byQuery("/signups")(h.title), all: byQuery("/signups") },
   theme: { label: "Themes", open: (h) => ({ to: `/templates/${encodeURIComponent(h.id)}/editor` }) },
-  promotion: { label: "Promotions", open: (h) => byQuery("/promotions")(h.title), all: byQuery("/promotions") },
+  promotion: { label: "Promotions", open: (h) => byQuery("/billing/promotions")(h.title), all: byQuery("/billing/promotions") },
   // Staff are listed with their email as the subtitle.
   staff: { label: "Staff", min: "platform_admin", open: (h) => byQuery("/staff")(h.subtitle ?? h.title), all: byQuery("/staff") },
 };
@@ -38,8 +38,8 @@ export const STORE_TABS = [
   ["overview", "Overview"],
   ["domains", "Domains"],
   ["billing", "Billing"],
-  ["members", "Members"],
-  ["audit", "Audit"],
+  ["people", "People"],
+  ["activity", "Activity"],
 ] as const;
 
 export const storeTarget = tenant;

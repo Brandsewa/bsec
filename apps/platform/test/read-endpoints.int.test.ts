@@ -33,6 +33,7 @@ const INPUTS: Record<string, () => unknown> = {
   "lists.support": () => ({}),
   "lists.audit": () => ({}),
   "lists.auditFilters": () => undefined,
+  "tenants.checkAddress": () => ({ slug: "free-name" }),
   "tenants.controls": () => ({ id: tenantId }),
   "tenants.list": () => ({}),
   "tenants.get": () => ({ id: tenantId }),

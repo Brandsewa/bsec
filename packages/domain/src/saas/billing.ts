@@ -560,7 +560,7 @@ async function notifyPaid(db: Db, paid: { tenantId: string; invoiceId: string; n
       eventRef: `platform_billing_paid_${paid.invoiceId}`,
       title: `Plan payment: ${t?.name ?? paid.tenantId}, ${amount}`,
       body: `Invoice ${paid.number}.`,
-      link: `/tenants/${paid.tenantId}`,
+      link: `/stores/${paid.tenantId}`,
     });
   } catch (err) {
     console.error("[billing] could not send the payment notice", { invoiceId: paid.invoiceId, message: err instanceof Error ? err.message : String(err) });

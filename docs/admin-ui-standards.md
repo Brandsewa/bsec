@@ -13,7 +13,7 @@ Applies to `apps/admin` (Store Admin) and `apps/superadmin` (Super Admin).
 
 ## 2. Reference screens
 
-- **Lists:** `apps/admin/src/routes/_store/orders.tsx` is the reference implementation for Store Admin; `apps/superadmin/src/pages/TenantsList.tsx` for Super Admin.
+- **Lists:** `apps/admin/src/routes/_store/orders.tsx` is the reference implementation for Store Admin; `apps/superadmin/src/pages/stores/StoresList.tsx` for Super Admin.
 - **Detail / create pages:** `orders_.$orderId.tsx`, `orders_.new.tsx`, `customers_.$customerId.tsx`, `discounts_.new.tsx`. Detail and create flows are full pages with `PageHeader` + `SectionCard`s.
 - **Settings:** `routes/_store/settings/*`; each section is its own route inside the unified workspace settings frame.
 

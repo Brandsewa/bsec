@@ -1,185 +1,72 @@
-import React from "react";
+import { Suspense, lazy } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  Activity,
-  AlertTriangle,
-  ArrowUpRight,
-  Building2,
-  CreditCard,
-  Database,
-  DollarSign,
-  HardDrive,
-  ShoppingBag,
-  TrendingUp,
-  UserPlus,
-} from "lucide-react";
-import { Button, MetricCard, PageContainer, PageHeader, PageSkeleton } from "@bs/ui";
-import { formatMoney } from "@bs/contracts/money";
+import { Plus } from "lucide-react";
+import { MetricCard, PageContainer, PageHeader, Skeleton, buttonVariants } from "@bs/ui";
+import type { PlatformInsights } from "@bs/contracts";
+import { AttentionList } from "../components/attention.tsx";
+import { LoadError, PageState } from "../components/page-state.tsx";
+import { Panel } from "../components/parts.tsx";
 import { client } from "../lib/orpc.ts";
-import { messageOf } from "../lib/errors.ts";
+import { count, fmtBytes, money } from "../lib/format.ts";
+import { useHasRole } from "../lib/user-context.tsx";
 
-function formatRupees(paise: number, currency = "INR"): string {
-  return formatMoney(paise, currency);
-}
+const ActivityChart = lazy(() => import("../components/insight-charts.tsx").then((m) => ({ default: m.ActivityChart })));
+const NewStoresChart = lazy(() => import("../components/insight-charts.tsx").then((m) => ({ default: m.NewStoresChart })));
 
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+/** The last 7 full days against the 7 before, as a change; null when there is nothing to compare with. */
+function weekChange(days: PlatformInsights["days"], key: "orders" | "newStores"): { value: string; trend: "up" | "down" | "neutral" } | null {
+  const sum = (from: number, to: number) => days.slice(from, to).reduce((n, d) => n + d[key], 0);
+  const now = sum(-8, -1);
+  const before = sum(-15, -8);
+  if (days.length < 15 || before === 0) return null;
+  const pct = Math.round(((now - before) / before) * 100);
+  return { value: `${pct > 0 ? "+" : ""}${pct}%`, trend: pct > 0 ? "up" : pct < 0 ? "down" : "neutral" };
 }
 
 export function Overview() {
-  const { data: metrics, isLoading, error, refetch } = useQuery({
-    queryKey: ["platform", "overview"],
-    queryFn: () => client.overview.get(),
-  });
-
-  if (isLoading) return <PageSkeleton />;
-
-  if (error || !metrics) {
-    return (
-      <PageContainer>
-        <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-6 text-center">
-          <AlertTriangle className="mx-auto h-8 w-8 text-destructive mb-2" />
-          <h2 className="text-lg font-semibold text-destructive">Failed to load platform metrics</h2>
-          <p className="text-sm text-muted-foreground mt-1">{messageOf(error, "Unknown error")}</p>
-          <Button variant="default" size="sm" onClick={() => refetch()} className="mt-4">
-            Retry
-          </Button>
-        </div>
-      </PageContainer>
-    );
-  }
+  const isAdmin = useHasRole("platform_admin");
+  const metrics = useQuery({ queryKey: ["platform", "overview"], queryFn: () => client.overview.get() });
+  const insights = useQuery({ queryKey: ["platform", "insights"], queryFn: () => client.overview.insights() });
 
   return (
-    <PageContainer size="full">
-      <PageHeader
-        title="Platform Overview"
-        description="Live operational telemetry and key business metrics across all hosted stores."
-        aside={
-          <div className="flex items-center gap-2">
-            <Link to={"/tenants/create"}>
-              <Button size="sm">
-                <Building2 className="mr-1.5 h-4 w-4" />
-                Create Store
-              </Button>
-            </Link>
-          </div>
-        }
-      />
-
-      {/* Top Business Metrics */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
-        <MetricCard
-          label="Active Stores"
-          value={metrics.activeStores.toString()}
-          description={`Out of ${metrics.totalStores} total stores`}
-          icon={Building2}
-        />
-        <MetricCard
-          label="Monthly Recurring Revenue"
-          value={formatRupees(metrics.mrrPaise)}
-          description={metrics.mrrUsdCents ? `Active subscriptions, yearly plans as 1/12 · plus ${formatRupees(metrics.mrrUsdCents, "USD")} from stores billed in USD` : "Active subscriptions, yearly plans as 1/12"}
-          icon={CreditCard}
-        />
-        <MetricCard
-          label="Platform GMV (All Time)"
-          value={formatRupees(metrics.platformGmvPaise)}
-          description="Gross merchandise volume"
-          icon={DollarSign}
-        />
-        <MetricCard
-          label="Orders Placed Today"
-          value={metrics.ordersToday.toString()}
-          description="Across all stores"
-          icon={ShoppingBag}
-        />
-      </div>
-
-      {/* Secondary Funnel & Health Metrics */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
-        <MetricCard
-          label="Signups (Last 7 Days)"
-          value={metrics.newSignups7d.toString()}
-          description={`${metrics.newSignups30d} in last 30 days`}
-          icon={UserPlus}
-        />
-        <MetricCard
-          label="Trial → Paid Conversion"
-          value={`${metrics.conversionRatePct.toFixed(1)}%`}
-          description="Conversion rate"
-          icon={TrendingUp}
-        />
-        <MetricCard
-          label="Failed Jobs (pg-boss)"
-          value={metrics.failedJobsCount.toString()}
-          description={metrics.failedJobsCount === 0 ? "Queues running clean" : "Attention needed"}
-          icon={Activity}
-        />
-        <MetricCard
-          label="Database Size"
-          value={formatBytes(metrics.dbSizeBytes)}
-          description="PostgreSQL total footprint"
-          icon={HardDrive}
-        />
-      </div>
-
-      {/* Operations Quick Action Cards */}
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs flex flex-col justify-between hover:border-primary/40 transition-colors">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-semibold text-sm text-foreground">Store Provisioning</h3>
-              <div className="p-1.5 rounded-md bg-muted text-foreground">
-                <Building2 className="h-4 w-4" />
-              </div>
+    <PageState query={metrics} what="the overview">
+      {(m) => {
+        const i = insights.data;
+        const orders = i ? weekChange(i.days, "orders") : null;
+        return (
+          <PageContainer size="full">
+            <PageHeader
+              title="Overview"
+              description="What needs you today, and how the platform is doing."
+              aside={
+                isAdmin ? (
+                  <Link to={"/stores/new" as never} className={buttonVariants({ size: "sm" })}>
+                    <Plus aria-hidden /> Create store
+                  </Link>
+                ) : null
+              }
+            />
+            <Panel title="Needs attention">
+              {i ? <AttentionList items={i.attention} /> : insights.error ? <LoadError error={insights.error} what="this list" onRetry={() => void insights.refetch()} /> : <Skeleton className="h-16 w-full" />}
+            </Panel>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <MetricCard label="Active stores" value={count(m.activeStores)} description={`${count(m.totalStores)} stores in all`} />
+              <MetricCard label="Monthly income (MRR)" value={money(m.mrrPaise, "INR")} description={m.mrrUsdCents ? `Plus ${money(m.mrrUsdCents, "USD")} from stores outside India` : "What paying stores bring in a month"} />
+              <MetricCard label="Orders today" value={count(m.ordersToday)} {...(orders ? { change: orders } : {})} description={orders ? "Change: last 7 days against the 7 before" : "In every store"} />
+              <MetricCard label="New stores, 30 days" value={count(m.newSignups30d)} description={`${count(m.newSignups7d)} in the last 7 days`} />
+              <MetricCard label="Sales in stores, all time" value={money(m.platformGmvPaise, "INR")} description="What shoppers bought" />
+              <MetricCard label="Trial to paid" value={`${m.conversionRatePct.toFixed(1)}%`} description="Of the stores that started a trial" />
+              <MetricCard label="Failed background jobs" value={count(m.failedJobsCount)} description={m.failedJobsCount === 0 ? "All jobs run" : "See Health & queues"} />
+              <MetricCard label="Database size" value={fmtBytes(m.dbSizeBytes)} description="All stores together" />
             </div>
-            <p className="text-xs text-muted-foreground mb-4">
-              Provision a new store with custom template, pricing tier, and single-use owner invite link.
-            </p>
-          </div>
-          <Link to={"/tenants/create"} className="inline-flex items-center text-xs font-semibold text-primary hover:underline">
-            Open creation form <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
-          </Link>
-        </div>
-
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs flex flex-col justify-between hover:border-primary/40 transition-colors">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-semibold text-sm text-foreground">Support Impersonation</h3>
-              <div className="p-1.5 rounded-md bg-muted text-foreground">
-                <Activity className="h-4 w-4" />
-              </div>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <Panel title="Orders a day, last 30 days">{i ? <Suspense fallback={<Skeleton className="h-56 w-full" />}><ActivityChart days={i.days} /></Suspense> : <Skeleton className="h-56 w-full" />}</Panel>
+              <Panel title="New stores a day, last 30 days">{i ? <Suspense fallback={<Skeleton className="h-56 w-full" />}><NewStoresChart days={i.days} /></Suspense> : <Skeleton className="h-56 w-full" />}</Panel>
             </div>
-            <p className="text-xs text-muted-foreground mb-4">
-              Audited, time-boxed support sessions with required merchant consent or emergency overrides.
-            </p>
-          </div>
-          <Link to={"/support"} className="inline-flex items-center text-xs font-semibold text-primary hover:underline">
-            View active sessions <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
-          </Link>
-        </div>
-
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs flex flex-col justify-between hover:border-primary/40 transition-colors">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-semibold text-sm text-foreground">System & Queues</h3>
-              <div className="p-1.5 rounded-md bg-muted text-foreground">
-                <Database className="h-4 w-4" />
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground mb-4">
-              Inspect pg-boss background queues, retry failed jobs, and monitor webhook inbox errors.
-            </p>
-          </div>
-          <Link to={"/system"} className="inline-flex items-center text-xs font-semibold text-primary hover:underline">
-            Open system health <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
-          </Link>
-        </div>
-      </div>
-    </PageContainer>
+          </PageContainer>
+        );
+      }}
+    </PageState>
   );
 }

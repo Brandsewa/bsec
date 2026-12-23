@@ -95,7 +95,7 @@ export function PlanEditDialog({ plan, onClose, onSaved }: { plan: PlanEditorPla
     try {
       const res = await client.plans.updatePlan(input);
       toast.success(`${input.name} saved`);
-      if (res.priceChanged) toast.info("A price changed: sync the gateway plans in Integrations, Billing, so new subscribers are charged the new amount.");
+      if (res.priceChanged) toast.info("A price changed: sync the plans in Billing settings, Gateways, Razorpay, so new subscribers are charged the new amount.");
       onSaved();
     } catch (err) {
       toast.error(messageOf(err, "Could not save the plan"));

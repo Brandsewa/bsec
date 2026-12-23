@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Copy, KeyRound, Mail, Phone, ShieldCheck, Users } from "lucide-react";
+import { Copy, KeyRound, Mail, Phone, ShieldCheck, Users } from "lucide-react";
 import {
   Badge,
   Button,
@@ -162,20 +162,8 @@ export function AuthHub() {
 
   return (
     <PageContainer>
-      <div className="mb-4">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="gap-1.5 text-muted-foreground hover:text-foreground"
-          onClick={() => navigate({ to: "/integrations" })}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to Integrations</span>
-        </Button>
-      </div>
-
       <PageHeader
-        title="Authentication"
+        title="Sign-in providers"
         description="How people sign in: email and password, phone OTP, and social sign-in. More sign-in options will be added here."
       />
 

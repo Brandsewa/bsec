@@ -12,7 +12,7 @@ describe("Super Admin commands", () => {
     expect(creates("platform_owner")).toContain("create:promotion");
     expect(ids("platform_support").filter((id) => id === "go:/staff" || id.startsWith("go:/storefront"))).toEqual([]);
     expect(ids("platform_admin")).toContain("go:/staff");
-    expect(navFor("platform_support").map((s) => s.label)).not.toContain("Storefront");
+    expect(navFor("platform_support").map((s) => s.label)).not.toContain("BCOM website");
   });
 
   it("gives every shortcut and id to one command only", () => {

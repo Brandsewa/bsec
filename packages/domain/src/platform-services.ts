@@ -1260,6 +1260,7 @@ export async function listPlatformStaffMembers(
       email: schema.users.email,
       name: schema.users.name,
       twoFactorEnabled: schema.users.twoFactorEnabled,
+      lastSignInAt: sql<string | null>`(SELECT max(s.created_at) FROM sessions s WHERE s.user_id = ${schema.platformStaff.userId})`,
       createdAt: schema.platformStaff.createdAt,
     })
     .from(schema.platformStaff)
@@ -1274,6 +1275,7 @@ export async function listPlatformStaffMembers(
     isActive: r.isActive,
     mfaRequired: r.mfaRequired,
     twoFactorEnabled: Boolean(r.twoFactorEnabled),
+    lastSignInAt: r.lastSignInAt ? new Date(r.lastSignInAt).toISOString() : null,
     createdAt: r.createdAt.toISOString(),
   }));
 }

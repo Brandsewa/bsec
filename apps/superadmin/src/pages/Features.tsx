@@ -1,325 +1,164 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Lock } from "lucide-react";
-import {
-  Button,
-  ConfirmDialog,
-  PageContainer,
-  PageHeader,
-  PageSkeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  toast,
-} from "@bs/ui";
+import { Button, ConfirmDialog, EmptyState, InfoTip, PageContainer, PageHeader, StatusBadge, Switch, toast } from "@bs/ui";
 import type { PlatformFeatureFlag } from "@bs/contracts";
+import { PageState } from "../components/page-state.tsx";
+import { RowMenu } from "../components/row-menu.tsx";
+import { TypedConfirm } from "../components/typed-confirm.tsx";
 import { client } from "../lib/orpc.ts";
 import { messageOf } from "../lib/errors.ts";
+import { words } from "../lib/format.ts";
 import { useHasRole } from "../lib/user-context.tsx";
 
-type FlagSection = { title: string; description: string; flags: PlatformFeatureFlag[] };
+/** What stops working when a core flag goes off. These three reach every store, so turning one off asks for its key to be typed. */
+const CORE: Record<string, { name: string; effect: string }> = {
+  catalog: { name: "Product catalogue", effect: "Product pages, collections and search stop working on every store." },
+  checkout: { name: "Checkout", effect: "No store can take an order until you turn it back on." },
+  fulfillment: { name: "Order fulfilment", effect: "No store can pack, ship or mark an order as delivered." },
+};
+const flagName = (key: string) => CORE[key]?.name ?? words(key);
+
+type Change = { flag: PlatformFeatureFlag; to: "on" | "off" | "stop" | "resume" | "permanent" | "restore" };
+
+/** What each change does, in words, before it happens. */
+function describe({ flag, to }: Change): { title: string; description: string; confirm: string; danger: boolean } {
+  const name = flagName(flag.key);
+  const effect = CORE[flag.key]?.effect ?? "Every store loses this feature unless it was switched on for that store.";
+  switch (to) {
+    case "on":
+      return { title: `Turn on ${name}?`, description: "Every store gets this feature, unless it was switched off for that store.", confirm: "Turn on", danger: false };
+    case "off":
+      return { title: `Turn off ${name}?`, description: effect, confirm: "Turn off", danger: true };
+    case "stop":
+      return { title: `Stop ${name} for everyone?`, description: `${CORE[flag.key]?.effect ?? "This feature stops on every store."} An emergency stop also overrides stores that have it switched on.`, confirm: "Stop for everyone", danger: true };
+    case "resume":
+      return { title: `End the emergency stop on ${name}?`, description: `It goes back to its normal setting: ${flag.defaultOn ? "on" : "off"} for every store.`, confirm: "End the stop", danger: false };
+    case "permanent":
+      return { title: `Make ${name} permanent?`, description: "It will always be on, and its switches go away. Only the platform owner can bring them back.", confirm: "Make permanent", danger: false };
+    case "restore":
+      return { title: `Bring back the switch for ${name}?`, description: "It returns to the release list with its switch and emergency stop.", confirm: "Bring back", danger: false };
+  }
+}
 
 export function Features() {
   const canManage = useHasRole("platform_admin");
   const canRestore = useHasRole("platform_owner");
-  const [updatingKey, setUpdatingKey] = useState<string | null>(null);
   const [showRetired, setShowRetired] = useState(false);
-  const [killSwitchConfirm, setKillSwitchConfirm] = useState<{
-    key: string;
-    currentKill: boolean;
-    defaultOn: boolean;
-  } | null>(null);
-  const [retireConfirm, setRetireConfirm] = useState<string | null>(null);
-  const [restoreConfirm, setRestoreConfirm] = useState<string | null>(null);
+  const [change, setChange] = useState<Change | null>(null);
+  const [busy, setBusy] = useState(false);
+  const query = useQuery({ queryKey: ["platform", "features"], queryFn: () => client.features.list() });
 
-  const { data: flags, isLoading, refetch } = useQuery({
-    queryKey: ["platform", "features"],
-    queryFn: () => client.features.list(),
-  });
-
-  const handleToggle = async (key: string, currentOn: boolean) => {
-    setUpdatingKey(key);
+  async function apply() {
+    if (!change) return;
+    const { flag, to } = change;
+    setBusy(true);
     try {
-      await client.features.update({
-        featureKey: key,
-        defaultOn: !currentOn,
-      });
-      toast.success(`Flag '${key}' updated to ${!currentOn ? "enabled" : "disabled"}`);
-      refetch();
+      if (to === "permanent") await client.features.retire({ featureKey: flag.key });
+      else if (to === "restore") await client.features.restore({ featureKey: flag.key });
+      else if (to === "stop" || to === "resume") await client.features.update({ featureKey: flag.key, defaultOn: flag.defaultOn, killSwitch: to === "stop" });
+      else await client.features.update({ featureKey: flag.key, defaultOn: to === "on" });
+      toast.success(`${flagName(flag.key)}: ${{ on: "turned on", off: "turned off", stop: "stopped for everyone", resume: "back to normal", permanent: "made permanent", restore: "switch is back" }[to]}`);
+      setChange(null);
+      void query.refetch();
     } catch (err) {
-      toast.error(messageOf(err, "Failed to update feature flag"));
+      toast.error(messageOf(err, "Could not change the feature"));
     } finally {
-      setUpdatingKey(null);
+      setBusy(false);
     }
-  };
+  }
 
-  const executeKillSwitch = async (key: string, currentKill: boolean, defaultOn: boolean) => {
-    setUpdatingKey(key);
-    try {
-      await client.features.update({
-        featureKey: key,
-        defaultOn,
-        killSwitch: !currentKill,
-      });
-      toast.success(`Kill switch for '${key}' updated`);
-      refetch();
-    } catch (err) {
-      toast.error(messageOf(err, "Failed to toggle kill switch"));
-    } finally {
-      setUpdatingKey(null);
-      setKillSwitchConfirm(null);
-    }
-  };
-
-  const executeRetire = async (key: string) => {
-    setUpdatingKey(key);
-    try {
-      await client.features.retire({ featureKey: key });
-      toast.success(`'${key}' is now permanent and hidden from this list`);
-      refetch();
-    } catch (err) {
-      toast.error(messageOf(err, "Failed to make the feature permanent"));
-    } finally {
-      setUpdatingKey(null);
-      setRetireConfirm(null);
-    }
-  };
-
-  const executeRestore = async (key: string) => {
-    setUpdatingKey(key);
-    try {
-      await client.features.restore({ featureKey: key });
-      toast.success(`'${key}' restored as a normal release flag`);
-      refetch();
-    } catch (err) {
-      toast.error(messageOf(err, "Failed to restore the feature flag"));
-    } finally {
-      setUpdatingKey(null);
-      setRestoreConfirm(null);
-    }
-  };
-
-  if (isLoading) return <PageSkeleton />;
-
-  const active = (flags ?? []).filter((f) => !f.retiredAt);
-  const retired = (flags ?? []).filter((f) => f.retiredAt);
-  const sections: FlagSection[] = [
-    {
-      title: "Kill switches",
-      description: "Long-lived emergency switches. These stay here on purpose and cannot be made permanent.",
-      flags: active.filter((f) => f.kind === "kill_switch"),
-    },
-    {
-      title: "Release flags",
-      description: "Temporary rollout flags. Once a feature is settled, make it permanent to take it off this list.",
-      flags: active.filter((f) => f.kind !== "kill_switch"),
-    },
-  ];
-
-  const renderRow = (f: PlatformFeatureFlag) => {
-    const isRetired = Boolean(f.retiredAt);
-    const busy = updatingKey === f.key;
+  const row = (f: PlatformFeatureFlag) => {
+    const name = flagName(f.key);
+    const retired = Boolean(f.retiredAt);
+    const ready = f.defaultOn && !f.killSwitch;
     return (
-      <TableRow key={f.key} className="hover:bg-muted/30 transition-colors">
-        <TableCell className="px-4">
-          <div className="font-mono text-xs font-semibold text-foreground">{f.key}</div>
-          {f.description ? <div className="mt-0.5 text-[11px] text-muted-foreground">{f.description}</div> : null}
-        </TableCell>
-        <TableCell>
-          {isRetired ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-              <Lock className="size-3" aria-hidden /> Permanent
-            </span>
-          ) : (
-            <span
-              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                f.defaultOn ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"
-              }`}
-            >
-              {f.defaultOn ? "Enabled by Default" : "Disabled by Default"}
-            </span>
-          )}
-        </TableCell>
-        <TableCell>
-          {isRetired ? (
-            <span className="text-xs text-muted-foreground">Not applicable</span>
-          ) : f.killSwitch ? (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-destructive/15 text-destructive uppercase tracking-wide">
-              ACTIVATED
-            </span>
-          ) : (
-            <span className="text-xs text-muted-foreground">Off (Normal operation)</span>
-          )}
-        </TableCell>
-        <TableCell className="text-right px-4">
-          <div className="flex items-center justify-end gap-2">
-            {isRetired ? (
-              canRestore ? (
-                <Button size="sm" variant="outline" className="h-7 text-xs px-2.5" disabled={busy} onClick={() => setRestoreConfirm(f.key)}>
-                  Restore
-                </Button>
-              ) : null
-            ) : (
-              <>
-                <Button
-                  size="sm"
-                  variant="default"
-                  className="h-7 text-xs px-2.5"
-                  disabled={busy || !canManage}
-                  onClick={() => handleToggle(f.key, f.defaultOn)}
-                >
-                  {f.defaultOn ? "Turn Off" : "Turn On"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="default"
-                  className={`h-7 text-xs px-2.5 ${f.killSwitch ? "text-primary" : "text-destructive hover:bg-destructive/10"}`}
-                  disabled={busy || !canManage}
-                  onClick={() =>
-                    setKillSwitchConfirm({
-                      key: f.key,
-                      currentKill: f.killSwitch,
-                      defaultOn: f.defaultOn,
-                    })
-                  }
-                >
-                  {f.killSwitch ? "Deactivate Kill Switch" : "Trigger Kill Switch"}
-                </Button>
-                {f.kind !== "kill_switch" ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs px-2.5"
-                    disabled={busy || !canManage || !f.defaultOn || f.killSwitch}
-                    title={!f.defaultOn || f.killSwitch ? "Turn the flag on (and clear its kill switch) before making it permanent" : undefined}
-                    onClick={() => setRetireConfirm(f.key)}
-                  >
-                    Make permanent
-                  </Button>
-                ) : null}
-              </>
-            )}
+      <li key={f.key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+        <div className="min-w-0 flex-1 basis-64">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium text-foreground">{name}</span>
+            {f.killSwitch && !retired ? <StatusBadge tone="destructive" label="Stopped for everyone" className="normal-case" /> : null}
+            {retired ? <StatusBadge tone="neutral" label="Always on" className="normal-case" /> : null}
           </div>
-        </TableCell>
-      </TableRow>
+          {f.description ? <p className="text-xs text-muted-foreground">{f.description}</p> : null}
+          <p className="font-mono text-xs text-muted-foreground">{f.key}</p>
+        </div>
+        <div className="flex items-center gap-3">
+          {retired ? (
+            canRestore ? (
+              <Button size="sm" variant="outline" className="bg-card" onClick={() => setChange({ flag: f, to: "restore" })}>
+                Bring back switch
+              </Button>
+            ) : null
+          ) : (
+            <>
+              <span className="w-6 text-right text-xs text-muted-foreground" aria-hidden>
+                {f.defaultOn ? "On" : "Off"}
+              </span>
+              <Switch aria-label={`${name} for every store`} checked={f.defaultOn} disabled={!canManage || f.killSwitch} onCheckedChange={(on) => setChange({ flag: f, to: on ? "on" : "off" })} />
+              {canManage ? (
+                <RowMenu
+                  label={name}
+                  actions={[
+                    f.kind !== "kill_switch" && { label: ready ? "Make permanent" : "Make permanent (turn it on first)", disabled: !ready, onSelect: () => setChange({ flag: f, to: "permanent" }) },
+                    f.killSwitch
+                      ? { label: "End the emergency stop", onSelect: () => setChange({ flag: f, to: "resume" }) }
+                      : { label: "Emergency stop", destructive: true, separated: f.kind !== "kill_switch", onSelect: () => setChange({ flag: f, to: "stop" }) },
+                  ]}
+                />
+              ) : null}
+            </>
+          )}
+        </div>
+      </li>
     );
   };
 
-  const header = (
-    <TableHeader>
-      <TableRow className="bg-muted/40 hover:bg-muted/40">
-        <TableHead className="px-4">Flag Key</TableHead>
-        <TableHead>Default State</TableHead>
-        <TableHead>Kill Switch (Emergency)</TableHead>
-        <TableHead className="text-right px-4">Actions</TableHead>
-      </TableRow>
-    </TableHeader>
-  );
-
   return (
-    <PageContainer size="full">
-      <PageHeader
-        title="Feature Flags & Kill Switches"
-        description="Global feature flags and circuit breakers for external integrations per PLAN §6.2. Every modification is audited."
-        aside={
-          retired.length > 0 ? (
-            <Button size="sm" variant="outline" onClick={() => setShowRetired((v) => !v)} aria-pressed={showRetired}>
-              {showRetired ? "Hide permanent" : `Show permanent (${retired.length})`}
-            </Button>
-          ) : undefined
-        }
-      />
+    <PageState query={query} what="the feature flags">
+      {(flags) => {
+        const active = flags.filter((f) => !f.retiredAt);
+        const retired = flags.filter((f) => f.retiredAt);
+        const sections = [
+          { title: "Core services", hint: "The parts every store depends on. Turning one off, or stopping it, asks you to type its key.", flags: active.filter((f) => f.kind === "kill_switch") },
+          { title: "Release switches", hint: "Features being rolled out. Once one is settled, make it permanent to take it off this list.", flags: active.filter((f) => f.kind !== "kill_switch") },
+          ...(showRetired ? [{ title: "Permanent features", hint: "Always on. Kept here so the owner can bring a switch back.", flags: retired }] : []),
+        ].filter((s) => s.flags.length > 0);
+        const text = change ? describe(change) : null;
+        const typed = change && CORE[change.flag.key] && (change.to === "off" || change.to === "stop") ? change.flag.key : null;
+        return (
+          <PageContainer>
+            <PageHeader
+              title="Feature flags"
+              description="Switch a feature on or off for every store. To change one store only, open that store."
+              aside={
+                retired.length > 0 ? (
+                  <Button size="sm" variant="outline" className="bg-card" onClick={() => setShowRetired((v) => !v)} aria-pressed={showRetired}>
+                    {showRetired ? "Hide permanent" : `Show permanent (${retired.length})`}
+                  </Button>
+                ) : undefined
+              }
+            />
+            {sections.length === 0 ? <EmptyState title="No feature flags" description="Features with a switch show up here." /> : null}
+            {sections.map((s) => (
+              <section key={s.title} className="grid gap-2">
+                <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                  {s.title}
+                  <InfoTip>{s.hint}</InfoTip>
+                </h2>
+                <ul className="divide-y divide-border-soft rounded-lg border border-border bg-card">{s.flags.map(row)}</ul>
+              </section>
+            ))}
 
-      {(!flags || flags.length === 0) ? (
-        <div className="rounded-xl border border-border bg-card p-6 text-center text-xs text-muted-foreground shadow-xs">
-          No feature flags defined in database.
-        </div>
-      ) : null}
-
-      {sections.map((section) =>
-        section.flags.length === 0 ? null : (
-          <section key={section.title} className="space-y-2">
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">{section.title}</h2>
-              <p className="text-xs text-muted-foreground">{section.description}</p>
-            </div>
-            <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-              <Table>
-                {header}
-                <TableBody>{section.flags.map(renderRow)}</TableBody>
-              </Table>
-            </div>
-          </section>
-        ),
-      )}
-
-      {showRetired && retired.length > 0 ? (
-        <section className="space-y-2">
-          <div>
-            <h2 className="text-sm font-semibold text-foreground">Permanent features</h2>
-            <p className="text-xs text-muted-foreground">Always on. Kept for reference; the platform owner can restore one if needed.</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-            <Table>
-              {header}
-              <TableBody>{retired.map(renderRow)}</TableBody>
-            </Table>
-          </div>
-        </section>
-      ) : null}
-
-      <ConfirmDialog
-        open={Boolean(killSwitchConfirm)}
-        onOpenChange={(open) => {
-          if (!open) setKillSwitchConfirm(null);
-        }}
-        title="Toggle feature kill switch?"
-        description={
-          killSwitchConfirm
-            ? `Are you sure you want to flip the kill switch for '${killSwitchConfirm.key}'? This will globally disable the feature.`
-            : ""
-        }
-        confirmLabel="Confirm"
-        destructive={Boolean(killSwitchConfirm && !killSwitchConfirm.currentKill)}
-        onConfirm={async () => {
-          if (killSwitchConfirm) {
-            await executeKillSwitch(killSwitchConfirm.key, killSwitchConfirm.currentKill, killSwitchConfirm.defaultOn);
-          }
-        }}
-      />
-
-      <ConfirmDialog
-        open={Boolean(retireConfirm)}
-        onOpenChange={(open) => {
-          if (!open) setRetireConfirm(null);
-        }}
-        title="Make this feature permanent?"
-        description={
-          retireConfirm
-            ? `'${retireConfirm}' will always be on and its Turn Off and Kill Switch controls will go away. It moves to the hidden "Permanent" list. Only the platform owner can restore it. Remove the flag check from the code afterwards.`
-            : ""
-        }
-        confirmLabel="Make permanent"
-        onConfirm={async () => {
-          if (retireConfirm) await executeRetire(retireConfirm);
-        }}
-      />
-
-      <ConfirmDialog
-        open={Boolean(restoreConfirm)}
-        onOpenChange={(open) => {
-          if (!open) setRestoreConfirm(null);
-        }}
-        title="Restore this flag?"
-        description={restoreConfirm ? `'${restoreConfirm}' returns to the Release flags list with its toggle and kill switch.` : ""}
-        confirmLabel="Restore"
-        onConfirm={async () => {
-          if (restoreConfirm) await executeRestore(restoreConfirm);
-        }}
-      />
-    </PageContainer>
+            {text ? (
+              typed ? (
+                <TypedConfirm open onClose={() => setChange(null)} title={text.title} description={text.description} phrase={typed} confirmLabel={text.confirm} pending={busy} onConfirm={() => void apply()} />
+              ) : (
+                <ConfirmDialog open onOpenChange={(o) => !o && setChange(null)} title={text.title} description={text.description} confirmLabel={text.confirm} destructive={text.danger} pending={busy} onConfirm={() => void apply()} />
+              )
+            ) : null}
+          </PageContainer>
+        );
+      }}
+    </PageState>
   );
 }

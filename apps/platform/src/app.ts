@@ -19,6 +19,7 @@ import {
   listAudit,
   auditFilterOptions,
   getPlatformInsights,
+  checkStoreAddress,
   getStoreControls,
   setStoreLimit,
   setStoreFeature,
@@ -715,6 +716,7 @@ export const platformRouter = os.router({
       return addPlatformTenantNote(context.rt, staffUserId, input.id, input.body, context.meta);
     }),
     updateNote: os.tenants.updateNote.use(requirePlatformStaff).handler(({ context, input: { id, ...rest } }) => updateStoreNote(context.rt, actor(context), { tenantId: id, ...rest }, context.meta)),
+    checkAddress: os.tenants.checkAddress.use(requirePlatformStaff).handler(({ context, input }) => checkStoreAddress(context.rt, actor(context), input.slug)),
     controls: os.tenants.controls.use(requirePlatformStaff).handler(({ context, input }) => getStoreControls(context.rt, actor(context), input.id)),
     setLimit: os.tenants.setLimit.use(requireStaff("platform_admin")).handler(({ context, input: { id, ...rest } }) => setStoreLimit(context.rt, actor(context), { tenantId: id, ...rest }, context.meta)),
     setFeature: os.tenants.setFeature.use(requireStaff("platform_admin")).handler(({ context, input: { id, ...rest } }) => setStoreFeature(context.rt, actor(context), { tenantId: id, ...rest }, context.meta)),

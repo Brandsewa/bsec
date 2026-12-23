@@ -30,6 +30,7 @@ configureContentHost({
   proxyUploadUrl: () => `${apiBase()}/api/marketing/media/upload`,
   uploadHeaders: () => ({}),
   contentWriteAllowed: true,
+  siteName: "the website",
   pagesIntro: "Pages of bcom.si, built from fixed website sections. A published About page replaces the built-in one; unpublish it to go back.",
   hiddenMenuLinkTypes: ["collection", "category", "brand", "product"],
 });

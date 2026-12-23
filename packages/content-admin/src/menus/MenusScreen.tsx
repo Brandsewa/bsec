@@ -26,7 +26,7 @@ import type { Menu } from "@bs/contracts";
 import { DataTable, type Column } from "../data-table.tsx";
 import { TableToolbar } from "../table-toolbar.tsx";
 import { errorMessage } from "../errors.ts";
-import { orpc, paths } from "../host.ts";
+import { orpc, paths, siteName } from "../host.ts";
 
 function slugify(value: string): string {
   return value
@@ -405,7 +405,7 @@ export function MenusScreen() {
         title={`Delete menu "${deleteTarget?.name}"?`}
         description={
           deleteTarget?.isProtected
-            ? "This is a default menu used by your storefront. If you delete it, that part of your storefront shows no links until you create a menu with the same handle again. This cannot be undone."
+            ? `This is a default menu used by ${siteName}. If you delete it, that part of the site shows no links until you create a menu with the same handle again. This cannot be undone.`
             : "Are you sure you want to delete this menu? Blocks referencing this handle will show no links."
         }
         confirmLabel="Delete menu"

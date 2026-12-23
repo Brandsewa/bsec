@@ -7,6 +7,7 @@ import {
   Bell,
   Boxes,
   Building2,
+  ChartColumn,
   CreditCard,
   DatabaseBackup,
   FileSpreadsheet,
@@ -14,26 +15,29 @@ import {
   Files,
   Flag,
   Gift,
-  RotateCcw,
-  Undo2,
-  FlaskConical,
   Globe,
+  HardDrive,
   Headphones,
   Images,
+  KeyRound,
   Layers,
   LayoutDashboard,
   LogIn,
+  Mail,
   Menu,
   Palette,
   Plus,
   Puzzle,
   Receipt,
+  RefreshCw,
   Settings,
-  Sliders,
-  Smartphone,
-  UserCheck,
+  Settings2,
   ShieldCheck,
-  Users,
+  Smartphone,
+  Undo2,
+  UserCheck,
+  UserPlus,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import type { ShortcutCommand } from "@bs/ui/command";
@@ -57,69 +61,98 @@ export interface NavSection {
   items: NavItem[];
 }
 
+/** The website group's label; its commands read "BCOM website: Pages" in the search, where "Pages" alone says too little. */
+const WEBSITE = "BCOM website";
+
 export const NAV: readonly NavSection[] = [
   { items: [{ label: "Overview", href: "/", icon: LayoutDashboard, key: "h", keywords: "home dashboard" }] },
   {
-    label: "Commerce & Stores",
+    label: "Stores",
     items: [
-      { label: "Tenants", href: "/tenants", icon: Building2, key: "t", keywords: "stores merchants" },
+      { label: "Stores", href: "/stores", icon: Building2, key: "t", keywords: "tenants merchants" },
       { label: "Domains", href: "/domains", icon: Globe, key: "d", keywords: "hostnames dns ssl" },
-      { label: "Plans", href: "/plans", icon: CreditCard, key: "p", keywords: "pricing subscriptions" },
-      { label: "Invoices & transactions", href: "/ledger", icon: Receipt, key: "l", keywords: "ledger billing payments" },
-      { label: "Promotions", href: "/promotions", icon: Gift, keywords: "coupons offers codes" },
-      { label: "Refunds", href: "/refunds", icon: Undo2, keywords: "refund credit note money back" },
-      { label: "Billing test", href: "/billing-test", icon: FlaskConical, keywords: "live test plan razorpay cashfree" },
-      { label: "Reset billing", href: "/billing-reset", icon: RotateCcw, keywords: "trial reset subscriptions fresh start" },
+      { label: "Signups", href: "/signups", icon: UserPlus, keywords: "leads prospects funnel" },
+      { label: "Support sessions", href: "/support", icon: Headphones, key: "s", keywords: "tickets access" },
+    ],
+  },
+  {
+    label: "Accounts & billing",
+    items: [
+      { label: "Billing summary", href: "/billing", icon: ChartColumn, keywords: "revenue income mrr money" },
+      { label: "Subscriptions", href: "/billing/subscriptions", icon: RefreshCw, keywords: "plan requests trials renewals past due" },
+      { label: "Invoices", href: "/billing/invoices", icon: Receipt, key: "l", keywords: "ledger transactions payments" },
+      { label: "Refunds", href: "/billing/refunds", icon: Undo2, keywords: "credit note money back" },
+      { label: "Plans & limits", href: "/billing/plans", icon: CreditCard, key: "p", keywords: "pricing quotas tiers sizes" },
+      { label: "Promotions", href: "/billing/promotions", icon: Gift, keywords: "coupons offers codes" },
+      { label: "Billing settings", href: "/billing/settings", icon: Settings2, keywords: "razorpay cashfree paypal gateway trial tax gst sac test reset" },
+    ],
+  },
+  {
+    label: "Apps & themes",
+    items: [
       { label: "Marketplace", href: "/marketplace", icon: Puzzle, keywords: "apps" },
-      { label: "Signups Funnel", href: "/signups", icon: Users, keywords: "leads prospects" },
       { label: "Themes", href: "/templates", icon: Layers, keywords: "templates design" },
     ],
   },
   {
-    label: "Storefront",
+    label: WEBSITE,
     items: [
-      { label: "Pages", href: "/storefront/pages", icon: Files, min: "platform_admin", keywords: "website marketing" },
-      { label: "Blogs", href: "/storefront/blog", icon: FileText, min: "platform_admin", keywords: "posts articles website" },
-      { label: "Navigation", href: "/storefront/navigation", icon: Menu, min: "platform_admin", keywords: "menus website" },
-      { label: "Media", href: "/storefront/media", icon: Images, min: "platform_admin", keywords: "images files website" },
-      { label: "Settings", href: "/storefront/settings", icon: Settings, min: "platform_admin", keywords: "website search privacy visibility" },
+      { label: "Pages", href: "/storefront/pages", icon: Files, min: "platform_admin", keywords: "marketing storefront" },
+      { label: "Blog", href: "/storefront/blog", icon: FileText, min: "platform_admin", keywords: "posts articles storefront" },
+      { label: "Navigation", href: "/storefront/navigation", icon: Menu, min: "platform_admin", keywords: "menus storefront" },
+      { label: "Media", href: "/storefront/media", icon: Images, min: "platform_admin", keywords: "images files storefront" },
+      { label: "Website settings", href: "/storefront/settings", icon: Settings, min: "platform_admin", keywords: "search privacy visibility storefront" },
     ],
   },
   {
-    label: "Operations & Support",
+    label: "Integrations",
     items: [
-      { label: "Support Sessions", href: "/support", icon: Headphones, key: "s", keywords: "tickets access" },
-      { label: "System & Queues", href: "/system", icon: Activity, key: "y", keywords: "jobs health webhooks" },
-      { label: "Backups", href: "/backups", icon: DatabaseBackup, key: "b", keywords: "restore drill" },
+      { label: "All integrations", href: "/integrations", icon: Boxes, key: "i", keywords: "providers connections" },
+      { label: "Store payment gateways", href: "/integrations/payments", icon: Wallet, keywords: "razorpay stripe paypal cashfree" },
+      { label: "Email, SMS, WhatsApp", href: "/integrations/notifications/email", icon: Mail, keywords: "zeptomail smtp zoho channels" },
+      { label: "File storage", href: "/integrations/storage", icon: HardDrive, keywords: "r2 s3" },
+      { label: "Sign-in providers", href: "/integrations/auth", icon: KeyRound, keywords: "google auth" },
       { label: "Notifications", href: "/notifications", icon: Bell, keywords: "events email templates" },
-      { label: "Integrations", href: "/integrations", icon: Boxes, key: "i", keywords: "providers connections" },
-      { label: "Quotas & Tiers", href: "/quotas", icon: Sliders, key: "q", keywords: "limits" },
-      { label: "Feature Flags", href: "/features", icon: Flag, key: "f", keywords: "toggles" },
     ],
   },
   {
-    label: "Administration",
+    label: "System",
     items: [
-      { label: "Platform Staff", href: "/staff", icon: UserCheck, min: "platform_admin", keywords: "team users invite" },
+      { label: "Health & queues", href: "/system", icon: Activity, key: "y", keywords: "jobs webhooks" },
+      { label: "Backups", href: "/backups", icon: DatabaseBackup, key: "b", keywords: "restore drill" },
+      { label: "Feature flags", href: "/features", icon: Flag, key: "f", keywords: "toggles" },
+      { label: "Audit log", href: "/audit", icon: FileSpreadsheet, key: "a", keywords: "history activity" },
+    ],
+  },
+  {
+    label: "Settings",
+    items: [
+      { label: "Staff", href: "/staff", icon: UserCheck, min: "platform_admin", keywords: "team users invite" },
       { label: "Access", href: "/access", icon: ShieldCheck, min: "platform_admin", keywords: "users sessions security sign in suspend ai agents mcp" },
       { label: "Sign-in page", href: "/login-page", icon: LogIn, keywords: "login" },
       { label: "Branding", href: "/branding", icon: Palette, keywords: "logo colours" },
       { label: "Mobile apps", href: "/mobile-apps", icon: Smartphone, keywords: "android ios app icon name version release" },
-      { label: "Audit Log", href: "/audit", icon: FileSpreadsheet, key: "a", keywords: "history activity" },
     ],
   },
 ];
 
-/** Pages without a sidebar entry. */
-const SUB_PAGES: readonly [href: string, title: string, keywords: string][] = [
-  ["/integrations/notifications", "Notification channels", "email sms whatsapp"],
-  ["/integrations/notifications/email", "Email channel", "zeptomail smtp"],
-  ["/integrations/notifications/sms", "SMS channel", "zoho"],
-  ["/integrations/notifications/whatsapp", "WhatsApp channel", "zoho"],
-  ["/integrations/storage", "Storage connections", "r2 s3"],
-  ["/integrations/payments", "Payment gateways", "razorpay"],
-  ["/integrations/billing", "Platform billing", "razorpay stripe paypal"],
-  ["/integrations/auth", "Sign-in providers", "google auth"],
+interface SubPage {
+  to: string;
+  title: string;
+  keywords: string;
+  search?: Record<string, string>;
+  key?: string;
+  min?: PlatformRole;
+}
+/** Pages and tabs without a sidebar entry. */
+const SUB_PAGES: readonly SubPage[] = [
+  { to: "/billing/subscriptions", search: { tab: "requests" }, title: "Plan change requests", keywords: "upgrade approve decline" },
+  { to: "/billing/plans", search: { tab: "limits" }, title: "Limits by size", keywords: "quotas tiers", key: "q" },
+  { to: "/billing/settings", search: { tab: "gateways" }, title: "Billing gateways", keywords: "razorpay cashfree paypal keys" },
+  { to: "/billing/settings", search: { tab: "invoices" }, title: "Tax & invoice details", keywords: "gst gstin sac" },
+  { to: "/billing/settings", search: { tab: "tools" }, title: "Billing test and reset", keywords: "live test plan trial reset", min: "platform_owner" },
+  { to: "/integrations/notifications/sms", title: "SMS channel", keywords: "zoho" },
+  { to: "/integrations/notifications/whatsapp", title: "WhatsApp channel", keywords: "zoho" },
 ];
 
 interface CreateAction {
@@ -134,12 +167,12 @@ interface CreateAction {
 
 /** Minimum roles are the ones the platform API enforces. */
 const CREATE: readonly CreateAction[] = [
-  { id: "store", title: "Create store", to: "/tenants/create", min: "platform_admin", key: "s" },
+  { id: "store", title: "Create store", to: "/stores/new", min: "platform_admin", key: "s" },
   { id: "theme", title: "Create theme", to: "/templates", min: "platform_admin", key: "t", param: true },
-  { id: "promotion", title: "Create promotion", to: "/promotions", min: "platform_owner", key: "r", param: true },
+  { id: "promotion", title: "Create promotion", to: "/billing/promotions", min: "platform_owner", key: "r", param: true },
   { id: "staff", title: "Invite staff", to: "/staff", min: "platform_admin", key: "u", param: true },
-  { id: "post", title: "Create platform blog post", to: "/storefront/blog/new", min: "platform_admin", key: "b" },
-  { id: "page", title: "Create platform page", to: "/storefront/pages", min: "platform_admin", key: "w", param: true },
+  { id: "post", title: "Write website blog post", to: "/storefront/blog/new", min: "platform_admin", key: "b" },
+  { id: "page", title: "Create website page", to: "/storefront/pages", min: "platform_admin", key: "w", param: true },
 ];
 
 export interface Command extends ShortcutCommand {
@@ -170,7 +203,7 @@ export function buildCommands(role: PlatformRole): Command[] {
     section.items.map(
       (i): Command => ({
         id: `go:${i.href}`,
-        title: section.label === "Storefront" ? `Storefront ${i.label.toLowerCase()}` : i.label,
+        title: section.label === WEBSITE && i.label !== "Website settings" ? `Website ${i.label.toLowerCase()}` : i.label,
         group: "Go to",
         icon: i.icon,
         to: i.href,
@@ -179,6 +212,17 @@ export function buildCommands(role: PlatformRole): Command[] {
       }),
     ),
   );
-  const sub = SUB_PAGES.map(([to, title, keywords]): Command => ({ id: `go:${to}`, title, group: "Go to", icon: Boxes, to, keywords }));
+  const sub = SUB_PAGES.filter((p) => roleCan(role, p.min)).map(
+    (p): Command => ({
+      id: `go:${p.to}${p.search?.tab ? `:${p.search.tab}` : ""}`,
+      title: p.title,
+      group: "Go to",
+      icon: Boxes,
+      to: p.to,
+      keywords: p.keywords,
+      ...(p.search ? { search: p.search } : {}),
+      ...(p.key ? { shortcut: ["g", p.key] as const } : {}),
+    }),
+  );
   return [...create, ...pages, ...sub];
 }

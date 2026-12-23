@@ -111,7 +111,7 @@ function Toolbar({ editor }: { editor: Editor }) {
                 setLinkError(null);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   applyLink();
                 }

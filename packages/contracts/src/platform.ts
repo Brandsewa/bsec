@@ -195,6 +195,8 @@ export const PlatformStaffMember = z.object({
   isActive: z.boolean(),
   mfaRequired: z.boolean(),
   twoFactorEnabled: z.boolean(),
+  /** Newest session that still exists; null when the person has none. */
+  lastSignInAt: z.string().nullable(),
   createdAt: z.string(),
 });
 export type PlatformStaffMember = z.infer<typeof PlatformStaffMember>;
@@ -387,6 +389,11 @@ export const platformTenantsContract = {
           .optional(),
       }),
     ),
+  /** Whether a store address (the part before the platform domain) is free. */
+  checkAddress: oc
+    .route({ method: "GET", path: "/platform/store-address" })
+    .input(z.object({ slug: z.string().min(1).max(63) }))
+    .output(z.object({ available: z.boolean(), reason: z.string().nullable() })),
   resendOwnerInvite: oc
     .route({ method: "POST", path: "/platform/tenants/{id}/resend-invite" })
     .input(z.object({ id: z.string().uuid(), email: z.string().email().optional() }))

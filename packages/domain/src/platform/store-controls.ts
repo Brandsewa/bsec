@@ -9,6 +9,7 @@ import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPlatformStaff, assertRoleAtLeast, writePlatformAudit, type AuditMeta } from "../platform-services.ts";
 import { assertStoreTenants } from "./platform-site.ts";
+import { checkSubdomainAvailability } from "../saas/subdomains.ts";
 import { getTenantUsageReport } from "../system/quotas.ts";
 import { setPrimaryDomainInternal, verifyCustomDomain, type RoutingDeps } from "../domains/service.ts";
 import type { CustomDomainProvider } from "../domains/provider.ts";
@@ -195,4 +196,11 @@ export async function updateStoreNote(
     }, meta);
     return { ok: true as const };
   });
+}
+
+/** Whether a store address is free, for the Create store form. The create call checks again. */
+export async function checkStoreAddress(rt: Runtime, staffUserId: string, slug: string): Promise<{ available: boolean; reason: string | null }> {
+  await assertPlatformStaff(rt, staffUserId);
+  const res = await checkSubdomainAvailability(rt._db.db, slug);
+  return { available: res.available, reason: res.reason ?? null };
 }

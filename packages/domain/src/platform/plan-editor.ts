@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { schema, type Db } from "@bs/db";
 import { PLAN_LIMIT_KEYS, type PlanCell, type PlanCompareRowInput, type PlanEditorView, type PlanLimitKey, type PlanUpdateInput } from "@bs/contracts";
 import type { Runtime } from "../runtime.ts";

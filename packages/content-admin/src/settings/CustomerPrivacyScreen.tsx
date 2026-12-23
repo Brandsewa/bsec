@@ -7,7 +7,7 @@ import { Input } from "@bs/ui";
 import { Field } from "@bs/ui";
 import { ConfirmDialog } from "@bs/ui";
 import { HeaderActions, SettingsCard, SettingsPageFrame, useUnsavedGuard } from "../settings-page.tsx";
-import { orpc } from "../host.ts";
+import { orpc, siteName } from "../host.ts";
 import { errorMessage } from "../errors.ts";
 import type { ConsentPosition, CookieInventoryItem, PrivacyRequestItem, PrivacySettings } from "@bs/contracts";
 import { DEFAULT_CONSENT_SETTINGS, GA4_ID, META_PIXEL_ID, META_TEST_EVENT_CODE } from "@bs/contracts";
@@ -353,7 +353,7 @@ function PrivacyForm({
                 <Input id="consentChoose" value={consent.customizeLabel} maxLength={30} onChange={(e) => setConsent({ customizeLabel: e.target.value })} />
               </Field>
             </div>
-            <Field id="consentPolicyPath" label="Privacy policy link" hint="A path on your store, like /policies/privacy. Leave empty for no link.">
+            <Field id="consentPolicyPath" label="Privacy policy link" hint={`A path on ${siteName}, like /policies/privacy. Leave empty for no link.`}>
               <Input id="consentPolicyPath" value={consent.policyPath} maxLength={120} onChange={(e) => setConsent({ policyPath: e.target.value })} placeholder="/policies/privacy" />
             </Field>
             <p className="text-xs text-muted-foreground">

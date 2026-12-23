@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import {
+  checkStoreAddress, listPlatformStaffMembers,
   createRuntime, decidePlatformPlanChangeRequest, dispatchNotification, getPlatformInsights, getPlatformOverviewMetrics, getPlatformTenantDetail, getStoreControls, grantPromotion, isFeatureEnabled,
   listAudit, listDomains, listInvoices, listPlatformPlans, listPlatformTenants, listSignups, listStores, listSubscriptions, listSupportSessionsPage, planRequestNotice, provisionTenant, recheckStoreDomain,
   recordDailyMetrics, resolveEffectiveQuota, setStoreFeature, setStoreLimit, trialEndingNotices, updateStoreNote, addPlatformTenantNote, bulkExtendPlatformTenantTrials, type Runtime,
@@ -270,5 +271,22 @@ describe("one store's own limits, features, domains and notes", () => {
     expect(res.failed).toMatchObject([{ tenantId: id.yearly }]);
     expect(await auditOf(id.trial!, "tenant.extend_trial")).toHaveLength(1);
     expect((await rt._db.db.execute(sql`SELECT 1 FROM platform_apps WHERE key = 'delhivery' AND description LIKE '%Test mode only%'`)).rows).toHaveLength(0);
+  });
+
+  it("says whether a store address is free, to staff only", async () => {
+    const [store] = await rt._db.db.select().from(schema.tenants).where(eq(schema.tenants.id, id.late!));
+    expect(await checkStoreAddress(rt, support, `free-${rand}`)).toEqual({ available: true, reason: null });
+    expect(await checkStoreAddress(rt, support, store!.slug)).toMatchObject({ available: false, reason: expect.stringContaining("taken") });
+    expect((await checkStoreAddress(rt, support, "admin")).available).toBe(false);
+    await expect(checkStoreAddress(rt, "00000000-0000-7000-8000-000000000000", "free-name")).rejects.toThrow();
+  });
+
+  it("shows each staff member's newest sign-in", async () => {
+    const at = new Date("2026-12-01T10:00:00Z");
+    await rt._db.db.insert(schema.sessions).values([
+      { id: `s1-${rand}`, token: `t1-${rand}`, userId: support, createdAt: new Date("2026-11-01T10:00:00Z"), expiresAt: new Date("2027-01-01") },
+      { id: `s2-${rand}`, token: `t2-${rand}`, userId: support, createdAt: at, expiresAt: new Date("2027-01-01") },
+    ]);
+    expect((await listPlatformStaffMembers(rt, owner)).find((m) => m.userId === support)?.lastSignInAt).toBe(at.toISOString());
   });
 });

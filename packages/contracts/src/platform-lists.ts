@@ -116,7 +116,7 @@ export const SubscriptionListRow = z.object({
 export type SubscriptionListRow = z.infer<typeof SubscriptionListRow>;
 
 export const InvoiceListInput = ListPageInput.extend({
-  status: z.enum(["issued", "paid", "void", "refunded"]).optional(),
+  status: z.enum(["issued", "paid", "trial", "void", "refunded"]).optional(),
   currency: z.enum(["INR", "USD"]).optional(),
   gateway: z.enum(["razorpay", "cashfree", "paypal"]).optional(),
   tenantId: z.string().uuid().optional(),

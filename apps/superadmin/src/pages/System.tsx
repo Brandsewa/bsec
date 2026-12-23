@@ -1,337 +1,153 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  HardDrive,
-  RefreshCw,
-  RotateCcw,
-  AlertOctagon,
-} from "lucide-react";
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  PageContainer,
-  PageHeader,
-  PageSkeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  toast,
-} from "@bs/ui";
+import { RefreshCw, RotateCcw } from "lucide-react";
+import { Button, InfoTip, PageContainer, PageHeader, StatusBadge, toast } from "@bs/ui";
+import { PageState } from "../components/page-state.tsx";
+import { Panel, StaticTable } from "../components/parts.tsx";
 import { client } from "../lib/orpc.ts";
 import { messageOf } from "../lib/errors.ts";
-import { useHasRole } from "../lib/user-context.tsx";
+import { count, fmtDateTime, plural, words } from "../lib/format.ts";
+import { gatewayName } from "../lib/labels.tsx";
+import { useResetPreview } from "./DangerZone.tsx";
 
+/** Health of the background work: queues, failed jobs, failed webhooks, and where backups stand. */
 export function System() {
-  const isOwner = useHasRole("platform_owner");
-  const [resetOpen, setResetOpen] = useState(false);
-  const [resetText, setResetText] = useState("");
-  const [resetting, setResetting] = useState(false);
-  const { data: resetPreview, refetch: refetchPreview } = useQuery({
-    queryKey: ["platform", "reset-preview"],
-    queryFn: () => client.tenants.resetPreview(),
-    enabled: isOwner && resetOpen,
-  });
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [showIdle, setShowIdle] = useState(false);
+  const query = useQuery({ queryKey: ["platform", "system-data"], queryFn: () => client.system.data(), refetchInterval: 15_000 });
+  const backups = useQuery({ queryKey: ["platform", "backups"], queryFn: () => client.backups.overview(), refetchInterval: 60_000 });
+  const reset = useResetPreview();
 
-  const handleReset = async () => {
-    if (!resetPreview) return;
-    setResetting(true);
+  async function retry(id: string, run: () => Promise<unknown>, done: string) {
+    setBusyId(id);
     try {
-      const res = await client.tenants.resetAll({ confirmation: resetText, expectedStores: resetPreview.stores.length });
-      toast.success(`Platform reset: ${res.storesDeleted} stores and ${res.usersDeleted} accounts deleted.`);
-      setResetOpen(false);
-      setResetText("");
+      await run();
+      toast.success(done);
+      void query.refetch();
     } catch (err) {
-      toast.error(messageOf(err, "Failed to reset the platform"));
-      void refetchPreview();
+      toast.error(messageOf(err, "Could not run it again"));
     } finally {
-      setResetting(false);
+      setBusyId(null);
     }
-  };
+  }
+  const retryButton = (id: string, run: () => Promise<unknown>, done: string, what: string) => (
+    <Button size="sm" variant="outline" className="bg-card" disabled={busyId === id} onClick={() => void retry(id, run, done)} aria-label={`Run ${what} again`}>
+      <RotateCcw aria-hidden /> Run again
+    </Button>
+  );
 
-  const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
-  const [retryingWebhookId, setRetryingWebhookId] = useState<string | null>(null);
-
-  const { data: systemData, isLoading, refetch } = useQuery({
-    queryKey: ["platform", "system-data"],
-    queryFn: () => client.system.data(),
-    refetchInterval: 15_000,
-  });
-
-  const handleRetryJob = async (jobId: string) => {
-    setRetryingJobId(jobId);
-    try {
-      await client.system.retryJob({ jobId });
-      toast.success(`Job ${jobId} rescheduled in pg-boss queue`);
-      refetch();
-    } catch (err) {
-      toast.error(messageOf(err, "Failed to retry job"));
-    } finally {
-      setRetryingJobId(null);
-    }
-  };
-
-  const handleRetryWebhook = async (webhookId: string) => {
-    setRetryingWebhookId(webhookId);
-    try {
-      await client.system.retryWebhook({ webhookId });
-      toast.success("Webhook marked as received for reprocessing");
-      refetch();
-    } catch (err) {
-      toast.error(messageOf(err, "Failed to retry webhook"));
-    } finally {
-      setRetryingWebhookId(null);
-    }
-  };
-
-  const { data: backupOverview } = useQuery({ queryKey: ["platform", "backups"], queryFn: () => client.backups.overview(), refetchInterval: 60_000 });
-  const backupHealth = !backupOverview ? undefined : backupOverview.monitoring === "never_ran" ? "none" : backupOverview.latest.some((l) => !l.ok) ? "bad" : "good";
-
-  if (isLoading || !systemData) return <PageSkeleton />;
+  const b = backups.data;
+  const backup = !b
+    ? (["neutral", backups.error ? "Could not load" : "Checking"] as const)
+    : b.monitoring === "never_ran"
+      ? (["warning", "No report yet"] as const)
+      : b.latest.some((l) => !l.ok)
+        ? (["destructive", "Needs attention"] as const)
+        : (["success", "All checks passing"] as const);
 
   return (
-    <PageContainer size="full">
-      <PageHeader
-        title="System Operations & Queues"
-        description="Real-time telemetry from pg-boss background queues, decoupled webhook inboxes, and backup targets."
-        aside={
-          <Button size="sm" variant="default" onClick={() => refetch()}>
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Refresh
-          </Button>
-        }
-      />
+    <PageState query={query} what="the system status">
+      {(data) => {
+        const working = data.queues.filter((q) => q.failed > 0 || q.depth > 0 || q.active > 0).sort((x, y) => y.failed - x.failed || y.depth - x.depth);
+        const idle = data.queues.filter((q) => !working.includes(q)).sort((x, y) => x.queue.localeCompare(y.queue));
+        const w = data.webhookSummary;
+        return (
+          <PageContainer>
+            <PageHeader
+              title="Health & queues"
+              description="Work the platform does in the background, and anything that failed. Updates every 15 seconds."
+              aside={
+                <Button size="sm" variant="outline" className="bg-card" onClick={() => void query.refetch()} disabled={query.isFetching}>
+                  <RefreshCw aria-hidden /> Refresh
+                </Button>
+              }
+            />
 
-      <div className="space-y-8">
-        {/* Backups: real status lives on its own page (docs/BACKUP-DR-PLAN.md G10) */}
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-lg bg-primary/10 text-primary">
-                <HardDrive className="h-5 w-5" />
+            <Panel
+              title="Backups"
+              action={
+                <Link to="/backups" className="inline-flex min-h-8 items-center text-sm font-medium text-primary hover:underline">
+                  Open backups
+                </Link>
+              }
+            >
+              <StatusBadge tone={backup[0]} label={backup[1]} className="normal-case" />
+            </Panel>
+
+            <section className="grid gap-2">
+              <h2 className="text-sm font-semibold text-foreground">Failed jobs</h2>
+              <StaticTable
+                rows={data.failedJobs}
+                getRowId={(j) => j.id}
+                empty={{ title: "No failed jobs", description: "Emails, invoices and other background work are running normally." }}
+                columns={[
+                  { id: "name", header: "Job", cell: (j) => <span className="font-medium text-foreground">{words(j.name)}</span> },
+                  { id: "tries", header: "Tries", cell: (j) => j.retryCount + 1 },
+                  { id: "created", header: "Created", cell: (j) => fmtDateTime(j.createdOn) },
+                  { id: "id", header: "ID", cell: (j) => <span className="font-mono text-xs text-muted-foreground">{j.id.slice(0, 8)}</span> },
+                ]}
+                rowActions={(j) => retryButton(j.id, () => client.system.retryJob({ jobId: j.id }), "The job will run again shortly", words(j.name))}
+                card={(j) => ({ title: words(j.name), lines: [`${plural(j.retryCount + 1, "try", "tries")} · ${fmtDateTime(j.createdOn)}`] })}
+              />
+            </section>
+
+            <section className="grid gap-2">
+              <h2 className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-foreground">
+                Failed webhooks
+                <InfoTip>Messages from payment gateways and couriers that could not be processed.</InfoTip>
+                <span className="text-xs font-normal text-muted-foreground">
+                  {count(w.processed)} processed, {count(w.received + w.processing)} waiting, {count(w.failed)} failed
+                </span>
+              </h2>
+              <StaticTable
+                rows={data.failedWebhooks}
+                getRowId={(x) => x.id}
+                empty={{ title: "No failed webhooks" }}
+                columns={[
+                  { id: "provider", header: "From", cell: (x) => <span className="font-medium text-foreground">{gatewayName(x.provider)}</span> },
+                  { id: "error", header: "What went wrong", cell: (x) => <span className="line-clamp-2 max-w-md break-words">{x.error || "No reason was recorded"}</span> },
+                  { id: "attempts", header: "Tries", cell: (x) => x.attempts },
+                  { id: "received", header: "Received", cell: (x) => fmtDateTime(x.receivedAt) },
+                ]}
+                rowActions={(x) => retryButton(x.id, () => client.system.retryWebhook({ webhookId: x.id }), "The webhook will be processed again", `the ${gatewayName(x.provider)} webhook`)}
+                card={(x) => ({ title: gatewayName(x.provider), lines: [x.error || "No reason was recorded", `${plural(x.attempts, "try", "tries")} · ${fmtDateTime(x.receivedAt)}`] })}
+              />
+            </section>
+
+            <section className="grid gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-foreground">Queues</h2>
+                {idle.length > 0 ? (
+                  <Button size="sm" variant="ghost" onClick={() => setShowIdle((v) => !v)} aria-pressed={showIdle}>
+                    {showIdle ? "Hide quiet queues" : `Show ${plural(idle.length, "quiet queue")}`}
+                  </Button>
+                ) : null}
               </div>
-              <div>
-                <h2 className="font-semibold text-sm text-foreground">Backups & recovery</h2>
-                <p className="text-xs text-muted-foreground">
-                  {backupHealth === undefined
-                    ? "Backup status could not be loaded."
-                    : backupHealth === "none"
-                      ? "Backup monitoring has not reported yet."
-                      : backupHealth === "bad"
-                        ? "A backup check needs attention."
-                        : "All backup checks are passing."}
-                </p>
-              </div>
-            </div>
-            <Link to="/backups" className="text-xs font-medium text-primary hover:underline">
-              Open Backups
-            </Link>
-          </div>
-        </div>
+              <StaticTable
+                rows={showIdle ? [...working, ...idle] : working}
+                getRowId={(q) => q.queue}
+                empty={{ title: "Nothing waiting", description: "Every queue is empty and nothing has failed." }}
+                columns={[
+                  { id: "queue", header: "Queue", cell: (q) => <span className="font-medium text-foreground">{words(q.queue)}</span> },
+                  { id: "waiting", header: "Waiting", cell: (q) => count(q.depth) },
+                  { id: "running", header: "Running", cell: (q) => count(q.active) },
+                  { id: "done", header: "Done", cell: (q) => count(q.completed) },
+                  { id: "failed", header: "Failed", cell: (q) => (q.failed > 0 ? <StatusBadge tone="destructive" label={count(q.failed)} /> : "0") },
+                ]}
+                card={(q) => ({ title: words(q.queue), badge: q.failed > 0 ? <StatusBadge tone="destructive" label={`${count(q.failed)} failed`} className="normal-case" /> : undefined, lines: [`${count(q.depth)} waiting, ${count(q.active)} running, ${count(q.completed)} done`] })}
+              />
+            </section>
 
-        {/* pg-boss Queues */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-foreground">pg-boss Queue Depth & Jobs</h2>
-            <span className="text-xs text-muted-foreground">Auto-refreshes every 15s</span>
-          </div>
-          <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableHead className="px-4">Queue / State</TableHead>
-                  <TableHead>Queued / Pending</TableHead>
-                  <TableHead>Active / Running</TableHead>
-                  <TableHead>Completed</TableHead>
-                  <TableHead className="text-right px-4">Failed</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {systemData.queues.map((q) => (
-                  <TableRow key={q.queue} className="hover:bg-muted/30 transition-colors">
-                    <TableCell className="font-mono text-xs font-semibold px-4 text-foreground">{q.queue}</TableCell>
-                    <TableCell className="text-xs font-medium">{q.depth}</TableCell>
-                    <TableCell className="text-xs font-medium">{q.active}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{q.completed}</TableCell>
-                    <TableCell className={`text-xs font-semibold text-right px-4 ${q.failed > 0 ? "text-destructive" : "text-muted-foreground"}`}>
-                      {q.failed}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
-
-        {/* Failed Jobs Table with Retry */}
-        <div>
-          <h2 className="text-sm font-semibold text-foreground mb-3">Failed Background Jobs</h2>
-          {systemData.failedJobs.length === 0 ? (
-            <div className="rounded-xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">
-              No failed jobs in pg-boss queue. All background tasks running normally.
-            </div>
-          ) : (
-            <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-muted/40 hover:bg-muted/40">
-                    <TableHead className="px-4">Job ID</TableHead>
-                    <TableHead>Job Name</TableHead>
-                    <TableHead>Retry Count</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead className="text-right px-4">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {systemData.failedJobs.map((j) => (
-                    <TableRow key={j.id} className="hover:bg-muted/30 transition-colors">
-                      <TableCell className="font-mono text-xs px-4 text-muted-foreground">{j.id}</TableCell>
-                      <TableCell className="text-xs font-semibold text-foreground">{j.name}</TableCell>
-                      <TableCell className="text-xs">{j.retryCount}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{new Date(j.createdOn).toLocaleString("en-IN")}</TableCell>
-                      <TableCell className="text-right px-4">
-                        <Button
-                          size="sm"
-                          variant="default"
-                          className="h-7 text-xs px-2.5"
-                          disabled={retryingJobId === j.id}
-                          onClick={() => handleRetryJob(j.id)}
-                        >
-                          <RotateCcw className={`mr-1 h-3 w-3 ${retryingJobId === j.id ? "animate-spin" : ""}`} />
-                          Retry Job
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </div>
-
-        {/* Inbound Webhook Errors */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-foreground">Decoupled Webhook Inbox</h2>
-            <div className="flex items-center gap-3 text-xs">
-              <span className="px-2 py-0.5 rounded-md bg-muted/60 text-muted-foreground">Received: <strong className="text-foreground">{systemData.webhookSummary.received}</strong></span>
-              <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">Processed: <strong>{systemData.webhookSummary.processed}</strong></span>
-              <span className="px-2 py-0.5 rounded-md bg-destructive/10 text-destructive">Failed: <strong>{systemData.webhookSummary.failed}</strong></span>
-            </div>
-          </div>
-
-          {systemData.failedWebhooks.length === 0 ? (
-            <div className="rounded-xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">
-              No failed webhooks in inbox queue.
-            </div>
-          ) : (
-            <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-muted/40 hover:bg-muted/40">
-                    <TableHead className="px-4">Provider</TableHead>
-                    <TableHead>Event ID</TableHead>
-                    <TableHead>Attempts</TableHead>
-                    <TableHead>Error Diagnostics</TableHead>
-                    <TableHead>Received</TableHead>
-                    <TableHead className="text-right px-4">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {systemData.failedWebhooks.map((w) => (
-                    <TableRow key={w.id} className="hover:bg-muted/30 transition-colors">
-                      <TableCell className="text-xs uppercase font-semibold px-4 text-foreground">{w.provider}</TableCell>
-                      <TableCell className="font-mono text-xs">{w.eventId}</TableCell>
-                      <TableCell className="text-xs">{w.attempts}</TableCell>
-                      <TableCell className="font-mono text-xs text-destructive max-w-xs truncate">{w.error || "Execution error"}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{new Date(w.receivedAt).toLocaleString("en-IN")}</TableCell>
-                      <TableCell className="text-right px-4">
-                        <Button
-                          size="sm"
-                          variant="default"
-                          className="h-7 text-xs px-2.5"
-                          disabled={retryingWebhookId === w.id}
-                          onClick={() => handleRetryWebhook(w.id)}
-                        >
-                          <RotateCcw className={`mr-1 h-3 w-3 ${retryingWebhookId === w.id ? "animate-spin" : ""}`} />
-                          Retry Webhook
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {isOwner && (
-        <div className="mt-6 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-destructive">
-            <AlertOctagon className="h-4 w-4" /> Reset platform data
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Deletes every store and every store owner or customer account so you can start fresh. Staff logins, plans, theme templates, feature flags and
-            settings stay. Cannot be undone, and only works while PLATFORM_RESET_ENABLED=true is set on the platform service.
-          </p>
-          <Button size="sm" variant="destructive" className="mt-3" onClick={() => setResetOpen(true)}>
-            Review and reset
-          </Button>
-        </div>
-      )}
-
-      <Dialog open={resetOpen} onOpenChange={setResetOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
-              <AlertOctagon className="h-5 w-5" /> Reset platform data
-            </DialogTitle>
-            <DialogDescription>
-              Everything below is deleted permanently: store data, files, custom domains, provider subscriptions, invoices and accounts.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 py-2 text-xs">
-            {!resetPreview ? (
-              <p>Loading what would be deleted...</p>
-            ) : (
-              <>
-                {!resetPreview.enabled && (
-                  <p className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-destructive">
-                    Reset is switched off. Set PLATFORM_RESET_ENABLED=true on the platform service, redeploy, then come back. Turn it off again afterwards.
-                  </p>
-                )}
-                <p className="font-semibold">
-                  {resetPreview.stores.length} stores, {resetPreview.usersToDelete === 1 ? "1 account" : `${resetPreview.usersToDelete} accounts`} and {resetPreview.signupLeads} signup leads will be deleted. {resetPreview.staffKept} staff logins stay.
-                </p>
-                <ul className="max-h-40 overflow-auto rounded-lg bg-muted/40 p-2 font-mono">
-                  {resetPreview.stores.map((st) => (
-                    <li key={st.id}>{st.slug} <span className="text-muted-foreground">({st.status})</span></li>
-                  ))}
-                </ul>
-                <div className="space-y-1">
-                  <label className="font-semibold">To confirm, type: <span className="select-all font-mono">{resetPreview.phrase}</span></label>
-                  <Input value={resetText} onChange={(e) => setResetText(e.target.value)} placeholder={resetPreview.phrase} />
-                </div>
-              </>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="default" onClick={() => setResetOpen(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleReset} disabled={resetting || !resetPreview?.enabled || resetText !== resetPreview?.phrase}>
-              Delete everything
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </PageContainer>
+            {/* Only while the server switch is on, so nobody meets a "delete everything" button in daily work. */}
+            {reset.data?.enabled ? (
+              <Link to="/system/danger" className="text-sm font-medium text-destructive hover:underline">
+                Danger zone
+              </Link>
+            ) : null}
+          </PageContainer>
+        );
+      }}
+    </PageState>
   );
 }

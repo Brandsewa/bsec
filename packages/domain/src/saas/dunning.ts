@@ -87,7 +87,7 @@ async function notify(db: Db, tenantId: string, kind: DunningKind, limitDate: Da
       ctaLabel: "Open plan and billing",
     });
     if (kind === "failed") {
-      await dispatchNotification(db, { eventKey: "platform_billing_failed", tenantId, eventRef: `platform_billing_failed_${tenantId}_${limitDate.toISOString().slice(0, 10)}`, title: `Plan payment failed: ${settings?.storeName ?? tenantId}`, body: mail.lines[0] ?? "", link: `/tenants/${tenantId}` }).catch(() => undefined);
+      await dispatchNotification(db, { eventKey: "platform_billing_failed", tenantId, eventRef: `platform_billing_failed_${tenantId}_${limitDate.toISOString().slice(0, 10)}`, title: `Plan payment failed: ${settings?.storeName ?? tenantId}`, body: mail.lines[0] ?? "", link: `/stores/${tenantId}` }).catch(() => undefined);
     }
     return res.emailed + res.inApp > 0 ? "sent" : "skipped";
   } catch {
