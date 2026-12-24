@@ -16,57 +16,30 @@ export interface MetricCardProps {
 }
 
 /**
- * MetricCard (Supabase design fragment ported to shop admin).
- * Standard statistic display with trend indicator and optional action.
+ * One figure with its change, in the compact style of the store Analytics page (owner decision 2026-12-24): a small plain label, the
+ * figure, and the change beside it as coloured text.
  */
-export function MetricCard({
-  label,
-  value,
-  change,
-  description,
-  icon: Icon,
-  action,
-  className,
-}: MetricCardProps) {
+export function MetricCard({ label, value, change, description, icon: Icon, action, className }: MetricCardProps) {
   const trend = change?.trend ?? "neutral";
+  const Arrow = trend === "up" ? ArrowUpRight : trend === "down" ? ArrowDownRight : Minus;
 
   return (
-    <div
-      className={cn(
-        "flex flex-col justify-between rounded-lg border border-border-soft bg-card p-5 shadow-xs transition-colors",
-        className,
-      )}
-    >
+    <div className={cn("flex min-w-0 flex-col rounded-lg border border-border-soft bg-card p-4 shadow-xs", className)}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          {label}
-        </span>
-        {Icon ? <Icon className="size-4 text-faint-foreground" aria-hidden /> : null}
+        <span className="min-w-0 text-sm text-muted-foreground">{label}</span>
+        {Icon ? <Icon className="size-4 shrink-0 text-faint-foreground" aria-hidden /> : null}
       </div>
-
-      <div className="mt-3 flex items-baseline justify-between gap-3">
-        <div className="text-2xl font-semibold tracking-tight text-foreground">
-          {value}
-        </div>
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-lg font-semibold tabular-nums text-foreground">
+        {value}
         {change ? (
-          <span
-            className={cn(
-              "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-medium",
-              trend === "up" && "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-              trend === "down" && "bg-rose-500/10 text-rose-600 dark:text-rose-400",
-              trend === "neutral" && "bg-muted text-faint-foreground",
-            )}
-          >
-            {trend === "up" ? <ArrowUpRight className="size-3" aria-hidden /> : null}
-            {trend === "down" ? <ArrowDownRight className="size-3" aria-hidden /> : null}
-            {trend === "neutral" ? <Minus className="size-3" aria-hidden /> : null}
+          <span className={cn("inline-flex items-center gap-0.5 text-xs font-medium", trend === "up" && "text-success", trend === "down" && "text-destructive", trend === "neutral" && "text-muted-foreground")}>
+            <Arrow className="size-3.5" aria-hidden />
             {change.value}
           </span>
         ) : null}
       </div>
-
-      {(description || action) ? (
-        <div className="mt-2 flex items-center justify-between gap-2 text-xs text-faint-foreground">
+      {description || action ? (
+        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
           {description ? <span>{description}</span> : <span />}
           {action}
         </div>

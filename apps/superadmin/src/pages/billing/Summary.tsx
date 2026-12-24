@@ -6,7 +6,7 @@ import { AttentionList } from "../../components/attention.tsx";
 import { PageState } from "../../components/page-state.tsx";
 import { Panel } from "../../components/parts.tsx";
 import { client } from "../../lib/orpc.ts";
-import { count, fmtDate, money } from "../../lib/format.ts";
+import { count, fmtDate, fmtMonth, money } from "../../lib/format.ts";
 
 const RevenueChart = lazy(() => import("../../components/insight-charts.tsx").then((m) => ({ default: m.RevenueChart })));
 const CollectedChart = lazy(() => import("../../components/insight-charts.tsx").then((m) => ({ default: m.CollectedChart })));
@@ -64,7 +64,7 @@ export function BillingSummary() {
               ) : (
                 <p className="text-sm text-muted-foreground">No payments yet.</p>
               )}
-              {collectedByMonth.some((r) => r.currency === "USD") ? <p className="mt-2 text-sm text-muted-foreground">In dollars: {collectedByMonth.filter((r) => r.currency === "USD").map((r) => `${r.month} ${money(r.amount, "USD")}`).join(", ")}</p> : null}
+              {collectedByMonth.some((r) => r.currency === "USD") ? <p className="mt-2 text-sm text-muted-foreground">In dollars: {collectedByMonth.filter((r) => r.currency === "USD").map((r) => `${fmtMonth(r.month)} ${money(r.amount, "USD")}`).join(", ")}</p> : null}
             </Panel>
             <Panel
               title={

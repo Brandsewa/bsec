@@ -1,10 +1,9 @@
 import * as React from "react";
-import { Monitor, Plus, Smartphone, Trash2 } from "lucide-react";
+import { ChevronRight, Monitor, Plus, Smartphone, Trash2 } from "lucide-react";
 import { cn } from "../lib/cn";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
-import { SectionCard } from "./section-card";
 import { SimpleSelect } from "./simple-select";
 
 /**
@@ -14,6 +13,8 @@ import { SimpleSelect } from "./simple-select";
  */
 
 export interface EmailBrandingValue {
+  /** Our own emails only; a store's emails carry the store name. */
+  brandName: string;
   logoUrl: string | null;
   background: string;
   card: string;
@@ -47,8 +48,12 @@ export interface EmailBrandingEditorProps {
   onSave: () => void;
   saving: boolean;
   dirty: boolean;
-  /** Short line under the title, e.g. who sees these emails. */
-  audienceNote: string;
+  /** Short line above the settings, e.g. who sees these emails. */
+  audienceNote?: string;
+  /** The platform layer also sets the brand name. */
+  showBrandName?: boolean;
+  /** Opens the app's media picker for the logo. Without it only an address can be typed. */
+  onPickLogo?: () => void;
 }
 
 const FONT_OPTIONS = [
@@ -62,7 +67,7 @@ const FONT_OPTIONS = [
 
 function ColourField({ id, label, hint, value, onChange, issue }: { id: string; label: string; hint?: string; value: string; onChange: (v: string) => void; issue?: string | undefined }) {
   return (
-    <div className="grid gap-1.5">
+    <div className="grid content-start gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <div className="flex items-center gap-2">
         <input
@@ -80,7 +85,23 @@ function ColourField({ id, label, hint, value, onChange, issue }: { id: string; 
   );
 }
 
-export function EmailBrandingEditor({ value, onChange, previewHtml, issues, showTypography, onSave, saving, dirty, audienceNote }: EmailBrandingEditorProps) {
+/** One part of the settings. A native disclosure, so several can stay open and find-in-page reaches closed ones. */
+function Section({ title, description, open = false, children }: { title: string; description: string; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details open={open} className="group">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-foreground hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground group-open:rotate-90 motion-safe:transition-transform" aria-hidden />
+        {title}
+      </summary>
+      <div className="px-4 pb-4">
+        <p className="mb-3 text-xs text-muted-foreground">{description}</p>
+        {children}
+      </div>
+    </details>
+  );
+}
+
+export function EmailBrandingEditor({ value, onChange, previewHtml, issues, showTypography, onSave, saving, dirty, audienceNote, showBrandName = false, onPickLogo }: EmailBrandingEditorProps) {
   const [device, setDevice] = React.useState<"desktop" | "mobile">("desktop");
   const issueFor = (field: string) => issues.find((i) => i.field === field)?.message;
   const set = <K extends keyof EmailBrandingValue>(key: K, v: EmailBrandingValue[K]) => onChange({ ...value, [key]: v });
@@ -90,17 +111,36 @@ export function EmailBrandingEditor({ value, onChange, previewHtml, issues, show
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="grid content-start gap-4">
-        <p className="text-sm text-muted-foreground">{audienceNote}</p>
-
-        <SectionCard title="Logo" description="Shown in the email header. Without one, the name is shown as text.">
+        {audienceNote ? <p className="text-sm text-muted-foreground">{audienceNote}</p> : null}
+        <div className="divide-y divide-border rounded-lg border border-border bg-card">
+        <Section title={showBrandName ? "Brand name and logo" : "Logo"} description="Shown in the email header. Without a logo, the name is shown as text." open>
+          {showBrandName ? (
+            <div className="mb-4 grid gap-1.5">
+              <Label htmlFor="eb-name">Brand name</Label>
+              <Input id="eb-name" maxLength={60} autoComplete="organization" value={value.brandName} onChange={(e) => set("brandName", e.target.value)} />
+              <p className="text-xs text-muted-foreground">In the header and footer of every email we send. Empty uses the sender name.</p>
+            </div>
+          ) : null}
           <div className="grid gap-1.5">
             <Label htmlFor="eb-logo">Logo image address (https)</Label>
+            <div className="flex items-center gap-2">
             <Input id="eb-logo" placeholder="https://…/logo.png" value={value.logoUrl ?? ""} onChange={(e) => set("logoUrl", e.target.value.trim() === "" ? null : e.target.value)} />
+            {onPickLogo ? (
+              <Button type="button" variant="outline" size="sm" className="shrink-0 bg-card" onClick={onPickLogo}>
+                Choose image
+              </Button>
+            ) : null}
+            {value.logoUrl ? (
+              <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={() => set("logoUrl", null)}>
+                Remove
+              </Button>
+            ) : null}
+            </div>
             {issueFor("logoUrl") ? <p className="text-xs text-destructive">{issueFor("logoUrl")}</p> : <p className="text-xs text-muted-foreground">A wide PNG or JPG about 44 px tall works best.</p>}
           </div>
-        </SectionCard>
+        </Section>
 
-        <SectionCard title="Colours" description="Buttons and links follow the accent unless you set them.">
+        <Section title="Colours" description="Buttons and links follow the accent unless you set them.">
           <div className="grid gap-3 sm:grid-cols-2">
             <ColourField id="eb-accent" label="Accent" hint="Top bar and highlights." value={value.accent} onChange={(v) => set("accent", v)} issue={issueFor("accent")} />
             <ColourField id="eb-btn" label="Button" value={value.buttonBackground} onChange={(v) => set("buttonBackground", v)} issue={issueFor("buttonBackground")} />
@@ -113,10 +153,10 @@ export function EmailBrandingEditor({ value, onChange, previewHtml, issues, show
             <ColourField id="eb-text" label="Text" value={value.text} onChange={(v) => set("text", v)} issue={issueFor("text")} />
             <ColourField id="eb-muted" label="Muted text" value={value.mutedText} onChange={(v) => set("mutedText", v)} issue={issueFor("mutedText")} />
           </div>
-        </SectionCard>
+        </Section>
 
         {showTypography ? (
-          <SectionCard title="Fonts and sizes" description="Only email-safe fonts are offered: web fonts do not load reliably in mail apps.">
+          <Section title="Fonts and sizes" description="Only email-safe fonts are offered: web fonts do not load reliably in mail apps.">
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="grid gap-1.5">
                 <Label htmlFor="eb-font">Font</Label>
@@ -133,10 +173,10 @@ export function EmailBrandingEditor({ value, onChange, previewHtml, issues, show
                 {issueFor("headingScale") ? <p className="text-xs text-destructive">{issueFor("headingScale")}</p> : <p className="text-xs text-muted-foreground">Heading = base × scale.</p>}
               </div>
             </div>
-          </SectionCard>
+          </Section>
         ) : null}
 
-        <SectionCard title="Footer" description="Shown at the bottom of every email.">
+        <Section title="Footer" description="Shown at the bottom of every email.">
           <div className="grid gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="eb-ftext">Message</Label>
@@ -170,10 +210,11 @@ export function EmailBrandingEditor({ value, onChange, previewHtml, issues, show
               ) : null}
             </div>
           </div>
-        </SectionCard>
+        </Section>
 
+        </div>
         <div className="flex justify-end">
-          <Button onClick={onSave} disabled={saving || !dirty}>
+          <Button size="sm" onClick={onSave} disabled={saving || !dirty}>
             {saving ? "Saving…" : "Save branding"}
           </Button>
         </div>

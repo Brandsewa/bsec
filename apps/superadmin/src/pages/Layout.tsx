@@ -73,6 +73,11 @@ export function Layout({ user, onLogout }: LayoutProps) {
   // Items the server would refuse this role are not shown.
   const groups = navFor(user.role);
   const navigate = useNavigate();
+  // The browser tab names the page, so several open tabs can be told apart.
+  const pageName = groups.flatMap((g) => g.items).filter((i) => location.pathname === i.href || (i.href !== "/" && location.pathname.startsWith(`${i.href}/`))).sort((a, b) => b.href.length - a.href.length)[0]?.label;
+  React.useEffect(() => {
+    document.title = pageName ? `${pageName} | Super Admin` : "Super Admin";
+  }, [pageName]);
 
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -138,6 +143,7 @@ export function Layout({ user, onLogout }: LayoutProps) {
       <AppShell
         brand={<BrandMark tokens={brandTokens} />}
         groups={groups}
+        sidebarWidth="13rem"
         activeHref={location.pathname}
         topRight={
           <div className="flex items-center gap-2">

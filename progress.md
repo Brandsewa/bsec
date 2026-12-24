@@ -20,7 +20,7 @@ Merged in #469 (366f5a9), #470 (939d815) and #472 (b9401ec). A private first-par
 
 ## In flight
 
-- Claude · `feat/superadmin-redesign` · Super Admin redesign: menu, billing pages, lists, store page, migration 0167 · 2026-12-23 · plan `docs/SUPERADMIN-IMPROVEMENT-PLAN.md`
+- Claude · `feat/superadmin-revisions` · Super Admin revisions, invoice PDFs, app and theme IDs, email brand name, migration 0168 · 2026-12-24 · list `docs/SUPERADMIN-REVISIONS.md`
 - Claude · `feat/code-map` · developer tool `scripts/code-map.mjs` (who calls what, impact), no product code · 2026-12-23
 - Claude · `feat/email-sign-in-code` · sign-in code by email replaces the sign-in link (admin and storefront) · 2026-12-23 · plan `docs/AUTH-MANAGEMENT-PLAN.md`
 - Claude · `feat/saved-forms` · saved forms library (Admin > Forms, `Form` block, pop-up, subscribe and lead forms; old Contact form untouched) · 2026-12-19 · plan `docs/FORMS-LIBRARY-PLAN.md`

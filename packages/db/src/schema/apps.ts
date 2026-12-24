@@ -20,6 +20,8 @@ export const platformApps = pgTable("platform_apps", {
   /** Global kill switch: off hides the app and makes it inert on every store, whatever their install state. */
   enabled: boolean("enabled").notNull().default(true),
   sort: integer("sort").notNull().default(0),
+  /** Platform-wide running number shown as BCAID-<nnnn>; default from a sequence (migration 0168). */
+  appNumber: integer("app_number").notNull().unique("platform_apps_app_number_uniq").default(sql`nextval('platform_apps_app_number_seq')`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
 });
 

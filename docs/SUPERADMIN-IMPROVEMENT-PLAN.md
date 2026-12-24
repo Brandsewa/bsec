@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-23
 - **Author:** claude
-- **Status:** all six phases built on `feat/superadmin-redesign` (record: `docs/changes/2026-12-23-claude-superadmin-redesign.md`), not merged. Left out: full churn history, and requiring two-factor (owner). The text below describes the state before the work.
+- **Status:** live since 2026-12-23 (#484). All six phases built on `feat/superadmin-redesign` (record: `docs/changes/2026-12-23-claude-superadmin-redesign.md`). Left out: full churn history, and requiring two-factor (owner). The text below describes the state before the work.
 - **Scope:** `apps/superadmin`, plus the platform API and domain functions behind it.
 
 ## 1. Short version

@@ -1,5 +1,5 @@
 import { ArrowUpDown, SlidersHorizontal } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Button } from "../ui/button.tsx";
 import { Input } from "../ui/input.tsx";
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group.tsx";
@@ -31,6 +31,7 @@ export function TableToolbar({
   defaultSort,
   onSort,
   trailing,
+  collapseFilters = false,
 }: {
   searchLabel: string;
   searchPlaceholder: string;
@@ -49,9 +50,14 @@ export function TableToolbar({
   defaultSort: string;
   onSort: (id: string | undefined) => void;
   trailing?: ReactNode;
+  /** Tablet and up: a Filter button shows and hides the filters below the search, instead of always showing them. */
+  collapseFilters?: boolean;
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  // Starts open when the address already holds a filter, so nobody wonders why rows are missing.
+  const [shown, setShown] = useState(activeFilterCount > 0);
+  const panelId = useId();
 
   return (
     <>
@@ -77,9 +83,21 @@ export function TableToolbar({
           </Button>
         </div>
         <div className="hidden md:contents">
-          {filters}
+          {collapseFilters && filters ? (
+            <Button variant="outline" size="sm" className="bg-card" aria-expanded={shown} aria-controls={panelId} onClick={() => setShown((v) => !v)}>
+              <SlidersHorizontal className="mr-1.5 size-3.5" aria-hidden />
+              Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+            </Button>
+          ) : (
+            filters
+          )}
           {trailing ? <div className="ml-auto">{trailing}</div> : null}
         </div>
+        {collapseFilters && filters && shown ? (
+          <div id={panelId} className="hidden basis-full flex-wrap items-center gap-2 md:flex">
+            {filters}
+          </div>
+        ) : null}
       </div>
 
       <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>

@@ -688,6 +688,8 @@ export const platformSignupsContract = {
 
 export const ThemeTemplateSummary = z.object({
   code: z.string(),
+  /** Shown as BCTID-<nnnn>. */
+  themeNumber: z.number().int(),
   name: z.string(),
   industry: z.string(),
   description: z.string().nullable(),
@@ -1836,23 +1838,6 @@ export const platformIntegrationsContract = {
       }),
     )
     .output(z.object({ ok: z.literal(true) })),
-  billingWebhooks: oc
-    .route({ method: "GET", path: "/platform/integrations/billing/webhooks" })
-    .output(
-      z.array(
-        z.object({
-          id: z.string(),
-          gateway: z.enum(["razorpay", "cashfree", "paypal"]),
-          eventType: z.string(),
-          signatureValid: z.boolean(),
-          status: z.string(),
-          error: z.string().nullable(),
-          attempts: z.number().int(),
-          receivedAt: z.string(),
-          updatedAt: z.string(),
-        }),
-      ),
-    ),
   testBillingConnection: oc
     .route({ method: "POST", path: "/platform/integrations/billing/test" })
     .input(z.object({ mode: z.enum(["test", "live"]).optional(), provider: z.enum(["razorpay", "cashfree", "paypal"]).optional() }))

@@ -207,6 +207,7 @@ export function ListView<Row>(props: ListViewProps<Row>) {
         />
       ) : null}
       <TableToolbar
+        collapseFilters
         searchLabel={props.searchLabel ?? `Search ${nouns}`}
         searchPlaceholder={props.searchPlaceholder}
         searchText={searchText}
@@ -258,6 +259,7 @@ export function ListView<Row>(props: ListViewProps<Row>) {
         </BulkBar>
       ) : null}
       <SharedDataTable
+        roomy
         columns={shown}
         rows={rows}
         getRowId={getRowId}

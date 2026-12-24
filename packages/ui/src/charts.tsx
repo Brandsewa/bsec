@@ -22,6 +22,8 @@ function tooltipRow(format: ValueFormat, labels: Record<string, string>) {
 }
 
 export interface LinesChartProps {
+  /** For counts: the scale never shows fractions. */
+  wholeNumbers?: boolean;
   /** One object per point; `x` names the label key, each series names a numeric key. */
   data: ReadonlyArray<Record<string, string | number | null>>;
   x: string;
@@ -35,7 +37,7 @@ export interface LinesChartProps {
 }
 
 /** Line chart over time, with an optional dashed comparison series. */
-export function LinesChart({ data, x, series, format = plain, axisFormat, xFormat, className = "h-64 w-full" }: LinesChartProps) {
+export function LinesChart({ data, x, series, format = plain, axisFormat, xFormat, wholeNumbers = false, className = "h-64 w-full" }: LinesChartProps) {
   const config: ChartConfig = {};
   const labels: Record<string, string> = {};
   let colour = 0;
@@ -50,7 +52,7 @@ export function LinesChart({ data, x, series, format = plain, axisFormat, xForma
       <LineChart data={data as Array<Record<string, string | number | null>>} margin={{ left: 4, right: 12, top: 8 }}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey={x} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} tickFormatter={(v: string) => (xFormat ? xFormat(String(v)) : String(v))} />
-        <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => (axisFormat ?? format)(Number(v))} />
+        <YAxis tickLine={false} axisLine={false} width={56} allowDecimals={!wholeNumbers} tickFormatter={(v: number) => (axisFormat ?? format)(Number(v))} />
         <ChartTooltip content={<ChartTooltipContent labelFormatter={(l) => (xFormat ? xFormat(String(l)) : String(l))} formatter={tooltipRow(format, labels)} />} />
         {series.map((s) => (
           <Line

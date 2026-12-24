@@ -44,7 +44,8 @@ function PlanCard({ plan, counts, onEdit }: { plan: PlanEditorPlan; counts: Coun
         {money(plan.priceMonthlyPaise, "INR")} <span className="text-sm font-normal text-muted-foreground">a month</span>
       </p>
       <p className="text-sm text-muted-foreground">
-        {money(plan.priceYearlyPaise, "INR")} a year. {plan.priceMonthlyUsdCents != null ? `${money(plan.priceMonthlyUsdCents, "USD")} a month outside India.` : "Not sold outside India."}
+        {money(plan.priceYearlyPaise, "INR")} a year. {/* No dollar price of its own: billing charges the rupee price / 80. */}
+        {plan.priceMonthlyUsdCents != null ? `${money(plan.priceMonthlyUsdCents, "USD")} a month outside India.` : `Outside India ${money(Math.round(plan.priceMonthlyPaise / 80), "USD")} a month, converted from rupees.`}
       </p>
       <ul className="mt-3 grid flex-1 content-start gap-1.5 border-t border-border-soft pt-3 text-sm">
         {lines.length === 0 ? <li className="text-muted-foreground">Nothing is listed on this plan's card yet.</li> : null}

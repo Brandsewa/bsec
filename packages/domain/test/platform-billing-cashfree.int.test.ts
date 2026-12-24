@@ -12,7 +12,7 @@ import {
   endDueCashfreeCancellations,
   getAdminMe,
   getPlanAndBilling,
-  listBillingWebhookDeliveries,
+  listBillingWebhooks,
   getPlatformBillingSettings,
   handleCashfreeBillingWebhook,
   handlePlatformBillingWebhook,
@@ -454,12 +454,12 @@ describe("C2 subscribe, charge and cancel through Cashfree", () => {
   });
 
   it("shows refused and processed webhook deliveries to platform staff, one bounded row for refused ones", async () => {
-    const before = (await listBillingWebhookDeliveries(rt, owner)).filter((d) => d.gateway === "cashfree").length;
+    const before = (await listBillingWebhooks(rt, owner, { gateway: "cashfree", page: 1, pageSize: 100 })).rows.length;
     const bad = post({ type: "SUBSCRIPTION_PAYMENT_SUCCESS", data: {} }, { secret: "wrong-secret" });
     await errorOf(handleCashfreeBillingWebhook(rt, bad));
     await errorOf(handleCashfreeBillingWebhook(rt, post({ type: "SUBSCRIPTION_PAYMENT_FAILED", data: {} }, { secret: "wrong-secret" })));
     await handleCashfreeBillingWebhook(rt, post({ type: "SUBSCRIPTION_STATUS_CHANGED", data: { subscription_details: { subscription_id: "nobody", subscription_status: "ACTIVE" } } }));
-    const rows = (await listBillingWebhookDeliveries(rt, owner)).filter((d) => d.gateway === "cashfree");
+    const rows = (await listBillingWebhooks(rt, owner, { gateway: "cashfree", page: 1, pageSize: 100 })).rows;
     const refused = rows.filter((d) => !d.signatureValid);
     expect(refused).toHaveLength(1); // however many are refused, one row is kept and updated
     expect(refused[0]).toMatchObject({ eventType: "SUBSCRIPTION_PAYMENT_FAILED", status: "rejected" });

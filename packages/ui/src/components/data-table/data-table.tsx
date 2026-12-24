@@ -37,6 +37,8 @@ export interface DataTableProps<T> {
   onRowClick?: (row: T) => void;
   /** Trailing per-row actions (e.g. a "⋯" menu). */
   rowActions?: (row: T) => ReactNode;
+  /** More space above and below each row, for lists whose cells hold two lines. */
+  roomy?: boolean;
   /** Compact card shown instead of table rows below the md breakpoint. */
   renderCard?: (row: T, ctx: { selected: boolean; toggle: () => void }) => ReactNode;
   /** Rows shown while loading. */
@@ -75,6 +77,7 @@ export function DataTable<T>({
   renderCard,
   skeletonRows = 8,
   maxHeightClass = "max-h-[calc(100dvh-18rem)]",
+  roomy = false,
 }: DataTableProps<T>) {
   const ids = selectedIds;
   const toggleRow = onToggleRow;
@@ -171,7 +174,7 @@ export function DataTable<T>({
                     key={id}
                     data-state={selected ? "selected" : undefined}
                     tabIndex={onRowClick ? 0 : undefined}
-                    className={onRowClick ? "cursor-pointer" : undefined}
+                    className={cn(onRowClick && "cursor-pointer", roomy && "[&>td]:py-3.5") || undefined}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     onKeyDown={
                       onRowClick

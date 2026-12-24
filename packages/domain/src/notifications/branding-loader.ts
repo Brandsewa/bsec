@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { schema, type Db } from "@bs/db";
 import { DEFAULT_EMAIL_BRANDING, parseEmailBranding, resolveEmailBranding, type EmailBrandingTokens } from "../system/email-branding.ts";
+import type { EmailBrand } from "../system/email-templates.ts";
 import { parseBrandTokens, type PlatformBrandTokens } from "../platform/branding-tokens.ts";
 
 /**
@@ -33,4 +34,13 @@ export async function loadCustomerEmailBranding(tx: Db, platformDb: Db, tenantId
   const [platformRow] = await platformDb.select({ tokens: schema.platformEmailBranding.tokens }).from(schema.platformEmailBranding).where(eq(schema.platformEmailBranding.id, "default")).limit(1);
   const [storeRow] = await tx.select({ tokens: schema.storeEmailBranding.tokens }).from(schema.storeEmailBranding).where(eq(schema.storeEmailBranding.tenantId, tenantId)).limit(1);
   return resolveEmailBranding(platformRow?.tokens, storeRow?.tokens);
+}
+
+/**
+ * The look of an email we send ourselves (sign-in codes, password changes, invitations, billing): the email branding set in Super
+ * Admin, and its brand name when there is one. A failed read never stops an account email; it goes out in the default look.
+ */
+export async function platformEmailBrand(db: Db, baseUrl: string, fallbackName: string): Promise<EmailBrand> {
+  const branding = await loadPlatformBranding(db).catch(() => DEFAULT_EMAIL_BRANDING);
+  return { storeName: branding.brandName || fallbackName, baseUrl, branding };
 }

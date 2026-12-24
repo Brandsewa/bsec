@@ -4,7 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import {
-  checkStoreAddress, listPlatformStaffMembers,
+  checkStoreAddress, listBillingWebhooks, listPlatformApps, listPlatformStaffMembers, listThemeTemplates, createThemeTemplate, platformEmailBrand, updatePlatformEmailBranding,
   createRuntime, decidePlatformPlanChangeRequest, dispatchNotification, getPlatformInsights, getPlatformOverviewMetrics, getPlatformTenantDetail, getStoreControls, grantPromotion, isFeatureEnabled,
   listAudit, listDomains, listInvoices, listPlatformPlans, listPlatformTenants, listSignups, listStores, listSubscriptions, listSupportSessionsPage, planRequestNotice, provisionTenant, recheckStoreDomain,
   recordDailyMetrics, resolveEffectiveQuota, setStoreFeature, setStoreLimit, trialEndingNotices, updateStoreNote, addPlatformTenantNote, bulkExtendPlatformTenantTrials, type Runtime,
@@ -297,5 +297,47 @@ describe("one store's own limits, features, domains and notes", () => {
       { id: `s2-${rand}`, token: `t2-${rand}`, userId: support, createdAt: at, expiresAt: new Date("2027-01-01") },
     ]);
     expect((await listPlatformStaffMembers(rt, owner)).find((m) => m.userId === support)?.lastSignInAt).toBe(at.toISOString());
+  });
+
+  it("pages one gateway's deliveries and tells refused from processed", async () => {
+    const row = (n: number, over: Partial<typeof schema.webhookInbox.$inferInsert> = {}): typeof schema.webhookInbox.$inferInsert => ({ provider: "razorpay_platform", eventId: `evt-${rand}-${n}`, payloadSanitized: { event: n % 2 ? "payment.captured" : "invoice.paid" }, signatureValid: true, status: "processed", ...over });
+    await rt._db.db.insert(schema.webhookInbox).values([
+      ...Array.from({ length: 30 }, (_, n) => row(n)),
+      row(100, { signatureValid: false, status: "rejected" }),
+      row(101, { provider: "cashfree_platform", payloadSanitized: { type: "SUBSCRIPTION_STATUS_CHANGED" } }),
+    ]);
+    const last = await listBillingWebhooks(rt, support, { gateway: "razorpay", page: 2, pageSize: 25 });
+    expect(last.total).toBe(31);
+    expect(last.rows).toHaveLength(6);
+    expect((await listBillingWebhooks(rt, support, { ...page, gateway: "razorpay", result: "refused" })).rows).toMatchObject([{ signatureValid: false, status: "rejected" }]);
+    expect((await listBillingWebhooks(rt, support, { ...page, gateway: "razorpay", search: "captured" })).total).toBe(15);
+    expect((await listBillingWebhooks(rt, support, { ...page, gateway: "cashfree" })).rows).toMatchObject([{ eventType: "SUBSCRIPTION_STATUS_CHANGED" }]);
+    await expect(listBillingWebhooks(rt, "00000000-0000-7000-8000-000000000000", { ...page, gateway: "razorpay" })).rejects.toThrow(/Forbidden/);
+  });
+
+  it("numbers every app and theme once, and gives a new theme the next number", async () => {
+    const apps = (await listPlatformApps(rt, support)).map((a) => a.appNumber);
+    expect(apps.length).toBeGreaterThan(1);
+    expect(new Set(apps).size).toBe(apps.length);
+    const before = (await listThemeTemplates(rt, support)).map((t) => t.themeNumber);
+    expect(new Set(before).size).toBe(before.length);
+    expect((await createThemeTemplate(rt, owner, { name: `Numbered ${rand}` })).themeNumber).toBeGreaterThan(Math.max(...before));
+  });
+
+  it("puts the brand name on our own emails and never on a store's", async () => {
+    expect((await platformEmailBrand(rt._db.db, "https://x.test", "Fallback")).storeName).toBe("Fallback");
+    await updatePlatformEmailBranding(rt, owner, { brandName: "BCOM <b>" });
+    // The worker and the store API read it as app_rw.
+    const web = createRuntime({ service: "web", databaseUrl: env.as("app_rw"), poolMax: 2 });
+    others.push(web);
+    expect((await platformEmailBrand(web._db.db, "https://x.test", "Fallback")).storeName).toBe("BCOM");
+  });
+
+  it("keeps a store queued for deletion out of the past-due tab and its warnings", async () => {
+    await rt._db.db.update(schema.tenants).set({ status: "deletion_requested" }).where(eq(schema.tenants.id, id.late!));
+    const subs = await listSubscriptions(rt, support, { ...page, tab: "past_due" });
+    expect(subs.total).toBe(0);
+    expect(subs.counts.past_due).toBe((await getPlatformInsights(rt, support)).billing.pastDue);
+    expect((await listStores(rt, support, { ...page, search: `late-${rand}` })).rows[0]).toMatchObject({ billing: "past_due", attention: [] });
   });
 });

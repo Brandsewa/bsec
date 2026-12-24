@@ -223,11 +223,32 @@ export const AuditListRow = z.object({
 });
 export type AuditListRow = z.infer<typeof AuditListRow>;
 
+export const WebhookListInput = ListPageInput.extend({
+  gateway: z.enum(["razorpay", "cashfree", "paypal"]),
+  result: z.enum(["processed", "refused", "other"]).optional(),
+  from: Instant.optional(),
+  to: Instant.optional(),
+});
+export type WebhookListInput = z.infer<typeof WebhookListInput>;
+/** One message a billing gateway sent us. `signatureValid: false` means the saved secret did not match. */
+export const WebhookListRow = z.object({
+  id: z.string(),
+  eventType: z.string(),
+  signatureValid: z.boolean(),
+  status: z.string(),
+  error: z.string().nullable(),
+  attempts: z.number().int(),
+  receivedAt: z.string(),
+  updatedAt: z.string(),
+});
+export type WebhookListRow = z.infer<typeof WebhookListRow>;
+
 export const platformListsContract = {
   stores: oc.route({ method: "GET", path: "/platform/lists/stores" }).input(StoreListInput).output(page(StoreListRow)),
   domains: oc.route({ method: "GET", path: "/platform/lists/domains" }).input(DomainListInput).output(page(DomainListRow)),
   subscriptions: oc.route({ method: "GET", path: "/platform/lists/subscriptions" }).input(SubscriptionListInput).output(page(SubscriptionListRow)),
   invoices: oc.route({ method: "GET", path: "/platform/lists/invoices" }).input(InvoiceListInput).output(page(InvoiceListRow)),
+  billingWebhooks: oc.route({ method: "GET", path: "/platform/lists/billing-webhooks" }).input(WebhookListInput).output(page(WebhookListRow)),
   signups: oc.route({ method: "GET", path: "/platform/lists/signups" }).input(SignupListInput).output(page(SignupListRow)),
   support: oc.route({ method: "GET", path: "/platform/lists/support" }).input(SupportListInput).output(page(SupportListRow)),
   audit: oc.route({ method: "GET", path: "/platform/lists/audit" }).input(AuditListInput).output(page(AuditListRow)),

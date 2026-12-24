@@ -108,7 +108,7 @@ export const NAV: readonly NavSection[] = [
     label: "Integrations",
     items: [
       { label: "All integrations", href: "/integrations", icon: Boxes, key: "i", keywords: "providers connections" },
-      { label: "Store payment gateways", href: "/integrations/payments", icon: Wallet, keywords: "razorpay stripe paypal cashfree" },
+      { label: "Payment gateways", href: "/integrations/payments", icon: Wallet, keywords: "razorpay stripe paypal cashfree" },
       { label: "Email, SMS, WhatsApp", href: "/integrations/notifications/email", icon: Mail, keywords: "zeptomail smtp zoho channels" },
       { label: "File storage", href: "/integrations/storage", icon: HardDrive, keywords: "r2 s3" },
       { label: "Sign-in providers", href: "/integrations/auth", icon: KeyRound, keywords: "google auth" },

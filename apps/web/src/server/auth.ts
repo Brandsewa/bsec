@@ -1,5 +1,5 @@
 import { createStaffAuth, googleConfigFingerprint, STAFF_COOKIE_PREFIX, type GoogleAuthConfig, type StaffAuth } from "@bs/auth";
-import { isPlatformEmailReady, loadPlatformGoogleRuntimeConfig, recordSecurityEvent, staffEmailCodeDecision, removeAllPushSubscriptions, renderEmail, sendPlatformEmail } from "@bs/domain";
+import { isPlatformEmailReady, loadPlatformGoogleRuntimeConfig, recordSecurityEvent, staffEmailCodeDecision, platformEmailBrand, removeAllPushSubscriptions, renderEmail, sendPlatformEmail } from "@bs/domain";
 import { server } from "./runtime.ts";
 import type { ApiContext } from "./api.ts";
 
@@ -78,11 +78,10 @@ export function getStaffAuth(): { auth: StaffAuth; settings: AuthSettings } | nu
     ...(settings.cookieDomain ? { cookieDomain: settings.cookieDomain } : {}),
     onSendResetPassword: async ({ user, url }) => {
       const rt = server().rt;
-      const brand = { storeName: "Brand Sewa Admin", baseUrl: settings.adminOrigins[0] ?? settings.baseURL };
-      const { html, text } = renderEmail("password_reset", brand, { resetUrl: url }, "Reset your password");
-      // Fire in background / do not block or cause timing attack
       queueMicrotask(async () => {
         try {
+          const brand = await platformEmailBrand(rt._db.db, settings.adminOrigins[0] ?? settings.baseURL, "Brand Sewa Admin");
+          const { html, text } = renderEmail("password_reset", brand, { resetUrl: url }, "Reset your password");
           await sendPlatformEmail(rt._db.db, {
             to: user.email,
             subject: "Reset your password",
@@ -100,14 +99,14 @@ export function getStaffAuth(): { auth: StaffAuth; settings: AuthSettings } | nu
       const rt = server().rt;
       const decision = await staffEmailCodeDecision(rt._db.db, email);
       if (decision === "ignore" || !(await isPlatformEmailReady(rt._db.db))) return;
-      const brand = { storeName: "Brand Sewa Admin", baseUrl: settings.adminOrigins[0] ?? settings.baseURL };
-      const subject = "Your sign-in code";
-      // An account with an authenticator gets no code, only the reason, so its owner is not left waiting.
-      const { html, text } =
-        decision === "send" ? renderEmail("sign_in_code", brand, { code }, subject) : renderEmail("sign_in_code_unavailable", brand, {}, subject);
       // Not awaited: waiting only when the account exists would tell a visitor which addresses have one.
       queueMicrotask(async () => {
         try {
+          const brand = await platformEmailBrand(rt._db.db, settings.adminOrigins[0] ?? settings.baseURL, "Brand Sewa Admin");
+          const subject = "Your sign-in code";
+          // An account with an authenticator gets no code, only the reason, so its owner is not left waiting.
+          const { html, text } =
+            decision === "send" ? renderEmail("sign_in_code", brand, { code }, subject) : renderEmail("sign_in_code_unavailable", brand, {}, subject);
           await sendPlatformEmail(rt._db.db, { to: email, subject, html, text, fromName: "Brand Sewa Admin", template: "sign_in_code" });
         } catch (err) {
           server().log.error({ err }, "Failed to send staff sign-in code");
@@ -118,10 +117,10 @@ export function getStaffAuth(): { auth: StaffAuth; settings: AuthSettings } | nu
       const rt = server().rt;
       await recordSecurityEvent(rt._db.db, { userId: user.id, type: "password_reset" });
       await removeAllPushSubscriptions(rt._db.db, user.id);
-      const brand = { storeName: "Brand Sewa Admin", baseUrl: settings.adminOrigins[0] ?? settings.baseURL };
-      const { html, text } = renderEmail("password_changed", brand, {}, "Your password was changed");
       queueMicrotask(async () => {
         try {
+          const brand = await platformEmailBrand(rt._db.db, settings.adminOrigins[0] ?? settings.baseURL, "Brand Sewa Admin");
+          const { html, text } = renderEmail("password_changed", brand, {}, "Your password was changed");
           await sendPlatformEmail(rt._db.db, {
             to: user.email,
             subject: "Your password was changed",

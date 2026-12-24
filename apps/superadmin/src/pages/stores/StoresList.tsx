@@ -125,8 +125,8 @@ export function StoresList() {
             sort: sortKeys("plan"),
             cell: (r) => (
               <div className="grid justify-items-start gap-1">
-                <span>{planText(r)}</span>
                 <StateBadge kind="billing" value={r.billing} />
+                <span>{planText(r)}</span>
               </div>
             ),
           },

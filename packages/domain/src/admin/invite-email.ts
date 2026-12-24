@@ -9,7 +9,7 @@ import { decryptSecret, encryptSecret, type EncryptedSecret } from "@bs/payments
 import type { Runtime } from "../runtime.ts";
 import type { Logger } from "../logger.ts";
 import { adminBase } from "../notifications/dispatcher.ts";
-import { loadPlatformBranding } from "../notifications/branding-loader.ts";
+import { platformEmailBrand } from "../notifications/branding-loader.ts";
 import { renderEmail } from "../system/email-templates.ts";
 import { sendPlatformEmail } from "../system/platform-mailer.ts";
 
@@ -74,7 +74,7 @@ export async function handleStaffInviteEmailJob(db: Db, log: Logger, job: StaffI
   const subject = `You are invited to manage ${storeName}`;
   const rendered = renderEmail(
     "staff_invite",
-    { storeName: "Brand Sewa", baseUrl: base, branding: await loadPlatformBranding(db) },
+    await platformEmailBrand(db, base, "Brand Sewa"),
     { inviteUrl: `${base}/accept-invite?store=${tenantId}&token=${token}`, inviteStoreName: storeName, inviteRole: ROLE_LABELS[invitation.roleName] ?? "a team member" },
     subject,
   );

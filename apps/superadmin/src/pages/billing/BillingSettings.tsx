@@ -213,7 +213,7 @@ function GatewaysTab({ data, canEdit, ask, save }: { data: PlatformBillingSettin
             {manage(g)}
           </SettingRow>
         ))}
-        <SettingRow title="Backup" hint={`If ${GATEWAY_NAME[data.provider]} cannot start a payment, use ${indiaBackup}.`}>
+        <SettingRow title="Backup" hint={keysReady(data, data.provider === "razorpay" ? "cashfree" : "razorpay") ? `If ${GATEWAY_NAME[data.provider]} cannot start a payment, use ${indiaBackup}.` : `${indiaBackup} has no keys for this mode, so there is no backup now.`}>
           <Switch aria-label="Backup gateway in India" checked={data.nationalBackupEnabled} disabled={!canEdit} onCheckedChange={(on) => void save({ nationalBackupEnabled: on }, on ? "Backup gateway on" : "Backup gateway off")} />
         </SettingRow>
         {data.usingEnvFallback && data.provider === "razorpay" ? <p className="border-t border-border-soft pt-3 text-sm text-muted-foreground">Razorpay uses the keys set on the server. Open Manage to save keys here instead.</p> : null}
@@ -226,7 +226,7 @@ function GatewaysTab({ data, canEdit, ask, save }: { data: PlatformBillingSettin
               PayPal <KeyState ready={keysReady(data, "paypal")} /> {data.internationalProvider === "paypal" ? <Main /> : null}
             </>
           }
-          hint={data.paypalEnabled ? "Charges once per term. It does not renew by itself." : "Off. Stores outside India cannot pay with PayPal."}
+          hint={data.paypalEnabled ? (keysReady(data, "paypal") ? "Charges once per term. It does not renew by itself." : <span className="text-warning">It cannot take payments until its keys are saved. Open Manage to add them, or turn it off.</span>) : "Off. Stores outside India cannot pay with PayPal."}
         >
           <Switch
             aria-label="PayPal on"
@@ -255,7 +255,7 @@ function GatewaysTab({ data, canEdit, ask, save }: { data: PlatformBillingSettin
             Use {worldBackup} first
           </Button>
         </SettingRow>
-        <SettingRow title="Backup" hint={`If ${worldFirst} cannot start a payment, use ${worldBackup}.`}>
+        <SettingRow title="Backup" hint={!keysReady(data, worldBackup === "PayPal" ? "paypal" : "razorpay") || (worldBackup === "PayPal" && !data.paypalEnabled) ? `${worldBackup} is not ready, so there is no backup now.` : `If ${worldFirst} cannot start a payment, use ${worldBackup}.`}>
           <Switch aria-label="Backup gateway outside India" checked={data.internationalBackupEnabled} disabled={!canEdit} onCheckedChange={(on) => void save({ internationalBackupEnabled: on }, on ? "Backup gateway on" : "Backup gateway off")} />
         </SettingRow>
       </Panel>

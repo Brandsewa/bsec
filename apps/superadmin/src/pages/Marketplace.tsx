@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Power, Settings2 } from "lucide-react";
-import { Button, ConfirmDialog, MultiSelect, PageContainer, PageHeader, SimpleSelect, StatusBadge, Switch, toast } from "@bs/ui";
-import type { PlatformAppRecord } from "@bs/contracts";
+import { Button, ConfirmDialog, CopyableId, MultiSelect, PageContainer, PageHeader, ScrollTabs, SimpleSelect, StatusBadge, Switch, toast } from "@bs/ui";
+import { formatAppId, type PlatformAppRecord } from "@bs/contracts";
 import { PageState } from "../components/page-state.tsx";
 import { Drawer, Panel, StaticTable } from "../components/parts.tsx";
 import { RowMenu } from "../components/row-menu.tsx";
 import { SearchBox } from "../components/search-box.tsx";
 import { SettingRow } from "../components/setting-row.tsx";
-import { StoreCell } from "../components/store-cell.tsx";
 import { client } from "../lib/orpc.ts";
 import { messageOf } from "../lib/errors.ts";
 import { count, plural, words } from "../lib/format.ts";
@@ -49,12 +49,12 @@ export function Marketplace() {
     <PageState query={apps} what="the marketplace">
       {(list) => {
         const q = search.trim().toLowerCase();
-        const shown = list.filter((a) => !q || `${a.name} ${a.description} ${a.category}`.toLowerCase().includes(q));
+        const shown = list.filter((a) => !q || `${a.name} ${a.description} ${a.category} ${formatAppId(a.appNumber)}`.toLowerCase().includes(q));
         const open = list.find((a) => a.key === openKey) ?? null;
         return (
           <PageContainer size="full">
             <PageHeader title="Marketplace" description="Apps stores can install. Open an app to choose who sees it and to manage its stores." />
-            <SearchBox value={search} onChange={setSearch} label="Search apps" placeholder="App name" />
+            <SearchBox value={search} onChange={setSearch} label="Search apps" placeholder="App name or ID" />
             <StaticTable
               rows={shown}
               getRowId={(a) => a.key}
@@ -71,6 +71,7 @@ export function Marketplace() {
                     </div>
                   ),
                 },
+                { id: "id", header: "App ID", cell: (a) => <CopyableId value={formatAppId(a.appNumber)} label="Copy app ID" /> },
                 { id: "category", header: "Category", cell: (a) => words(a.category) },
                 { id: "seen", header: "Who sees it", cell: audience },
                 { id: "stores", header: "Installed by", cell: (a) => plural(a.installCount, "store") },
@@ -86,7 +87,7 @@ export function Marketplace() {
                   ]}
                 />
               )}
-              card={(a) => ({ title: a.name, badge: onOff(a), lines: [a.description, `${audience(a)}, installed by ${plural(a.installCount, "store")}`] })}
+              card={(a) => ({ title: a.name, badge: onOff(a), lines: [formatAppId(a.appNumber), a.description, `${audience(a)}, installed by ${plural(a.installCount, "store")}`] })}
             />
             <PincodePanel canManage={canManage} />
 
@@ -129,14 +130,29 @@ export function Marketplace() {
 type Audience = { visibility: "public" | "private" } | { allowedTenantIds: string[] };
 
 function AppDrawer({ app, canManage, busy, onClose, onToggle, onStop, onResume, onAudience }: { app: PlatformAppRecord; canManage: boolean; busy: boolean; onClose: () => void; onToggle: (on: boolean) => void; onStop: (s: { id: string; name: string }) => void; onResume: (s: { id: string; name: string }) => void; onAudience: (change: Audience, done: string) => void }) {
+  const [tab, setTab] = useState("settings");
+  const [find, setFind] = useState("");
   const tenants = useQuery({ queryKey: ["platform", "tenants", "marketplace"], queryFn: () => client.tenants.list({}) });
-  const nameOf = (id: string, slug: string) => tenants.data?.find((t) => t.id === id)?.name ?? slug;
+  const term = find.trim().toLowerCase();
+  const installs = app.installs.filter((i) => !term || `${i.hostname} ${i.storeName} ${i.tenantSlug}`.toLowerCase().includes(term));
   // Saved with a button: the list is chosen one store at a time, and each pick should not reach stores by itself.
   const [allowed, setAllowed] = useState(app.allowedTenantIds);
   const changed = allowed.toSorted().join() !== app.allowedTenantIds.toSorted().join();
   return (
     <Drawer title={app.name} description={app.description} badge={onOff(app)} onClose={onClose}>
+      <ScrollTabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "settings", label: "Settings" },
+          { id: "stores", label: "Active stores", count: app.installs.length },
+        ]}
+      />
+      {tab === "settings" ? (
       <div>
+        <SettingRow title="App ID" hint="Our own reference for this app.">
+          <CopyableId value={formatAppId(app.appNumber)} label="Copy app ID" />
+        </SettingRow>
         <SettingRow title="Available" hint={app.enabled ? "Stores that see it can install and use it." : "Off for every store."}>
           <Switch aria-label={`${app.name} available`} checked={app.enabled} disabled={!canManage || busy} onCheckedChange={(on) => onToggle(Boolean(on))} />
         </SettingRow>
@@ -176,28 +192,32 @@ function AppDrawer({ app, canManage, busy, onClose, onToggle, onStop, onResume, 
           </div>
         ) : null}
       </div>
-      <section className="grid gap-2">
-        <h3 className="font-semibold text-foreground">Installed by {plural(app.installs.length, "store")}</h3>
-        {app.installs.length === 0 ? <p className="text-muted-foreground">No store has installed it yet.</p> : null}
-        <ul className="divide-y divide-border-soft">
-          {app.installs.map((i) => {
-            const store = { id: i.tenantId, name: nameOf(i.tenantId, i.tenantSlug) };
-            return (
-              <li key={i.tenantId} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                <StoreCell id={store.id} name={store.name} tab="apps" sub={i.tenantSlug} />
-                <span className="flex items-center gap-2">
+      ) : (
+        <section className="grid gap-3" aria-label="Active stores">
+          {app.installs.length > 8 ? <SearchBox value={find} onChange={setFind} label="Search stores" placeholder="Domain or store name" /> : null}
+          {installs.length === 0 ? <p className="text-muted-foreground">{term ? "No store matches." : "No store has installed it yet."}</p> : null}
+          <ul className="divide-y divide-border-soft">
+            {installs.map((i) => (
+              <li key={i.tenantId} className="flex min-h-10 items-center justify-between gap-3 py-1.5">
+                <Link to={"/stores/$id" as never} params={{ id: i.tenantId } as never} search={{ tab: "apps" } as never} title={i.storeName} className="min-w-0 truncate font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+                  {i.hostname}
+                </Link>
+                <span className="flex shrink-0 items-center gap-2">
                   {i.suspended ? <StatusBadge tone="destructive" label="Turned off by us" className="normal-case" /> : <StatusBadge tone={i.status === "installed" ? "success" : "neutral"} label={i.status === "installed" ? "In use" : "Off"} className="normal-case" />}
                   {canManage ? (
-                    <Button size="sm" variant="outline" className="bg-card" disabled={busy} aria-label={`${i.suspended ? "Turn on" : "Turn off"} for ${store.name}`} onClick={() => (i.suspended ? onResume(store) : onStop(store))}>
-                      {i.suspended ? "Turn on" : "Turn off"}
-                    </Button>
+                    <Switch
+                      aria-label={`${app.name} for ${i.hostname}`}
+                      checked={!i.suspended}
+                      disabled={busy}
+                      onCheckedChange={(on) => (on ? onResume({ id: i.tenantId, name: i.storeName }) : onStop({ id: i.tenantId, name: i.storeName }))}
+                    />
                   ) : null}
                 </span>
               </li>
-            );
-          })}
-        </ul>
-      </section>
+            ))}
+          </ul>
+        </section>
+      )}
     </Drawer>
   );
 }
