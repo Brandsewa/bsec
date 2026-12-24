@@ -12,8 +12,11 @@ Merged in #469 (366f5a9), #470 (939d815) and #472 (b9401ec). A private first-par
 
 **Checked by the owner on live (2026-12-22):** booking and label worked on the first version (one refusal was an unserviceable pincode). After #472 the owner reports most features working; testing continues.
 
+**2026-12-24:** multiple boxes per shipment, pickup covering all waiting boxes with a clear low-wallet message, label redrawn (ADR-070; change record `2026-12-24-claude-delhivery-boxes-pickup-label.md`).
+
 **Known gaps (not claimed done)**
-- [ ] Not confirmed on live: Delhivery's own PDF label (undocumented option), pickup request, volume-weight divisor (L x W x H / 5000), whether the rate includes the COD fee, label printing and barcode scan, tracking email.
+- [ ] Multi-box booking never run against Delhivery: MPS field names, billing of boxes and cash on delivery split are unconfirmed.
+- [ ] Not confirmed on live: pickup request, volume-weight divisor (L x W x H / 5000), whether the rate includes the COD fee, label printing and barcode scan, tracking email.
 - [ ] B2B booking and rates: needs Delhivery's B2B API documents and access.
 - [ ] Instant tracking webhooks, failed-delivery actions, reverse pickups, bulk booking, live rates at checkout, COD remittance matching.
 - [ ] Making the app public lets every store go live; decide then whether Super Admin needs its own live switch.
@@ -31,6 +34,7 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 
 ## In flight
 
+- Claude · `feat/shipping-and-integrations` · shipping and shipping integrations: updates and new features (scope from the owner to follow) · 2026-12-24 · map `docs/SHIPPING-MAP.md`
 - Claude · `feat/saved-forms` · saved forms library (Admin > Forms, `Form` block, pop-up, subscribe and lead forms; old Contact form untouched) · 2026-12-19 · plan `docs/FORMS-LIBRARY-PLAN.md`
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)

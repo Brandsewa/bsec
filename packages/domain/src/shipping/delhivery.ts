@@ -1,5 +1,6 @@
 /** Delhivery app, account side (ADR-067, docs/DELHIVERY-PLAN.md): token, connection test, pickup addresses, checks. */
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import type { ParcelBox } from "@bs/contracts";
 import { schema, withTenant, type Db } from "@bs/db";
 import { delhiveryChargeableGrams, encryptSecret, type DelhiveryEnvironment } from "@bs/shipping";
 import type { Runtime } from "../runtime.ts";
@@ -201,7 +202,8 @@ export async function estimateDelhiveryCharge(
   // Delhivery counts this limit (40 a minute) by our server's address, so it is shared by every store.
   const limit = await checkRateLimit(rt._db.db, { key: "courier:delhivery:estimate", limit: 30, windowSeconds: 60 });
   if (!limit.allowed) throw new Error("Precondition: Too many estimates right now. Please try again in a minute");
-  const chargeableGrams = delhiveryChargeableGrams(input.weightGrams, input.lengthCm, input.breadthCm, input.heightCm);
+  // One rate for the shipment's total: each box counts its heavier of scale and volume weight.
+  const chargeableGrams = [input, ...(input.extraBoxes ?? [])].reduce((sum, b) => sum + delhiveryChargeableGrams(b.weightGrams, b.lengthCm, b.breadthCm, b.heightCm), 0);
   const amount = await courierCall(() =>
     client.estimateCharge({ originPin, destinationPin: input.destinationPincode, weightGrams: chargeableGrams, mode: input.mode }),
   );
@@ -215,6 +217,7 @@ export interface ParcelRateInput {
   lengthCm: number;
   breadthCm: number;
   heightCm: number;
+  extraBoxes?: ParcelBox[] | undefined;
   mode: "Surface" | "Express";
 }
 
@@ -279,6 +282,7 @@ export async function quoteDelhiveryForDraft(
         lengthCm: input.lengthCm,
         breadthCm: input.breadthCm,
         heightCm: input.heightCm,
+        extraBoxes: input.extraBoxes ?? [],
         chargeableGrams,
         amountPaise,
       })

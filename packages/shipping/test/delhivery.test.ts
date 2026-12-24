@@ -80,13 +80,31 @@ describe("DelhiveryClient", () => {
     await expect(client(body).c.createShipment(parcel)).rejects.toMatchObject({ kind: "unclear" });
   });
 
-  it("bills the heavier of scale and volume weight, and only follows a trusted label link", async () => {
+  it("bills the heavier of scale and volume weight", () => {
     expect(delhiveryChargeableGrams(300, 13, 13, 13)).toBe(440);
     expect(delhiveryChargeableGrams(900, 13, 13, 13)).toBe(900);
-    const link = (url: string) => client({ packages: [{ pdf_download_link: url }] }).c.labelPdfLink("1");
-    await expect(link("https://files.s3.amazonaws.com/a.pdf")).resolves.toBeTruthy();
-    await expect(link("https://evil.example/a.pdf")).resolves.toBeNull();
-    await expect(link("javascript:alert(1)")).resolves.toBeNull();
+  });
+
+  it("sends several boxes as one multi-package shipment, asking for the cash once", async () => {
+    const two = { ...parcel, extraBoxes: [{ waybill: "2222222222", weightGrams: 800, lengthCm: 20, breadthCm: 15, heightCm: 5 }] };
+    const ok = (waybill: string) => ({ status: "Success", waybill, sort_code: "PNQ/A" });
+    const { c, calls } = client({ success: true, packages: [ok("1234567890"), ok("2222222222")] });
+    await expect(c.createShipment(two)).resolves.toEqual({ waybill: "1234567890", sortCode: "PNQ/A" });
+    const sent = JSON.parse(String(calls[0]!.init!.body).replace("format=json&data=", "")) as { shipments: Array<Record<string, unknown>> };
+    expect(sent.shipments).toHaveLength(2);
+    expect(sent.shipments[0]).toMatchObject({ waybill: "1234567890", shipment_type: "MPS", master_id: "1234567890", mps_children: "2", mps_amount: 499, cod_amount: 499, weight: 500 });
+    expect(sent.shipments[1]).toMatchObject({ waybill: "2222222222", master_id: "1234567890", cod_amount: 0, weight: 800 });
+
+    // Only one box saved: never "booked", and never safe to send again without looking.
+    await expect(client({ packages: [ok("1234567890")] }).c.createShipment(two)).rejects.toMatchObject({ kind: "unclear" });
+  });
+
+  it("says what to do when Delhivery refuses a pickup for a low wallet", async () => {
+    const { c } = client({ prepaid: "Client wallet balance is 160.95 which is less than 500.0" }, 400);
+    await expect(c.requestPickup({ warehouseName: "Main", date: "2026-12-24", time: "14:00:00", packageCount: 1 })).rejects.toMatchObject({
+      kind: "rejected",
+      message: expect.stringMatching(/at least ₹500 .* It has ₹160.95\. Recharge/),
+    });
   });
 
   it("keeps only scan fields from tracking, never the shopper's details", async () => {

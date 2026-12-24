@@ -416,6 +416,7 @@ Drizzle schema files in `packages/db/src/schema/` (one Postgres database, `publi
 | 0162 | `delhivery_app` | Delhivery app (ADR-067): `courier_pickup_points`, `courier_bookings` (tenant, forced RLS), `tracking_events.external_key`, private catalog row. Expand-only |
 | 0163 | `delhivery_environment` | `courier_bookings.environment` and `courier_pickup_points.environment` (`test`/`live`, default test); pickup uniqueness now per environment |
 | 0164 | `courier_quotes` | New tenant table `courier_quotes` (forced RLS): the courier rate used as a manual order's shipping charge. Expand-only |
+| 0169 | `courier_boxes` | `extra_boxes` (jsonb) on `courier_bookings` and `courier_quotes`: boxes after the first in one shipment (ADR-070). Expand-only |
 | 0165 | `platform_refunds_billing_test` | `platform_refunds` (ADR-068), gateway ids on `platform_invoices`, test-plan columns on `plans`, `live_test_lock`, `subscriptions.pending_plan_id` |
 
 How to write one (expand, migrate, contract; `forceRlsSql`): `docs/migrations.md`. **Never edit an applied migration.** Latest on disk: `0074` (the docs check keeps this list honest).
@@ -722,7 +723,7 @@ Plan: `docs/PRODUCT-BULK-IO-PLAN.md`. Browser-safe code in `packages/contracts/s
 
 ## 20a. Delhivery courier app (ADR-067, plan `docs/DELHIVERY-PLAN.md`)
 
-Each store switches Test or Live (ADR-067 update); separate tokens, client names and pickup addresses. Services in `packages/domain/src/shipping/` (`delhivery.ts` account, `bookings.ts` book, cancel, pickup, label, `sync.ts` polling, `progress.ts` status to order, `guards.ts` blocks cancel, revert, delete and address change while a parcel is live). Contract `admin.delhivery.*`; screens `/apps/delhivery`, `/apps/delhivery/label/$bookingId` and the card on the order page. The worker runs `courier.sync_sweep` every 5 minutes. Tokens in `tenant_secrets` (provider `delhivery`, keys `api_token`, `api_token_live`); web and worker both need `TENANT_SECRETS_KEY`.
+A shipment can be up to 5 boxes (`extra_boxes` on bookings and quotes; one waybill and label each). Shipping stays courier-neutral (ADR-070). Each store switches Test or Live (ADR-067 update); separate tokens, client names and pickup addresses. Services in `packages/domain/src/shipping/` (`delhivery.ts` account, `bookings.ts` book, cancel, pickup, label, `sync.ts` polling, `progress.ts` status to order, `guards.ts` blocks cancel, revert, delete and address change while a parcel is live). Contract `admin.delhivery.*`; screens `/apps/delhivery`, `/apps/delhivery/label/$bookingId` and the card on the order page. The worker runs `courier.sync_sweep` every 5 minutes. Tokens in `tenant_secrets` (provider `delhivery`, keys `api_token`, `api_token_live`); web and worker both need `TENANT_SECRETS_KEY`.
 Manual orders can use a Delhivery rate (`shipping/quotes.ts`, `quoteDelhiveryForDraft`; `courierQuoteId` on `admin.orders.estimateDraft` and `createDraft`).
 
 ## 21. Bulk editor for products, categories and collections (plan `docs/BULK-EDITOR-PLAN.md`)

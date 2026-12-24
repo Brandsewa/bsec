@@ -3,9 +3,10 @@
  * tracking number, call Delhivery outside any transaction, then record the result. An unclear reply stays "unknown"
  * until it is looked up; it is never repeated blindly.
  */
-import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import { DelhiveryError } from "@bs/shipping";
+import type { ParcelBox } from "@bs/contracts";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { readActiveApp } from "../apps/service.ts";
@@ -173,6 +174,7 @@ export async function getDelhiveryOrderPanel(rt: Runtime, ctx: TenantContext, or
             lengthCm: quote.lengthCm,
             breadthCm: quote.breadthCm,
             heightCm: quote.heightCm,
+            extraBoxes: quote.extraBoxes,
           }
         : {
             shippingMode: settings.shippingMode,
@@ -180,6 +182,7 @@ export async function getDelhiveryOrderPanel(rt: Runtime, ctx: TenantContext, or
             lengthCm: settings.lengthCm,
             breadthCm: settings.breadthCm,
             heightCm: settings.heightCm,
+            extraBoxes: [],
           },
       items: left.filter((u) => u.left > 0).map((u) => ({ orderItemId: u.line.id, title: u.line.productTitle, variant: u.line.variantTitle, quantity: u.left })),
       bookings: bookings.map((b) => ({
@@ -188,6 +191,7 @@ export async function getDelhiveryOrderPanel(rt: Runtime, ctx: TenantContext, or
         environment: b.environment as "test" | "live",
         reference: b.reference,
         waybill: b.waybill,
+        boxCount: 1 + b.extraBoxes.length,
         parcelStatus: b.fulfillmentId ? (statusOf.get(b.fulfillmentId) ?? null) : null,
         courierStatus: b.courierStatus,
         paymentMode: b.paymentMode,
@@ -212,6 +216,7 @@ export interface BookParcelInput {
   lengthCm: number;
   breadthCm: number;
   heightCm: number;
+  extraBoxes?: ParcelBox[] | undefined;
   shippingMode: "Surface" | "Express";
   notify: boolean;
 }
@@ -285,6 +290,7 @@ export async function bookDelhiveryParcel(rt: Runtime, ctx: TenantContext, input
         lengthCm: input.lengthCm,
         breadthCm: input.breadthCm,
         heightCm: input.heightCm,
+        extraBoxes: input.extraBoxes ?? [],
         shippingMode: input.shippingMode,
         paymentMode: payment.mode,
         codAmount: payment.codPaise,
@@ -305,15 +311,17 @@ export async function bookDelhiveryParcel(rt: Runtime, ctx: TenantContext, input
   const { row, order, chosen } = draft;
   const to = readAddress(order.shippingAddress);
 
-  // Step 2: the tracking number first, so a lost reply can be looked up by it.
+  // Step 2: the tracking numbers first (one per box), so a lost reply can be looked up by the first.
   let waybill: string;
+  const extraBoxes: Array<ParcelBox & { waybill: string }> = [];
   try {
     waybill = await client.fetchWaybill(clientName);
+    for (const box of row.extraBoxes) extraBoxes.push({ ...box, waybill: await client.fetchWaybill(clientName) });
   } catch (err) {
     await setBooking(rt, ctx.tenantId, row.id, { status: "failed", lastError: message(err) });
     throw new Error(`Precondition: ${message(err)}`, { cause: err });
   }
-  await setBooking(rt, ctx.tenantId, row.id, { waybill });
+  await setBooking(rt, ctx.tenantId, row.id, { waybill, extraBoxes });
 
   // Step 3: outside any transaction.
   try {
@@ -329,6 +337,7 @@ export async function bookDelhiveryParcel(rt: Runtime, ctx: TenantContext, input
       lengthCm: row.lengthCm,
       breadthCm: row.breadthCm,
       heightCm: row.heightCm,
+      extraBoxes,
       shippingMode: row.shippingMode as "Surface" | "Express",
       productsDescription: chosen.map((c) => c.productTitle).join(", "),
       quantity: chosen.reduce((n, c) => n + c.quantity, 0),
@@ -387,7 +396,7 @@ export async function completeBooking(rt: Runtime, ctx: TenantContext, bookingId
       carrierTrackingUrl(config.carriers, CARRIER, booked.waybill) ?? `https://www.delhivery.com/track-v2/package/${encodeURIComponent(booked.waybill)}`;
     const [f] = await tx
       .insert(schema.fulfillments)
-      .values({ tenantId: ctx.tenantId, orderId: row.orderId, locationId: fallback.id, status: "pending", carrier: CARRIER, weightGrams: row.weightGrams })
+      .values({ tenantId: ctx.tenantId, orderId: row.orderId, locationId: fallback.id, status: "pending", carrier: CARRIER, weightGrams: row.extraBoxes.reduce((sum, b) => sum + b.weightGrams, row.weightGrams) })
       .returning({ id: schema.fulfillments.id });
     if (!f) throw new Error("Failed to create the shipment");
     for (const i of row.items) {
@@ -469,6 +478,12 @@ export async function cancelDelhiveryParcel(rt: Runtime, ctx: TenantContext, id:
   const before = await withTenant(rt._db.db, ctx.tenantId, check);
   const { client } = await requireCourier(rt, ctx, deps, before.row.environment);
   await courierCall(() => client.cancelShipment(before.waybill));
+  // The other boxes are cancelled too. One Delhivery will not confirm is left on the booking for staff to check.
+  const unconfirmed: string[] = [];
+  for (const box of before.row.extraBoxes) {
+    if (box.waybill) await client.cancelShipment(box.waybill).catch(() => unconfirmed.push(box.waybill as string));
+  }
+  const warning = unconfirmed.length ? `Delhivery did not confirm cancelling ${unconfirmed.join(", ")}. Check these boxes in Delhivery One.` : null;
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     const { row, fulfillmentId } = await check(tx);
     const txRt = { ...rt, _db: { db: tx } } as unknown as Runtime;
@@ -476,7 +491,7 @@ export async function cancelDelhiveryParcel(rt: Runtime, ctx: TenantContext, id:
     await releaseUnits(tx, ctx.tenantId, fulfillmentId);
     await tx
       .update(schema.courierBookings)
-      .set({ status: "cancelled", nextPollAt: null, updatedAt: new Date() })
+      .set({ status: "cancelled", nextPollAt: null, lastError: warning, updatedAt: new Date() })
       .where(and(eq(schema.courierBookings.tenantId, ctx.tenantId), eq(schema.courierBookings.id, id)));
     await courierAudit(tx, ctx, "delhivery.parcel_cancelled", "order", row.orderId, { waybill: row.waybill });
   });
@@ -494,16 +509,44 @@ export async function requestDelhiveryPickup(
   const row = await withTenant(rt._db.db, ctx.tenantId, (tx) => loadBooking(tx, ctx.tenantId, input.bookingId));
   if (row.status !== "booked") throw new Error("Precondition: Book the parcel first");
   if (row.pickupId) throw new Error("Conflict: A pickup is already requested for this parcel");
+  // One request collects everything waiting at this address, so it counts and marks every such box.
+  const waiting = await withTenant(rt._db.db, ctx.tenantId, (tx) =>
+    tx
+      .select({ id: schema.courierBookings.id, orderId: schema.courierBookings.orderId, extraBoxes: schema.courierBookings.extraBoxes })
+      .from(schema.courierBookings)
+      .innerJoin(schema.fulfillments, and(eq(schema.fulfillments.tenantId, schema.courierBookings.tenantId), eq(schema.fulfillments.id, schema.courierBookings.fulfillmentId)))
+      .where(
+        and(
+          eq(schema.courierBookings.tenantId, ctx.tenantId),
+          eq(schema.courierBookings.provider, PROVIDER),
+          eq(schema.courierBookings.environment, row.environment),
+          eq(schema.courierBookings.pickupName, row.pickupName),
+          eq(schema.courierBookings.status, "booked"),
+          isNull(schema.courierBookings.pickupId),
+          eq(schema.fulfillments.status, "label_created"),
+        ),
+      ),
+  );
+  if (!waiting.some((w) => w.id === row.id)) throw new Error("Precondition: The courier already has this parcel");
+  const packageCount = waiting.reduce((n, w) => n + 1 + w.extraBoxes.length, 0);
   const { client } = await requireCourier(rt, ctx, deps, row.environment);
   const pickupId = await courierCall(() =>
-    client.requestPickup({ warehouseName: row.pickupName, date: input.date, time: `${input.time}:00`, packageCount: 1 }),
+    client.requestPickup({ warehouseName: row.pickupName, date: input.date, time: `${input.time}:00`, packageCount }),
   );
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
     await tx
       .update(schema.courierBookings)
       .set({ pickupId, updatedAt: new Date() })
-      .where(and(eq(schema.courierBookings.tenantId, ctx.tenantId), eq(schema.courierBookings.id, row.id)));
-    await courierAudit(tx, ctx, "delhivery.pickup_requested", "order", row.orderId, { pickupId, date: input.date });
+      .where(
+        and(
+          eq(schema.courierBookings.tenantId, ctx.tenantId),
+          inArray(
+            schema.courierBookings.id,
+            waiting.map((w) => w.id),
+          ),
+        ),
+      );
+    await courierAudit(tx, ctx, "delhivery.pickup_requested", "order", row.orderId, { pickupId, date: input.date, packageCount });
   });
   return { pickupId };
 }
@@ -544,6 +587,7 @@ export async function getDelhiveryLabel(rt: Runtime, ctx: TenantContext, booking
   return {
     environment: row.environment as "test" | "live",
     waybill: row.waybill,
+    childWaybills: row.extraBoxes.flatMap((b) => (b.waybill ? [b.waybill] : [])),
     sortCode: row.sortCode,
     orderNumber: order.number,
     reference: row.reference,
@@ -564,23 +608,11 @@ export async function getDelhiveryLabel(rt: Runtime, ctx: TenantContext, booking
       const line = byId.get(i.orderItemId);
       return {
         title: line?.productTitle ?? "Item",
+        sku: line?.sku ?? null,
         variant: line?.variantTitle ?? null,
         quantity: i.quantity,
         unitPrice: Number(line?.unitPrice ?? 0),
       };
     }),
   };
-}
-
-/** Delhivery's own PDF label when they offer one; null means "draw ours". */
-export async function getDelhiveryLabelPdf(rt: Runtime, ctx: TenantContext, bookingId: string, deps: CourierDeps = {}) {
-  assertPermission(ctx, "orders.read");
-  const row = await withTenant(rt._db.db, ctx.tenantId, (tx) => loadBooking(tx, ctx.tenantId, bookingId));
-  if (row.status !== "booked" || !row.waybill) return { url: null };
-  try {
-    const { client } = await requireCourier(rt, ctx, deps, row.environment);
-    return { url: await client.labelPdfLink(row.waybill) };
-  } catch {
-    return { url: null };
-  }
 }

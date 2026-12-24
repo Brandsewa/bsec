@@ -13,6 +13,8 @@ import {
   estimateAdminDraftOrder,
   generateInvoice,
   quoteDelhiveryForDraft,
+  getDelhiveryLabel,
+  requestDelhiveryPickup,
   adjustInventory,
   advanceAdminOrder,
   bookDelhiveryParcel,
@@ -48,7 +50,7 @@ let pickupPointId: string;
 let n = 0;
 
 /** What the stand-in does next, and what it was asked. */
-const courier = { create: "ok" as "ok" | "refuse" | "lost", tracking: new Map<string, { type: string; status: string }>(), calls: [] as string[], hosts: [] as string[], waybill: 1000 };
+const courier = { pickups: [] as Array<{ expected_package_count: number }>, create: "ok" as "ok" | "refuse" | "lost", tracking: new Map<string, { type: string; status: string }>(), calls: [] as string[], hosts: [] as string[], waybill: 1000 };
 const fetchFn = async (url: string, init?: RequestInit) => {
   const u = new URL(url);
   courier.calls.push(u.pathname);
@@ -65,8 +67,12 @@ const fetchFn = async (url: string, init?: RequestInit) => {
   if (u.pathname === "/api/cmu/create.json") {
     if (courier.create === "lost") throw new Error("socket closed");
     if (courier.create === "refuse") return json({ success: false, rmk: "Insufficient balance" });
-    const waybill = /"waybill":"(\w+)"/.exec(String(init?.body))?.[1];
-    return json({ success: true, packages: [{ status: "Success", waybill, sort_code: "PNQ/A" }] });
+    const packages = [...String(init?.body).matchAll(/"waybill":"(\w+)"/g)].map((m) => ({ status: "Success", waybill: m[1], sort_code: "PNQ/A" }));
+    return json({ success: true, packages });
+  }
+  if (u.pathname === "/fm/request/new/") {
+    courier.pickups.push(JSON.parse(String(init?.body)) as { expected_package_count: number });
+    return json({ pickup_id: `PU-${courier.pickups.length}` });
   }
   if (u.pathname === "/api/v1/packages/json/") {
     const rows = (u.searchParams.get("waybill") ?? "").split(",").flatMap((w) => {
@@ -283,6 +289,36 @@ describe("Delhivery app", () => {
 
     const panel = await getDelhiveryOrderPanel(web, ctx, created.orderId);
     expect(panel.defaults).toMatchObject({ weightGrams: 300, lengthCm: 13 });
+  });
+
+  it("books several boxes as one shipment, labels each, and one pickup covers everything waiting", async () => {
+    courier.create = "ok";
+    const when = { date: "2026-12-24", time: "14:00" };
+    const pickupFor = (bookingId: string) => requestDelhiveryPickup(web, ctx, { bookingId, ...when }, deps);
+    // Clear what earlier tests left waiting, so the count below is only ours.
+    const early = await book(await place(1));
+    await pickupFor(early.bookingId);
+
+    const orderId = await place(2);
+    const box = { weightGrams: 800, lengthCm: 20, breadthCm: 15, heightCm: 5 };
+    const booked = await bookDelhiveryParcel(web, ctx, { orderId, pickupPointId, items: await itemsOf(orderId), ...box, extraBoxes: [box, box], shippingMode: "Surface", notify: false }, deps);
+    const single = await book(await place(1));
+    const [f] = await rt._db.db.select().from(schema.fulfillments).where(eq(schema.fulfillments.orderId, orderId));
+    expect(f!.weightGrams).toBe(2400);
+    const label = await getDelhiveryLabel(web, ctx, booked.bookingId);
+    expect(label.childWaybills).toHaveLength(2);
+    expect(label.childWaybills).not.toContain(label.waybill);
+    expect((await getDelhiveryOrderPanel(web, ctx, orderId)).bookings[0]!.boxCount).toBe(3);
+
+    courier.pickups.length = 0;
+    const { pickupId } = await pickupFor(booked.bookingId);
+    expect(courier.pickups).toEqual([expect.objectContaining({ expected_package_count: 4 })]);
+    expect(await errorOf(pickupFor(single.bookingId))).toMatch(/already requested/);
+    expect(pickupId).toBeTruthy();
+
+    courier.calls.length = 0;
+    await cancelDelhiveryParcel(web, ctx, booked.bookingId, deps);
+    expect(courier.calls.filter((c) => c === "/api/p/edit")).toHaveLength(3);
   });
 
   it("a return to origin is never recorded as delivered and collects no cash", async () => {
