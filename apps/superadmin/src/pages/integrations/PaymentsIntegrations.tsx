@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ConfirmDialog, CopyableId, PageContainer, PageHeader, StatusBadge, Switch, toast } from "@bs/ui";
+import { useNavigate } from "@tanstack/react-router";
+import { Settings2 } from "lucide-react";
+import { Button, ConfirmDialog, CopyableId, PageContainer, PageHeader, StatusBadge, Switch, toast } from "@bs/ui";
 import type { PlatformPaymentProviderView } from "@bs/contracts";
 import { PageState } from "../../components/page-state.tsx";
 import { Drawer, Facts, StaticTable } from "../../components/parts.tsx";
@@ -20,9 +22,13 @@ const BLURB: Record<Provider["provider"], string> = {
 };
 const badge = (p: Provider) => <StatusBadge tone={p.enabled ? "success" : "neutral"} label={p.enabled ? "On" : "Off"} />;
 
+/** Gateways we also charge stores with. Only these have a page of our own keys, plans and webhook deliveries. */
+const BILLING_GATEWAYS = new Set<Provider["provider"]>(["razorpay", "cashfree", "paypal"]);
+
 /** Which payment gateways stores may connect for their own customers. */
 export function PaymentsIntegrations() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const canEdit = useHasRole("platform_admin");
   const [openId, setOpenId] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ p: Provider; field: "enabled" | "liveModeAllowed"; value: boolean } | null>(null);
@@ -84,7 +90,18 @@ export function PaymentsIntegrations() {
               card={(p) => ({ title: p.displayName, badge: badge(p), lines: [BLURB[p.provider], `${count(p.connectedStores)} connected, ${count(p.activeStores)} using it`] })}
             />
             {open ? (
-              <Drawer title={open.displayName} description={BLURB[open.provider]} badge={badge(open)} onClose={() => setOpenId(null)}>
+              <Drawer title={open.displayName} description={BLURB[open.provider]} badge={badge(open)}
+                onClose={() => setOpenId(null)}
+                {...(BILLING_GATEWAYS.has(open.provider)
+                  ? {
+                      footer: (
+                        <Button size="sm" onClick={() => void navigate({ to: "/billing/settings/$gateway", params: { gateway: open.provider }, search: { tab: "settings" } } as never)}>
+                          <Settings2 aria-hidden /> Settings
+                        </Button>
+                      ),
+                    }
+                  : {})}
+              >
                 <div>
                   <SettingRow title="Stores can use it" hint="They connect their own account in their dashboard.">
                     <Switch aria-label={`Stores can use ${open.displayName}`} checked={open.enabled} disabled={!canEdit} onCheckedChange={(v) => setAsk({ p: open, field: "enabled", value: Boolean(v) })} />
@@ -104,6 +121,7 @@ export function PaymentsIntegrations() {
                   <p className="text-muted-foreground">Each store finds its own address in its dashboard, under Settings, Payments. It looks like this:</p>
                   <CopyableId value={`https://<store-domain>/api/webhooks/${open.provider}?tenantId=<store-id>`} />
                 </div>
+                {BILLING_GATEWAYS.has(open.provider) ? <p className="text-muted-foreground">Settings opens our own {open.displayName} account: keys, plans and the webhook deliveries for what stores pay us.</p> : <p className="text-muted-foreground">We do not charge stores with {open.displayName}, so it has no settings of our own. Each store enters its keys in its dashboard.</p>}
               </Drawer>
             ) : null}
             <ConfirmDialog open={ask !== null} onOpenChange={(o) => !o && setAsk(null)} title={text.title} description={text.description} confirmLabel={text.confirm} destructive={ask?.value === false || ask?.field === "liveModeAllowed"} pending={busy} onConfirm={() => void apply()} />

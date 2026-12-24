@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-24
 - **Agent:** claude
-- **Branch:** `feat/superadmin-revisions`  (not merged yet)
+- **Branch:** `feat/superadmin-revisions`  (merged in #485, 649254dc)
 - **Area:** superadmin, platform, worker, web, domain, contracts, db, ui
 - **Type:** feature
 - **Supersedes:** none

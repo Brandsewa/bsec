@@ -35,6 +35,8 @@ const result = (d: Delivery) =>
   ) : (
     <StatusBadge tone={d.status === "processed" ? "success" : "warning"} label={words(d.status)} className="normal-case" />
   );
+/** Cashfree's dashboard sends a message of type WEBHOOK when somebody presses its Test button. */
+const eventName = (d: Delivery) => (d.eventType === "WEBHOOK" ? "Test message" : `${words(d.eventType)}${d.detail ? `: ${words(d.detail).toLowerCase()}` : ""}`);
 const why = (d: Delivery) => (!d.signatureValid ? "Its signature does not match the webhook secret saved here." : d.error);
 
 /** Every message the gateway sent us, newest first. */
@@ -60,12 +62,17 @@ function Deliveries({ gateway }: { gateway: Gateway }) {
       ]}
       empty={{ title: "Nothing received yet", description: `If a payment was made, check that the webhook address under Settings is registered at ${GATEWAY_NAME[gateway]}.` }}
       columns={[
-        { id: "event", header: "Event", sort: sortKeys("event"), cell: (d) => <span className="font-medium text-foreground">{d.eventType}</span> },
+        { id: "event", header: "Event", sort: sortKeys("event"), cell: (d) => (
+            <div>
+              <div className="font-medium text-foreground">{eventName(d)}</div>
+              <div className="text-xs text-muted-foreground">{d.eventType}</div>
+            </div>
+          ) },
         { id: "result", header: "Result", cell: result },
         { id: "note", header: "Note", cell: (d) => <span className="block max-w-md whitespace-normal text-muted-foreground">{why(d) ?? "–"}</span> },
         { id: "when", header: "Received", sort: sortKeys("when"), cell: (d) => fmtDateTime(d.updatedAt) },
       ]}
-      card={(d) => ({ title: d.eventType, badge: result(d), lines: [why(d), fmtDateTime(d.updatedAt)] })}
+      card={(d) => ({ title: eventName(d), badge: result(d), lines: [d.eventType, why(d), fmtDateTime(d.updatedAt)] })}
     />
   );
 }

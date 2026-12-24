@@ -234,6 +234,8 @@ export type WebhookListInput = z.infer<typeof WebhookListInput>;
 export const WebhookListRow = z.object({
   id: z.string(),
   eventType: z.string(),
+  /** The new state a "status changed" message carries, for example CANCELLED. */
+  detail: z.string().nullable(),
   signatureValid: z.boolean(),
   status: z.string(),
   error: z.string().nullable(),

@@ -304,14 +304,14 @@ describe("one store's own limits, features, domains and notes", () => {
     await rt._db.db.insert(schema.webhookInbox).values([
       ...Array.from({ length: 30 }, (_, n) => row(n)),
       row(100, { signatureValid: false, status: "rejected" }),
-      row(101, { provider: "cashfree_platform", payloadSanitized: { type: "SUBSCRIPTION_STATUS_CHANGED" } }),
+      row(101, { provider: "cashfree_platform", payloadSanitized: { type: "SUBSCRIPTION_STATUS_CHANGED", data: { subscription_details: { subscription_status: "CANCELLED" } } } }),
     ]);
     const last = await listBillingWebhooks(rt, support, { gateway: "razorpay", page: 2, pageSize: 25 });
     expect(last.total).toBe(31);
     expect(last.rows).toHaveLength(6);
     expect((await listBillingWebhooks(rt, support, { ...page, gateway: "razorpay", result: "refused" })).rows).toMatchObject([{ signatureValid: false, status: "rejected" }]);
     expect((await listBillingWebhooks(rt, support, { ...page, gateway: "razorpay", search: "captured" })).total).toBe(15);
-    expect((await listBillingWebhooks(rt, support, { ...page, gateway: "cashfree" })).rows).toMatchObject([{ eventType: "SUBSCRIPTION_STATUS_CHANGED" }]);
+    expect((await listBillingWebhooks(rt, support, { ...page, gateway: "cashfree" })).rows).toMatchObject([{ eventType: "SUBSCRIPTION_STATUS_CHANGED", detail: "CANCELLED" }]);
     await expect(listBillingWebhooks(rt, "00000000-0000-7000-8000-000000000000", { ...page, gateway: "razorpay" })).rejects.toThrow(/Forbidden/);
   });
 
