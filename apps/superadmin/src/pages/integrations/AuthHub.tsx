@@ -161,7 +161,7 @@ export function AuthHub() {
     );
 
   return (
-    <PageContainer>
+    <PageContainer size="full">
       <PageHeader
         title="Sign-in providers"
         description="How people sign in: email and password, phone OTP, and social sign-in. More sign-in options will be added here."

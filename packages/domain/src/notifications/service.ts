@@ -187,7 +187,7 @@ export function renderBrandingPreview(tokens: EmailBrandingTokens, storeName: st
 export async function previewPlatformBranding(rt: Runtime, staffUserId: string, raw: unknown): Promise<{ html: string; issues: BrandingIssue[] }> {
   await assertPlatformStaff(rt, staffUserId);
   const parsed = parseEmailBranding(raw, DEFAULT_EMAIL_BRANDING, { layer: "platform" });
-  return { html: renderBrandingPreview(parsed.tokens, "Brand Sewa", "platform").html, issues: parsed.issues };
+  return { html: renderBrandingPreview(parsed.tokens, parsed.tokens.brandName || "Brand Sewa", "platform").html, issues: parsed.issues };
 }
 
 // ---- Store admin: rules and branding ---------------------------------------------------------------------------------

@@ -18,8 +18,8 @@ export async function getPlatformInsights(rt: Runtime, staffUserId: string): Pro
 
   const [totals, pastDue, trials, waiting, domains, requests, refunds, webhooks, jobs, collected, lapsed, days, monthly, daily] = await Promise.all([
     loadStoreBillingTotals(db),
-    stores(sql`to_char(s.past_due_since, 'YYYY-MM-DD"T"HH24:MI:SSOF')`, sql`t.status <> 'archived' AND ${STORE_BILLING_STATE} = 'past_due'`, sql`s.past_due_since NULLS LAST`),
-    stores(sql`to_char(s.current_period_end, 'YYYY-MM-DD"T"HH24:MI:SSOF')`, sql`t.status <> 'archived' AND ${STORE_BILLING_STATE} = 'trial' AND s.current_period_end BETWEEN now() AND now() + interval '7 days'`, sql`s.current_period_end`),
+    stores(sql`to_char(s.past_due_since AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`, sql`t.status <> 'archived' AND ${STORE_BILLING_STATE} = 'past_due'`, sql`s.past_due_since NULLS LAST`),
+    stores(sql`to_char(s.current_period_end AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`, sql`t.status <> 'archived' AND ${STORE_BILLING_STATE} = 'trial' AND s.current_period_end BETWEEN now() AND now() + interval '7 days'`, sql`s.current_period_end`),
     stores(sql`''`, sql`s.payment_required AND s.status NOT IN ('past_due', 'cancelled')`, sql`t.created_at DESC`),
     db.execute<Row>(sql`SELECT t.id::text, t.name, d.hostname::text AS detail, count(*) OVER ()::text AS n FROM domains d JOIN tenants t ON t.id = d.tenant_id
       WHERE ${LIVE_STORE} AND d.type = 'custom' AND d.status NOT IN ('active', 'removed') ORDER BY d.created_at DESC LIMIT ${SHOWN}`),

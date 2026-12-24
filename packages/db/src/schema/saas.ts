@@ -270,6 +270,8 @@ export const themeTemplates = pgTable("theme_templates", {
   code: text("code").notNull().unique(),
   name: text("name").notNull(),
   industry: text("industry").notNull(),
+  /** Platform-wide running number shown as BCTID-<nnnn>; default from a sequence (migration 0168). */
+  themeNumber: integer("theme_number").notNull().unique("theme_templates_theme_number_uniq").default(sql`nextval('theme_templates_theme_number_seq')`),
   previewImageKey: text("preview_image_key"),
   defaultTokens: jsonb("default_tokens").notNull().default({}),
   defaultPages: jsonb("default_pages").notNull().default({}),

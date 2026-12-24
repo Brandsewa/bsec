@@ -11,6 +11,8 @@ export interface EmailFooterLink {
 }
 
 export interface EmailBrandingTokens {
+  /** The name in the header (when there is no logo) and footer of our own emails. Empty: the sender name. Stores use their store name. */
+  brandName: string;
   /** https URL of an uploaded image, or null for a text logo. */
   logoUrl: string | null;
   /** Page background behind the card. */
@@ -54,6 +56,7 @@ export const FONT_STACKS: Record<FontKey, string> = {
 };
 
 export const DEFAULT_EMAIL_BRANDING: EmailBrandingTokens = {
+  brandName: "",
   logoUrl: null,
   background: "#f4f5f4",
   card: "#ffffff",
@@ -174,6 +177,7 @@ export function parseEmailBranding(
   }
 
   if (opts.layer === "platform") {
+    if (obj.brandName !== undefined) out.brandName = cleanText(obj.brandName, 60);
     if (obj.fontFamily !== undefined) {
       if (typeof obj.fontFamily === "string" && obj.fontFamily in FONT_STACKS) out.fontFamily = obj.fontFamily as FontKey;
       else issues.push({ field: "fontFamily", message: "Choose one of the listed email-safe fonts." });
@@ -189,6 +193,7 @@ export function parseEmailBranding(
       else issues.push({ field: "headingScale", message: "Heading scale must be between 1.2 and 2." });
     }
   } else if (opts.platform) {
+    out.brandName = "";
     out.fontFamily = opts.platform.fontFamily;
     out.baseFontSize = opts.platform.baseFontSize;
     out.headingScale = opts.platform.headingScale;

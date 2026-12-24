@@ -8,11 +8,14 @@ import { LoadError } from "../../components/page-state.tsx";
 import { Panel, StaticTable } from "../../components/parts.tsx";
 import { client } from "../../lib/orpc.ts";
 import { messageOf } from "../../lib/errors.ts";
-import { count, fmtDate, words } from "../../lib/format.ts";
+import { count, flagName, fmtDate, words } from "../../lib/format.ts";
 import { useHasRole } from "../../lib/user-context.tsx";
 
 type Limit = StoreControls["limits"][number];
 type Feature = StoreControls["features"][number];
+
+/** "count" says nothing after a number. */
+const unit = (u: string) => (u === "count" ? "" : ` ${u}`);
 
 export function StoreControlsTab({ id, name }: { id: string; name: string }) {
   const isAdmin = useHasRole("platform_admin");
@@ -63,13 +66,15 @@ export function StoreControlsTab({ id, name }: { id: string; name: string }) {
                 l.counted ? (
                   <div className="grid w-40 gap-1">
                     <span className="tabular-nums">
-                      {count(l.used)} of {count(l.limit)} {l.unit}
+                      {count(l.used)} of {count(l.limit)}
+                      {unit(l.unit)}
                     </span>
                     <Progress value={l.limit > 0 ? Math.min(100, Math.round((l.used / l.limit) * 100)) : 0} aria-label={`${l.label} used`} />
                   </div>
                 ) : (
                   <span className="tabular-nums">
-                    Up to {count(l.limit)} {l.unit}
+                    Up to {count(l.limit)}
+                    {unit(l.unit)}
                   </span>
                 ),
             },
@@ -79,12 +84,12 @@ export function StoreControlsTab({ id, name }: { id: string; name: string }) {
                 rowActions: (l: Limit) =>
                   l.editable ? (
                     <Button size="icon-sm" variant="ghost" aria-label={`Change the limit for ${l.label}`} onClick={() => setLimit(l)}>
-                      <Pencil aria-hidden />
+                      <Pencil className="size-3.5" aria-hidden />
                     </Button>
                   ) : null,
               }
             : {})}
-          card={(l) => ({ title: l.label, badge: l.override && !l.override.expired ? <StatusBadge tone="info" label="Own limit" className="normal-case" /> : undefined, lines: [l.counted ? `${count(l.used)} of ${count(l.limit)} ${l.unit}` : `Up to ${count(l.limit)} ${l.unit}`, l.override?.reason] })}
+          card={(l) => ({ title: l.label, badge: l.override && !l.override.expired ? <StatusBadge tone="info" label="Own limit" className="normal-case" /> : undefined, lines: [l.counted ? `${count(l.used)} of ${count(l.limit)}${unit(l.unit)}` : `Up to ${count(l.limit)}${unit(l.unit)}`, l.override?.reason] })}
         />
       </section>
 
@@ -101,7 +106,7 @@ export function StoreControlsTab({ id, name }: { id: string; name: string }) {
               header: "Feature",
               cell: (f) => (
                 <div className="max-w-md">
-                  <span className="font-medium text-foreground">{words(f.key)}</span>
+                  <span className="font-medium text-foreground">{flagName(f.key)}</span>
                   {f.description ? <div className="text-xs text-muted-foreground">{f.description}</div> : null}
                 </div>
               ),
@@ -113,13 +118,13 @@ export function StoreControlsTab({ id, name }: { id: string; name: string }) {
             ? {
                 rowActions: (f: Feature) =>
                   f.stopped ? null : (
-                    <Button size="icon-sm" variant="ghost" aria-label={`Change ${words(f.key)} for this store`} onClick={() => setFeature(f)}>
-                      <Pencil aria-hidden />
+                    <Button size="icon-sm" variant="ghost" aria-label={`Change ${flagName(f.key)} for this store`} onClick={() => setFeature(f)}>
+                      <Pencil className="size-3.5" aria-hidden />
                     </Button>
                   ),
               }
             : {})}
-          card={(f) => ({ title: words(f.key), badge: <StatusBadge tone={f.on ? "success" : "neutral"} label={f.on ? "On" : "Off"} />, lines: [f.stopped ? "Emergency stop is on" : f.override ? "Set for this store" : "Follows the platform"] })}
+          card={(f) => ({ title: flagName(f.key), badge: <StatusBadge tone={f.on ? "success" : "neutral"} label={f.on ? "On" : "Off"} />, lines: [f.stopped ? "Emergency stop is on" : f.override ? "Set for this store" : "Follows the platform"] })}
         />
       </section>
 
@@ -184,7 +189,7 @@ function LimitDialog({ store, limit, onClose, onDone }: { store: { id: string; n
         {own ? (
           <>
             <div className="grid gap-1.5">
-              <Label htmlFor="limit-value">Limit ({limit.unit})</Label>
+              <Label htmlFor="limit-value">Limit{limit.unit === "count" ? "" : ` (${limit.unit})`}</Label>
               <Input id="limit-value" type="number" inputMode="numeric" min={0} className="w-40" value={value} onChange={(e) => setValue(e.target.value)} />
               {limit.counted && Number.isFinite(n) && value.trim() !== "" && n < limit.used ? <p className="text-xs text-warning">The store already uses {count(limit.used)}. It keeps what it has but cannot add more.</p> : null}
             </div>

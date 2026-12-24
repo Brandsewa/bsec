@@ -7,16 +7,15 @@ import { RowMenu } from "../components/row-menu.tsx";
 import { TypedConfirm } from "../components/typed-confirm.tsx";
 import { client } from "../lib/orpc.ts";
 import { messageOf } from "../lib/errors.ts";
-import { words } from "../lib/format.ts";
+import { flagName } from "../lib/format.ts";
 import { useHasRole } from "../lib/user-context.tsx";
 
 /** What stops working when a core flag goes off. These three reach every store, so turning one off asks for its key to be typed. */
-const CORE: Record<string, { name: string; effect: string }> = {
-  catalog: { name: "Product catalogue", effect: "Product pages, collections and search stop working on every store." },
-  checkout: { name: "Checkout", effect: "No store can take an order until you turn it back on." },
-  fulfillment: { name: "Order fulfilment", effect: "No store can pack, ship or mark an order as delivered." },
+const CORE: Record<string, { effect: string }> = {
+  catalog: { effect: "Product pages, collections and search stop working on every store." },
+  checkout: { effect: "No store can take an order until you turn it back on." },
+  fulfillment: { effect: "No store can pack, ship or mark an order as delivered." },
 };
-const flagName = (key: string) => CORE[key]?.name ?? words(key);
 
 type Change = { flag: PlatformFeatureFlag; to: "on" | "off" | "stop" | "resume" | "permanent" | "restore" };
 
@@ -126,7 +125,7 @@ export function Features() {
         const text = change ? describe(change) : null;
         const typed = change && CORE[change.flag.key] && (change.to === "off" || change.to === "stop") ? change.flag.key : null;
         return (
-          <PageContainer>
+          <PageContainer size="full">
             <PageHeader
               title="Feature flags"
               description="Switch a feature on or off for every store. To change one store only, open that store."

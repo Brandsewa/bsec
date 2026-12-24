@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-23
 - **Agent:** claude
-- **Branch:** `feat/superadmin-redesign`  (not merged yet)
+- **Branch:** `feat/superadmin-redesign`  (merged in #484, 7d4aa40a)
 - **Area:** superadmin, platform, domain, contracts, db, ui, content-admin
 - **Type:** feature
 - **Supersedes:** none

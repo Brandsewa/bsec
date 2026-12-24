@@ -6,6 +6,7 @@ import { z } from "zod";
 export const NotificationChannelEnum = z.enum(["in_app", "email", "sms", "whatsapp"]);
 
 export const EmailBrandingTokens = z.object({
+  brandName: z.string(),
   logoUrl: z.string().nullable(),
   background: z.string(),
   card: z.string(),

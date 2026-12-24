@@ -38,7 +38,8 @@ const about = (r: AuditRow) => (r.targetType === "tenant" && r.targetId === r.te
 const short = (v: unknown): string => {
   if (v === null || v === undefined || v === "") return "nothing";
   if (typeof v === "boolean") return v ? "yes" : "no";
-  const s = typeof v === "object" ? JSON.stringify(v) : String(v);
+  // A code such as free_months reads as words; anything with other signs (addresses, ids) stays as it is.
+  const s = typeof v === "object" ? JSON.stringify(v) : typeof v === "string" && /^[a-z]+(_[a-z]+)+$/.test(v) ? words(v).toLowerCase() : String(v);
   return s.length > 120 ? `${s.slice(0, 119)}…` : s;
 };
 

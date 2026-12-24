@@ -53,7 +53,7 @@ export function System() {
         const idle = data.queues.filter((q) => !working.includes(q)).sort((x, y) => x.queue.localeCompare(y.queue));
         const w = data.webhookSummary;
         return (
-          <PageContainer>
+          <PageContainer size="full">
             <PageHeader
               title="Health & queues"
               description="Work the platform does in the background, and anything that failed. Updates every 15 seconds."

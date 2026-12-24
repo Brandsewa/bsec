@@ -52,8 +52,28 @@ export function fmtBytes(bytes: number): string {
 export const count = (n: number): string => n.toLocaleString("en-IN");
 export const plural = (n: number, one: string, many = `${one}s`): string => `${count(n)} ${n === 1 ? one : many}`;
 
-/** snake_case or dotted code to words, for values that have no written label. */
+/** Short forms that are written in capitals. */
+const CAPITALS: Record<string, string> = { ai: "AI", gst: "GST", id: "ID", url: "URL", usd: "USD", inr: "INR", sms: "SMS", smtp: "SMTP", mfa: "MFA", b2b: "B2B" };
+
+/** snake_case, camelCase or dotted code to words, for values that have no written label. */
 export const words = (code: string): string => {
-  const s = code.replace(/[._-]+/g, " ").trim().toLowerCase();
+  const s = code
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[._-]+/g, " ")
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => CAPITALS[w] ?? w)
+    .join(" ");
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
+
+/** "2026-11" to "Nov 2026". */
+export const fmtMonth = (m: string): string => {
+  const d = new Date(`${m.slice(0, 7)}-15T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? m : new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric", timeZone: TZ }).format(d);
+};
+
+/** A feature flag's name on screen. */
+const FLAG_NAMES: Record<string, string> = { catalog: "Product catalogue", checkout: "Checkout", fulfillment: "Order fulfilment", ai_access: "AI access", "settings.gst_v2": "GST breakdown and B2B invoices" };
+export const flagName = (key: string): string => FLAG_NAMES[key] ?? words(key);

@@ -4,7 +4,7 @@ import { verifyPassword } from "@bs/auth";
 import { schema } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { adminBase } from "../notifications/dispatcher.ts";
-import { loadPlatformBranding } from "../notifications/branding-loader.ts";
+import { platformEmailBrand } from "../notifications/branding-loader.ts";
 import { renderEmail } from "../system/email-templates.ts";
 import { sendPlatformEmail } from "../system/platform-mailer.ts";
 import { checkRateLimit } from "../system/rate-limit.ts";
@@ -52,8 +52,8 @@ function parsePending(value: string): Pending | null {
   }
 }
 
-async function brand(rt: Runtime) {
-  return { storeName: "Brand Sewa Admin", baseUrl: adminBase(), branding: await loadPlatformBranding(rt._db.db) };
+function brand(rt: Runtime) {
+  return platformEmailBrand(rt._db.db, adminBase(), "Brand Sewa Admin");
 }
 
 /** Sends one code to the new address and one to the current address. */

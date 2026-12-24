@@ -95,6 +95,8 @@ export const appsContract = {
 
 export const PlatformAppRecord = z.object({
   key: AppKey,
+  /** Shown as BCAID-<nnnn>. */
+  appNumber: z.number().int(),
   name: z.string(),
   description: z.string(),
   icon: z.string(),
@@ -103,7 +105,7 @@ export const PlatformAppRecord = z.object({
   allowedTenantIds: z.array(Uuid),
   enabled: z.boolean(),
   installCount: z.number().int(),
-  installs: z.array(z.object({ tenantId: Uuid, tenantSlug: z.string(), status: z.string(), suspended: z.boolean() })),
+  installs: z.array(z.object({ tenantId: Uuid, tenantSlug: z.string(), storeName: z.string(), /** Main address of the store. */ hostname: z.string(), status: z.string(), suspended: z.boolean() })),
 });
 
 export type PlatformAppRecord = z.infer<typeof PlatformAppRecord>;

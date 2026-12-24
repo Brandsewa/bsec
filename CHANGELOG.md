@@ -41,6 +41,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 - Digital products: files, links, messages and licence keys, delivered from the buyer's account.
 
 ### Changed
+- Account and plan emails (sign-in codes, password changes, invitations) carry the platform logo, colours and name.
 - Page builder: a spinner while saving and publishing, preview reuses its open tab, picture settings show the picture instead of its link.
 - Fixed in the page builder: new pictures appear without a reload, and trust strip icons line up with their titles.
 - GST invoice PDF redesigned around the required particulars; one downloadable invoice per order; order status can be stepped back.

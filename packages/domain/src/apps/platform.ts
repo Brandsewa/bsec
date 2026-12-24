@@ -2,7 +2,7 @@
  * Super Admin "Marketplace" (ADR-043): who can see each app, a global on/off, and a per-store suspension. Every change
  * writes `platform_audit_logs` (rule 6) and clears the affected stores' storefront cache.
  */
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { schema } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPlatformStaff, assertRoleAtLeast, writePlatformAudit, type AuditMeta } from "../platform-services.ts";
@@ -16,6 +16,7 @@ function fail(kind: "Bad Request" | "Not Found", message: string): never {
 
 export interface PlatformAppRecord {
   key: string;
+  appNumber: number;
   name: string;
   description: string;
   icon: string;
@@ -24,7 +25,7 @@ export interface PlatformAppRecord {
   allowedTenantIds: string[];
   enabled: boolean;
   installCount: number;
-  installs: { tenantId: string; tenantSlug: string; status: string; suspended: boolean }[];
+  installs: { tenantId: string; tenantSlug: string; storeName: string; hostname: string; status: string; suspended: boolean }[];
 }
 
 export async function listPlatformApps(rt: Runtime, platformStaffUserId: string): Promise<PlatformAppRecord[]> {
@@ -38,13 +39,17 @@ export async function listPlatformApps(rt: Runtime, platformStaffUserId: string)
       status: schema.tenantApps.status,
       suspended: schema.tenantApps.platformSuspended,
       tenantSlug: schema.tenants.slug,
+      storeName: schema.tenants.name,
+      hostname: sql<string | null>`(SELECT d.hostname::text FROM domains d WHERE d.tenant_id = ${schema.tenants.id} AND d.status <> 'removed' ORDER BY d.is_primary DESC, d.created_at LIMIT 1)`,
     })
     .from(schema.tenantApps)
-    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.tenantApps.tenantId));
+    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.tenantApps.tenantId))
+    .orderBy(schema.tenants.name);
   return catalog.map((a) => {
     const mine = installs.filter((i) => i.appKey === a.key);
     return {
       key: a.key,
+      appNumber: a.appNumber,
       name: a.name,
       description: a.description,
       icon: a.icon,
@@ -53,7 +58,7 @@ export async function listPlatformApps(rt: Runtime, platformStaffUserId: string)
       allowedTenantIds: a.allowedTenantIds,
       enabled: a.enabled,
       installCount: mine.length,
-      installs: mine.map((i) => ({ tenantId: i.tenantId as string, tenantSlug: i.tenantSlug, status: i.status, suspended: i.suspended })),
+      installs: mine.map((i) => ({ tenantId: i.tenantId as string, tenantSlug: i.tenantSlug, storeName: i.storeName, hostname: i.hostname ?? i.tenantSlug, status: i.status, suspended: i.suspended })),
     };
   });
 }

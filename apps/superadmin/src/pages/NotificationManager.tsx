@@ -28,8 +28,10 @@ import {
   toast,
   type EmailBrandingValue,
 } from "@bs/ui";
+import { MediaPickerDialog } from "@bs/content-admin/media/media-picker-dialog.tsx";
 import { client } from "../lib/orpc.ts";
 import { messageOf } from "../lib/errors.ts";
+import { useTab } from "../lib/url-intents.ts";
 import { useHasRole } from "../lib/user-context.tsx";
 
 type Channel = "in_app" | "email" | "sms" | "whatsapp";
@@ -51,13 +53,13 @@ const AUDIENCES: Array<{ id: MatrixEvent["audience"]; label: string; note: strin
 const ROLE_LABEL: Record<string, string> = { platform_owner: "Owner", platform_admin: "Admin", platform_support: "Support" };
 
 export function NotificationManager() {
-  const [view, setView] = useState<"events" | "branding">("events");
+  const [view, setView] = useTab(["events", "branding"]);
   return (
-    <PageContainer>
+    <PageContainer size="full">
       <PageHeader title="Notifications" description="Choose which events notify whom, and how the emails look. SMS and WhatsApp switch on once the provider is connected." />
       <ScrollTabs
         value={view}
-        onChange={(v) => setView(v as "events" | "branding")}
+        onChange={(v) => setView(v as typeof view)}
         tabs={[
           { id: "events", label: "Events" },
           { id: "branding", label: "Email branding" },
@@ -82,7 +84,7 @@ function EventsMatrix() {
 
   if (isLoading || !data) return <PageSkeleton />;
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       {AUDIENCES.map((aud) => {
         const events = data.events.filter((e) => e.audience === aud.id);
         if (events.length === 0) return null;
@@ -215,6 +217,7 @@ function PlatformBranding() {
   const [value, setValue] = useState<EmailBrandingValue | null>(null);
   const [html, setHtml] = useState("");
   const [issues, setIssues] = useState<Array<{ field: string; message: string }>>([]);
+  const [picking, setPicking] = useState(false);
   const seeded = useRef(false);
 
   useEffect(() => {
@@ -249,16 +252,32 @@ function PlatformBranding() {
 
   if (isLoading || !value) return <PageSkeleton />;
   return (
-    <EmailBrandingEditor
-      value={value}
-      onChange={canManage ? setValue : () => undefined}
-      previewHtml={html}
-      issues={issues}
-      showTypography
-      dirty={dirty && canManage}
-      saving={save.isPending}
-      onSave={() => save.mutate(value)}
-      audienceNote="These colours, fonts and the footer style every email we send to store admins and our own staff: billing, trial and account messages, and Super Admin alerts. Stores style their own customer emails separately."
-    />
+    <>
+      <EmailBrandingEditor
+        value={value}
+        onChange={canManage ? setValue : () => undefined}
+        previewHtml={html}
+        issues={issues}
+        showTypography
+        showBrandName
+        {...(canManage ? { onPickLogo: () => setPicking(true) } : {})}
+        dirty={dirty && canManage}
+        saving={save.isPending}
+        onSave={() => save.mutate(value)}
+      />
+      <MediaPickerDialog
+        open={picking}
+        onOpenChange={setPicking}
+        accept={["image"]}
+        multiple={false}
+        max={1}
+        title="Choose the email logo"
+        onSelect={(items) => {
+          setPicking(false);
+          const url = items[0]?.url;
+          if (url) setValue({ ...value, logoUrl: url });
+        }}
+      />
+    </>
   );
 }

@@ -377,7 +377,7 @@ export function ChannelPage({ channel }: ChannelPageProps) {
   }
 
   return (
-    <PageContainer>
+    <PageContainer size="full">
       <ScrollTabs
         value={channel}
         onChange={(c) => void navigate({ to: `/integrations/notifications/${c}` })}

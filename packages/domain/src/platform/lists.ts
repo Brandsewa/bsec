@@ -5,12 +5,12 @@
 import { sql, type SQL } from "drizzle-orm";
 import type {
   AuditListInput, AuditListRow, DomainListInput, DomainListRow, InvoiceListInput, InvoiceListRow, ListPageInput, SignupListInput, SignupListRow,
-  StoreListInput, StoreListRow, SubscriptionListInput, SubscriptionListRow, SupportListInput, SupportListRow,
+  StoreListInput, StoreListRow, SubscriptionListInput, SubscriptionListRow, SupportListInput, SupportListRow, WebhookListInput, WebhookListRow,
 } from "@bs/contracts";
 import type { Runtime } from "../runtime.ts";
 import { assertPlatformStaff } from "../platform-services.ts";
 import { escapeLikePattern } from "../media-services.ts";
-import { STORE_BILLING_CURRENCY, STORE_BILLING_JOINS, STORE_BILLING_STATE, STORE_MONTHLY_AMOUNT, STORE_PERIOD_AMOUNT } from "./store-billing.ts";
+import { LIVE_STORE, STORE_BILLING_CURRENCY, STORE_BILLING_JOINS, STORE_BILLING_STATE, STORE_MONTHLY_AMOUNT, STORE_PERIOD_AMOUNT } from "./store-billing.ts";
 
 export interface ListResult<Row> {
   rows: Row[];
@@ -144,7 +144,7 @@ export async function listStores(rt: Runtime, staffUserId: string, input: StoreL
       billing: r.billing as StoreListRow["billing"],
       interval: (r.interval as string | null) ?? null,
       periodEnd: iso(r.current_period_end),
-      attention: [...(r.billing === "past_due" ? ["past_due" as const] : []), ...(r.trial_ending ? ["trial_ending" as const] : []), ...(r.domain_failed ? ["domain_failed" as const] : [])],
+      attention: ["deletion_requested", "archived"].includes(String(r.status)) ? [] : [...(r.billing === "past_due" ? ["past_due" as const] : []), ...(r.trial_ending ? ["trial_ending" as const] : []), ...(r.domain_failed ? ["domain_failed" as const] : [])],
       orders30d: num(r.orders_30d),
       products: num(r.products),
       lastOrderAt: iso(r.last_order_at),
@@ -208,8 +208,9 @@ export async function listDomains(rt: Runtime, staffUserId: string, input: Domai
 
 export async function listSubscriptions(rt: Runtime, staffUserId: string, input: SubscriptionListInput): Promise<ListResult<SubscriptionListRow>> {
   await assertPlatformStaff(rt, staffUserId);
-  const state = (v: string) => sql`${STORE_BILLING_STATE} = ${v}`;
-  const tabs: Record<string, SQL> = { all: sql`true`, trial: state("trial"), paid: state("paid"), past_due: state("past_due"), free: state("free") };
+  // A store queued for deletion stays under "All" only, so the tabs agree with the billing summary.
+  const live = (v: string) => sql`${STORE_BILLING_STATE} = ${v} AND ${LIVE_STORE}`;
+  const tabs: Record<string, SQL> = { all: sql`true`, trial: live("trial"), paid: live("paid"), past_due: live("past_due"), free: live("free") };
   type Raw = Record<string, string | number | boolean | null>;
   return run<Raw, SubscriptionListRow>(rt, {
     input,
@@ -221,7 +222,7 @@ export async function listSubscriptions(rt: Runtime, staffUserId: string, input:
     where: all([
       LISTED,
       tabs[input.tab ?? "all"],
-      input.billing ? state(input.billing) : undefined,
+      input.billing ? sql`${STORE_BILLING_STATE} = ${input.billing}` : undefined,
       input.plan ? sql`p.code = ${input.plan}` : undefined,
       input.gateway === "none" ? sql`s.provider_subscription_id IS NULL` : input.gateway ? sql`s.provider = ${input.gateway} AND s.provider_subscription_id IS NOT NULL` : undefined,
       input.currency ? sql`${STORE_BILLING_CURRENCY} = ${input.currency}` : undefined,
@@ -290,6 +291,32 @@ export async function listInvoices(rt: Runtime, staffUserId: string, input: Invo
       gatewayMode: (r.gateway_mode as string | null) ?? null,
       issuedAt: isoOr(r.issued_at),
       paidAt: iso(r.paid_at),
+    }),
+  });
+}
+
+// ---- Billing webhooks --------------------------------------------------------------------------------------------------
+
+export async function listBillingWebhooks(rt: Runtime, staffUserId: string, input: WebhookListInput): Promise<ListResult<WebhookListRow>> {
+  await assertPlatformStaff(rt, staffUserId);
+  // Each gateway names the event differently in its message.
+  const event = sql`left(coalesce(w.payload_sanitized->>'type', w.payload_sanitized->>'event', w.payload_sanitized->>'event_type', 'unknown'), 80)`;
+  const results = { processed: sql`w.signature_valid AND w.status = 'processed'`, refused: sql`NOT w.signature_valid`, other: sql`w.signature_valid AND w.status <> 'processed'` };
+  return run<Record<string, unknown>, WebhookListRow>(rt, {
+    input,
+    select: sql`w.id::text AS id, ${event} AS event, w.signature_valid, w.status, w.error, w.attempts, w.received_at, w.updated_at`,
+    from: sql`webhook_inbox w`,
+    where: all([sql`w.provider = ${`${input.gateway}_platform`}`, input.result ? results[input.result] : undefined, between(sql`w.updated_at`, input.from, input.to), contains(input.search, event, sql`w.error`)]),
+    order: orderBy(input, { when: sql`w.updated_at`, event }, sql`w.updated_at DESC`, sql`w.id`),
+    map: (r) => ({
+      id: String(r.id),
+      eventType: String(r.event),
+      signatureValid: Boolean(r.signature_valid),
+      status: String(r.status),
+      error: (r.error as string | null) ?? null,
+      attempts: num(r.attempts),
+      receivedAt: isoOr(r.received_at),
+      updatedAt: isoOr(r.updated_at),
     }),
   });
 }

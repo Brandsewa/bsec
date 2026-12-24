@@ -476,6 +476,7 @@ import {
   checkStaffTwoFactorRateLimit,
   checkResetPasswordConfirmRateLimit,
   sendPlatformEmail,
+  platformEmailBrand,
   renderEmail,
   hashIpWithSalt,
   listPaymentMethods,
@@ -5228,10 +5229,10 @@ api.all("/auth/*", async (c) => {
       if (session?.user?.email) {
         const email = session.user.email;
         const rt = server().rt;
-        const brand = { storeName: "Brand Sewa Admin", baseUrl: cfg.settings.adminOrigins[0] ?? cfg.settings.baseURL };
-        const { html, text } = renderEmail("password_changed", brand, {}, "Your password was changed");
         queueMicrotask(async () => {
           try {
+            const brand = await platformEmailBrand(rt._db.db, cfg.settings.adminOrigins[0] ?? cfg.settings.baseURL, "Brand Sewa Admin");
+            const { html, text } = renderEmail("password_changed", brand, {}, "Your password was changed");
             await sendPlatformEmail(rt._db.db, {
               to: email,
               subject: "Your password was changed",

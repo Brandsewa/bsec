@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
+import { ChevronRight } from "lucide-react";
 import type { PlatformInsights } from "@bs/contracts";
-import { count } from "../lib/format.ts";
+import { count, fmtDate } from "../lib/format.ts";
 
 type Item = PlatformInsights["attention"][number];
 type Kind = Item["kind"];
@@ -17,37 +18,43 @@ const KINDS: Record<Kind, { label: (n: number) => string; to: string; search?: R
   jobs: { label: (n) => (n === 1 ? "background job failed" : "background jobs failed"), to: "/system" },
 };
 
-/** The list of things a person has to deal with. Each line goes to the place where it is fixed. */
+/** A date in the detail says when; anything else (an address, a plan) is shown as it is. */
+const detailText = (kind: Kind, detail: string): string => (kind === "trials_ending" ? `ends ${fmtDate(detail)}` : kind === "past_due" ? `since ${fmtDate(detail)}` : detail);
+
+/** The things a person has to deal with, one line each. Each line goes to the place where it is fixed. */
 export function AttentionList({ items, only }: { items: Item[]; only?: readonly Kind[] }) {
   const shown = items.filter((i) => i.count > 0 && (!only || only.includes(i.kind)));
   if (shown.length === 0) return <p className="text-sm text-muted-foreground">Nothing needs attention.</p>;
+  const row = "flex min-h-9 items-baseline justify-between gap-3 py-2 text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring";
   return (
-    <div className="@container">
-    <ul className="grid gap-x-8 text-sm @3xl:grid-cols-2">
+    <ul className="divide-y divide-border-soft text-sm">
       {shown.map((i) => {
         const k = KINDS[i.kind];
+        const more = i.count - i.stores.length;
         return (
-          <li key={i.kind} className="grid content-start gap-1 border-t border-border-soft py-2.5">
-            <Link to={k.to as never} search={(k.search ?? {}) as never} className="inline-flex min-h-6 items-center gap-1 justify-self-start font-medium text-foreground hover:underline">
-              <span className="tabular-nums">{count(i.count)}</span> {k.label(i.count)}
+          <li key={i.kind}>
+            <Link to={k.to as never} search={(k.search ?? {}) as never} className={`${row} font-medium`}>
+              <span>
+                {count(i.count)} {k.label(i.count)}
+              </span>
+              <ChevronRight className="size-3.5 shrink-0 self-center text-muted-foreground" aria-hidden />
             </Link>
             {i.stores.length > 0 ? (
-              <span className="flex flex-wrap gap-x-3 text-muted-foreground">
+              <ul className="divide-y divide-border-soft border-t border-border-soft">
                 {i.stores.map((s, n) => (
-                  <span key={`${s.tenantId}-${n}`} className="py-0.5">
-                    <Link to={"/stores/$id" as never} params={{ id: s.tenantId } as never} search={(k.tab ? { tab: k.tab } : {}) as never} className="text-primary hover:underline">
-                      {s.name}
+                  <li key={`${s.tenantId}-${n}`}>
+                    <Link to={"/stores/$id" as never} params={{ id: s.tenantId } as never} search={(k.tab ? { tab: k.tab } : {}) as never} className={row}>
+                      <span className="min-w-0 break-words">{s.name}</span>
+                      {s.detail ? <span className="shrink-0 text-xs text-muted-foreground">{detailText(i.kind, s.detail)}</span> : null}
                     </Link>
-                    {s.detail ? ` (${s.detail})` : null}
-                  </span>
+                  </li>
                 ))}
-                {i.count > i.stores.length ? <span className="inline-flex min-h-6 items-center">and {count(i.count - i.stores.length)} more</span> : null}
-              </span>
+                {more > 0 ? <li className="py-2 text-xs text-muted-foreground">and {count(more)} more</li> : null}
+              </ul>
             ) : null}
           </li>
         );
       })}
     </ul>
-    </div>
   );
 }

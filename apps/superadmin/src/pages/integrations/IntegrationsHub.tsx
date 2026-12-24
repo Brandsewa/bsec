@@ -57,8 +57,9 @@ export function IntegrationsHub() {
             id: "storage",
             name: "File storage",
             what: "Product images and files",
-            tone: storage.activeConnections > 0 ? "success" : "warning",
-            state: storage.activeConnections > 0 ? "Working" : "Not set up",
+            // Without a connection saved here, files go to the storage set on the server.
+            tone: storage.activeConnections > 0 ? "success" : storage.totalFiles > 0 ? "neutral" : "warning",
+            state: storage.activeConnections > 0 ? "Working" : storage.totalFiles > 0 ? "Server default" : "Not set up",
             detail: `${count(storage.totalFiles)} files, ${fmtBytes(storage.totalBytes)}`,
             to: "/integrations/storage",
           },

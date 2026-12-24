@@ -3,7 +3,7 @@ import { mutedUserIds } from "../account/notification-prefs.ts";
 import { schema, withTenant, type Db } from "@bs/db";
 import { sendPlatformEmail } from "../system/platform-mailer.ts";
 import { renderEmail, type EmailBrand } from "../system/email-templates.ts";
-import { loadPlatformBranding } from "./branding-loader.ts";
+import { platformEmailBrand } from "./branding-loader.ts";
 import { loadSmsAdapter } from "./sms.ts";
 import { sendPushToUsers, type PushSender } from "./push.ts";
 import { getNotificationEvent, type NotificationChannel, type NotificationEventDef } from "./catalog.ts";
@@ -60,7 +60,7 @@ function superadminBase(): string {
 
 async function platformBrand(db: Db, baseUrl: string): Promise<EmailBrand> {
   const [settings] = await db.select({ fromName: schema.platformEmailSettings.fromName }).from(schema.platformEmailSettings).limit(1);
-  return { storeName: settings?.fromName || "Brand Sewa", baseUrl, branding: await loadPlatformBranding(db) };
+  return platformEmailBrand(db, baseUrl, settings?.fromName || "Brand Sewa");
 }
 
 function unique(list: string[]): string[] {

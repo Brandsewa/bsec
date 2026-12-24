@@ -19,6 +19,7 @@ export type TemplatePages = Record<string, BlockInstance[]>;
 
 export interface TemplateSummary {
   code: string;
+  themeNumber: number;
   name: string;
   industry: string;
   description: string | null;
@@ -62,6 +63,7 @@ const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringif
 function summarize(r: Row): TemplateSummary {
   return {
     code: r.code,
+    themeNumber: r.themeNumber,
     name: r.name,
     industry: r.industry,
     description: r.description,

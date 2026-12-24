@@ -1,6 +1,8 @@
+import * as Sentry from "@sentry/node";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { implement, onError, ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
@@ -14,6 +16,7 @@ import {
   listDomains,
   listSubscriptions,
   listInvoices,
+  listBillingWebhooks,
   listSignups,
   listSupportSessionsPage,
   listAudit,
@@ -229,7 +232,6 @@ import {
   listPlatformInbox,
   markPlatformInbox,
   getPlatformBillingSettings,
-  listBillingWebhookDeliveries,
   listBillingPlans,
   syncBillingPlans,
   updatePlatformBillingSettings,
@@ -245,6 +247,7 @@ import {
   sendPlatformTestEmail,
   listRecentEmailDeliveries,
   sendPlatformEmail,
+  platformEmailBrand,
   renderEmail,
   listPlatformPlanChangeRequests,
   decidePlatformPlanChangeRequest,
@@ -370,10 +373,10 @@ export function getPlatformAuth(rt: Runtime): PlatformAuth {
       // tenant subdomains.
       cookieDomain: process.env.PLATFORM_COOKIE_DOMAIN,
       onSendResetPassword: async ({ user, url }) => {
-        const brand = { storeName: "Brand Sewa Platform", baseUrl: superadminUrl };
-        const { html, text } = renderEmail("password_reset", brand, { resetUrl: url }, "Reset your password");
         queueMicrotask(async () => {
           try {
+            const brand = await platformEmailBrand(rt._db.db, superadminUrl, "Brand Sewa Platform");
+            const { html, text } = renderEmail("password_reset", brand, { resetUrl: url }, "Reset your password");
             await sendPlatformEmail(rt._db.db, {
               to: user.email,
               subject: "Reset your password",
@@ -388,10 +391,10 @@ export function getPlatformAuth(rt: Runtime): PlatformAuth {
         });
       },
       onPasswordReset: async ({ user }) => {
-        const brand = { storeName: "Brand Sewa Platform", baseUrl: superadminUrl };
-        const { html, text } = renderEmail("password_changed", brand, {}, "Your password was changed");
         queueMicrotask(async () => {
           try {
+            const brand = await platformEmailBrand(rt._db.db, superadminUrl, "Brand Sewa Platform");
+            const { html, text } = renderEmail("password_changed", brand, {}, "Your password was changed");
             await sendPlatformEmail(rt._db.db, {
               to: user.email,
               subject: "Your password was changed",
@@ -631,6 +634,7 @@ export const platformRouter = os.router({
     domains: os.lists.domains.use(requirePlatformStaff).handler(({ context, input }) => listDomains(context.rt, actor(context), input)),
     subscriptions: os.lists.subscriptions.use(requirePlatformStaff).handler(({ context, input }) => listSubscriptions(context.rt, actor(context), input)),
     invoices: os.lists.invoices.use(requirePlatformStaff).handler(({ context, input }) => listInvoices(context.rt, actor(context), input)),
+    billingWebhooks: os.lists.billingWebhooks.use(requirePlatformStaff).handler(({ context, input }) => listBillingWebhooks(context.rt, actor(context), input)),
     signups: os.lists.signups.use(requirePlatformStaff).handler(({ context, input }) => listSignups(context.rt, actor(context), input)),
     support: os.lists.support.use(requirePlatformStaff).handler(({ context, input }) => listSupportSessionsPage(context.rt, actor(context), input)),
     audit: os.lists.audit.use(requirePlatformStaff).handler(({ context, input }) => listAudit(context.rt, actor(context), input)),
@@ -1097,10 +1101,6 @@ export const platformRouter = os.router({
       const staffUserId = actor(context);
       return updatePlatformBillingSettings(context.rt, staffUserId, input, context.meta);
     }),
-    billingWebhooks: os.integrations.billingWebhooks.use(requirePlatformStaff).handler(async ({ context }) => {
-      const staffUserId = actor(context);
-      return listBillingWebhookDeliveries(context.rt, staffUserId);
-    }),
     testBillingConnection: os.integrations.testBillingConnection.use(requireStaff("platform_owner")).handler(async ({ context, input }) => {
       const staffUserId = actor(context);
       return testPlatformBillingConnection(context.rt, staffUserId, input, context.meta);
@@ -1219,6 +1219,13 @@ export function createApp(rt: Runtime, rootLog: Logger, contentRt?: Runtime) {
   const openapi = new OpenAPIHandler(platformRouter, { interceptors: [onError(logError)] });
 
   const app = new Hono<Env>();
+  // Plain routes (PDFs, downloads, uploads) have no oRPC error handler: without this a failure answered 500 and nobody heard of it.
+  app.onError((err, c) => {
+    if (err instanceof HTTPException) return err.getResponse();
+    Sentry.captureException(err);
+    (c.get("log") ?? rootLog).error({ err, path: c.req.path }, "platform route failed");
+    return c.text("Internal Server Error", 500);
+  });
   const allowedOrigins = platformAllowedOrigins();
 
   // CORS: exact Super Admin origins only. Tenant stores live on other *.bcom.si subdomains and must never be
@@ -1285,10 +1292,10 @@ export function createApp(rt: Runtime, rootLog: Logger, contentRt?: Runtime) {
         if (session?.user?.email) {
           const email = session.user.email;
           const superadminUrl = platformAllowedOrigins()[0] ?? "https://superadmin.bcom.si";
-          const brand = { storeName: "Brand Sewa Platform", baseUrl: superadminUrl };
-          const { html, text } = renderEmail("password_changed", brand, {}, "Your password was changed");
           queueMicrotask(async () => {
             try {
+              const brand = await platformEmailBrand(rt._db.db, superadminUrl, "Brand Sewa Platform");
+              const { html, text } = renderEmail("password_changed", brand, {}, "Your password was changed");
               await sendPlatformEmail(rt._db.db, {
                 to: email,
                 subject: "Your password was changed",

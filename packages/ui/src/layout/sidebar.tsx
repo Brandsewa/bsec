@@ -65,6 +65,7 @@ export function AppShell({
   activeHref,
   topRight,
   banner,
+  sidebarWidth = "16rem",
   children,
 }: {
   brand: ReactNode;
@@ -72,6 +73,8 @@ export function AppShell({
   activeHref: string;
   topRight?: ReactNode;
   banner?: ReactNode;
+  /** Width of the open menu. It must fit the longest label. */
+  sidebarWidth?: string;
   children: ReactNode;
 }) {
   const current = bestMatch(groups, activeHref);
@@ -95,7 +98,7 @@ export function AppShell({
 
   return (
     <TooltipProvider>
-      <SidebarProvider defaultOpen={savedOpen()} style={{ "--sidebar-width": "16rem" } as React.CSSProperties}>
+      <SidebarProvider defaultOpen={savedOpen()} style={{ "--sidebar-width": sidebarWidth } as React.CSSProperties}>
         <Sidebar collapsible="icon">
           <SidebarHeader>
             <div className="flex h-8 items-center px-2 group-data-[collapsible=icon]:hidden">{brand}</div>
@@ -189,7 +192,7 @@ export function AppShell({
                         )}
                       >
                         <div className="overflow-hidden">
-                          <SidebarMenuSub>
+                          <SidebarMenuSub className="mr-0 pr-0">
                             {g.items.map((item) => {
                               const ItemIcon = item.icon;
                               const active = item.href === current;

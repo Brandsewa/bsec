@@ -70,6 +70,7 @@ export function StaticTable<Row>({
 }) {
   return (
     <SharedDataTable
+      roomy
       columns={columns}
       rows={rows}
       getRowId={getRowId}

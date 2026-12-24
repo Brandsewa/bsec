@@ -5,6 +5,7 @@ import { Archive, ArchiveRestore, Download, Pencil, Plus, Settings2, Trash2, Upl
 import {
   Button,
   ConfirmDialog,
+  CopyableId,
   Dialog,
   DialogClose,
   DialogContent,
@@ -22,6 +23,7 @@ import {
   StatusBadge,
   toast,
 } from "@bs/ui";
+import { formatThemeId } from "@bs/contracts";
 import { LoadError } from "../components/page-state.tsx";
 import { StaticTable } from "../components/parts.tsx";
 import { RowMenu } from "../components/row-menu.tsx";
@@ -220,6 +222,7 @@ export function Templates() {
                 </div>
               ),
             },
+            { id: "id", header: "Theme ID", cell: (t) => <CopyableId value={formatThemeId(t.themeNumber)} label="Copy theme ID" /> },
             { id: "industry", header: "Best for", cell: (t) => words(t.industry) },
             { id: "version", header: "Version", cell: (t) => t.version },
             { id: "status", header: "Status", cell: status },
@@ -238,7 +241,7 @@ export function Templates() {
               ]}
             />
           )}
-          card={(t) => ({ title: t.name, badge: status(t), lines: [`${words(t.industry)}, version ${t.version}`, t.description] })}
+          card={(t) => ({ title: t.name, badge: status(t), lines: [formatThemeId(t.themeNumber), `${words(t.industry)}, version ${t.version}`, t.description] })}
         />
       )}
 

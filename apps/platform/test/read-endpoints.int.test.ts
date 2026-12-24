@@ -86,7 +86,7 @@ const INPUTS: Record<string, () => unknown> = {
   "integrations.authOverview": () => undefined,
   "integrations.billingSettings": () => undefined,
   "integrations.billingPlans": () => undefined,
-  "integrations.billingWebhooks": () => undefined,
+  "lists.billingWebhooks": () => ({ gateway: "razorpay", search: "paid", sort: "event", dir: "asc" }),
   "marketplace.list": () => undefined,
   "marketplace.pincodeStatus": () => undefined,
   "billingReset.preview": () => undefined,
