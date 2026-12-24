@@ -21,13 +21,20 @@ Merged in #469 (366f5a9), #470 (939d815) and #472 (b9401ec). A private first-par
 - [ ] Instant tracking webhooks, failed-delivery actions, reverse pickups, bulk booking, live rates at checkout, COD remittance matching.
 - [ ] Making the app public lets every store go live; decide then whether Super Admin needs its own live switch.
 
+## Super Admin redesign: live on production (2026-12-24)
+
+Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Accounts & billing, one list design, store page with its own limits and features, Marketplace drawer, app and theme IDs, email brand name. Platform invoice and credit note PDFs, which had never worked on the live server, open since #485. Plan: `docs/SUPERADMIN-IMPROVEMENT-PLAN.md`; the owner's revisions: `docs/SUPERADMIN-REVISIONS.md`.
+
+**Known gaps (not claimed done)**
+- [ ] Saving from the new screens, choosing an email logo and a real email in the new branding were not exercised by hand.
+- [ ] Owner: set up an authenticator, then require two-factor for all staff.
+- [ ] Owner: PayPal is on and is the backup outside India, but has no keys. Add them or turn it off.
+- [ ] Owner: the SAC code for tax invoices and the live-payment lock.
+- [ ] Full churn history is not built. The income trend starts on 2026-12-23.
+
 ## In flight
 
 - Claude · `feat/shipping-and-integrations` · shipping and shipping integrations: updates and new features (scope from the owner to follow) · 2026-12-24 · map `docs/SHIPPING-MAP.md`
-
-- Claude · `fix/superadmin-gateway-settings-link` · Super Admin revisions round 2 (gateway settings button, webhook names, empty tabs) · 2026-12-24 · list `docs/SUPERADMIN-REVISIONS.md`
-- Claude · `feat/code-map` · developer tool `scripts/code-map.mjs` (who calls what, impact), no product code · 2026-12-23
-- Claude · `feat/email-sign-in-code` · sign-in code by email replaces the sign-in link (admin and storefront) · 2026-12-23 · plan `docs/AUTH-MANAGEMENT-PLAN.md`
 - Claude · `feat/saved-forms` · saved forms library (Admin > Forms, `Form` block, pop-up, subscribe and lead forms; old Contact form untouched) · 2026-12-19 · plan `docs/FORMS-LIBRARY-PLAN.md`
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)

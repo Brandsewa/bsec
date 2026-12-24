@@ -34,7 +34,8 @@ Emails about your account and plan (sign-in codes, password changes, invitations
 - Ran locally: `pnpm typecheck`, lint of the touched packages, `pnpm docs:check`, `@bs/ui` 62 and `@bs/superadmin` 3 tests, `apps/platform/test/bundle-pdf.test.ts` (fails without the fix, passes with it).
 - **Real-database suites were not run locally:** Docker's engine did not start on the owner's computer. New tests in `superadmin-lists.int.test.ts` (paged deliveries, numbers, brand name as `app_rw`, past-due tab) are proven by CI on the pull request only.
 - Exercised by hand: 21 pages at 375 px, the changed screens at desktop width in light and dark, email sections by keyboard. This used a stand-in API with made-up data, not a signed-in stack.
-- NOT verified: a real email in the new branding, choosing a logo from the media library, a PDF on the live site.
+- After the deploy, on the live site, reading only: three invoice PDFs open, the overview, IDs, paged deliveries and the email branding page show correctly.
+- NOT verified: a real email in the new branding, choosing a logo from the media library, saving from the changed screens.
 - Modern Web Guidance: `accordion` followed (native `details`, several may stay open). `legacy-scan` of `apps/superadmin/src` and `packages/ui/src`: 0 findings.
 
 ## Docs updated
@@ -45,4 +46,3 @@ Emails about your account and plan (sign-in codes, password changes, invitations
 
 ## Follow-ups and open questions
 - Owner: add PayPal keys or turn it off; set up an authenticator, then require two-factor.
-- Notion is not updated yet.

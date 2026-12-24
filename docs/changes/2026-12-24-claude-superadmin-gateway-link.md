@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-24
 - **Agent:** claude
-- **Branch:** `fix/superadmin-gateway-settings-link`  (not merged yet)
+- **Branch:** `fix/superadmin-gateway-settings-link`  (merged in #486, ac14fc48)
 - **Area:** superadmin, domain, contracts
 - **Type:** fix
 - **Supersedes:** none
@@ -24,6 +24,7 @@ Internal only. Super Admin only.
 ## Verification
 - Ran locally: typecheck and lint of the touched packages, `pnpm docs:check`, `pnpm gate:quick` on push.
 - **Real-database suites not run locally** (Docker's engine did not start); the extended test in `superadmin-lists.int.test.ts` is proven by CI on the pull request.
+- CI on the pull request and on `main` passed. Checked on the live site after the deploy, reading only: Cashfree's Settings button, its delivery names, the empty Past due tab.
 - Exercised by hand at desktop width with a stand-in API and made-up data: the drawer for Razorpay and Stripe, the button, the deliveries list, an empty tab. Not checked at 375 px.
 - Modern Web Guidance: no new pattern; existing drawer, button and list reused.
 
@@ -32,4 +33,4 @@ Internal only. Super Admin only.
 - [x] `docs/ARCHITECTURE.md`, ADR, `DEPLOYMENT.md`: not needed
 
 ## Follow-ups and open questions
-- Notion is not updated yet; the owner may send more revisions.
+- None.

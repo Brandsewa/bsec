@@ -1,6 +1,6 @@
 # Super Admin revisions, round 1
 
-- **Status:** go ahead given 2026-12-24. Building on `feat/superadmin-revisions`.
+- **Status:** live since 2026-12-24 (#485, 649254dc).
 - **Started:** 2026-12-24, after the redesign went live (#484).
 
 ## Owner's updates
@@ -46,7 +46,7 @@
 
 # Round 2
 
-- **Status:** go ahead given 2026-12-24. Built on `fix/superadmin-gateway-settings-link`. Round 1 is live (#485, 649254dc).
+- **Status:** live since 2026-12-24 (#486, ac14fc48). Round 1 is live (#485, 649254dc).
 
 ## Owner's updates
 
