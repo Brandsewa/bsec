@@ -226,6 +226,17 @@ packages/       db domain contracts auth blocks block-editor payments shipping u
 
 Dev ports: web 3000, platform 4000, worker health 4100, admin 5173 (dev) / 8080 (compose), superadmin 5174 (dev) / 8081. Node 26.15, pnpm 10.34.5. Production domain `bcom.si`. Live today: COD checkout, admin, Super Admin, themes. Not live: online payment, courier. Email delivery (platform SMTP) is live (owner, 2026-12-23).
 
+### Default local test install (owner decision 2026-12-24)
+
+On the owner's machine, use this install for local testing whenever one is needed; do not build a second one.
+
+- Docker Desktop runs on the **WSL 2** engine. Do not switch it to Docker VMM (it repeatedly failed to start there), and never reset, purge or delete Docker data without the owner's yes.
+- The script is outside the repo, beside the checkout: `..\bsec-local-notes\local.ps1` with `start`, `stop`, `status` or `update` (pulls `main`, migrates, rebuilds, restarts). Run it with `powershell -ExecutionPolicy Bypass -File`.
+- Database: compose project `bsec-dev`. Logins and ports are in the gitignored `.env.dev` (`DEV_*`). Here the merchant admin is on **5180** and Super Admin on 5174.
+- Stores: `demo` (the merchant's own, empty at seed) and `demo-store` (sample data). After a reseed, `demo-store` needs its `domains`, `store_status` and market rows added by hand.
+- "Keep it up to date with live" means code and schema. Do not copy production data into it (section 9).
+- `next dev` appends a generated block to `apps/web/AGENTS.md`; restore the file, do not commit the block.
+
 ## 9. Production database and backups: strict rules for every session
 
 These apply to every agent and human. They exist because the platform's only database is on one shared server. Details and commands: `infra/backups/PGBACKREST.md`, `infra/runbooks/REBUILD.md`, `infra/runbooks/TENANT-RESTORE.md`. Plain-language version for people: the Notion page "Backup Restore Guide" (under BCOM Platform OS).
