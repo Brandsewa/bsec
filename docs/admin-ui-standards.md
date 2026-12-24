@@ -24,7 +24,7 @@ Applies to `apps/admin` (Store Admin) and `apps/superadmin` (Super Admin).
 | Primitives | `@bs/ui` | Upstream shadcn (Base UI flavour), restyled to platform tokens |
 | Table | `DataTable` / `SharedDataTable` | Selection, sortable headers, sticky header, row click, row actions, mobile cards |
 | Table state | `use-table-state.ts` | URL state, debounced search, column visibility via `useSearchState` adapter |
-| Table chrome | `TableToolbar`, `Pagination` | Search input, filter popovers, export, bulk runner, 25/50/100 paging |
+| Table chrome | `TableToolbar`, `Pagination` | Search input, filters, export, bulk runner, 25/50/100 paging. Super Admin lists use `apps/superadmin/src/components/list-view.tsx`: filters open from a Filter button (`collapseFilters`) and rows are `roomy` |
 | Dropdown & Selection | `SimpleSelect`, `Select`, `Combobox`, `MultiSelect` | Accessible popover select with search, items or children |
 | Date & Range | `DatePicker`, `DateRangePicker`, `DateTimePicker` | Single or range calendar, presets, store timezone (IST default), react-day-picker v10 |
 | Image Upload | `ImageUploader` | Storage-agnostic uploader wired to existing `/admin/media/request-upload` |

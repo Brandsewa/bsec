@@ -47,5 +47,4 @@ Internal only. Super Admin is used by platform staff. Merchants see three small 
 ## Follow-ups and open questions
 - Owner: set up your authenticator, then require two-factor on the Staff page.
 - Owner: check the live-payment lock, PayPal "keys missing", and the SAC code in Billing settings.
-- Notion is not updated yet.
 - All pages share one browser-tab title, and the charts have no text alternative.
