@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-19
 - **Agent:** claude
-- **Branch:** `feat/forms-archive-polish` (not merged yet)
+- **Branch:** `feat/forms-archive-polish` (merged in #456, b0069691)
 - **Area:** db, contracts, domain, blocks, web, admin
 - **Type:** feature
 - **Supersedes:** none (extends `2026-12-19-claude-form-builder.md`)
@@ -41,4 +41,4 @@ The Forms page now shows an ID for every form, lets you tick one or many forms t
 - Drag to reorder, hosted link and embed code, per-form stats, migration of the old Contact form block (plan phase 3).
 
 ## Definition of done
-Not complete: Notion rows are open.
+Notion rows added 2026-12-24 (Feature, Change Log, Release Notes draft).

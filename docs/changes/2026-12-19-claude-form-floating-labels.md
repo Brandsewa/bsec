@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-19
 - **Agent:** claude
-- **Branch:** `feat/form-floating-labels` (not merged yet)
+- **Branch:** `feat/form-floating-labels` (merged in #458, 38079202)
 - **Area:** web, blocks, admin
 - **Type:** feature
 - **Supersedes:** none
@@ -32,4 +32,4 @@ Form fields now behave like the checkout: the field name shows inside the box an
 - None.
 
 ## Definition of done
-Not complete: Notion rows are open.
+Notion rows added 2026-12-24 (Feature, Change Log, Release Notes draft).

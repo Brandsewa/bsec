@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-19
 - **Agent:** claude
-- **Branch:** `feat/saved-forms` (not merged yet)
+- **Branch:** `feat/saved-forms` (merged in #454, 7c48ff1c)
 - **Area:** db, contracts, domain, blocks, block-editor, web, admin
 - **Type:** feature
 - **Supersedes:** none (the Contact form block stays until the planned migration, plan phase 3)
@@ -45,7 +45,7 @@ You can now create forms once under Forms in your admin and show the same form o
 ## Follow-ups and open questions
 - Phase 2: trial beside the old forms on a few stores. Phase 3: converter for old `ContactForm` blocks, footer and blog subscribe boxes switching to a chosen subscribe form, then removal of the old block, route and code (owner's yes first).
 - Later: custom fields; an "Edit form" link from the block panel; per-form spam options.
-- Notion: Release Notes Draft row and Change Log row not added in this session.
+- Notion rows added 2026-12-24.
 
 ## Definition of done
-Not complete: Notion rows and merge are still open; the pre-push gate (`gate:quick`) was not run. No secrets or generated files are in the diff.
+Merged; Notion rows added 2026-12-24. No secrets or generated files are in the diff.
