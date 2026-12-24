@@ -300,12 +300,12 @@ describe("one store's own limits, features, domains and notes", () => {
   });
 
   it("pages one gateway's deliveries and tells refused from processed", async () => {
-    const row = (n: number, over: Record<string, unknown> = {}) => ({ provider: "razorpay_platform", providerEventId: `evt-${rand}-${n}`, payloadSanitized: { event: n % 2 ? "payment.captured" : "invoice.paid" }, signatureValid: true, status: "processed", ...over });
+    const row = (n: number, over: Partial<typeof schema.webhookInbox.$inferInsert> = {}): typeof schema.webhookInbox.$inferInsert => ({ provider: "razorpay_platform", eventId: `evt-${rand}-${n}`, payloadSanitized: { event: n % 2 ? "payment.captured" : "invoice.paid" }, signatureValid: true, status: "processed", ...over });
     await rt._db.db.insert(schema.webhookInbox).values([
       ...Array.from({ length: 30 }, (_, n) => row(n)),
       row(100, { signatureValid: false, status: "rejected" }),
       row(101, { provider: "cashfree_platform", payloadSanitized: { type: "SUBSCRIPTION_STATUS_CHANGED" } }),
-    ] as never);
+    ]);
     const last = await listBillingWebhooks(rt, support, { gateway: "razorpay", page: 2, pageSize: 25 });
     expect(last.total).toBe(31);
     expect(last.rows).toHaveLength(6);
