@@ -301,16 +301,18 @@ export async function listBillingWebhooks(rt: Runtime, staffUserId: string, inpu
   await assertPlatformStaff(rt, staffUserId);
   // Each gateway names the event differently in its message.
   const event = sql`left(coalesce(w.payload_sanitized->>'type', w.payload_sanitized->>'event', w.payload_sanitized->>'event_type', 'unknown'), 80)`;
+  const detail = sql`left(w.payload_sanitized->'data'->'subscription_details'->>'subscription_status', 40)`;
   const results = { processed: sql`w.signature_valid AND w.status = 'processed'`, refused: sql`NOT w.signature_valid`, other: sql`w.signature_valid AND w.status <> 'processed'` };
   return run<Record<string, unknown>, WebhookListRow>(rt, {
     input,
-    select: sql`w.id::text AS id, ${event} AS event, w.signature_valid, w.status, w.error, w.attempts, w.received_at, w.updated_at`,
+    select: sql`w.id::text AS id, ${event} AS event, ${detail} AS detail, w.signature_valid, w.status, w.error, w.attempts, w.received_at, w.updated_at`,
     from: sql`webhook_inbox w`,
-    where: all([sql`w.provider = ${`${input.gateway}_platform`}`, input.result ? results[input.result] : undefined, between(sql`w.updated_at`, input.from, input.to), contains(input.search, event, sql`w.error`)]),
+    where: all([sql`w.provider = ${`${input.gateway}_platform`}`, input.result ? results[input.result] : undefined, between(sql`w.updated_at`, input.from, input.to), contains(input.search, event, detail, sql`w.error`)]),
     order: orderBy(input, { when: sql`w.updated_at`, event }, sql`w.updated_at DESC`, sql`w.id`),
     map: (r) => ({
       id: String(r.id),
       eventType: String(r.event),
+      detail: (r.detail as string | null) ?? null,
       signatureValid: Boolean(r.signature_valid),
       status: String(r.status),
       error: (r.error as string | null) ?? null,

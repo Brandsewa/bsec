@@ -269,6 +269,8 @@ export function ListView<Row>(props: ListViewProps<Row>) {
         empty={
           filtered ? (
             <EmptyState title={`No ${nouns} match`} description="Try another search or remove a filter." action={<Button size="sm" variant="outline" className="bg-card" onClick={clear}>Clear filters</Button>} />
+          ) : s.tab && s.tab !== tabs?.[0]?.id ? (
+            <EmptyState title={`Nothing under ${tabs?.find((t) => t.id === s.tab)?.label ?? "this tab"}`} description={`There are no ${nouns} here right now.`} />
           ) : (
             <EmptyState title={props.empty.title} description={props.empty.description} />
           )

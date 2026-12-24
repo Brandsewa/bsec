@@ -43,3 +43,15 @@
 
 ## Not part of this
 - cosmicdost.com: the customer is probably fixing its DNS. The owner will ask if help is needed.
+
+# Round 2
+
+- **Status:** go ahead given 2026-12-24. Built on `fix/superadmin-gateway-settings-link`. Round 1 is live (#485, 649254dc).
+
+## Owner's updates
+
+- [x] E1. Integrations, Payment gateways: a Settings button at the end of the drawer that opens the page of that gateway.
+
+## Found by Claude on the live site, 2026-12-24
+- [x] D1. Cashfree deliveries were hard to tell apart. Correction: only 4 of 29 are named "WEBHOOK" (test messages), not all. Readable names now, and a status change says which status.
+- [x] D2. An empty tab or filter (for example Subscriptions, Past due) says "No subscriptions yet". Say that nothing is in this tab. Applies to every list.
