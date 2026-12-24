@@ -146,7 +146,7 @@ export function KeysCard({
             <p className="text-xs text-muted-foreground">The secret you type when adding the webhook in Razorpay (see the URL below).</p>
           </div>
         </CardContent>
-        <CardFooter className="gap-2">
+        <CardFooter className="mt-3 gap-2">
           <Button type="submit" size="sm" disabled={!canEdit || !dirty || saving}>
             {saving ? "Saving…" : "Save keys"}
           </Button>
@@ -246,7 +246,7 @@ export function CashfreeKeysCard({
             <p className="text-xs text-muted-foreground">Write-only. It is encrypted and never shown again. Cashfree also signs its webhooks with it, so there is no separate webhook secret.</p>
           </div>
         </CardContent>
-        <CardFooter className="gap-2">
+        <CardFooter className="mt-3 gap-2">
           <Button type="submit" size="sm" disabled={!canEdit || !dirty || saving}>
             {saving ? "Saving…" : "Save keys"}
           </Button>
@@ -352,7 +352,7 @@ export function PayPalKeysCard({
             <p className="text-xs text-muted-foreground">From PayPal Developer Dashboard when registering the webhook URL below. Needed to verify webhook signatures.</p>
           </div>
         </CardContent>
-        <CardFooter className="gap-2">
+        <CardFooter className="mt-3 gap-2">
           <Button type="submit" size="sm" disabled={!canEdit || !dirty || saving}>
             {saving ? "Saving…" : "Save credentials"}
           </Button>
