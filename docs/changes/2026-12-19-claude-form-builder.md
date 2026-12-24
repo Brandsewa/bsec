@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-19
 - **Agent:** claude
-- **Branch:** `feat/form-builder` (not merged yet)
+- **Branch:** `feat/form-builder` (merged in #455, 96f5419f)
 - **Area:** db, contracts, domain, blocks, web, admin
 - **Type:** feature
 - **Supersedes:** none (extends `2026-12-19-claude-saved-forms.md`)
@@ -41,4 +41,4 @@ The form editor is now a full builder. Add the fields you need (name, phone, com
 - Drag to reorder; a public hosted form link and embed code (the CRM has both); a stats view per form; the planned migration of old Contact form blocks and footer and blog boxes (plan phase 3).
 
 ## Definition of done
-Not complete: Notion rows and merge are open.
+Merged; Notion rows added 2026-12-24.

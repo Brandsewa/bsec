@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-19
 - **Agent:** claude
-- **Branch:** `fix/form-builder-errors` (not merged yet)
+- **Branch:** `fix/form-builder-errors` (merged in #457, 3ed4eaa6)
 - **Area:** admin
 - **Type:** fix
 - **Supersedes:** none
@@ -30,4 +30,4 @@ In the form builder, a missing setting is now reported only when you press Save 
 - None.
 
 ## Definition of done
-Not complete: Notion rows are open.
+Notion rows added 2026-12-24 (Feature, Change Log, Release Notes draft).

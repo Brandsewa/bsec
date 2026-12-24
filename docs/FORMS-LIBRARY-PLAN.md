@@ -1,6 +1,6 @@
 # Saved forms (form library): plan
 
-Owner request 2026-12-19. Status: building on `feat/saved-forms` (Claude).
+Owner request 2026-12-19. Status: phase 1 live (#454 to #458). Phases 2 and later are open.
 
 ## Problem
 Every page that needs a form carries its own copy of the `ContactForm` block's settings. Five pages, five copies, drift between

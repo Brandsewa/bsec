@@ -35,7 +35,14 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 ## In flight
 
 - Claude · `feat/shipping-and-integrations` · shipping and shipping integrations: updates and new features (scope from the owner to follow) · 2026-12-24 · map `docs/SHIPPING-MAP.md`
-- Claude · `feat/saved-forms` · saved forms library (Admin > Forms, `Form` block, pop-up, subscribe and lead forms; old Contact form untouched) · 2026-12-19 · plan `docs/FORMS-LIBRARY-PLAN.md`
+
+## Saved forms and form builder: live (#454 to #458, 2026-12-19)
+
+Admin > Forms, the `Form` block, builder, pop-up, subscribe and lead forms. Plan and next phase: `docs/FORMS-LIBRARY-PLAN.md`.
+
+- [ ] Convert the old `ContactForm` blocks and the footer and blog subscribe boxes to saved forms, then remove the old code (plan phase 3; owner's yes first).
+- [ ] Not checked: half-width fields side by side live, phone width of the floating labels, the redirect response and checkbox fields in a browser, production CSP build.
+- [ ] Later: drag to reorder, hosted form link and embed code, per-form stats.
 
 ## M15 · Multi-market stores (ADR-040): live on production (2026-10-30)
 
