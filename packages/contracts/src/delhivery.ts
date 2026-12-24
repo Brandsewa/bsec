@@ -10,6 +10,12 @@ const Environment = z.enum(["test", "live"]);
 const Size = z.number().int().min(1).max(200);
 const Weight = z.number().int().min(1).max(50_000);
 
+/** A box after the first one of the same shipment (ADR-068). */
+export const ParcelBox = z.object({ weightGrams: Weight, lengthCm: Size, breadthCm: Size, heightCm: Size });
+export type ParcelBox = z.infer<typeof ParcelBox>;
+export const MAX_PARCEL_BOXES = 5;
+const ExtraBoxes = z.array(ParcelBox).max(MAX_PARCEL_BOXES - 1).optional();
+
 export const DelhiveryOverview = z.object({
   tokenSet: z.boolean(),
   liveTokenSet: z.boolean(),
@@ -25,6 +31,7 @@ export const DelhiveryBooking = z.object({
   status: z.enum(["booking", "unknown", "booked", "failed", "cancelled"]),
   reference: z.string(),
   waybill: z.string().nullable(),
+  boxCount: z.number().int(),
   parcelStatus: z.string().nullable(),
   courierStatus: z.string().nullable(),
   paymentMode: z.string(),
@@ -47,7 +54,7 @@ export const DelhiveryOrderPanel = z.object({
   codAmount: z.number(),
   pickupPoints: z.array(z.object({ id: Uuid, name: z.string() })),
   quote: z.object({ amountPaise: z.number(), pickupPointId: Uuid }).nullable(),
-  defaults: z.object({ shippingMode: Mode, weightGrams: z.number(), lengthCm: z.number(), breadthCm: z.number(), heightCm: z.number() }),
+  defaults: z.object({ shippingMode: Mode, weightGrams: z.number(), lengthCm: z.number(), breadthCm: z.number(), heightCm: z.number(), extraBoxes: z.array(ParcelBox) }),
   items: z.array(z.object({ orderItemId: Uuid, title: z.string(), variant: z.string().nullable(), quantity: z.number().int() })),
   bookings: z.array(DelhiveryBooking),
 });
@@ -56,6 +63,8 @@ export type DelhiveryOrderPanel = z.infer<typeof DelhiveryOrderPanel>;
 export const DelhiveryLabel = z.object({
   environment: Environment,
   waybill: z.string(),
+  /** Tracking numbers of the boxes after the first, one label each. */
+  childWaybills: z.array(z.string()),
   sortCode: z.string().nullable(),
   orderNumber: z.string(),
   reference: z.string(),
@@ -66,7 +75,7 @@ export const DelhiveryLabel = z.object({
   shippingMode: z.string(),
   to: z.object({ name: z.string(), phone: z.string(), address: z.string(), city: z.string(), state: z.string(), pincode: z.string() }),
   seller: z.object({ name: z.string(), gstin: z.string().nullable(), logo: z.string().nullable(), address: z.string(), pincode: z.string() }),
-  items: z.array(z.object({ title: z.string(), variant: z.string().nullable(), quantity: z.number().int(), unitPrice: z.number() })),
+  items: z.array(z.object({ title: z.string(), sku: z.string().nullable(), variant: z.string().nullable(), quantity: z.number().int(), unitPrice: z.number() })),
 });
 export type DelhiveryLabel = z.infer<typeof DelhiveryLabel>;
 
@@ -77,6 +86,7 @@ const ParcelRate = z.object({
   lengthCm: Size,
   breadthCm: Size,
   heightCm: Size,
+  extraBoxes: ExtraBoxes,
   mode: Mode,
 });
 
@@ -123,6 +133,7 @@ export const delhiveryContract = {
         lengthCm: Size,
         breadthCm: Size,
         heightCm: Size,
+        extraBoxes: ExtraBoxes,
         shippingMode: Mode,
         notify: z.boolean(),
       }),
@@ -135,6 +146,5 @@ export const delhiveryContract = {
     .input(z.object({ bookingId: Uuid, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.string().regex(/^\d{2}:\d{2}$/) }))
     .output(z.object({ pickupId: z.string() })),
   label: get("/bookings/{bookingId}/label").input(BookingInput).output(DelhiveryLabel),
-  labelPdf: get("/bookings/{bookingId}/label-pdf").input(BookingInput).output(z.object({ url: z.string().nullable() })),
   refresh: post("/orders/refresh").input(z.object({ orderId: Uuid })).output(z.object({ checked: z.number().int(), updated: z.number().int() })),
 };

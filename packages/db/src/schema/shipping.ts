@@ -375,6 +375,8 @@ export const courierBookings = tenantTable(
     lengthCm: integer("length_cm").notNull(),
     breadthCm: integer("breadth_cm").notNull(),
     heightCm: integer("height_cm").notNull(),
+    /** Boxes after the first one (ADR-068); the columns above describe box 1, `waybill` is its (master) number. */
+    extraBoxes: jsonb("extra_boxes").$type<Array<{ weightGrams: number; lengthCm: number; breadthCm: number; heightCm: number; waybill?: string }>>().notNull().default([]),
     shippingMode: text("shipping_mode").notNull(),
     paymentMode: text("payment_mode").notNull(), // COD | Prepaid
     codAmount: bigint("cod_amount", { mode: "number" }).notNull().default(0),
@@ -417,6 +419,7 @@ export const courierQuotes = tenantTable(
     lengthCm: integer("length_cm").notNull(),
     breadthCm: integer("breadth_cm").notNull(),
     heightCm: integer("height_cm").notNull(),
+    extraBoxes: jsonb("extra_boxes").$type<Array<{ weightGrams: number; lengthCm: number; breadthCm: number; heightCm: number }>>().notNull().default([]),
     chargeableGrams: integer("chargeable_grams").notNull(),
     /** What the courier quoted, GST included. */
     amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),

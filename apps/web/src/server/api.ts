@@ -279,7 +279,6 @@ import {
   estimateDelhiveryCharge,
   getDelhiveryDraftOptions,
   getDelhiveryLabel,
-  getDelhiveryLabelPdf,
   quoteDelhiveryForDraft,
   getDelhiveryOrderPanel,
   getDelhiveryOverview,
@@ -1250,15 +1249,6 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return quoteDelhiveryForDraft(context.rt, context.tenantCtx, input).catch((e) => {
-            throw mapAuthError(e);
-          });
-        }),
-      labelPdf: os.admin.delhivery.labelPdf
-        .use(requireAdmin)
-        .use(requirePermission("orders.read"))
-        .handler(({ context, input }) => {
-          if (!context.tenantCtx) throw new Error("Missing tenant context");
-          return getDelhiveryLabelPdf(context.rt, context.tenantCtx, input.bookingId).catch((e) => {
             throw mapAuthError(e);
           });
         }),

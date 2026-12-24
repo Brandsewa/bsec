@@ -7,7 +7,7 @@ import type { DelhiveryBooking, DelhiveryOrderPanel } from "@bs/contracts";
 import { client, orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { pickupChoices, PICKUP_SLOTS } from "../../lib/pickup-slots.ts";
-import { ParcelSizeFields, sizeNumbers, type ParcelSize } from "./parcel-size-fields.tsx";
+import { ParcelBoxFields, parcelInput, sizeStrings, type ParcelSize } from "./parcel-size-fields.tsx";
 
 const BOOKING_TEXT: Record<DelhiveryBooking["status"], string> = {
   booking: "Booking…",
@@ -86,6 +86,7 @@ export function DelhiveryCard({ orderId, canWrite, onChanged }: { orderId: strin
               <p className="text-xs text-muted-foreground">
                 {b.paymentMode === "COD" ? `Cash on delivery ${formatMoney(b.codAmount, "INR")}` : "Prepaid"}
                 {b.pickupId ? ` · Pickup ${b.pickupId}` : ""}
+                {b.boxCount > 1 ? ` · ${b.boxCount} boxes` : ""}
                 {b.environment === "test" ? " · Test parcel" : ""}
               </p>
               {b.lastError ? <p className="text-destructive">{b.lastError}</p> : null}
@@ -184,12 +185,8 @@ function BookDialog({ orderId, data, onClose, run, busy }: { orderId: string; da
   const [pickupPointId, setPickupPointId] = useState(data.pickupPoints.find((p) => p.id === data.quote?.pickupPointId)?.id ?? data.pickupPoints[0]?.id ?? "");
   const [mode, setMode] = useState(data.defaults.shippingMode);
   const [qty, setQty] = useState<Record<string, number>>(Object.fromEntries(data.items.map((i) => [i.orderItemId, i.quantity])));
-  const [size, setSize] = useState<ParcelSize>({
-    weightGrams: String(data.defaults.weightGrams),
-    lengthCm: String(data.defaults.lengthCm),
-    breadthCm: String(data.defaults.breadthCm),
-    heightCm: String(data.defaults.heightCm),
-  });
+  const [size, setSize] = useState<ParcelSize>(() => sizeStrings(data.defaults));
+  const [extra, setExtra] = useState<ParcelSize[]>(() => data.defaults.extraBoxes.map(sizeStrings));
   const [notify, setNotify] = useState(true);
   const [charge, setCharge] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
@@ -201,10 +198,11 @@ function BookDialog({ orderId, data, onClose, run, busy }: { orderId: string; da
 
   async function estimate() {
     stale();
+    if ([size, ...extra].some((box) => Object.values(box).some((v) => !(Number(v) >= 1)))) return setProblem("Enter the weight and size of every box.");
     try {
       const pin = await client.admin.delhivery.checkPincode({ pincode: data.destinationPincode });
       if (!pin.serviceable || (cod ? !pin.cod : !pin.prepaid)) return setProblem(`Delhivery does not serve ${data.destinationPincode} for ${cod ? "cash on delivery" : "prepaid"} parcels.`);
-      const res = await client.admin.delhivery.estimate({ pickupPointId, destinationPincode: data.destinationPincode, mode, ...sizeNumbers(size) });
+      const res = await client.admin.delhivery.estimate({ pickupPointId, destinationPincode: data.destinationPincode, mode, ...parcelInput(size, extra) });
       setCharge(formatMoney(res.amountPaise, "INR"));
     } catch (err) {
       setProblem(errorMessage(err));
@@ -220,7 +218,7 @@ function BookDialog({ orderId, data, onClose, run, busy }: { orderId: string; da
         orderId,
         pickupPointId,
         items: chosen.map((i) => ({ orderItemId: i.orderItemId, quantity: qty[i.orderItemId] ?? 0 })),
-        ...sizeNumbers(size),
+        ...parcelInput(size, extra),
         shippingMode: mode,
         notify,
       });
@@ -238,7 +236,7 @@ function BookDialog({ orderId, data, onClose, run, busy }: { orderId: string; da
             Book with Delhivery <LivePill environment={data.environment} />
           </DialogTitle>
           <DialogDescription>
-            {cod ? `Delhivery collects ${formatMoney(data.codAmount, "INR")} at the door. All items go in one parcel.` : "Prepaid: nothing is collected at the door."}
+            {cod ? `Delhivery collects ${formatMoney(data.codAmount, "INR")} at the door. All items go in one shipment.` : "Prepaid: nothing is collected at the door."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={(e) => void submit(e)} className="grid gap-3">
@@ -270,7 +268,7 @@ function BookDialog({ orderId, data, onClose, run, busy }: { orderId: string; da
               </label>
             ))}
           </fieldset>
-          <ParcelSizeFields idPrefix="book" size={size} onChange={(next) => { setSize(next); stale(); }} />
+          <ParcelBoxFields idPrefix="book" first={size} extra={extra} onChange={(first, rest) => { setSize(first); setExtra(rest); stale(); }} />
           <Field>
             <FieldLabel htmlFor="book-mode">Delivery speed</FieldLabel>
             <SimpleSelect id="book-mode" value={mode} onChange={(v) => { setMode(v === "Express" ? "Express" : "Surface"); stale(); }} options={[{ value: "Surface", label: "Surface" }, { value: "Express", label: "Express (by air)" }]} />

@@ -65,6 +65,8 @@ export interface DelhiveryShipmentRequest {
   lengthCm: number;
   breadthCm: number;
   heightCm: number;
+  /** Boxes after the first one. Any here makes this a multi-package shipment (MPS) with `waybill` as the master. */
+  extraBoxes?: Array<{ waybill: string; weightGrams: number; lengthCm: number; breadthCm: number; heightCm: number }>;
   shippingMode: "Surface" | "Express";
   productsDescription: string;
   quantity: number;
@@ -220,36 +222,37 @@ export class DelhiveryClient {
   }
 
   async createShipment(s: DelhiveryShipmentRequest): Promise<DelhiveryBooked> {
-    const payload = {
-      shipments: [
-        {
-          waybill: s.waybill,
-          order: cleanDelhiveryText(s.reference, 50),
-          name: cleanDelhiveryText(s.consignee.name, 100),
-          phone: s.consignee.phone,
-          add: cleanDelhiveryText(s.consignee.address),
-          city: cleanDelhiveryText(s.consignee.city, 100),
-          state: cleanDelhiveryText(s.consignee.state, 100),
-          pin: s.consignee.pin,
-          country: "India",
-          payment_mode: s.paymentMode,
-          cod_amount: s.codAmount,
-          total_amount: s.totalAmount,
-          weight: Math.round(s.weightGrams),
-          shipment_length: s.lengthCm,
-          shipment_width: s.breadthCm,
-          shipment_height: s.heightCm,
-          shipping_mode: s.shippingMode,
-          products_desc: cleanDelhiveryText(s.productsDescription),
-          quantity: String(s.quantity),
-          hsn_code: s.hsnCode,
-          seller_name: cleanDelhiveryText(s.sellerName, 100),
-          seller_gst_tin: s.sellerGstin,
-          order_date: s.orderDate,
-        },
-      ],
-      pickup_location: { name: s.pickupName },
-    };
+    const extras = s.extraBoxes ?? [];
+    const boxes = [{ waybill: s.waybill, weightGrams: s.weightGrams, lengthCm: s.lengthCm, breadthCm: s.breadthCm, heightCm: s.heightCm }, ...extras];
+    const shipment = (box: (typeof boxes)[number], index: number) => ({
+      waybill: box.waybill,
+      order: cleanDelhiveryText(s.reference, 50),
+      name: cleanDelhiveryText(s.consignee.name, 100),
+      phone: s.consignee.phone,
+      add: cleanDelhiveryText(s.consignee.address),
+      city: cleanDelhiveryText(s.consignee.city, 100),
+      state: cleanDelhiveryText(s.consignee.state, 100),
+      pin: s.consignee.pin,
+      country: "India",
+      payment_mode: s.paymentMode,
+      // Cash is asked for on the master box only, so it can never be collected twice.
+      cod_amount: index === 0 ? s.codAmount : 0,
+      total_amount: s.totalAmount,
+      weight: Math.round(box.weightGrams),
+      shipment_length: box.lengthCm,
+      shipment_width: box.breadthCm,
+      shipment_height: box.heightCm,
+      shipping_mode: s.shippingMode,
+      products_desc: cleanDelhiveryText(s.productsDescription),
+      quantity: String(s.quantity),
+      hsn_code: s.hsnCode,
+      seller_name: cleanDelhiveryText(s.sellerName, 100),
+      seller_gst_tin: s.sellerGstin,
+      order_date: s.orderDate,
+      // MPS field names are not in Delhivery's public reference; confirm them on a first live multi-box booking.
+      ...(extras.length > 0 ? { shipment_type: "MPS", master_id: s.waybill, mps_children: String(boxes.length), mps_amount: s.codAmount } : {}),
+    });
+    const payload = { shipments: boxes.map(shipment), pickup_location: { name: s.pickupName } };
     const data = obj(
       await this.call("/api/cmu/create.json", {
         method: "POST",
@@ -258,12 +261,15 @@ export class DelhiveryClient {
         body: `format=json&data=${JSON.stringify(payload)}`,
       }),
     );
-    const pkg = obj(list(data.packages)[0]);
+    const packages = list(data.packages).map(obj);
+    const pkg = packages.find((p) => str(p.waybill) === s.waybill) ?? packages[0] ?? {};
     const waybill = str(pkg.waybill);
-    if (str(pkg.status).toLowerCase() === "success" && waybill) return { waybill, sortCode: str(pkg.sort_code) || null };
-    const why = list(pkg.remarks).map(str).filter(Boolean).join(" ") || str(pkg.remarks) || reason(data);
+    const saved = packages.filter((p) => str(p.status).toLowerCase() === "success" && str(p.waybill)).length;
+    if (saved === boxes.length && waybill) return { waybill, sortCode: str(pkg.sort_code) || null };
+    const why = packages.flatMap((p) => (Array.isArray(p.remarks) ? p.remarks : [p.remarks])).map(str).filter(Boolean).join(" ") || reason(data);
     // Seen live: a refusal that also says the package may exist. It must be looked up before anyone books again.
-    if (/partially saved|might have been/i.test(`${why} ${reason(data)}`)) {
+    // The same goes for a multi-box reply that saved only some of the boxes.
+    if (saved > 0 || /partially saved|might have been/i.test(`${why} ${reason(data)}`)) {
       throw new DelhiveryError("unclear", `Delhivery refused but may have saved the parcel: ${why || reason(data)}`);
     }
     if (data.success === false || data.error === true || str(pkg.status)) {
@@ -307,22 +313,6 @@ export class DelhiveryClient {
     });
   }
 
-  /**
-   * Delhivery's own label as a PDF, when their packing slip offers one. The `pdf` option is not in the public docs, so
-   * anything unexpected means "no", and the caller draws its own label.
-   */
-  async labelPdfLink(waybill: string): Promise<string | null> {
-    const data = obj(await this.call(`/api/p/packing_slip?wbns=${encodeURIComponent(waybill)}&pdf=true&pdf_size=4R`));
-    const link = str(obj(list(data.packages)[0]).pdf_download_link);
-    try {
-      const url = new URL(link);
-      const trusted = ["delhivery.com", "amazonaws.com"].some((d) => url.hostname === d || url.hostname.endsWith(`.${d}`));
-      return url.protocol === "https:" && trusted ? url.href : null;
-    } catch {
-      return null;
-    }
-  }
-
   async requestPickup(input: { warehouseName: string; date: string; time: string; packageCount: number }): Promise<string> {
     const data = obj(
       await this.call("/fm/request/new/", {
@@ -334,6 +324,8 @@ export class DelhiveryClient {
           pickup_time: input.time,
           expected_package_count: input.packageCount,
         }),
+      }).catch((err: unknown) => {
+        throw explainPickupRefusal(err);
       }),
     );
     const id = str(data.pickup_id);
@@ -348,6 +340,16 @@ export class DelhiveryClient {
  */
 export function delhiveryChargeableGrams(weightGrams: number, lengthCm: number, breadthCm: number, heightCm: number): number {
   return Math.max(Math.round(weightGrams), Math.ceil((lengthCm * breadthCm * heightCm) / 5));
+}
+
+/** Delhivery itself refuses pickups on a low wallet, even for booked parcels. Say what to do about it. */
+function explainPickupRefusal(err: unknown): unknown {
+  const wallet = err instanceof DelhiveryError ? /wallet balance is ([\d.]+) which is less than ([\d.]+)/i.exec(err.message) : null;
+  if (!wallet) return err;
+  return new DelhiveryError(
+    "rejected",
+    `Delhivery needs at least ₹${Math.round(Number(wallet[2]))} in your Delhivery wallet to send a pickup. It has ₹${wallet[1]}. Recharge in Delhivery One, then request the pickup again. Your booking and label stay valid.`,
+  );
 }
 
 /** The human part of an error reply, trimmed; Delhivery uses several different keys. */

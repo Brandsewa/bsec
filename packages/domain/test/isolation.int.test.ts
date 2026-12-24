@@ -21,7 +21,6 @@ import {
   estimateDelhiveryCharge,
   getDelhiveryDraftOptions,
   getDelhiveryLabel,
-  getDelhiveryLabelPdf,
   quoteDelhiveryForDraft,
   getDelhiveryOrderPanel,
   getDelhiveryOverview,
@@ -2987,8 +2986,6 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await getDelhiveryDraftOptions(rt, ctx, []).catch(notAvailable);
       case "delhivery.quoteDraft":
         return await quoteDelhiveryForDraft(rt, ctx, { pickupPointId: missingId, destinationPincode: "411001", weightGrams: 500, lengthCm: 10, breadthCm: 10, heightCm: 5, mode: "Surface", paymentMode: "Prepaid" }).catch(notAvailable);
-      case "delhivery.labelPdf":
-        return await getDelhiveryLabelPdf(rt, ctx, missingId).catch(notAvailable);
       case "delhivery.overview":
         return await getDelhiveryOverview(rt, ctx).catch(notAvailable);
       case "delhivery.saveToken":

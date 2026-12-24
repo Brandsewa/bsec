@@ -160,6 +160,14 @@ Everything was built from the public API pages and tested against a stand-in. Wi
 
 Differences from the design in section 4: the usual parcel size and client name are app settings; uninstalling the app keeps tracking parcels already booked and does not warn first.
 
+## 9. Multiple boxes, pickup and label (2026-12-24)
+
+- Up to 5 boxes per shipment (`extraBoxes`). Sent as Delhivery MPS: one waybill per box, `shipment_type`, `master_id`, `mps_children`, `mps_amount`; cash on delivery only on the master box. Their public reference confirms MPS and a waybill per box but **does not publish these field names**: confirm on a first live multi-box booking (prepaid).
+- The rate is one call with the summed chargeable weight. Not confirmed that Delhivery bills MPS this way.
+- One pickup request counts and marks every booked box waiting at that address. Delhivery refuses pickups when the merchant's wallet is under their minimum (seen live: 500); we cannot bypass it.
+- The label is always drawn by us; Delhivery's PDF option (undocumented) stretched logos and was removed.
+- Courier-neutral rule: ADR-070.
+
 ## 8. After the first live test (2026-12-22)
 
 Status at end of day: live (#469, #470, #472). The owner reports most features working and is still testing; open items are listed in `progress.md`.

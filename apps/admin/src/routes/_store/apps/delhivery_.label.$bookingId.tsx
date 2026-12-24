@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -21,6 +20,7 @@ const PRINT_CSS = `@page { size: 105mm 148.5mm; margin: 0; }
 @media print {
   body > *:not(#label-print) { display: none !important; }
   #label-print { display: block; }
+  #label-print > * + * { break-before: page; }
   html, body { margin: 0; padding: 0; background: #fff; }
 }`;
 
@@ -37,82 +37,131 @@ function Barcode({ value, className }: { value: string; className: string }) {
 }
 
 const rupees = (paise: number) => String(Math.round(paise) / 100);
+const money = (paise: number) => (paise / 100).toFixed(2);
 const bookedOn = (iso: string) => {
   const at = new Date(iso);
   const date = at.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).replace(/ /g, "-");
   return `${date} | ${at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}`;
 };
 
-function Label({ d }: { d: DelhiveryLabel }) {
+/** Lines listed on a label; the rest are summed up, as on Delhivery's own. */
+const LABEL_LINES = 4;
+
+/** One box's label, laid out like Delhivery's own A6 label. `box` is 0 for the master (or only) box. */
+function Label({ d, box }: { d: DelhiveryLabel; box: number }) {
   const cod = d.paymentMode === "COD";
-  const amount = cod ? d.codAmount : d.orderTotal;
+  const child = box > 0;
+  const boxCount = 1 + d.childWaybills.length;
+  const waybill = child ? (d.childWaybills[box - 1] ?? d.waybill) : d.waybill;
+  const number = `${child ? "Child " : boxCount > 1 ? "Master " : ""}AWB# ${waybill}`;
+  const shown = d.items.slice(0, LABEL_LINES);
+  const hidden = d.items.length - shown.length;
+  const units = d.items.reduce((n, i) => n + i.quantity, 0);
   return (
-    <div className="flex h-[148.5mm] w-[105mm] flex-col overflow-hidden bg-white p-[3mm] font-sans text-[9px] leading-snug text-black">
-      <div className="flex h-full flex-col border border-black px-[2mm]">
-        <div className="flex h-[13mm] items-center justify-between border-b border-neutral-300">
-          {d.seller.logo ? <img src={d.seller.logo} alt={d.seller.name} className="max-h-[10mm] max-w-[35mm] object-contain" /> : <span className="text-[12px] font-bold">{d.seller.name}</span>}
-          <img src={wordmark} alt="Delhivery" className="h-[6mm]" />
+    <div className="h-[148.5mm] w-[105mm] overflow-hidden bg-white p-[3mm] font-sans text-[8.5px] leading-[1.35] text-black">
+      <div className="flex h-full flex-col border-[1.5px] border-black">
+        <div className="mx-[1mm] flex h-[12mm] shrink-0 items-center justify-between gap-[3mm] border-b border-neutral-300">
+          {d.seller.logo ? (
+            <img src={d.seller.logo} alt={d.seller.name} className="h-auto max-h-[9mm] w-[16mm] object-contain object-left" />
+          ) : (
+            <span className="truncate text-[11px] font-bold">{d.seller.name}</span>
+          )}
+          <img src={wordmark} alt="Delhivery" className="h-auto w-[30mm]" />
         </div>
-        <div className="border-b border-neutral-300 py-[1mm]">
+
+        <div className="mx-[1mm] shrink-0 border-b border-neutral-300 py-[1mm]">
           {d.environment === "test" ? <p className="border-2 border-black text-center font-bold">TEST LABEL: do not ship</p> : null}
-          <p className="text-[11px]">AWB# {d.waybill}</p>
-          <Barcode value={d.waybill} className="mx-auto block h-[15mm] w-[68mm]" />
-          <div className="flex justify-between">
+          <div className="flex items-baseline justify-between">
+            <span className="text-[11px]">Box Count: {boxCount}</span>
+            {child ? <span className="italic">Master AWB-{d.waybill}</span> : null}
+          </div>
+          <Barcode value={waybill} className="mx-auto block h-[15mm] w-[56mm]" />
+          <div className="mt-[0.5mm] flex justify-between">
             <span>{d.to.pincode}</span>
-            <strong>AWB# {d.waybill}</strong>
+            <strong>{number}</strong>
             <span>{d.sortCode ?? ""}</span>
           </div>
         </div>
-        <div className="flex border-b border-neutral-300 py-[1mm]">
-          <div className="w-[60%] border-r border-neutral-300 pr-[2mm]">
-            <p className="text-[12px]">Ship to - <strong>{d.to.name}</strong></p>
-            <p>{d.to.address}</p>
-            <p className="text-[12px] font-bold">{d.to.city}</p>
-            <p className="text-[12px] font-bold">({d.to.state})</p>
+
+        <div className="mx-[1mm] flex shrink-0 border-b border-neutral-300">
+          <div className="min-w-0 flex-[3] border-r border-neutral-300 py-[1mm] pr-[2mm]">
+            <p className="text-[12px]">
+              Ship to - <strong>{d.to.name}</strong>
+            </p>
+            <p className="line-clamp-3 break-words">{d.to.address}</p>
+            <p className="text-[12px] font-bold leading-tight">
+              {d.to.city} ({d.to.state})
+            </p>
             <p className="text-[11px] font-bold">PIN - {d.to.pincode}</p>
             <p>Phone: {d.to.phone}</p>
           </div>
-          <div className="flex-1 pl-[2mm]">
-            <p className="mt-[2mm] font-bold">{cod ? "COD" : "Pre-paid"} - {d.shippingMode}</p>
-            <p className="border-b border-neutral-300 pb-[1mm] text-[12px] font-bold">INR {rupees(amount)}</p>
+          <div className="flex-[2] py-[2mm] pl-[2mm]">
+            <p className="font-bold">
+              {cod ? "COD" : "Pre-paid"} - {d.shippingMode}
+            </p>
+            {/* Cash is collected once, with the master box, so the other boxes show no amount. */}
+            <p className="border-b border-neutral-300 pb-[1.5mm] text-[11px] font-bold">{child ? "See master box" : `INR ${rupees(cod ? d.codAmount : d.orderTotal)}`}</p>
             <p className="mt-[1mm] font-bold">Date</p>
             <p>{bookedOn(d.bookedAt)}</p>
           </div>
         </div>
-        <div className="flex border-b border-neutral-300 py-[1mm]">
-          <div className="w-[60%] border-r border-neutral-300 pr-[2mm]">
-            <p>Seller:<strong>{d.seller.name}</strong></p>
-            <p>{d.seller.address}</p>
+
+        <div className="mx-[1mm] flex shrink-0 border-b border-neutral-300 py-[1mm]">
+          <div className="min-w-0 flex-[3] border-r border-neutral-300 pr-[2mm]">
+            <p>
+              Seller:<strong>{d.seller.name}</strong>
+            </p>
+            <p className="line-clamp-2">{d.seller.address}</p>
             {d.seller.gstin ? <p>GST: {d.seller.gstin}</p> : null}
           </div>
-          <div className="min-w-0 flex-1 pl-[2mm]">
+          <div className="min-w-0 flex-[2] pl-[2mm]">
             <p className="truncate text-[11px]">{d.reference}</p>
-            <Barcode value={d.reference} className="h-[9mm] w-full" />
+            <Barcode value={d.reference} className="h-[8mm] w-full" />
           </div>
         </div>
-        <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className="font-bold">
-              <th className="py-[1mm]">Product Name</th>
-              <th className="w-[9mm] text-right">Qty.</th>
-              <th className="w-[12mm] text-right">Price</th>
-              <th className="w-[12mm] text-right">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {d.items.map((i, n) => (
-              <tr key={n} className="align-top">
-                <td>{i.title}{i.variant && i.variant !== "Default" ? ` (${i.variant})` : ""}</td>
-                <td className="text-right">{i.quantity}</td>
-                <td className="text-right">{rupees(i.unitPrice)}</td>
-                <td className="text-right">{rupees(i.unitPrice * i.quantity)}</td>
+
+        <div className="mx-[1mm] min-h-0 flex-1 overflow-hidden">
+          <table className="w-full table-fixed border-collapse text-left">
+            <thead>
+              <tr className="font-bold">
+                <th className="py-[0.8mm]">Product Name &amp; SKU</th>
+                <th className="w-[9mm] text-right">Qty.</th>
+                <th className="w-[14mm] text-right">Price</th>
+                <th className="w-[14mm] text-right">Total</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="mt-auto flex justify-between gap-[2mm] py-[1mm]">
-          <p>Return Address: {d.seller.address} {d.seller.pincode}</p>
-          <p className="shrink-0">Page 1 of 1</p>
+            </thead>
+            <tbody>
+              {shown.map((i, n) => (
+                <tr key={n} className="align-top">
+                  <td className="pb-[0.5mm]">
+                    <p className="truncate">
+                      {i.title}
+                      {i.variant && i.variant !== "Default" ? ` (${i.variant})` : ""}
+                    </p>
+                    {i.sku ? <p className="truncate text-[7.5px] font-bold">SKU:{i.sku}</p> : null}
+                  </td>
+                  <td className="text-right">{i.quantity}</td>
+                  <td className="text-right">{money(i.unitPrice)}</td>
+                  <td className="text-right">{money(i.unitPrice * i.quantity)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mx-[1mm] flex shrink-0 justify-between bg-neutral-100 [print-color-adjust:exact]">
+          <span>{hidden > 0 ? `+ ${hidden} more SKU${hidden === 1 ? "" : "s"}` : ""}</span>
+          <span>
+            {units} item{units === 1 ? "" : "s"} in total
+          </span>
+        </div>
+        <div className="mx-[1mm] flex shrink-0 items-end justify-between gap-[2mm] py-[1mm]">
+          <p className="line-clamp-2">
+            Return Address: {d.seller.address} {d.seller.pincode}
+          </p>
+          <p className="shrink-0">
+            Page {box + 1} of {boxCount}
+          </p>
         </div>
       </div>
     </div>
@@ -121,15 +170,9 @@ function Label({ d }: { d: DelhiveryLabel }) {
 
 function LabelPage() {
   const { bookingId } = Route.useParams();
-  // Delhivery's own PDF when they give one; ours otherwise.
-  const theirs = useQuery(orpc.admin.delhivery.labelPdf.queryOptions({ input: { bookingId } }));
   const query = useQuery(orpc.admin.delhivery.label.queryOptions({ input: { bookingId } }));
-  const url = theirs.data?.url;
-  useEffect(() => {
-    if (url) window.location.replace(url);
-  }, [url]);
 
-  if (query.isLoading || theirs.isLoading || url) return <PageSkeleton />;
+  if (query.isLoading) return <PageSkeleton />;
   const d = query.data;
   if (!d) {
     return (
@@ -138,19 +181,28 @@ function LabelPage() {
       </PageContainer>
     );
   }
+  const boxes = [d.waybill, ...d.childWaybills];
   return (
     <PageContainer>
       <style>{PRINT_CSS}</style>
       <Button size="sm" className="mb-4 w-fit self-start" onClick={() => window.print()}>
         <Printer className="mr-1.5 size-4" aria-hidden /> Print or save as PDF
       </Button>
-      <p className="mb-3 text-xs text-muted-foreground">Label size 105 × 148.5 mm (A6). In the print window, choose your label printer and set scale to 100%.</p>
-      <div className="w-fit max-w-full overflow-x-auto border border-border">
-        <Label d={d} />
+      <p className="mb-3 text-xs text-muted-foreground">
+        {boxes.length > 1 ? `${boxes.length} labels, one for each box. ` : ""}Label size 105 × 148.5 mm (A6). In the print window, choose your label printer and set scale to 100%.
+      </p>
+      <div className="flex flex-wrap items-start gap-4">
+        {boxes.map((waybill, n) => (
+          <div key={waybill} className="w-fit max-w-full overflow-x-auto border border-border">
+            <Label d={d} box={n} />
+          </div>
+        ))}
       </div>
       {createPortal(
         <div id="label-print">
-          <Label d={d} />
+          {boxes.map((waybill, n) => (
+            <Label key={waybill} d={d} box={n} />
+          ))}
         </div>,
         document.body,
       )}
