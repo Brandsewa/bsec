@@ -4,13 +4,26 @@ import { adminColorRule, contrast, resolveAdminColors } from "../src/lib/admin-t
 describe("admin sidebar colours", () => {
   it("defaults to the theme sidebar of each colour mode, with readable text", () => {
     expect(resolveAdminColors()).toMatchObject({ sidebar: "#f5f5f5", text: "#2d2d2d", hover: "#ffffff", light: true });
-    expect(resolveAdminColors(undefined, "dark")).toMatchObject({ sidebar: "#0a0a0a", text: "#d6d6d6", hover: "#1f1f1f", light: false });
+    expect(resolveAdminColors(undefined, "dark")).toMatchObject({ sidebar: "#0a0a0a", text: "#d6d6d6", hover: "#18181b", light: false });
   });
 
   it("leaves the theme to colour the sidebar until a colour is chosen", () => {
     expect(adminColorRule("html:root")).not.toContain("--sidebar:");
     expect(adminColorRule("html:root")).toContain("--sidebar-logo-on-light:block");
     expect(adminColorRule("html:root", { sidebar: "#112233" })).toContain("--sidebar:#112233");
+  });
+
+  it("colours the top bar from the sidebar only when a colour is chosen", () => {
+    expect(adminColorRule("html:root")).not.toContain("[data-chrome]");
+    expect(adminColorRule("html:root", { sidebar: "#112233" })).toContain("html:root [data-chrome]{--foreground:var(--sidebar-foreground)");
+  });
+
+  it("paints a chosen page colour, and keeps text readable when it goes against the mode", () => {
+    const same = adminColorRule("html:root", { page: "#fafaf5" }, "light");
+    expect(same).toContain("--background:#fafaf5");
+    expect(same).not.toContain("--foreground:#");
+    expect(same).not.toContain("--sidebar:");
+    expect(adminColorRule("html:root", { page: "#101820" }, "light")).toContain("--foreground:#fafafa");
   });
 
   it("keeps the other half readable when only one of sidebar and text is chosen", () => {

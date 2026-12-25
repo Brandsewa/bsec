@@ -60,7 +60,8 @@ html:root {
   --brand-deep: #cf3b16;
   --brand-ink: #bd3812;
   --brand-soft: #fff1ed;
-  --ring: var(--brand);
+  /* a calm neutral focus line: the brand orange looked like an error (owner, 2026-12-25) */
+  --ring: #8b8b93;
 
   /* ---- status: `--x` is the text, `--x-soft` the fill behind it ---- */
   --success: #0f7444;
@@ -90,29 +91,30 @@ html:root {
   --sidebar-scheme: light;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-ring: var(--brand);
+  --sidebar-ring: var(--ring);
 }
 
 html:root[data-theme="dark"] {
-  --background: #1c1c1c;
+  --ring: #74747c;
+  --background: #18181b;
   --canvas: #0a0a0a;
-  --card: #1c1c1c;
+  --card: #18181b;
   --popover: #222222;
   --muted: #272727;
-  --surface-sunken: #161616;
+  --surface-sunken: var(--canvas);
   --button-secondary-bg: #292929;
   --button-secondary-hover: #333333;
   --secondary: #272727;
   --accent: #272727;
 
-  --border: #3d3d3d;
-  --border-soft: #2f2f2f;
-  --input: #3d3d3d;
+  --border: #303033;
+  --border-soft: #27272a;
+  --input: #343437;
 
   --foreground: #ededed;
   --foreground-2: #d6d6d6;
-  --muted-foreground: #999999;
-  --faint-foreground: #7a7a7a;
+  --muted-foreground: #b4b4b8;
+  --faint-foreground: #94949a;
 
   --primary: #efefef;
   --primary-foreground: #161616;
@@ -141,11 +143,156 @@ html:root[data-theme="dark"] {
 
   --sidebar: var(--canvas);
   --sidebar-foreground: #d6d6d6;
-  --sidebar-accent: #1f1f1f;
+  --sidebar-accent: #18181b;
   --sidebar-accent-foreground: #ededed;
   --sidebar-border: #262626;
   --sidebar-destructive: #d9999a;
   --sidebar-scheme: dark;
+}
+
+/* ---- dark mode: table headers and fields are as dark as the menu and top bar (owner, 2026-12-25) ---- */
+html:root[data-theme="dark"] :is([data-slot="table-head"], main table th),
+html:root[data-theme="dark"] main :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="input-group"], input[type="search"]) {
+  background-color: var(--canvas);
+}
+
+/* ---- dark mode: empty checkboxes and image tiles sit on the same near-black (owner, 2026-12-25) ---- */
+html:root[data-theme="dark"] main [data-slot="checkbox"]:not([data-checked], [data-indeterminate]),
+html:root[data-theme="dark"] main :is([class~="bg-muted"], [class~="bg-muted/30"], [class~="bg-muted/40"], [class~="bg-muted/50"]).border {
+  background-color: var(--canvas);
+}
+
+/*
+ * ---- every list table: the head looks like a figure card's head and the rows sit on a rounded sheet (owner, 2026-12-25) ----
+ * The frame is the shared data table, any bordered box around a table, or a table inside a card. Spreadsheet grids and the
+ * printed courier label use border-collapse and are left alone.
+ */
+html:root main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) {
+  border-color: var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--surface-sunken);
+}
+
+/* separate borders, or a cell cannot be rounded; the row lines then belong to the cells */
+main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+/* labels written like a figure card's label, not small capitals */
+html:root main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) thead th {
+  background: var(--surface-sunken);
+  box-shadow: none;
+  font-size: 0.875rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html:root main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) thead th button {
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) thead tr:first-child th:first-child {
+  border-top-left-radius: calc(var(--radius-card) - 1px);
+}
+
+main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) thead tr:first-child th:last-child {
+  border-top-right-radius: calc(var(--radius-card) - 1px);
+}
+
+/* in a layer, so a row that carries its own highlight keeps it */
+@layer components {
+  main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) tbody tr {
+    background: var(--card);
+  }
+}
+
+main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) tbody td {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) tfoot td {
+  border-top: 1px solid var(--border-soft);
+  background: var(--card);
+}
+
+main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) tbody tr:hover td,
+main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) tbody tr[data-state="selected"] td {
+  background: color-mix(in srgb, var(--foreground) 4%, var(--card));
+}
+
+/* what shows behind the sheet's rounded corners */
+html:root main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) tbody tr:first-child {
+  background: var(--surface-sunken);
+}
+
+main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) tbody tr:first-child td {
+  border-top: 1px solid var(--border-soft);
+  background-color: var(--card);
+}
+
+main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) tbody tr:first-child td:first-child {
+  border-top-left-radius: 12px;
+}
+
+main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) tbody tr:first-child td:last-child {
+  border-top-right-radius: 12px;
+}
+
+/* the filter row above a table: one shape, and in dark mode one colour */
+[data-slot="table-toolbar"] :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="input-group"]) {
+  border-radius: var(--radius-button);
+}
+
+html:root[data-theme="dark"] main [data-slot="table-toolbar"] [data-slot="button"][data-variant="outline"] {
+  border-color: var(--input);
+  background-color: var(--canvas);
+}
+
+/* ---- a focused field shows one thin soft line, with no thick ring around it (owner, 2026-12-25) ---- */
+html:root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, [data-slot="select-trigger"]):focus-visible,
+html:root [data-slot="input-group"]:focus-within {
+  --tw-ring-shadow: 0 0 #0000;
+  border-color: var(--ring);
+  outline: none;
+}
+
+/* a field inside a group leaves the line to the group */
+html:root [data-slot="input-group"] :is(input, textarea):focus-visible {
+  border-color: transparent;
+}
+
+/* ---- colour pickers are one round swatch, not a box inside a box (owner, 2026-12-25) ---- */
+html:root input[type="color"] {
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent);
+  border-radius: 999px;
+  background: transparent;
+}
+
+input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: 999px;
+}
+
+input[type="color"]::-moz-color-swatch {
+  border: 0;
+  border-radius: 999px;
 }
 
 /* ---- one page width everywhere in the dashboard (small pages, such as "no access", stay narrow) ---- */

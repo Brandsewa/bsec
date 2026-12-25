@@ -11,6 +11,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 ## 2026-12
 
 ### Added
+- Merchant dashboard: cleaner table headers, clearer dark mode, your sidebar colour now covers the top bar, and a clearer B2B order page.
 - **A refreshed dashboard** in light and dark: today's sales, work waiting and latest orders on Home, setup steps under "To do", and new sign-in pages.
 - **Several boxes in one Delhivery shipment:** give each box its own weight and size when creating an order or booking; each gets its own label.
 - **Delhivery labels, pickups:** a compact label laid out like Delhivery's; one pickup request covers every parcel waiting; a clear message when the Delhivery wallet is too low.

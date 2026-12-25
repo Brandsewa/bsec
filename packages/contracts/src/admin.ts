@@ -1067,6 +1067,8 @@ const AdminModeColors = z.object({
   /** Background and text of a hovered or current navigation row. */
   hover: AdminHex.nullable().optional(),
   hoverText: AdminHex.nullable().optional(),
+  /** Background of the page panel and its cards. */
+  page: AdminHex.nullable().optional(),
 });
 export const AdminDashboardColors = z.object({ light: AdminModeColors.optional(), dark: AdminModeColors.optional() });
 export type AdminDashboardColors = z.infer<typeof AdminDashboardColors>;

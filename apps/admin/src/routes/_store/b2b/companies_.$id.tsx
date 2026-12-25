@@ -155,7 +155,7 @@ function CompanyForm({ company, lists, terms, onDone }: { company: B2bCompanyDet
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[9rem_minmax(0,1fr)] gap-2 py-1.5">
+    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-2 py-1.5">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="break-words">{children}</dd>
     </div>
@@ -244,7 +244,7 @@ function CompanyScreen({ company, terms, form }: { company: B2bCompanyDetail; te
             <TabsTrigger value="statement">Statement</TabsTrigger>
           </TabsList>
           <TabsContent value="details" className="pt-3">
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
               <SectionCard title="Recent orders">
                 {company.orders.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No orders yet.</p>

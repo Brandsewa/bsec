@@ -9,12 +9,14 @@ export interface AdminModeColors {
   sidebarText?: string | null | undefined;
   hover?: string | null | undefined;
   hoverText?: string | null | undefined;
+  /** The page panel and its cards. */
+  page?: string | null | undefined;
 }
 
 /** The theme's sidebar, repeated here for the settings preview. Keep in step with merchant.css. */
 export const DEFAULT_SIDEBARS = {
   light: { sidebar: "#f5f5f5", text: "#2d2d2d", hover: "#ffffff" },
-  dark: { sidebar: "#0a0a0a", text: "#d6d6d6", hover: "#1f1f1f" },
+  dark: { sidebar: "#0a0a0a", text: "#d6d6d6", hover: "#18181b" },
 } as const;
 export type ColorMode = keyof typeof DEFAULT_SIDEBARS;
 const DARK_TEXT = "#18181b";
@@ -73,13 +75,63 @@ export function resolveAdminColors(chosen?: AdminModeColors, mode: ColorMode = "
   };
 }
 
+/**
+ * The top bar shares the sidebar's frame, so with chosen colours its text, search box and buttons take theirs from the
+ * sidebar too. Only emitted then: the theme's own top bar is left as it is.
+ */
+const surface = (share: number) => `color-mix(in srgb,var(--sidebar-foreground) ${share}%,var(--sidebar))`;
+const CHROME = [
+  "--foreground:var(--sidebar-foreground)",
+  `--muted-foreground:${surface(68)}`,
+  "--faint-foreground:var(--muted-foreground)",
+  `--background:${surface(8)}`,
+  `--card:${surface(8)}`,
+  "--muted:var(--sidebar-border)",
+  "--accent:var(--sidebar-accent)",
+  "--accent-foreground:var(--sidebar-accent-foreground)",
+  "--border:var(--sidebar-border)",
+  "--border-soft:var(--sidebar-border)",
+  "--input:var(--sidebar-border)",
+  `--button-secondary-bg:${surface(8)}`,
+  `--button-secondary-hover:${surface(14)}`,
+  "color:var(--foreground)",
+  "color-scheme:var(--sidebar-scheme)",
+].join(";");
+
+/** The theme's page panel, repeated here for the settings preview. Keep in step with merchant.css. */
+export const DEFAULT_PAGES = { light: "#ffffff", dark: "#18181b" } as const;
+
+/**
+ * A chosen page colour. When it is light in dark mode (or dark in light mode) the theme's text and lines would vanish on
+ * it, so they are worked out from the colour instead.
+ */
+function pageRule(selector: string, page: string, mode: ColorMode): string {
+  const light = isLightColor(page);
+  const vars = [`--background:${page}`, `--card:${page}`];
+  if (light !== (mode === "light")) {
+    const text = light ? DARK_TEXT : LIGHT_TEXT;
+    const tone = (share: number) => mix(text, page, share);
+    vars.push(
+      `--foreground:${text}`, `--foreground-2:${text}`, `--muted-foreground:${tone(0.68)}`, `--faint-foreground:${tone(0.55)}`,
+      `--border:${tone(0.16)}`, `--border-soft:${tone(0.11)}`, `--input:${tone(0.18)}`, `--muted:${tone(0.07)}`, `--accent:${tone(0.07)}`,
+      `--surface-sunken:${tone(0.04)}`, `--popover:${page}`, `--secondary:${tone(0.07)}`, `--button-secondary-bg:${tone(0.07)}`,
+      `--button-secondary-hover:${tone(0.12)}`, `--primary:${text}`, `--primary-foreground:${page}`, `color-scheme:${light ? "light" : "dark"}`,
+    );
+  }
+  return `${selector}{${vars.join(";")}}`;
+}
+
 /** The CSS for one colour mode, for the `<style>` the shell adds. */
 export function adminColorRule(selector: string, chosen?: AdminModeColors, mode: ColorMode = "light"): string {
   const c = resolveAdminColors(chosen, mode);
   const logo = [`--sidebar-logo-on-light:${c.light ? "block" : "none"}`, `--sidebar-logo-on-dark:${c.light ? "none" : "block"}`];
+  const page = pick(chosen?.page);
+  // The top bar and trial card must keep reading on the sidebar colour, whichever part of the frame was chosen.
+  const frame = `${selector} [data-chrome]{${CHROME}}${selector} [data-testid="trial-card"]{background-color:${surface(8)}}`;
+  const panel = page ? pageRule(selector, page, mode) + frame : "";
   // Nothing chosen: the theme stylesheet colours the sidebar, so only the logo variant is set here.
-  if (![chosen?.sidebar, chosen?.sidebarText, chosen?.hover, chosen?.hoverText].some(pick)) return `${selector}{${logo.join(";")}}`;
-  return `${selector}{${[
+  if (![chosen?.sidebar, chosen?.sidebarText, chosen?.hover, chosen?.hoverText].some(pick)) return `${selector}{${logo.join(";")}}${panel}`;
+  return `${page ? pageRule(selector, page, mode) : ""}${selector}{${[
     `--sidebar:${c.sidebar}`,
     `--sidebar-foreground:${c.text}`,
     `--sidebar-accent:${c.hover}`,
@@ -88,5 +140,5 @@ export function adminColorRule(selector: string, chosen?: AdminModeColors, mode:
     `--sidebar-destructive:${c.light ? "#b42318" : "#f87171"}`,
     `--sidebar-scheme:${c.light ? "light" : "dark"}`,
     ...logo,
-  ].join(";")}}`;
+  ].join(";")}}${frame}`;
 }
