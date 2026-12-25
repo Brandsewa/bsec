@@ -27,16 +27,16 @@
   "dependencies": {
     "drizzle-orm": "0.45.4",
     "pg": "8.23.1",
-    "pg-boss": "12.40.0"
+    "pg-boss": "12.43.0"
   },
   "devDependencies": {
     "@bs/config": "workspace:*",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
-    "@testcontainers/postgresql": "12.2.2",
+    "@testcontainers/postgresql": "12.2.3",
     "drizzle-kit": "0.31.11",
-    "eslint": "10.16.0",
-    "tsx": "4.23.15",
+    "eslint": "10.17.0",
+    "tsx": "4.23.16",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }
