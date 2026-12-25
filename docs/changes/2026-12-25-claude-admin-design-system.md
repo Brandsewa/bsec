@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Agent:** claude
-- **Branch:** `feat/admin-design-system` (not merged yet)
+- **Branch:** `feat/admin-design-system` (merged in #491, bb67244c)
 - **Area:** ui, admin, content-admin, web
 - **Type:** feature
 - **Supersedes:** none
@@ -55,6 +55,7 @@ so they are one-place but broad. Shared changes that Super Admin or storefront p
 `MetricCard` markup, content screen headers and table borders, and the store `AuthShell` card.
 
 ## Verification
+- After merge: CI, the staging smoke test and the production deploy for #491 succeeded on 2026-12-25. The live site was not checked by eye.
 - Ran: `pnpm typecheck`, `pnpm lint`, `pnpm docs:check`, admin build; tests for `@bs/ui`, `@bs/admin`, `@bs/superadmin`,
   `@bs/web` (fast). Gate results are in the pull request.
 - Browser (local install): the admin's main pages for width, overflow and load errors (59 routes); Home, Analytics, Orders,
