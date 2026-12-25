@@ -2,13 +2,14 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Button, Card, CardContent, CardHeader, CardTitle, MetricCardSkeleton, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSection } from "@bs/ui";
+import { Button, Card, CardContent, CardHeader, CardTitle, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSection } from "@bs/ui";
 import { rangeInput, resolveRange } from "../../lib/analytics-range.ts";
 import { orpc } from "../../lib/orpc.ts";
 import { useStorefrontUrl } from "../../lib/storefront-url.ts";
 import { useAccess } from "../../lib/use-can.ts";
 import { useStoreCurrency } from "../../lib/use-store-currency.ts";
 import { Kpi } from "../analytics/kpi.tsx";
+import { ChartCardSkeleton, KpiRowSkeleton, OrdersTableSkeleton } from "./skeletons.tsx";
 import { StatusBadge, money } from "../order-parts.tsx";
 
 const SalesOverTimeChart = lazy(() => import("../analytics/overview-charts.tsx").then((m) => ({ default: m.SalesOverTimeChart })));
@@ -69,12 +70,9 @@ function Figures({ children }: { children: ReactNode }) {
   if (!day.data || !month.data)
     return (
       <>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <MetricCardSkeleton key={i} />
-          ))}
-        </div>
+        <KpiRowSkeleton />
         {children}
+        <ChartCardSkeleton />
       </>
     );
 
@@ -124,7 +122,7 @@ function LatestOrders() {
       }
     >
       {recent.isLoading ? (
-        <Skeleton className="h-56 w-full" />
+        <OrdersTableSkeleton />
       ) : !recent.data?.items.length ? (
         <p className="p-6 text-center text-sm text-muted-foreground">{recent.isError ? "Orders could not be loaded." : "No orders yet."}</p>
       ) : (

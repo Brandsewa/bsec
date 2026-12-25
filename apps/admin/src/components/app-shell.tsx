@@ -314,7 +314,7 @@ export function AppShell({
             <div className="flex min-w-0 shrink-0 items-center gap-2 md:justify-self-end">{topRight}</div>
           </header>
           {/* The bottom padding keeps content clear of the phone tab bar (ADR-063). */}
-          <main className="min-w-0 flex-1 bg-canvas pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:mr-3 md:mb-3 md:ml-1 md:overflow-clip md:rounded-(--radius-panel) md:bg-card md:pb-0">{children}</main>
+          <main className="min-w-0 flex-1 bg-background pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:mr-3 md:mb-3 md:ml-1 md:overflow-clip md:rounded-(--radius-panel) md:bg-background md:pb-0">{children}</main>
         </SidebarInset>
         <MobileTabBar hrefs={groups.flatMap((g) => g.items.map((i) => i.href))} activeHref={activeHref} />
       </SidebarProvider>

@@ -1,8 +1,9 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Button, MetricCardSkeleton, PageContainer, PageHeader, PageSkeleton } from "@bs/ui";
+import { Alert, Button, PageContainer, PageHeader } from "@bs/ui";
 import { client, orpc } from "../../lib/orpc.ts";
 import { HomeDashboard } from "../../components/home/dashboard.tsx";
+import { HomeSkeleton } from "../../components/home/skeletons.tsx";
 import { MobileHome } from "../../components/mobile/mobile-home.tsx";
 import { useIsMobile } from "../../hooks/use-mobile.ts";
 
@@ -22,16 +23,7 @@ export const Route = createFileRoute("/_store/")({
     const to = profile?.defaultLanding ? LANDING_ROUTES[profile.defaultLanding as keyof typeof LANDING_ROUTES] : undefined;
     if (to) throw redirect({ to });
   },
-  pendingComponent: () => (
-    <PageSkeleton size="full">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCardSkeleton />
-        <MetricCardSkeleton />
-        <MetricCardSkeleton />
-        <MetricCardSkeleton />
-      </div>
-    </PageSkeleton>
-  ),
+  pendingComponent: () => <HomeSkeleton />,
   component: HomePage,
 });
 

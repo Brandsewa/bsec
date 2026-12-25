@@ -4,9 +4,10 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { BarChart3, ChevronRight } from "lucide-react";
 import { ANALYTICS_CATEGORIES, ANALYTICS_REPORTS, type AnalyticsOverview } from "@bs/contracts";
 import { formatMoney } from "@bs/contracts/money";
-import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, EmptyState, PageContainer, PageHeader, PageSkeleton, Skeleton, TableSection } from "@bs/ui";
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, EmptyState, PageContainer, PageHeader, Skeleton, TableSection } from "@bs/ui";
 import { Delta, Kpi, type Metric } from "../../components/analytics/kpi.tsx";
 import { RangeControls } from "../../components/analytics/range-controls.tsx";
+import { AnalyticsBodySkeleton, AnalyticsSkeleton } from "../../components/home/skeletons.tsx";
 import { rangeInput, resolveRange, validateAnalyticsSearch, type AnalyticsSearch } from "../../lib/analytics-range.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { orpc } from "../../lib/orpc.ts";
@@ -20,7 +21,7 @@ const ProductBars = lazy(() => charts().then((m) => ({ default: m.ProductBars })
 
 export const Route = createFileRoute("/_store/analytics")({
   validateSearch: validateAnalyticsSearch,
-  pendingComponent: () => <PageSkeleton size="full" />,
+  pendingComponent: () => <AnalyticsSkeleton />,
   component: AnalyticsPage,
 });
 
@@ -122,7 +123,7 @@ function AnalyticsPage() {
           }
         />
       ) : !data ? (
-        <PageSkeleton size="full" />
+        <AnalyticsBodySkeleton />
       ) : (
         <div className={`flex flex-col gap-4 ${query.isFetching ? "opacity-70 transition-opacity" : ""}`}>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">

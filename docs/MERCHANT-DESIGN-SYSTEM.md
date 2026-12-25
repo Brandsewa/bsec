@@ -31,8 +31,8 @@ A store's own sidebar colours (Settings > Branding) win over the theme.
 
 | Token | Light | Dark | Use for |
 |---|---|---|---|
-| `canvas` | `#f5f5f5` | `#0a0a0a` | frame: sidebar, top bar, sign-in background |
-| `card` / `background` | `#ffffff` | `#18181b` | the page panel, cards, popups |
+| `canvas` | `#ffffff` | `#0a0a0a` | frame: sidebar, top bar, sign-in background |
+| `card` / `background` | `#ffffff` / `#fafafa` | `#18181b` | the page panel, cards, popups |
 | `brand` | `#ea461d` | `#dc4922` | accent: charts, focus ring, progress |
 | `primary` | `#242424` | `#efefef` | the one main action |
 | `border-soft` / `border` | `#ececec` / `#e1e1e1` | `#27272a` / `#303033` | dividers / field lines |

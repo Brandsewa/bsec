@@ -3,7 +3,7 @@ import { adminColorRule, contrast, resolveAdminColors } from "../src/lib/admin-t
 
 describe("admin sidebar colours", () => {
   it("defaults to the theme sidebar of each colour mode, with readable text", () => {
-    expect(resolveAdminColors()).toMatchObject({ sidebar: "#f5f5f5", text: "#2d2d2d", hover: "#ffffff", light: true });
+    expect(resolveAdminColors()).toMatchObject({ sidebar: "#ffffff", text: "#2d2d2d", hover: "#f4f4f5", light: true });
     expect(resolveAdminColors(undefined, "dark")).toMatchObject({ sidebar: "#0a0a0a", text: "#d6d6d6", hover: "#18181b", light: false });
   });
 

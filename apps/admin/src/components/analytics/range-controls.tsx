@@ -23,7 +23,7 @@ export function RangeControls({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-slot="report-filters" className="flex flex-wrap items-center gap-2">
         <DateRangePicker
           from={range.from}
           to={range.to}
