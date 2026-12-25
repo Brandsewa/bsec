@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Agent:** claude
-- **Branch:** `feat/admin-design-system` (not merged yet)
+- **Branch:** `feat/admin-design-system` (merged in #491, bb67244c)
 - **Area:** ui, admin, content-admin, web
 - **Type:** feature
 - **Supersedes:** none

@@ -1,5 +1,7 @@
 # Design system: merchant admin
 
+**This is the standing style for all merchant admin work from now on (owner, 2026-12-25).**
+
 Owner-approved look (2026-12-25), based on the free Loopo kit by Ingot UI ([ingotui.com/systems/loopo](https://ingotui.com/systems/loopo)).
 It applies to `apps/admin`, its sign-in screens, and the layout of the store customer's account pages.
 Super Admin is next; the storefront follows each store's theme.

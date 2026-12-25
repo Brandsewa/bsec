@@ -34,7 +34,6 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 
 ## In flight
 
-- Claude · `feat/admin-design-system` · merchant admin theme (ADR-071), dashboard Home, pending items drawer · 2026-12-25 · owner tested locally and asked to ship; PR open
 - Claude · `feat/shipping-and-integrations` · shipping and shipping integrations: updates and new features (scope from the owner to follow) · 2026-12-24 · map `docs/SHIPPING-MAP.md`
 
 ## Saved forms and form builder: live (#454 to #458, 2026-12-19)
@@ -456,6 +455,8 @@ Cached "not found" never cleared after a draft product was published; Add to Car
 - Load, noisy-neighbour and capacity tests, second restore drill, security penetration test: deferred.
 
 ### Decisions on record
+- Merchant design (owner, 2026-12-25, ADR-071): `docs/MERCHANT-DESIGN-SYSTEM.md` is the standing style for all merchant admin and sign-in UI; Super Admin is next.
+- Quality audit (owner, 2026-12-25): every new feature or major update is tested by an agent other than the builder, which changes no code (`docs/QA-WORKFLOW.md`, Notion Quality Board). The auditor can be any agent; today Antigravity.
 - Mobile app (owner, 2026-12-13): Android only for now; the native iPhone app is parked (`docs/MOBILE-APP.md` section 9).
 - Razorpay, Shiprocket and Resend keys, Sentry and uptime accounts: set up at the very end (2026-09-29).
 - Payment gateways (owner, 2026-10-08): Razorpay and Stripe only, test mode only. Super Admin enables a gateway for the platform and separately allows live mode; each store then connects its own keys and activates it (`docs/ADMIN-IMPROVEMENTS-PLAN.md` 6.4). PayPal, shipping, live keys and online checkout wiring are still deferred.

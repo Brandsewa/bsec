@@ -59,6 +59,7 @@ When a rule blocks you, do not work around it (no `eslint-disable`, no bypass ro
 - **Contracts first for APIs:** add or change the Zod/oRPC contract in `packages/contracts`, then the handler (`apps/web/src/server/api.ts` or `apps/platform/src/app.ts`), then the domain service, then the UI. The admin client types come from the contract.
 - **Browser support (owner decision 2026-12-01):** use Baseline *widely available* web features freely. Newer features only with feature detection and a fallback that adds at most about 20 lines and no new dependency; no polyfill packages. Storefront JavaScript stays within the product page budget (50 KB gz). Every web-platform change follows the Modern Web Guidance workflow in section 3a.
 - **Content-Security-Policy (storefront):** enforced, nonce-based and strict (`apps/web/src/lib/csp.ts`, set per request by `src/middleware.ts`). Every `<script>` you render takes the nonce from `getNonce()` (`src/lib/nonce.ts`); third-party scripts are loaded with `createElement` from our own code (trusted through `'strict-dynamic'`); no inline event-handler attributes (`onclick=""`) and no `javascript:` URLs. A new third-party frame or API host goes into `frame-src` / `connect-src` there, with a test.
+- **Merchant admin design (owner, 2026-12-25; ADR-071):** every new or changed screen in `apps/admin`, and the staff and customer sign-in pages, follows [`docs/MERCHANT-DESIGN-SYSTEM.md`](docs/MERCHANT-DESIGN-SYSTEM.md). Read it before UI work. Colours and shapes change only in `packages/ui/src/styles/themes/merchant.css`; no hex or palette colours, no card inside a card, compact pill buttons, full-width pages, light and dark both. Super Admin is next.
 - **Admin UI** follows [`docs/admin-ui-standards.md`](docs/admin-ui-standards.md): shared kit (`@bs/ui`, `components/data-table`, `simple-select`, `confirm-dialog`...), no native `<select>`, no `window.confirm`, no hand-rolled tables.
 - **Blocks:** new block = schema + view + registration + editor config + tests; schema shape changes bump the block version (ADR-009).
 - **New dependency:** prefer what is already in the monorepo. Pin exact versions as the existing `package.json` files do. Say why in the change record.
@@ -196,6 +197,8 @@ Rules for every agent, ZCode included (these came from real failures):
 5. **Commit before read-back.** A getter opens its own transaction; do not call one inside the transaction that wrote the row. Invalidate caches after commit.
 6. Plan docs and prompts for any agent go in `docs/*-PLAN.md` or `docs/prompts/`.
 
+9. **Quality Board (owner, 2026-12-25).** Every new feature or major update gets a task on the Notion Quality Board and is audited by an agent that did not build it: the builder raises it `Ready for testing`, the auditor writes findings and changes no code, the builder fixes, the auditor retests. Follow [`docs/QA-WORKFLOW.md`](docs/QA-WORKFLOW.md).
+
 ## 7. Definition of done
 
 A change is done only when **all** apply. Copy this list into your change record.
@@ -209,6 +212,7 @@ A change is done only when **all** apply. Copy this list into your change record
 - [ ] A change record in `docs/changes/` (required) and `progress.md` status/known-gaps/in-flight updated if a milestone item changed state.
 - [ ] Change record has a `## Release note` section (merchant wording, or `Internal only.`), and Notion Release Notes has a Draft row if merchants will notice the change.
 - [ ] Notion updated per the Session protocol (Change Log row, Feature, Work Item, and Decisions, Risks or Docs Library rows if any), or the gap stated (section 6, rule 7).
+- [ ] New feature or major update: a Quality Board task exists (`docs/QA-WORKFLOW.md`).
 - [ ] No secrets, no generated files, no unrelated edits in the diff.
 - [ ] Honest status: what you verified live, what you only read, what you did not do.
 - [ ] After merge: change record updated with the PR and commit, "In flight" line removed, your feature branch deleted (remote and local) and worktree removed (section 5).
