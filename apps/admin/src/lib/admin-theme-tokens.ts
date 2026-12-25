@@ -15,7 +15,7 @@ export interface AdminModeColors {
 
 /** The theme's sidebar, repeated here for the settings preview. Keep in step with merchant.css. */
 export const DEFAULT_SIDEBARS = {
-  light: { sidebar: "#f5f5f5", text: "#2d2d2d", hover: "#ffffff" },
+  light: { sidebar: "#ffffff", text: "#2d2d2d", hover: "#f4f4f5" },
   dark: { sidebar: "#0a0a0a", text: "#d6d6d6", hover: "#18181b" },
 } as const;
 export type ColorMode = keyof typeof DEFAULT_SIDEBARS;
@@ -99,7 +99,7 @@ const CHROME = [
 ].join(";");
 
 /** The theme's page panel, repeated here for the settings preview. Keep in step with merchant.css. */
-export const DEFAULT_PAGES = { light: "#ffffff", dark: "#18181b" } as const;
+export const DEFAULT_PAGES = { light: "#fafafa", dark: "#18181b" } as const;
 
 /**
  * A chosen page colour. When it is light in dark mode (or dark in light mode) the theme's text and lines would vanish on
@@ -107,7 +107,8 @@ export const DEFAULT_PAGES = { light: "#ffffff", dark: "#18181b" } as const;
  */
 function pageRule(selector: string, page: string, mode: ColorMode): string {
   const light = isLightColor(page);
-  const vars = [`--background:${page}`, `--card:${page}`];
+  // In light mode cards stay white on the chosen page colour; otherwise the cards take it too.
+  const vars = mode === "light" && light ? [`--background:${page}`] : [`--background:${page}`, `--card:${page}`];
   if (light !== (mode === "light")) {
     const text = light ? DARK_TEXT : LIGHT_TEXT;
     const tone = (share: number) => mix(text, page, share);
@@ -126,8 +127,8 @@ export function adminColorRule(selector: string, chosen?: AdminModeColors, mode:
   const c = resolveAdminColors(chosen, mode);
   const logo = [`--sidebar-logo-on-light:${c.light ? "block" : "none"}`, `--sidebar-logo-on-dark:${c.light ? "none" : "block"}`];
   const page = pick(chosen?.page);
-  // The top bar and trial card must keep reading on the sidebar colour, whichever part of the frame was chosen.
-  const frame = `${selector} [data-chrome]{${CHROME}}${selector} [data-testid="trial-card"]{background-color:${surface(8)}}`;
+  // The top bar must keep reading on the sidebar colour, whichever part of the frame was chosen.
+  const frame = `${selector} [data-chrome]{${CHROME}}`;
   const panel = page ? pageRule(selector, page, mode) + frame : "";
   // Nothing chosen: the theme stylesheet colours the sidebar, so only the logo variant is set here.
   if (![chosen?.sidebar, chosen?.sidebarText, chosen?.hover, chosen?.hoverText].some(pick)) return `${selector}{${logo.join(";")}}${panel}`;

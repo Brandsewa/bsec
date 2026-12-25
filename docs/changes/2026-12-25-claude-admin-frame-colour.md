@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Agent:** claude
-- **Branch:** `fix/admin-frame-colour` (pull request open, not merged)
+- **Branch:** `fix/admin-frame-colour` (merged in #493, b6b99ded)
 - **Area:** admin
 - **Type:** fix
 - **Supersedes:** none

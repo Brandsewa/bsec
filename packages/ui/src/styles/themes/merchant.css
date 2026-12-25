@@ -25,16 +25,16 @@ html:root {
   --button-font-lg: 13px;
   --button-gap: 0.375rem;
   /* outline buttons carry a light grey fill, so they read as buttons on a white card */
-  --button-secondary-bg: #f4f4f5;
-  --button-secondary-hover: #e9e9eb;
+  --button-secondary-bg: #ffffff;
+  --button-secondary-hover: #f2f2f2;
 
-  /* ---- surfaces ---- */
-  --background: #ffffff;
-  --canvas: #f5f5f5;
+  /* ---- surfaces: white menu and cards on a light grey page (owner, 2026-12-25) ---- */
+  --background: #fafafa;
+  --canvas: #ffffff;
   --card: #ffffff;
   --popover: #ffffff;
   --muted: #f4f4f5;
-  --surface-sunken: #fafafa;
+  --surface-sunken: #ffffff;
   --secondary: #f4f4f5;
   --accent: #f4f4f5;
 
@@ -84,9 +84,9 @@ html:root {
   /* ---- sidebar when the store has not chosen its own colours ---- */
   --sidebar: var(--canvas);
   --sidebar-foreground: #2d2d2d;
-  --sidebar-accent: #ffffff;
+  --sidebar-accent: #f4f4f5;
   --sidebar-accent-foreground: #202020;
-  --sidebar-border: #e1e1e1;
+  --sidebar-border: #ececec;
   --sidebar-destructive: #b42318;
   --sidebar-scheme: light;
   --sidebar-primary: var(--primary);
@@ -293,6 +293,53 @@ input[type="color"]::-webkit-color-swatch {
 input[type="color"]::-moz-color-swatch {
   border: 0;
   border-radius: 999px;
+}
+
+/* ---- report filters: date, comparison and channel share one shape and size (owner, 2026-12-25) ---- */
+html:root [data-slot="report-filters"] :is([data-slot="select-trigger"], [data-slot="button"], [data-slot="popover-trigger"]) {
+  height: 2rem;
+  min-height: 2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  padding-inline: 0.875rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/*
+ * ---- the top search box and the plan card in the sidebar take the page's colour (owner, 2026-12-25) ----
+ * The page's colours are read here, at the root: the top bar and the sidebar redefine --background for themselves.
+ */
+html:root {
+  --page-bg: var(--background);
+  --page-fg: var(--foreground);
+  --page-muted: var(--muted-foreground);
+}
+
+html:root [data-slot="search-trigger"] {
+  background-color: var(--page-bg);
+  color: var(--page-muted);
+}
+
+html:root [data-testid="trial-card"] {
+  --foreground: var(--page-fg);
+  --muted-foreground: var(--page-muted);
+  --primary: var(--page-fg);
+  --primary-foreground: var(--page-bg);
+  background-color: var(--page-bg);
+}
+
+/* ---- light mode: filters above lists and reports are white, as are pop-up panels and sticky table cells ---- */
+html:root:not([data-theme="dark"]) :is([data-slot="report-filters"], [data-slot="table-toolbar"]) :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="input-group"], [data-slot="popover-trigger"], [data-slot="button"][data-variant="outline"]),
+html:root:not([data-theme="dark"]) :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"], tbody td.sticky),
+html:root:not([data-theme="dark"]) main :is(div, li).border.bg-background {
+  background-color: var(--card);
+}
+
+/* the sign-in screens keep their grey frame around white panels */
+html:root:not([data-theme="dark"]) [data-auth] {
+  --canvas: #f5f5f5;
+  --background: #ffffff;
 }
 
 /* ---- one page width everywhere in the dashboard (small pages, such as "no access", stay narrow) ---- */
