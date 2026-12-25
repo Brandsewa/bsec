@@ -80,7 +80,7 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
 
         {success ? (
           <div className="grid gap-4 py-2">
-            <div className="rounded-md bg-emerald-500/10 p-3 text-xs text-emerald-700 border border-emerald-500/20 font-medium">
+            <div className="rounded-md bg-success-soft p-3 text-xs text-success border border-success/30 font-medium">
               Your password has been changed successfully. Other active sessions have been signed out.
             </div>
             <DialogFooter>

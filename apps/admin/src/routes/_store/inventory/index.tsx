@@ -239,7 +239,7 @@ export function InventoryPage() {
       header: "Available",
       sort: { asc: "available_asc", desc: "available_desc" },
       className: "text-right font-mono font-medium",
-      cell: (r) => <span className={r.available <= 0 ? "text-destructive" : r.available <= 5 ? "text-amber-600" : "text-emerald-600"}>{r.available}</span>,
+      cell: (r) => <span className={r.available <= 0 ? "text-destructive" : r.available <= 5 ? "text-warning" : "text-success"}>{r.available}</span>,
     },
   ];
   const visibility = useColumnVisibility("inventory", columns);
@@ -383,7 +383,7 @@ export function InventoryPage() {
                   <p className="truncate text-muted-foreground">{[r.variantTitle, r.variantSku].filter(Boolean).join(" · ")}</p>
                   <p className="text-muted-foreground text-xs">
                     {r.locationName ?? "—"} · {r.onHand} on hand · {r.reserved} reserved ·{" "}
-                    <span className={r.available <= 0 ? "text-destructive font-medium" : r.available <= 5 ? "text-amber-600 font-medium" : "text-emerald-600 font-medium"}>
+                    <span className={r.available <= 0 ? "text-destructive font-medium" : r.available <= 5 ? "text-warning font-medium" : "text-success font-medium"}>
                       {r.available} available
                     </span>
                   </p>

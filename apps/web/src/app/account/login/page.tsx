@@ -27,6 +27,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <AuthShell
       variant="store"
+        icon="lock"
       brand={{ name: storeName }}
       title="Sign in"
       description="Access your orders, addresses, and account details."

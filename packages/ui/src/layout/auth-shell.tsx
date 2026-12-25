@@ -1,10 +1,13 @@
 "use client";
 
 import * as React from "react";
+import { KeyRound, LockKeyhole, MailCheck, UserPlus } from "lucide-react";
 import { ThemeToggle } from "../theme/index.ts";
 import { Card } from "../components/ui/card.tsx";
 import { cn } from "../lib/cn.ts";
 import { PlatformLogo, usePlatformLogoSet } from "./platform-brand.tsx";
+
+const ICONS = { lock: LockKeyhole, user: UserPlus, key: KeyRound, mail: MailCheck };
 
 export interface AuthShellProps {
   brand?: {
@@ -20,6 +23,8 @@ export interface AuthShellProps {
   /** The title is the product name (not a page heading): the saved platform logo replaces it, leaving only a screen-reader heading. */
   titleIsBrand?: boolean;
   aside?: React.ReactNode;
+  /** Store pages: a small picture of what the card is for, in a tinted tile above the title. */
+  icon?: keyof typeof ICONS;
   className?: string;
 }
 
@@ -33,9 +38,11 @@ export function AuthShell({
   variant = "platform",
   titleIsBrand = false,
   aside,
+  icon,
   className,
 }: AuthShellProps) {
   const desc = description ?? subtitle;
+  const Icon = icon ? ICONS[icon] : null;
   const brandName = brand?.name;
   // The saved platform logo replaces the old icon and name on staff sign-in pages (not on a store's customer pages).
   const platformLogo = usePlatformLogoSet() && variant !== "store";
@@ -60,38 +67,32 @@ export function AuthShell({
 
       <div className={cn("flex-1 flex flex-col justify-center items-center px-4 sm:px-6 lg:px-8", variant === "store" ? "py-4" : "py-12")}>
         <div className="w-full max-w-[400px] space-y-6">
-          {/* Brand header */}
-          <div className="flex flex-col items-center text-center space-y-2">
-            {brandLogo ? (
-              <div className="h-10 w-10 flex items-center justify-center">
-                {brandLogo}
+          {/* A store's pages hold everything in one card (Loopo's layout), in the store's own colours. */}
+          {variant === "store" ? (
+            <Card className="gap-5 rounded-(--radius-panel) border border-[var(--border)] bg-[var(--card)] p-6 shadow-sm sm:p-7">
+              <div className="grid justify-items-center gap-1.5 text-center">
+                {Icon ? (
+                  <span className="mb-1 flex size-10 items-center justify-center rounded-(--radius-field) bg-[var(--brand-soft)] text-[var(--brand-ink)]">
+                    <Icon className="size-5" aria-hidden />
+                  </span>
+                ) : null}
+                <h1 className="text-xl font-semibold tracking-tight text-[var(--foreground)]">{title}</h1>
+                {desc ? <p className="text-xs text-balance text-[var(--muted-foreground)]">{desc}</p> : null}
               </div>
-            ) : variant !== "store" ? (
-              <PlatformLogo />
-            ) : null}
-            {brandName && variant !== "store" && !platformLogo ? (
-              <div className="text-xs font-semibold tracking-wider uppercase text-[var(--muted-foreground)]">
-                {brandName}
+              <div>{children}</div>
+            </Card>
+          ) : (
+            <>
+              <div className="flex flex-col items-center text-center space-y-2">
+                {brandLogo ? <div className="h-10 w-10 flex items-center justify-center">{brandLogo}</div> : <PlatformLogo />}
+                {brandName && !platformLogo ? <div className="text-xs font-semibold tracking-wider uppercase text-[var(--muted-foreground)]">{brandName}</div> : null}
+                <h1 className={cn("text-xl font-bold tracking-tight text-[var(--foreground)]", titleIsBrand && platformLogo && "sr-only")}>{title}</h1>
+                {desc && !(titleIsBrand && platformLogo) && <p className="text-xs text-[var(--muted-foreground)] text-balance">{desc}</p>}
               </div>
-            ) : null}
-            <h1 className={cn("text-xl font-bold tracking-tight text-[var(--foreground)]", titleIsBrand && platformLogo && "sr-only")}>
-              {title}
-            </h1>
-            {desc && variant !== "store" && !(titleIsBrand && platformLogo) && (
-              <p className="text-xs text-[var(--muted-foreground)] text-balance">
-                {desc}
-              </p>
-            )}
-          </div>
 
-          {/* Form container */}
-          <Card className="p-6 border border-[var(--border)] shadow-xs rounded-[var(--radius)] bg-[var(--card)]">
-            {children}
-          </Card>
-
-          {/* A store's customer pages keep the card first; the explanation sits under it. */}
-          {desc && variant === "store" && (
-            <p className="text-center text-xs text-[var(--muted-foreground)] text-balance">{desc}</p>
+              {/* Form container */}
+              <Card className="p-6 border border-[var(--border)] shadow-xs rounded-[var(--radius)] bg-[var(--card)]">{children}</Card>
+            </>
           )}
 
           {/* Optional Footer */}

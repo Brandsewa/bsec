@@ -39,7 +39,7 @@ export function OrderProfitCard({ orderId }: { orderId: string }) {
         {data ? (
           <>
             {data.missingCostItems > 0 ? (
-              <p className="text-xs text-amber-700 dark:text-amber-400">
+              <p className="text-xs text-warning">
                 {data.missingCostItems} item{data.missingCostItems === 1 ? " has" : "s have"} no cost price, so profit looks higher than it is. Add “Cost per item” on the{" "}
                 <Link to="/products" className="underline underline-offset-2">product</Link>.
               </p>

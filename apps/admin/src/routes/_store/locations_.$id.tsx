@@ -132,7 +132,7 @@ function LocationEditor({ location, go }: { location: Location; go: (to: string)
             <span>{location.name}</span>
             {location.isDefault && (
               <Badge variant="secondary" className="gap-1 text-xs">
-                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                <CheckCircle2 className="h-3 w-3 text-success" />
                 Default Origin
               </Badge>
             )}

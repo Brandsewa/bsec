@@ -240,7 +240,7 @@ export function CollectionsPage() {
 
                     <td className="py-3 px-4">
                       {item.type === "automated" ? (
-                        <Badge variant="outline" className="gap-1 border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-400">
+                        <Badge variant="outline" className="gap-1 border-info/30 bg-info-soft text-info">
                           <Zap className="size-3" />
                           Automated
                         </Badge>
@@ -261,7 +261,7 @@ export function CollectionsPage() {
 
                     <td className="py-3 px-4 text-center">
                       {item.published ? (
-                        <Badge variant="default" className="bg-emerald-600/10 text-emerald-700 dark:text-emerald-400">
+                        <Badge variant="default" className="bg-success-soft text-success">
                           Active
                         </Badge>
                       ) : (
@@ -274,7 +274,7 @@ export function CollectionsPage() {
                     {/* Search engines: Indexed or Hidden column */}
                     <td className="py-3 px-4 text-center">
                       {item.indexable && item.published ? (
-                        <Badge variant="default" className="gap-1 bg-sky-500/10 text-sky-700 dark:text-sky-400">
+                        <Badge variant="default" className="gap-1 bg-info-soft text-info">
                           <Eye className="size-3" />
                           Indexed
                         </Badge>

@@ -221,11 +221,11 @@ export function ProductsPage() {
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-medium text-foreground" title={p.title}>{p.title}</span>
             {p.preorderStatus === "passed" ? (
-              <span className="inline-flex shrink-0 items-center rounded bg-rose-500/10 px-1.5 py-0.25 text-[10px] font-medium text-rose-700 dark:text-rose-400">
+              <span className="inline-flex shrink-0 items-center rounded bg-destructive-soft px-1.5 py-0.25 text-[10px] font-medium text-destructive">
                 Pre-order date passed
               </span>
             ) : p.preorderStatus === "active" ? (
-              <span className="inline-flex shrink-0 items-center rounded bg-amber-500/10 px-1.5 py-0.25 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+              <span className="inline-flex shrink-0 items-center rounded bg-warning-soft px-1.5 py-0.25 text-[10px] font-medium text-warning">
                 Pre-order
               </span>
             ) : null}
@@ -239,7 +239,7 @@ export function ProductsPage() {
       id: "stock",
       header: "Stock",
       cell: (p) => (
-        <span className={(p.stock ?? 0) <= 0 ? "text-destructive" : (p.stock ?? 0) <= 5 ? "text-amber-600" : "text-muted-foreground"}>
+        <span className={(p.stock ?? 0) <= 0 ? "text-destructive" : (p.stock ?? 0) <= 5 ? "text-warning" : "text-muted-foreground"}>
           {(p.stock ?? 0) <= 0 ? "Out of stock" : `${p.stock} in stock`}
           {(p.variantCount ?? 0) > 1 ? ` · ${p.variantCount} variants` : ""}
         </span>

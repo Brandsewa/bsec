@@ -247,19 +247,19 @@ function StageBadge({ stage }: { stage: QuoteRow["derivedStage"] }) {
   switch (stage) {
     case "needs_reply":
       return (
-        <Badge variant="outline" className="bg-amber-500/10 text-amber-700 border-amber-300 dark:text-amber-400">
+        <Badge variant="outline" className="bg-warning-soft text-warning border-warning/30">
           Needs reply
         </Badge>
       );
     case "quote_sent":
       return (
-        <Badge variant="outline" className="bg-blue-500/10 text-blue-700 border-blue-300 dark:text-blue-400">
+        <Badge variant="outline" className="bg-info-soft text-info border-info/30">
           Quote sent
         </Badge>
       );
     case "accepted":
       return (
-        <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 border-emerald-300 dark:text-emerald-400">
+        <Badge variant="outline" className="bg-success-soft text-success border-success/30">
           Accepted
         </Badge>
       );
@@ -920,8 +920,8 @@ function QuoteDetailSheet({
 
             {/* Quoted Offer Information (if created) */}
             {quote.quotedTotal != null && (
-              <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-4 space-y-3">
-                <span className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+              <div className="rounded-xl border border-info/30 bg-info-soft p-4 space-y-3">
+                <span className="text-xs font-semibold uppercase tracking-wider text-info">
                   Quoted Offer
                 </span>
 
@@ -944,10 +944,10 @@ function QuoteDetailSheet({
                 )}
 
                 {quote.orderNumber && (
-                  <div className="pt-2 border-t border-blue-500/20 flex flex-col gap-2">
+                  <div className="pt-2 border-t border-info/30 flex flex-col gap-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-muted-foreground">Pending Order:</span>
-                      <span className="font-mono font-semibold text-primary">{quote.orderNumber}</span>
+                      <span className="font-mono font-medium text-primary">{quote.orderNumber}</span>
                     </div>
 
                     <div className="flex gap-2 pt-1">

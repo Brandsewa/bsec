@@ -210,7 +210,7 @@ export function GoogleSigninCard() {
             The test opens in a new tab. If nothing opens, your browser blocked the pop-up: allow pop-ups for this site and click again.
           </p>
           {blockedUrl ? (
-            <div role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+            <div role="alert" className="rounded-md border border-warning/30 bg-warning-soft p-3 text-xs">
               Your browser blocked the new tab.{" "}
               <a href={blockedUrl} target="_blank" rel="noopener noreferrer" className="font-medium underline">
                 Open the test page

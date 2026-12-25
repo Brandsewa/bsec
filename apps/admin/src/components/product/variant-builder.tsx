@@ -342,8 +342,8 @@ export function VariantBuilderCard({ product, priceOnRequest, onChanged }: Varia
           ) : null}
 
           {strays.length > 0 && strays.length < product.variants.length ? (
-            <div role="alert" className="flex flex-wrap items-start gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+            <div role="alert" className="flex flex-wrap items-start gap-3 rounded-md border border-warning/30 bg-warning-soft p-3 text-sm">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
               <p className="min-w-0 flex-1 text-foreground">
                 {strays.length === 1 ? "1 variant does" : `${strays.length} variants do`} not match the options above ({strays.map((v) => v.title).join(", ")}).
                 While {strays.length === 1 ? "it exists" : "they exist"}, the storefront cannot show one picker per option and lists every variant in a single combined choice instead.
@@ -397,7 +397,7 @@ export function VariantBuilderCard({ product, priceOnRequest, onChanged }: Varia
                             </div>
                             <div className="min-w-0">
                               <div className="truncate text-sm font-medium text-foreground">{v.title}</div>
-                              {outsideGrid(v) ? <div className="text-[11px] text-amber-600 dark:text-amber-400">Not in the option grid</div> : null}
+                              {outsideGrid(v) ? <div className="text-[11px] text-warning">Not in the option grid</div> : null}
                             </div>
                           </div>
                         </TableCell>

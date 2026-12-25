@@ -249,7 +249,7 @@ export function PlanAndBillingPage() {
                 <ul className="text-xs text-muted-foreground space-y-1.5">
                   {(availablePlans.find((p) => p.code === plan?.code)?.bullets ?? []).map((line) => (
                     <li key={line} className="flex items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" /> {line}
+                      <CheckCircle2 className="h-3.5 w-3.5 text-success shrink-0" /> {line}
                     </li>
                   ))}
                 </ul>
@@ -445,7 +445,7 @@ export function PlanAndBillingPage() {
                   {item.limit != null ? (
                     <div className="mt-2 w-full bg-muted rounded-full h-1.5 overflow-hidden">
                       <div
-                        className={`h-full ${item.percentUsed > 90 ? "bg-destructive" : item.percentUsed > 75 ? "bg-amber-500" : "bg-primary"}`}
+                        className={`h-full ${item.percentUsed > 90 ? "bg-destructive" : item.percentUsed > 75 ? "bg-warning" : "bg-primary"}`}
                         style={{ width: `${Math.min(item.percentUsed, 100)}%` }}
                       />
                     </div>
@@ -657,7 +657,7 @@ export function PlanAndBillingPage() {
                         const c = r.cells[p.code];
                         return (
                           <td key={p.code} className="px-2 py-1.5">
-                            {!c || c.k === "none" ? "-" : c.k === "tick" ? <CheckCircle2 className="h-4 w-4 text-emerald-500" aria-label="Included" /> : c.k === "soon" ? <span className="text-muted-foreground">Soon</span> : c.t}
+                            {!c || c.k === "none" ? "-" : c.k === "tick" ? <CheckCircle2 className="h-4 w-4 text-success" aria-label="Included" /> : c.k === "soon" ? <span className="text-muted-foreground">Soon</span> : c.t}
                           </td>
                         );
                       })}
@@ -764,7 +764,7 @@ export function BillingStatus({
     lines = ["Choose a plan below to unlock everything again."];
   }
 
-  const toneClass = tone === "good" ? "border-emerald-500/30 bg-emerald-500/5" : tone === "warn" ? "border-amber-500/40 bg-amber-500/5" : "border-border bg-muted/30";
+  const toneClass = tone === "good" ? "border-success/30 bg-success-soft" : tone === "warn" ? "border-warning/30 bg-warning-soft" : "border-border bg-muted/30";
   return (
     <div className={`flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-start sm:justify-between ${toneClass}`} role="status" data-testid="billing-status">
       <div className="space-y-1.5">

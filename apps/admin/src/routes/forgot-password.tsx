@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
+import { KeyRound } from "lucide-react";
 import { AuthCardSkeleton, Button, Field, FieldError, FieldGroup } from "@bs/ui";
 import { FloatingInput } from "../components/floating-input.tsx";
 import { SplitAuthShell } from "../components/split-auth-shell.tsx";
@@ -33,12 +34,14 @@ function ForgotPasswordPage() {
 
   return (
     <SplitAuthShell
-      {...(submitted
-        ? {
-            title: "Check your email",
-            description: `If an account exists for ${email}, we have sent a link to reset your password. The link will expire in 1 hour.`,
-          }
-        : {})}
+      centered
+      icon={<KeyRound className="size-5" aria-hidden />}
+      title={submitted ? "Check your email" : "Reset your password"}
+      description={
+        submitted
+          ? `If an account exists for ${email}, we have sent a link to reset your password. The link will expire in 1 hour.`
+          : "Enter the email you sign in with and we will send you a link to choose a new password."
+      }
     >
       {submitted ? (
         <div className="text-center text-sm">
@@ -49,20 +52,16 @@ function ForgotPasswordPage() {
       ) : (
         <form onSubmit={onSubmit} className="space-y-5">
           <FieldGroup>
-            <div className="flex items-center justify-between text-sm">
-              <h1 className="font-semibold text-foreground">Reset your password</h1>
-              <Link to="/login" className="text-muted-foreground hover:text-foreground hover:underline">
-                Back to sign in
-              </Link>
-            </div>
             <Field>
               <FloatingInput id="email" label="Email" type="email" autoComplete="username" required value={email} onChange={setEmail} />
             </Field>
             {error ? <FieldError>{error}</FieldError> : null}
-            <Button type="submit" size="lg" className="h-14 w-full text-base" disabled={busy || !email} loading={busy}>
+            <Button type="submit" size="lg" className="h-10 w-full" disabled={busy || !email} loading={busy}>
               {busy ? "Sending link…" : "Send reset link"}
             </Button>
-            <p className="text-sm text-muted-foreground">Enter your email address and we will send you a link to reset your password.</p>
+            <Link to="/login" className="text-center text-[13px] text-muted-foreground hover:text-foreground hover:underline">
+              Back to sign in
+            </Link>
           </FieldGroup>
         </form>
       )}

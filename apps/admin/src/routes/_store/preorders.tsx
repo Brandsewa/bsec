@@ -246,7 +246,7 @@ export function PreordersPage() {
               {o.firstItemTitle}
               {extra && <span className="text-muted-foreground">{extra}</span>}
             </span>
-            <span className="inline-flex w-fit items-center rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+            <span className="inline-flex w-fit items-center rounded bg-warning-soft px-1 py-0.5 text-[10px] font-medium text-warning">
               Pre-order ({o.preorderItemsCount} item{o.preorderItemsCount === 1 ? "" : "s"})
             </span>
           </div>
@@ -268,15 +268,15 @@ export function PreordersPage() {
               {new Date(o.shipsOn).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
             </span>
             {o.preorderReleasedAt ? (
-              <span className="inline-flex w-fit items-center text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+              <span className="inline-flex w-fit items-center text-[10px] font-medium text-success">
                 Released early
               </span>
             ) : isOpen && isPast ? (
-              <span className="inline-flex w-fit items-center text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+              <span className="inline-flex w-fit items-center text-[10px] font-semibold text-destructive">
                 Overdue
               </span>
             ) : isOpen && isDueSoon ? (
-              <span className="inline-flex w-fit items-center text-[10px] font-medium text-amber-600 dark:text-amber-400">
+              <span className="inline-flex w-fit items-center text-[10px] font-medium text-warning">
                 Due soon
               </span>
             ) : null}

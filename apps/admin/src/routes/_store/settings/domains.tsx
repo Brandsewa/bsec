@@ -343,14 +343,14 @@ export function DomainsSettingsPage() {
               : { tone: "wait" as const, text: "Waiting for ownership to be verified. Press Check status a minute after adding the TXT records." }
             : describeRouting(d.hostname, d.routing);
           const toneClass =
-            routingNote.tone === "ok" ? "text-emerald-600 dark:text-emerald-400" : routingNote.tone === "problem" ? "text-destructive" : "text-amber-700 dark:text-amber-300";
+            routingNote.tone === "ok" ? "text-success" : routingNote.tone === "problem" ? "text-destructive" : "text-warning ";
           const isFailed = d.status === "failed";
           const isVerifying = verifyingId === d.id || verifyDomain.isPending;
 
           return (
             <SettingsCard key={d.id}>
               <div className="flex flex-col gap-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-soft pb-3 last:border-b-0 last:pb-0">
                   <div className="flex items-center gap-2.5">
                     <Globe className="size-4 text-muted-foreground" aria-hidden />
                     <span className="text-sm font-semibold text-foreground">{d.hostname}</span>
@@ -360,19 +360,19 @@ export function DomainsSettingsPage() {
                       </span>
                     )}
                     {isActive && (
-                      <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                      <span className="inline-flex items-center gap-1 rounded bg-success-soft px-2 py-0.5 text-xs font-medium text-success">
                         <CheckCircle2 className="size-3" aria-hidden />
                         Active
                       </span>
                     )}
                     {d.sslStatus === "active" && (
-                      <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                      <span className="inline-flex items-center gap-1 rounded bg-success-soft px-2 py-0.5 text-xs font-medium text-success">
                         <ShieldCheck className="size-3" aria-hidden />
                         SSL active
                       </span>
                     )}
                     {isPending && (
-                      <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                      <span className="inline-flex items-center gap-1 rounded bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">
                         <Clock className="size-3" aria-hidden />
                         Awaiting DNS
                       </span>
@@ -424,8 +424,8 @@ export function DomainsSettingsPage() {
                 </div>
 
                 {isProviderDisabled && (
-                  <div role="status" className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3.5 text-xs text-foreground">
-                    <p className="font-medium text-amber-800 dark:text-amber-200">Waiting for platform setup</p>
+                  <div role="status" className="rounded-md border border-warning/30 bg-warning-soft p-3.5 text-xs text-foreground">
+                    <p className="font-medium text-warning">Waiting for platform setup</p>
                     <p className="mt-1 text-muted-foreground">
                       We have not registered this domain yet because custom domain provisioning is not switched on for this platform. You can create the DNS
                       record below now. Once it is switched on, press Check status and we will finish connecting it. Your store stays available on its platform

@@ -15,7 +15,7 @@ export function MarketBadge({
         </Badge>
       ) : null}
       {status === "active" ? (
-        <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[11px]">
+        <Badge variant="outline" className="border-success/30 bg-success-soft text-success text-[11px]">
           Active
         </Badge>
       ) : status === "disabled" ? (
@@ -23,7 +23,7 @@ export function MarketBadge({
           Disabled
         </Badge>
       ) : (
-        <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[11px]">
+        <Badge variant="outline" className="border-warning/30 bg-warning-soft text-warning text-[11px]">
           Draft
         </Badge>
       )}

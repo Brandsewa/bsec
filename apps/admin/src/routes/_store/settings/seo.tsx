@@ -13,8 +13,8 @@ export const Route = createFileRoute("/_store/settings/seo")({
 });
 
 const STATUS = {
-  ok: { icon: CheckCircle2, label: "Good", className: "text-emerald-600" },
-  warn: { icon: CircleAlert, label: "Could be better", className: "text-amber-600" },
+  ok: { icon: CheckCircle2, label: "Good", className: "text-success" },
+  warn: { icon: CircleAlert, label: "Could be better", className: "text-warning" },
   fail: { icon: XCircle, label: "Needs attention", className: "text-destructive" },
 } as const;
 
@@ -126,7 +126,7 @@ function BrokenLinksCard() {
               </p>
               {p.kind === "broken" && p.from && p.suggestion ? (
                 done[p.from] ? (
-                  <p className="mt-2 text-sm text-emerald-600">Redirect saved: {p.from} now goes to {p.suggestion}.</p>
+                  <p className="mt-2 text-sm text-success">Redirect saved: {p.from} now goes to {p.suggestion}.</p>
                 ) : (
                   <Button className="mt-2" variant="outline" size="sm" disabled={createRedirect.isPending} onClick={() => redirect(p.from as string, p.suggestion as string)}>
                     Redirect {p.from} to {p.suggestion}

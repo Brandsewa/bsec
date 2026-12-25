@@ -6,7 +6,7 @@ import { format, formatDistanceToNowStrict } from "date-fns";
 import { useIsMobile } from "../../hooks/use-mobile.ts";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, ConfirmDialog, CopyableId, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, PageContainer, PageHeader, PageSkeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast } from "@bs/ui";
+import { Badge, ConfirmDialog, CopyableId, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, PageContainer, PageHeader, PageSkeleton, TableSection, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast } from "@bs/ui";
 import { Alert } from "@bs/ui";
 import { Button } from "@bs/ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@bs/ui";
@@ -400,7 +400,7 @@ function OrderDetailPage() {
                 <li key={f.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                   <div className="min-w-0">
                     <p className="text-xs text-muted-foreground">{f.carrier ?? "Carrier pending"}</p>
-                    {f.awb ? <p className="font-mono text-sm font-semibold break-all text-foreground">{f.awb}</p> : null}
+                    {f.awb ? <p className="font-mono text-[13px] font-medium break-all text-foreground">{f.awb}</p> : null}
                     {f.deliveredAt ? (
                       <p className="text-xs text-muted-foreground">Delivered {new Date(f.deliveredAt).toLocaleString()}</p>
                     ) : f.shippedAt ? (
@@ -569,14 +569,14 @@ function OrderDetailPage() {
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid gap-4">
           {order.shipsOn ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-amber-950 dark:text-amber-200">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-soft p-4 text-warning">
               <div className="flex items-center gap-3">
-                <Clock className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <Clock className="h-5 w-5 shrink-0 text-warning" />
                 <div>
                   <p className="text-sm font-semibold">
                     Pre-order · Ships on {new Date(order.shipsOn).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                   </p>
-                  <p className="text-xs text-amber-800 dark:text-amber-300">
+                  <p className="text-xs text-warning">
                     {order.preorderReleasedAt
                       ? `Released early for fulfillment on ${new Date(order.preorderReleasedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
                       : isPreorderHold
@@ -589,7 +589,7 @@ function OrderDetailPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="border-amber-500/30 bg-background/50 hover:bg-amber-500/20"
+                  className="border-warning/30 bg-background/50 hover:bg-warning-soft"
                   disabled={releasePreorder.isPending}
                   onClick={() => releasePreorder.mutate({ id: order.id })}
                 >
@@ -599,12 +599,11 @@ function OrderDetailPage() {
             </div>
           ) : null}
 
-          <Card className="max-md:overflow-visible max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:py-0 max-md:shadow-none max-md:ring-0">
-            <CardContent className="max-md:px-0">
+          <TableSection title="Items" note={`${items.length} ${items.length === 1 ? "product" : "products"}`} boxClassName="max-md:overflow-visible max-md:rounded-none max-md:border-0 max-md:bg-transparent">
               <Table aria-label="Items" className="max-md:text-[12px]">
                 <TableHeader className="[&_tr]:border-0">
                   <TableRow>
-                    <TableHead className="hidden w-8 rounded-l-md sm:table-cell">#</TableHead>
+                    <TableHead className="hidden w-8 sm:table-cell">#</TableHead>
                     <TableHead className="max-sm:rounded-l-md">Item</TableHead>
                     <TableHead className="hidden text-right sm:table-cell">Rate</TableHead>
                     <TableHead className="hidden text-right sm:table-cell">Qty</TableHead>
@@ -626,7 +625,7 @@ function OrderDetailPage() {
                             <p className="text-muted-foreground tabular-nums sm:hidden">{it.quantity} × {money(it.unitPrice, order.currency ?? "INR")}</p>
                             <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
                               <span>{[it.variantTitle, it.sku].filter(Boolean).join(" · ") || "Default"}</span>
-                              {it.shipsOn ? <span className="rounded bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">Pre-order</span> : null}
+                              {it.shipsOn ? <span className="rounded bg-warning-soft px-1.5 text-[10px] font-medium text-warning">Pre-order</span> : null}
                               {it.fulfilledQty > 0 ? <span>{it.fulfilledQty} of {it.quantity} fulfilled</span> : null}
                               {it.returnedQty > 0 ? <span>{it.returnedQty} returned</span> : null}
                             </p>
@@ -640,8 +639,7 @@ function OrderDetailPage() {
                   ))}
                 </TableBody>
               </Table>
-            </CardContent>
-          </Card>
+          </TableSection>
 
           <DigitalDeliveryCard orderId={orderId} canWrite={can("orders.write")} />
 

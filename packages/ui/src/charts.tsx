@@ -140,15 +140,15 @@ export function DonutChart({ data, format = plain, center, className = "h-56 w-f
 }
 
 /** A tiny trend line for a KPI tile. Plain SVG, no chart library. */
-export function Sparkline({ values, previous, className = "h-8 w-24" }: { values: ReadonlyArray<number>; previous?: ReadonlyArray<number> | null; className?: string }) {
+export function Sparkline({ values, previous, className = "h-8 w-20 shrink-0", color = "var(--chart-2)" }: { values: ReadonlyArray<number>; previous?: ReadonlyArray<number> | null; className?: string; color?: string }) {
   const all = [...values, ...(previous ?? [])];
   const max = Math.max(1, ...all);
   const path = (v: ReadonlyArray<number>) =>
     v.length < 2 ? "" : v.map((y, i) => `${i === 0 ? "M" : "L"}${((i / (v.length - 1)) * 100).toFixed(1)},${(30 - (y / max) * 28).toFixed(1)}`).join(" ");
   return (
     <svg viewBox="0 0 100 32" preserveAspectRatio="none" className={className} aria-hidden>
-      {previous ? <path d={path(previous)} fill="none" stroke="var(--chart-2)" strokeOpacity={0.45} strokeWidth={1.5} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" /> : null}
-      <path d={path(values)} fill="none" stroke="var(--chart-2)" strokeWidth={1.75} vectorEffect="non-scaling-stroke" />
+      {previous ? <path d={path(previous)} fill="none" stroke={color} strokeOpacity={0.45} strokeWidth={1.5} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" /> : null}
+      <path d={path(values)} fill="none" stroke={color} strokeWidth={1.75} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

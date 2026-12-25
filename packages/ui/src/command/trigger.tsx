@@ -7,6 +7,7 @@ export function SearchTrigger({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
+      data-slot="search-trigger"
       onClick={onClick}
       aria-label="Search"
       aria-keyshortcuts="Control+K Meta+K"

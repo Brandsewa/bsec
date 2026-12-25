@@ -171,7 +171,7 @@ export function BlogPostsScreen({ search }: { search: BlogListSearch }) {
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl bg-card shadow-xs">
+          <div className="overflow-hidden rounded-(--radius-card) border border-border-soft bg-card shadow-xs">
             {list.isLoading ? (
               <div className="p-8 text-center text-sm text-muted-foreground">Loading posts...</div>
             ) : items.length === 0 ? (

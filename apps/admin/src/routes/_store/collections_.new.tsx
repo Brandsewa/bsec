@@ -6,7 +6,7 @@ import {
   Save,
 } from "lucide-react";
 import { useState } from "react";
-import { PageActions, PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
+import { PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { CollectionRule, RichDescription } from "@bs/contracts";
 import { RichDescriptionField } from "../../components/rich-description-field.tsx";
@@ -110,8 +110,12 @@ export function CreateCollectionPage() {
 
   return (
     <PageContainer size="full">
-      <PageActions>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title="Create Collection"
+        description="Group products manually or create automated condition rules to build merchandising pages."
+        aside={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => void navigate({ to: "/collections" })}>
               <ArrowLeft className="mr-1.5 size-3.5" aria-hidden />
               Collections
@@ -126,11 +130,8 @@ export function CreateCollectionPage() {
               {createMutation.isPending ? "Saving..." : "Save Collection"}
             </Button>
           </div>
-      </PageActions>
-
-      <PageHeader
-        title="Create Collection"
-        description="Group products manually or create automated condition rules to build merchandising pages."
+          </div>
+        }
       />
 
       <form id="create-collection-form" onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6" noValidate>
@@ -213,9 +214,9 @@ export function CreateCollectionPage() {
                 <div>
                   <div className="flex items-center gap-2">
                     {indexable ? (
-                      <Eye className="size-4 text-emerald-600" aria-hidden />
+                      <Eye className="size-4 text-success" aria-hidden />
                     ) : (
-                      <EyeOff className="size-4 text-amber-600" aria-hidden />
+                      <EyeOff className="size-4 text-warning" aria-hidden />
                     )}
                     <FieldLabel htmlFor="create-indexable-switch" className="cursor-pointer font-medium text-sm">
                       Allow search engines to index this collection page

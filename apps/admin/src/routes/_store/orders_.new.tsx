@@ -975,7 +975,7 @@ function CreateOrderPage() {
               </div>
 
               {displayDiscount > 0 ? (
-                <div className="flex items-center justify-between text-sm text-emerald-600 dark:text-emerald-400">
+                <div className="flex items-center justify-between text-sm text-success">
                   <span>Discount</span>
                   <span>- {money(displayDiscount)}</span>
                 </div>
@@ -1205,7 +1205,7 @@ function LineItemRow({
               <span>·</span>
               <span className={isOverridden ? "line-through" : ""}>{money(line.originalPrice, storeCurrency)}</span>
               {isOverridden ? (
-                <Badge variant="outline" className="text-amber-600 dark:text-amber-400 font-mono text-[10px]">
+                <Badge variant="outline" className="text-warning font-mono text-[10px]">
                   {money(line.effectivePrice, storeCurrency)}
                 </Badge>
               ) : null}

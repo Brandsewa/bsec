@@ -114,7 +114,7 @@ export function FinanceReportsPage() {
     {
       id: "label",
       header: "Month / Period",
-      cell: (row) => <span className="font-mono font-semibold">{row.label}</span>,
+      cell: (row) => <span className="font-mono font-medium">{row.label}</span>,
     },
     {
       id: "closedAt",
@@ -182,7 +182,7 @@ export function FinanceReportsPage() {
             {overview && (
               <div className="text-right">
                 <span className="text-xs text-muted-foreground">Net Tax Owed</span>
-                <p className="text-xl font-bold font-mono text-primary">
+                <p className="text-xl font-semibold font-mono text-primary">
                   {formatPaise(overview.taxSummary.taxOwedPaise, storeCurrency)}
                 </p>
               </div>
@@ -193,13 +193,13 @@ export function FinanceReportsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="rounded-md border border-border p-3">
                 <span className="text-xs text-muted-foreground">Tax Collected</span>
-                <p className="text-base font-semibold font-mono text-emerald-600">
+                <p className="text-base font-semibold font-mono text-success">
                   {formatPaise(overview.taxSummary.taxCollectedPaise, storeCurrency)}
                 </p>
               </div>
               <div className="rounded-md border border-border p-3">
                 <span className="text-xs text-muted-foreground">Tax Refunded (Returns)</span>
-                <p className="text-base font-semibold font-mono text-rose-600">
+                <p className="text-base font-semibold font-mono text-destructive">
                   {formatPaise(overview.taxSummary.taxRefundedPaise, storeCurrency)}
                 </p>
               </div>
@@ -272,7 +272,7 @@ export function FinanceReportsPage() {
         {canExport && (
         <div className="rounded-lg border border-border bg-card p-6 space-y-4 shadow-xs">
           <h2 className="text-lg font-semibold flex items-center gap-2">
-            <FileSpreadsheet className="h-5 w-5 text-emerald-600" />
+            <FileSpreadsheet className="h-5 w-5 text-success" />
             Financial Data Export
           </h2>
           <p className="text-xs text-muted-foreground">
@@ -333,7 +333,7 @@ export function FinanceReportsPage() {
             {trialBalance && (
               <Badge
                 variant={trialBalance.balanced ? "default" : "destructive"}
-                className={trialBalance.balanced ? "bg-emerald-600 text-xs" : "text-xs"}
+                className={trialBalance.balanced ? "bg-success text-xs" : "text-xs"}
               >
                 {trialBalance.balanced ? "Balanced (Debits = Credits)" : "Imbalanced"}
               </Badge>
@@ -390,7 +390,7 @@ export function FinanceReportsPage() {
           {periodsData?.closedThrough && (
             <div className="rounded-md bg-muted p-3 text-xs flex items-center justify-between">
               <span>Books are permanently closed through:</span>
-              <span className="font-mono font-semibold">
+              <span className="font-mono font-medium">
                 {periodsData.closedThrough.slice(0, 10)}
               </span>
             </div>

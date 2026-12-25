@@ -26,7 +26,7 @@ function ResetPasswordPage() {
     return (
       <SplitAuthShell title="Invalid or missing link" description="This password reset link is invalid or has expired. Please request a new one.">
         <div className="space-y-5">
-          <Link to="/forgot-password" className={buttonVariants({ size: "lg", className: "h-14 w-full text-center text-base" })}>
+          <Link to="/forgot-password" className={buttonVariants({ size: "lg", className: "h-10 w-full text-center" })}>
             Request a new link
           </Link>
           <div className="text-sm">
@@ -78,7 +78,7 @@ function ResetPasswordPage() {
       }
     >
       {success ? (
-        <Button onClick={() => void navigate({ to: "/login" })} size="lg" className="h-14 w-full text-base">
+        <Button onClick={() => void navigate({ to: "/login" })} size="lg" className="h-10 w-full">
           Sign in
         </Button>
       ) : (
@@ -92,11 +92,11 @@ function ResetPasswordPage() {
             </Field>
             {error ? <FieldError>{error}</FieldError> : null}
             {error && error.includes("expired") ? (
-              <Link to="/forgot-password" className={buttonVariants({ variant: "outline", size: "lg", className: "h-14 w-full text-center text-base" })}>
+              <Link to="/forgot-password" className={buttonVariants({ variant: "outline", size: "lg", className: "h-10 w-full text-center" })}>
                 Request a new link
               </Link>
             ) : (
-              <Button type="submit" size="lg" className="h-14 w-full text-base" disabled={busy || !newPassword || !confirmPassword} loading={busy}>
+              <Button type="submit" size="lg" className="h-10 w-full" disabled={busy || !newPassword || !confirmPassword} loading={busy}>
                 {busy ? "Resetting password…" : "Reset password"}
               </Button>
             )}

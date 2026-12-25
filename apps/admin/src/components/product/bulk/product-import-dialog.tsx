@@ -338,7 +338,7 @@ function ReviewStep({ phase, policy, setPolicy, mode, setMode, busy, onBack, onD
 
       {preview.existing > 0 || preview.skuConflicts > 0 ? (
         <section className="grid gap-2 rounded-md border border-border p-3">
-          <h3 className="flex items-center gap-1.5 text-sm font-medium"><AlertTriangle className="size-4 text-amber-600" aria-hidden /> {n(preview.existing)} product{preview.existing === 1 ? "" : "s"} already exist{preview.existing === 1 ? "s" : ""}. What should happen?</h3>
+          <h3 className="flex items-center gap-1.5 text-sm font-medium"><AlertTriangle className="size-4 text-warning" aria-hidden /> {n(preview.existing)} product{preview.existing === 1 ? "" : "s"} already exist{preview.existing === 1 ? "s" : ""}. What should happen?</h3>
           <RadioGroup value={policy} onValueChange={(v) => setPolicy(v as Policy)} className="grid gap-2">
             <label className="flex items-start gap-2 text-sm"><RadioGroupItem value="skip" className="mt-0.5" /><span><b>Skip them.</b> Leave existing products untouched.</span></label>
             <label className="flex items-start gap-2 text-sm"><RadioGroupItem value="update" className="mt-0.5" /><span><b>Update them.</b> Change only the columns in the file; blank cells keep the current value.</span></label>
@@ -381,7 +381,7 @@ function ReviewStep({ phase, policy, setPolicy, mode, setMode, busy, onBack, onD
 function Stat({ label, value, tone }: { label: string; value: number; tone?: "warn" | "bad" | undefined }) {
   return (
     <div className="rounded-md border border-border px-3 py-2">
-      <p className={`text-lg font-semibold ${tone === "bad" ? "text-destructive" : tone === "warn" ? "text-amber-600" : ""}`}>{n(value)}</p>
+      <p className={`text-lg font-semibold ${tone === "bad" ? "text-destructive" : tone === "warn" ? "text-warning" : ""}`}>{n(value)}</p>
       <p className="text-xs text-muted-foreground">{label}</p>
     </div>
   );
@@ -409,8 +409,8 @@ function ProgressView({ run, sendingNote }: { run: Run | null; sendingNote: stri
       </div>
       {sendingNote ? <p className="text-xs text-muted-foreground">{sendingNote}</p> : null}
       {finished ? (
-        <p className={`flex items-center gap-1.5 text-sm ${run.status === "completed" ? "" : "text-amber-700"}`}>
-          {run.status === "completed" ? <CheckCircle2 className="size-4 text-emerald-600" aria-hidden /> : <AlertTriangle className="size-4" aria-hidden />}
+        <p className={`flex items-center gap-1.5 text-sm ${run.status === "completed" ? "" : "text-warning"}`}>
+          {run.status === "completed" ? <CheckCircle2 className="size-4 text-success" aria-hidden /> : <AlertTriangle className="size-4" aria-hidden />}
           {run.status === "completed" ? "Import completed." : run.status === "completed_with_errors" ? "Import completed with problems. See the list below." : "Import failed."}
         </p>
       ) : null}

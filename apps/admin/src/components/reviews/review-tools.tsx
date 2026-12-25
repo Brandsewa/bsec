@@ -48,7 +48,7 @@ function StarPicker({ value, onChange }: { value: number; onChange: (n: number) 
     <div className="flex items-center gap-1" role="radiogroup" aria-label="Rating">
       {[1, 2, 3, 4, 5].map((n) => (
         <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={`${n} star${n === 1 ? "" : "s"}`} onClick={() => onChange(n)} className="rounded p-0.5">
-          <Star className={`size-6 ${n <= value ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40"}`} />
+          <Star className={`size-6 ${n <= value ? "fill-amber-400 text-warning" : "text-muted-foreground/40"}`} />
         </button>
       ))}
     </div>

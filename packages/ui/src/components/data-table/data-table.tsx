@@ -119,7 +119,7 @@ export function DataTable<T>({
   const stickyHead = "sticky top-0 z-10 bg-muted shadow-[inset_0_-1px_0_var(--border-soft)]";
 
   return (
-    <div className={cn("rounded-lg border border-border-soft bg-background shadow-xs", isFetching && !isLoading && "transition-opacity")} aria-busy={isFetching || undefined}>
+    <div data-slot="data-table" className={cn("overflow-hidden rounded-(--radius-card) border border-border-soft bg-background shadow-xs", isFetching && !isLoading && "transition-opacity")} aria-busy={isFetching || undefined}>
       {/* Table: tablet and up */}
       <div className={renderCard ? "hidden md:block" : undefined}>
         <Table containerClassName={cn("overflow-y-auto", maxHeightClass, isFetching && !isLoading && "opacity-70")}>

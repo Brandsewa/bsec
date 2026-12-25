@@ -427,7 +427,7 @@ export function NotifyTab({ cfg, onChange, problem }: { cfg: SavedFormConfig; on
   // The single address of earlier saves joins the list so it shows as a pill too.
   const emails = [...new Set([...cfg.recipientEmails, ...(cfg.recipientEmail ? [cfg.recipientEmail.toLowerCase()] : [])])];
   return (
-    <Card className="max-w-2xl">
+    <Card>
       <CardHeader>
         <CardTitle className="text-sm">Notifications and newsletter</CardTitle>
         <CardDescription>Every submission lands in Form submissions and alerts you and your admins.</CardDescription>

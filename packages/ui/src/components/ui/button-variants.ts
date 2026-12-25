@@ -16,12 +16,12 @@ export const buttonVariants = cva(
         link: "text-[var(--brand-ink)] underline-offset-4 hover:opacity-70 transition-opacity p-0 h-auto",
       },
       size: {
-        sm: "h-8 px-3 text-[13px] gap-1.5 [&_svg]:size-3.5",
-        md: "h-10 px-5 text-[14px] gap-2 [&_svg]:size-4",
-        default: "h-10 px-5 text-[14px] gap-2 [&_svg]:size-4",
-        lg: "h-11 px-6 text-[15px] gap-2 [&_svg]:size-4",
-        icon: "size-8 p-0 max-md:size-10",
-        "icon-sm": "size-7 p-0",
+        sm: "h-8 px-[calc(0.75rem+var(--button-pad-extra,0px))] text-[13px] gap-1.5 [&_svg]:size-3.5",
+        md: "h-[var(--button-height-md,2.5rem)] px-[calc(var(--button-px-md,1.25rem)+var(--button-pad-extra,0px))] text-[length:var(--button-font,14px)] gap-[var(--button-gap,0.5rem)] [&_svg]:size-4",
+        default: "h-[var(--button-height-md,2.5rem)] px-[calc(var(--button-px-md,1.25rem)+var(--button-pad-extra,0px))] text-[length:var(--button-font,14px)] gap-[var(--button-gap,0.5rem)] [&_svg]:size-4",
+        lg: "h-[var(--button-height-lg,2.75rem)] px-[calc(var(--button-px-lg,1.5rem)+var(--button-pad-extra,0px))] text-[length:var(--button-font-lg,15px)] gap-[var(--button-gap,0.5rem)] [&_svg]:size-4",
+        icon: "size-8 p-0 max-md:size-10 [&_svg:not([class*='size-'])]:size-4",
+        "icon-sm": "size-7 p-0 [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
     defaultVariants: {

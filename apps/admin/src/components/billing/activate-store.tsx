@@ -167,7 +167,7 @@ export function ActivateStore({ storeName, onSignOut, mode = "blocked", onBack }
         ) : opening ? (
           <div role="status" className="max-w-lg space-y-2 rounded-lg border border-border bg-card p-5 text-sm">
             <p className="flex items-center gap-2 font-medium text-foreground">
-              <CheckCircle2 className="h-5 w-5 text-emerald-500" /> Payment successful
+              <CheckCircle2 className="h-5 w-5 text-success" /> Payment successful
             </p>
             <p className="text-muted-foreground">{inTrial ? "Thank you. Your plan starts when the free trial ends. Opening your dashboard…" : "Thank you. Opening your store now…"}</p>
           </div>
@@ -252,7 +252,7 @@ export function ActivateStore({ storeName, onSignOut, mode = "blocked", onBack }
                     <ul className="mt-4 flex-1 space-y-2 text-sm text-muted-foreground">
                       {(p.bullets ?? []).map((line) => (
                         <li key={line} className="flex items-start gap-2">
-                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                           <span>{line}</span>
                         </li>
                       ))}

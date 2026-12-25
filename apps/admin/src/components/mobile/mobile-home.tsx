@@ -117,7 +117,7 @@ function RevenueCard({ from, to }: { from: string; to: string }) {
   const delta = change(value, previous);
   const Icon = delta?.trend === "up" ? ArrowUpRight : delta?.trend === "down" ? ArrowDownRight : Minus;
   const days = differenceInCalendarDays(parse(to, ISO, new Date()), parse(from, ISO, new Date())) + 1;
-  const tone = delta?.trend === "up" ? "text-emerald-600 dark:text-emerald-400" : delta?.trend === "down" ? "text-destructive" : "text-muted-foreground";
+  const tone = delta?.trend === "up" ? "text-success" : delta?.trend === "down" ? "text-destructive" : "text-muted-foreground";
 
   return (
     <Card>

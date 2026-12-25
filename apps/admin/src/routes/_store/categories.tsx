@@ -352,7 +352,7 @@ export function CategoriesPage() {
 
                       <td className="py-3 px-4 text-center">
                         {item.isActive ? (
-                          <Badge variant="default" className="bg-emerald-600/10 text-emerald-700 dark:text-emerald-400">
+                          <Badge variant="default" className="bg-success-soft text-success">
                             Active
                           </Badge>
                         ) : (
@@ -364,7 +364,7 @@ export function CategoriesPage() {
 
                       <td className="py-3 px-4 text-center">
                         {item.isFeatured ? (
-                          <Badge variant="default" className="bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                          <Badge variant="default" className="bg-warning-soft text-warning">
                             <Sparkles className="mr-1 size-3" />
                             Featured
                           </Badge>
@@ -458,7 +458,7 @@ export function CategoriesPage() {
                 </p>
               )}
               {(deleteTarget.productCount ?? 0) > 0 && (
-                <p className="rounded-md bg-amber-500/10 p-2 text-xs font-medium text-amber-800 dark:text-amber-400">
+                <p className="rounded-md bg-warning-soft p-2 text-xs font-medium text-warning">
                   ⚠️ {deleteTarget.productCount} product(s) are assigned to this category. They will need to be reassigned.
                 </p>
               )}

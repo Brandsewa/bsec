@@ -39,6 +39,7 @@ export default function ForgotPasswordPage() {
     <div data-testid="forgot-password-form">
       <AuthShell
         variant="store"
+        icon="key"
         brand={{ name: "Store" }}
         title="Forgot password"
         description="Enter your email and we will send you a link to reset your password."

@@ -14,10 +14,11 @@ import {
   type NavGroup,
 } from "@bs/ui";
 import { AppShell } from "@/components/app-shell";
-import { SidebarAccount, SidebarSignOut } from "../components/account/sidebar-account.tsx";
+import { AccountMenu } from "../components/account/account-menu.tsx";
 import { TrialCard } from "../components/billing/trial-card.tsx";
 import { apiBase } from "../lib/config.ts";
 import { GlobalSearch } from "../components/global-search.tsx";
+import { PendingItems } from "../components/home/pending-items.tsx";
 import { hasPermission, type StorePermission } from "@bs/auth/permissions";
 import { NAV, pagePermission } from "../lib/commands.ts";
 import { visibleSettingsGroups } from "../components/settings/settings-nav.ts";
@@ -113,9 +114,10 @@ function StoreShell() {
   return (
     <>
       <AppShell
-        brand={<span className="text-sm font-semibold">{store.name}</span>}
+        brand={<span className="block truncate text-sm font-semibold">{store.name}</span>}
+        storeUrl={storefrontUrl}
+        onSignOut={me.support ? undefined : () => void onSignOut()}
         groups={visibleNav(store.permissions).map((g) => {
-          if (g.label === "Online Store" && storefrontUrl) return { ...g, external: { href: storefrontUrl, label: "View your store" } };
           // Pinned apps sit under Apps; with none pinned the group stays a single "Apps" link.
           if (g.label === "Apps" && pinnedApps.length > 0) {
             return {
@@ -147,25 +149,21 @@ function StoreShell() {
           ) : undefined
         }
         account={
-          me.support ? undefined : (
-            <>
-              <TrialCard />
-              <SidebarAccount name={me.user.name} email={me.user.email} />
-            </>
-          )
+          me.support ? undefined : <TrialCard />
         }
-        signOut={me.support ? undefined : <SidebarSignOut onSignOut={() => void onSignOut()} />}
+        topCenter={
+          <GlobalSearch
+            storeId={store.tenantId}
+            permissions={store.permissions}
+            support={!!me.support}
+            pinned={pinnedApps.map((a) => ({ key: a.key, name: a.name, href: appHref(a.key) as string }))}
+            storefrontUrl={storefrontUrl}
+            onSignOut={() => void onSignOut()}
+          />
+        }
         topRight={
           <>
-            <GlobalSearch
-              storeId={store.tenantId}
-              permissions={store.permissions}
-              support={!!me.support}
-              pinned={pinnedApps.map((a) => ({ key: a.key, name: a.name, href: appHref(a.key) as string }))}
-              storefrontUrl={storefrontUrl}
-              onSignOut={() => void onSignOut()}
-            />
-            {me.support || !store.permissions.includes("orders.read") ? null : <StoreNotifications canSeeActivity={store.permissions.includes("settings.read")} />}
+            {me.support ? null : <PendingItems />}
             {me.stores.length > 1 ? (
               <SimpleSelect
                 ariaLabel="Switch store"
@@ -178,12 +176,19 @@ function StoreShell() {
                 options={me.stores.map((s) => ({ value: s.tenantId, label: s.name }))}
               />
             ) : null}
+            {me.support || !store.permissions.includes("orders.read") ? null : <StoreNotifications canSeeActivity={store.permissions.includes("settings.read")} />}
             <span className="hidden text-sm text-muted-foreground sm:inline">{me.support ? `Support: ${me.user.email}` : null}</span>
             {me.support ? (
               <Button size="sm" variant="outline" onClick={onSignOut}>
                 Leave support
               </Button>
             ) : null}
+            <AccountMenu
+              name={me.user.name}
+              email={me.user.email}
+              showSettings={visibleNav(store.permissions).some((g) => g.items.some((i) => i.href === "/settings"))}
+              support={!!me.support}
+            />
           </>
         }
       >

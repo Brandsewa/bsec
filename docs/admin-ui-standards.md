@@ -2,6 +2,8 @@
 
 Applies to `apps/admin` (Store Admin) and `apps/superadmin` (Super Admin).
 
+> The merchant admin's colours and shapes are in [`MERCHANT-DESIGN-SYSTEM.md`](MERCHANT-DESIGN-SYSTEM.md) (ADR-071). Where rules 4 and 5 below or section 4 differ, that file wins for `apps/admin`; this file still applies to Super Admin.
+
 ## 1. The core rules
 
 1. **One design system, one package: `@bs/ui`.** Same components and tokens in Vite (admin, superadmin) and Next.js (storefront, customer account and auth). No app-local `components/ui` copies or forks (enforced by ESLint `bs/design-system-guards`).

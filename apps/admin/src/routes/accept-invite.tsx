@@ -117,7 +117,7 @@ export function AcceptInvitePage() {
             </>
           )}
           {error ? <FieldError>{error}</FieldError> : null}
-          <Button type="submit" size="lg" className="h-14 w-full text-base" disabled={busy}>
+          <Button type="submit" size="lg" className="h-10 w-full" disabled={busy}>
             {busy ? "Working…" : !showPassword ? "Accept invitation" : "Create account and join"}
           </Button>
           {store ? (

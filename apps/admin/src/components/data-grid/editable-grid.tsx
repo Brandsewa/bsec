@@ -157,7 +157,7 @@ export function EditableGrid<T>({ columns, nodes, onCellChange, onPaste, onRever
           className={cn(
             "h-8 w-full rounded-sm border border-transparent bg-transparent px-2 text-right text-sm tabular-nums outline-none",
             "hover:border-border focus:border-ring focus:bg-background",
-            c.dirty && "bg-amber-500/10",
+            c.dirty && "bg-warning-soft",
             c.error && "border-destructive text-destructive",
             focusKey === key && "ring-1 ring-ring",
           )}

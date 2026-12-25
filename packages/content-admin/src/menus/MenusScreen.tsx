@@ -3,7 +3,6 @@ import { Edit2, Filter, Menu as MenuIcon, Plus, Trash2 } from "lucide-react";
 import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  PageActions,
   Badge,
   Button,
   ConfirmDialog,
@@ -266,16 +265,17 @@ export function MenusScreen() {
 
   return (
     <PageContainer>
-      <PageActions>
-        <Button size="sm" onClick={() => setIsAddOpen(true)}>
-            <Plus className="mr-1.5 size-3.5" />
-            Add menu
-          </Button>
-      </PageActions>
-
       <PageHeader
         title="Navigation"
         description="Build storefront menus and product filter collections."
+        aside={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" onClick={() => setIsAddOpen(true)}>
+            <Plus className="mr-1.5 size-3.5" />
+            Add menu
+          </Button>
+          </div>
+        }
       />
 
       <div className="mt-6 flex flex-col gap-4">

@@ -8,6 +8,7 @@ import { apiBase } from "../lib/config.ts";
 import { fetchEmailCodeEnabled, requestEmailCode, signInWithEmailCode, fetchMe, signIn, verifyBackupCode, verifyTotp } from "../lib/auth.ts";
 import { fetchGoogleSignin, signInWithGoogleInApp, startGoogleSignIn, startOneTap } from "../lib/google.ts";
 import { isNativeApp } from "../lib/native.ts";
+import googleMark from "../assets/google-g.svg";
 import { safeReturnTo } from "../lib/return-to.ts";
 
 function googleErrorMessage(search: string): string | null {
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/login")({
     return { ...(returnTo ? { returnTo } : {}), ...(typeof s.store === "string" ? { store: s.store } : {}) };
   },
   pendingComponent: () => (
-    <div data-theme="dark" className="auth-dark grid min-h-dvh place-items-center p-4">
+    <div className="grid min-h-dvh place-items-center bg-canvas p-4">
       <AuthCardSkeleton />
     </div>
   ),
@@ -198,7 +199,7 @@ function LoginPage() {
               />
             </Field>
             {error ? <FieldError>{error}</FieldError> : null}
-            <Button type="submit" size="lg" className="h-14 w-full text-base" disabled={busy || !code.trim()} loading={busy}>
+            <Button type="submit" size="lg" className="h-10 w-full" disabled={busy || !code.trim()} loading={busy}>
               {busy ? "Checking…" : "Verify"}
             </Button>
             <div className="flex items-center justify-between text-sm">
@@ -246,7 +247,7 @@ function LoginPage() {
               />
             </Field>
             {error ? <FieldError>{error}</FieldError> : null}
-            <Button type="submit" size="lg" className="h-14 w-full text-base" disabled={busy || emailCode.length !== 6} loading={busy}>
+            <Button type="submit" size="lg" className="h-10 w-full" disabled={busy || emailCode.length !== 6} loading={busy}>
               {busy ? "Checking…" : "Sign in"}
             </Button>
             <div className="flex items-center justify-between text-sm">
@@ -264,45 +265,46 @@ function LoginPage() {
   }
 
   return (
-    <SplitAuthShell>
+    <SplitAuthShell title="Welcome back" description="Sign in to manage your store.">
       <form onSubmit={onSubmit} className="space-y-5">
         <FieldGroup>
-          <h1 className="sr-only">Sign in</h1>
+          {googleOn ? (
+            <>
+              <Button type="button" variant="outline" size="lg" className="h-10 w-full" onClick={() => void onGoogle()}>
+                <img src={googleMark} alt="" className="size-4" />
+                Continue with Google
+              </Button>
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />
+                or with email
+                <span className="h-px flex-1 bg-border" />
+              </div>
+            </>
+          ) : null}
           <Field>
             <FloatingInput id="email" label="Email" type="email" autoComplete="username" required value={email} onChange={setEmail} />
           </Field>
           <Field>
             <FloatingPassword id="password" label="Password" autoComplete="current-password" required value={password} onChange={setPassword} />
+            <Link to="/forgot-password" className="justify-self-end text-[13px] text-brand-ink hover:underline">
+              Forgot password?
+            </Link>
           </Field>
           {error ? <FieldError>{error}</FieldError> : null}
-          <Button type="submit" size="lg" className="h-14 w-full text-base" disabled={busy || !email || !password} loading={busy}>
+          <Button type="submit" size="lg" className="h-10 w-full" disabled={busy || !email || !password} loading={busy}>
             {busy ? "Signing in…" : "Sign in"}
           </Button>
           {codeOn ? (
-            <Button type="button" variant="outline" size="lg" className="h-14 w-full text-base" disabled={busy} onClick={() => void sendEmailCode()}>
+            <Button type="button" variant="outline" size="lg" className="h-10 w-full" disabled={busy} onClick={() => void sendEmailCode()}>
               Email me a sign-in code
             </Button>
           ) : null}
-          <div className="flex items-center justify-between text-sm">
-            <a href={`${apiBase()}/signup`} className="text-muted-foreground hover:text-foreground hover:underline">
-              New registration
+          <p className="text-center text-[13px] text-muted-foreground">
+            New here?{" "}
+            <a href={`${apiBase()}/signup`} className="font-medium text-foreground hover:underline">
+              Create an account
             </a>
-            <Link to="/forgot-password" className="text-muted-foreground hover:text-foreground hover:underline">
-              Forgot password?
-            </Link>
-          </div>
-          {googleOn ? (
-            <>
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                <span className="h-px flex-1 bg-border" />
-                or
-                <span className="h-px flex-1 bg-border" />
-              </div>
-              <Button type="button" variant="outline" size="lg" className="h-14 w-full text-base" onClick={() => void onGoogle()}>
-                Continue with Google
-              </Button>
-            </>
-          ) : null}
+          </p>
         </FieldGroup>
       </form>
     </SplitAuthShell>

@@ -7,7 +7,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
-import { PageActions, DetailSkeleton, EmptyState, PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
+import { DetailSkeleton, EmptyState, PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CollectionDetail, CollectionRule, RichDescription } from "@bs/contracts";
 import { RichDescriptionField } from "../../components/rich-description-field.tsx";
@@ -176,8 +176,12 @@ function CollectionEditor({ collection, go }: { collection: CollectionDetail; go
 
   return (
     <PageContainer size="full">
-      <PageActions>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title={collection.title}
+        description="Configure collection type, product assignments, sorting rules, and search engine indexing."
+        aside={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => go("/collections")}>
               <ArrowLeft className="mr-1.5 size-3.5" aria-hidden />
               Collections
@@ -217,11 +221,8 @@ function CollectionEditor({ collection, go }: { collection: CollectionDetail; go
               {updateMutation.isPending ? "Saving..." : "Save Changes"}
             </Button>
           </div>
-      </PageActions>
-
-      <PageHeader
-        title={collection.title}
-        description="Configure collection type, product assignments, sorting rules, and search engine indexing."
+          </div>
+        }
       />
 
       <form id="collection-form" onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6" noValidate>
@@ -304,9 +305,9 @@ function CollectionEditor({ collection, go }: { collection: CollectionDetail; go
                 <div>
                   <div className="flex items-center gap-2">
                     {indexable ? (
-                      <Eye className="size-4 text-emerald-600" aria-hidden />
+                      <Eye className="size-4 text-success" aria-hidden />
                     ) : (
-                      <EyeOff className="size-4 text-amber-600" aria-hidden />
+                      <EyeOff className="size-4 text-warning" aria-hidden />
                     )}
                     <FieldLabel htmlFor="edit-indexable-switch" className="cursor-pointer font-medium text-sm">
                       Allow search engines to index this collection page

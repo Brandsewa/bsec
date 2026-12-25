@@ -44,7 +44,7 @@ export function TrialCard() {
   }
 
   return (
-    <div className="mb-2 space-y-2 rounded-md border border-border-soft bg-muted/40 p-3 group-data-[collapsible=icon]:hidden" role="status" data-testid="trial-card">
+    <div className="mb-2 space-y-2 rounded-(--radius-card) border border-border-soft bg-popover p-3 group-data-[collapsible=icon]:hidden" role="status" data-testid="trial-card">
       <p className="text-xs font-semibold text-foreground">{title}</p>
       <p className="text-[11px] leading-snug text-muted-foreground">{text}</p>
       <Button size="sm" variant={setUp ? "outline" : "default"} className="w-full" nativeButton={false} render={<Link to={action.to} />}>

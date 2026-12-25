@@ -327,9 +327,9 @@ function CheckoutSettingsForm({
           description="Identify abandoned carts and send automated recovery reminders"
         >
           <div className="space-y-4">
-            <div className="rounded-md border border-amber-500/20 bg-amber-50/50 p-4 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/20 dark:text-amber-200">
+            <div className="rounded-md border border-warning/30 bg-warning-soft p-4 text-warning">
               <div className="flex items-start gap-2.5">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                 <div className="text-xs leading-relaxed">
                   <strong>Email delivery notice:</strong> Recovery emails can't be sent until email delivery is enabled for the platform. Settings will be saved and active when email dispatch is live.
                 </div>

@@ -40,11 +40,11 @@ export function MarketReadinessCard({
         <div className="flex items-center gap-2">
           <span className="font-medium text-foreground text-sm">Readiness Checklist</span>
           {ready ? (
-            <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 gap-1 text-[11px]">
+            <Badge variant="outline" className="border-success/30 bg-success-soft text-success gap-1 text-[11px]">
               <CheckCircle2 className="h-3 w-3" /> Ready to activate
             </Badge>
           ) : (
-            <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 gap-1 text-[11px]">
+            <Badge variant="outline" className="border-warning/30 bg-warning-soft text-warning gap-1 text-[11px]">
               <AlertTriangle className="h-3 w-3" /> Setup required
             </Badge>
           )}
@@ -60,14 +60,14 @@ export function MarketReadinessCard({
             key={item.key}
             className={`flex items-start gap-2 rounded-md border p-2.5 transition-colors ${
               item.ok
-                ? "border-emerald-500/20 bg-emerald-500/5 text-foreground"
-                : "border-amber-500/30 bg-amber-500/5 text-foreground"
+                ? "border-success/30 bg-success-soft text-foreground"
+                : "border-warning/30 bg-warning-soft text-foreground"
             }`}
           >
             {item.ok ? (
-              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
             ) : (
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
             )}
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-1">
