@@ -144,7 +144,7 @@ export function MarketDetailPage() {
       <div className="flex items-center justify-between gap-3">
         <MarketBadge status={market.status} isBase={market.isBase} />
         {!isActive && !market.isBase && !isReady ? (
-          <span className="text-[11px] text-amber-600 dark:text-amber-400">
+          <span className="text-[11px] text-warning">
             Cannot activate until readiness checks pass
           </span>
         ) : null}

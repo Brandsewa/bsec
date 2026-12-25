@@ -4,7 +4,6 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm, useWatch } from "react-hook-form";
 import {
-  PageActions,
   Badge,
   Button,
   ConfirmDialog,
@@ -524,7 +523,7 @@ export function PagesScreen({ search = "", createRequest = 0 }: PagesScreenProps
       id: "status",
       header: "Status",
       cell: (page) => (
-        <Badge variant={page.status === "published" ? "secondary" : "outline"}>
+        <Badge variant={page.status === "published" ? "success" : "outline"}>
           {page.status === "published" ? "Published" : "Draft"}
         </Badge>
       ),
@@ -547,16 +546,17 @@ export function PagesScreen({ search = "", createRequest = 0 }: PagesScreenProps
 
   return (
     <PageContainer size="full">
-      <PageActions>
-        <Button variant="primary" size="sm" onClick={handleOpenAdd}>
-            <Plus className="mr-1.5 size-3.5" aria-hidden />
-            Add page
-          </Button>
-      </PageActions>
-
       <PageHeader
         title="Pages"
         description={pagesIntro}
+        aside={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" size="sm" onClick={handleOpenAdd}>
+            <Plus className="mr-1.5 size-3.5" aria-hidden />
+            Add page
+          </Button>
+          </div>
+        }
       />
 
       <div className="mt-6 flex flex-col gap-4">
@@ -638,7 +638,7 @@ export function PagesScreen({ search = "", createRequest = 0 }: PagesScreenProps
                 Edit
               </Button>
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 onClick={() =>
                   void navigate({ to: paths.pageEditor(page.id) })

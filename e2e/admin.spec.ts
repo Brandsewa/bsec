@@ -24,6 +24,12 @@ async function gotoNav(page: Page, group: string, link: string) {
   await target.click();
 }
 
+// Account and Settings are in the profile menu at the right of the top bar; Sign out is at the foot of the sidebar.
+async function fromAccountMenu(page: Page, item: string) {
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
+
 async function signOutViaMenu(page: Page) {
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
 }
@@ -63,7 +69,10 @@ test("sign in: a wrong password is refused, the right one opens the store", asyn
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("button", { name: "Orders", exact: true })).toBeVisible();
-  await expect(page.getByText(EMAIL)).toBeVisible();
+  // who is signed in is shown in the profile menu
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.getByRole("menu").getByText(EMAIL)).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 test("the demo store shows real products, orders, customers and discounts", async ({ page }) => {
@@ -112,8 +121,8 @@ test("search finds an order by number, and a shortcut starts a new customer", as
 test("tax settings persist across a reload", async ({ page }) => {
   await signIn(page);
   await openDemoStore(page);
-  // Settings is one workspace: open it from the main sidebar, then pick the section on its left.
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  // Settings is one workspace: open it from the profile menu, then pick the section on its left.
+  await fromAccountMenu(page, "Settings");
   await page.getByRole("link", { name: "Taxes" }).click();
   // GST rules (Settings phase 6) refuse a state that contradicts the GSTIN's state code, so a registered store
   // changes state by clearing the GSTIN here and restoring a valid Karnataka one below.
@@ -136,7 +145,7 @@ test("team invite: create link, accept as a new person, they sign in and see the
   const inviteeEmail = `staff-${Date.now()}@e2e.example`;
   await signIn(page);
   await openDemoStore(page);
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await fromAccountMenu(page, "Settings");
   await page.getByRole("link", { name: /^Users/ }).click();
   await page.getByLabel("Email", { exact: true }).fill(inviteeEmail);
   await page.getByRole("button", { name: "Create invite" }).click();

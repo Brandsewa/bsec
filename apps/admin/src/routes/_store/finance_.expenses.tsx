@@ -186,7 +186,7 @@ export function ExpensesPage() {
         if (row.paidFrom === "unpaid") {
           return row.settlement ? (
             <div className="space-y-0.5">
-              <Badge variant="default" className="bg-emerald-600 text-xs">
+              <Badge variant="default" className="bg-success text-xs">
                 Settled ({row.settlement.paidFrom})
               </Badge>
               <p className="text-[10px] text-muted-foreground">{row.settlement.settledAt}</p>
@@ -208,7 +208,7 @@ export function ExpensesPage() {
       id: "amount",
       header: "Amount",
       cell: (row) => (
-        <span className="font-mono font-semibold">{formatPaise(row.amount, storeCurrency)}</span>
+        <span className="font-mono font-medium">{formatPaise(row.amount, storeCurrency)}</span>
       ),
     },
     {
@@ -339,8 +339,8 @@ export function ExpensesPage() {
 
         {/* Outstanding Banner if unpaid > 0 */}
         {data && data.allTimeUnpaidPaise > 0 && search.paidFrom !== "unpaid" && (
-          <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3.5 flex items-center justify-between text-sm">
-            <span className="text-amber-800 dark:text-amber-300">
+          <div className="rounded-lg border border-warning/30 bg-warning-soft p-3.5 flex items-center justify-between text-sm">
+            <span className="text-warning">
               You have <strong>{formatPaise(data.allTimeUnpaidPaise, storeCurrency)}</strong> in unpaid bills
               awaiting settlement.
             </span>

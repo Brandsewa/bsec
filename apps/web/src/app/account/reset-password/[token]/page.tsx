@@ -55,6 +55,7 @@ export default function ResetPasswordPage({ params }: { params: Promise<{ token:
     <div data-testid="reset-password-form">
       <AuthShell
         variant="store"
+        icon="key"
         brand={{ name: "Store" }}
         title="Reset password"
         description="Enter a new secure password for your account."

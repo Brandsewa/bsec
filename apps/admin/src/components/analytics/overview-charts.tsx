@@ -8,8 +8,8 @@ import { bucketLabel, compactMoney, formatCell } from "../../lib/analytics-range
  * (docs/ANALYTICS-PLAN.md: other admin pages must not pay for the chart library).
  */
 
-export function KpiSparkline({ values, previous }: { values: number[]; previous: number[] | null }) {
-  return <Sparkline values={values} previous={previous} />;
+export function KpiSparkline({ values, previous, color }: { values: number[]; previous: number[] | null; color?: string }) {
+  return <Sparkline values={values} previous={previous} {...(color ? { color } : {})} />;
 }
 
 export function SalesOverTimeChart({ data }: { data: AnalyticsOverview }) {

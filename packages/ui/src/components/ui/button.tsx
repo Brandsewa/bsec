@@ -21,6 +21,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <ButtonPrimitive
         ref={ref}
         data-slot="button"
+        data-variant={variant ?? "primary"}
         render={finalRender}
         disabled={disabled || loading}
         aria-busy={loading ? "true" : undefined}

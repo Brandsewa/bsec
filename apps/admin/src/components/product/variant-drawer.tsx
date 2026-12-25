@@ -312,7 +312,7 @@ function VariantWorkspace({ onOpenChange, productId, productMedia, priceOnReques
                     {url ? <img src={url} alt="" className="size-full object-cover" /> : <ImageIcon className="size-4 text-muted-foreground" aria-hidden />}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{forms[v.id]?.title || v.title}</span>
-                  {isDirty(v) ? <span className="size-1.5 shrink-0 rounded-full bg-amber-500" title="Unsaved changes" aria-label="Unsaved changes" /> : null}
+                  {isDirty(v) ? <span className="size-1.5 shrink-0 rounded-full bg-warning" title="Unsaved changes" aria-label="Unsaved changes" /> : null}
                 </button>
               );
             })}

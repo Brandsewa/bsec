@@ -1,0 +1,330 @@
+/*
+ * Merchant admin theme: the one place to change its colours and shapes (docs/MERCHANT-DESIGN-SYSTEM.md).
+ * Based on the free Loopo kit (Ingot UI), approved by the owner on 2026-12-25.
+ *
+ * It only sets the semantic tokens of tokens.css and styles a few shared parts by `data-slot`, so an app
+ * takes the whole look by importing this file, and drops it by removing the import. `html:root` outranks
+ * the defaults in tokens.css whatever order the files load in.
+ */
+
+html:root {
+  /* ---- shape ---- */
+  --radius: 10px;
+  --radius-button: 999px;
+  --radius-field: 10px;
+  --radius-card: 14px;
+  --radius-panel: 22px;
+  /* added to the left and right padding of every text button */
+  --button-pad-extra: 3px;
+  /* compact buttons everywhere (owner, 2026-12-25) */
+  --button-height-md: 2rem;
+  --button-height-lg: 2.25rem;
+  --button-px-md: 0.75rem;
+  --button-px-lg: 1rem;
+  --button-font: 13px;
+  --button-font-lg: 13px;
+  --button-gap: 0.375rem;
+  /* outline buttons carry a light grey fill, so they read as buttons on a white card */
+  --button-secondary-bg: #f4f4f5;
+  --button-secondary-hover: #e9e9eb;
+
+  /* ---- surfaces ---- */
+  --background: #ffffff;
+  --canvas: #f5f5f5;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --muted: #f4f4f5;
+  --surface-sunken: #fafafa;
+  --secondary: #f4f4f5;
+  --accent: #f4f4f5;
+
+  /* ---- lines ---- */
+  --border: #e1e1e1;
+  --border-soft: #ececec;
+  --input: #e1e1e1;
+
+  /* ---- text ---- */
+  --foreground: #202020;
+  --foreground-2: #2d2d2d;
+  --muted-foreground: #6b6b6b;
+  --faint-foreground: #8f8f8f;
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+
+  /* ---- main action and brand ---- */
+  --primary: #242424;
+  --primary-foreground: #ffffff;
+  --brand: #ea461d;
+  --brand-deep: #cf3b16;
+  --brand-ink: #bd3812;
+  --brand-soft: #fff1ed;
+  --ring: var(--brand);
+
+  /* ---- status: `--x` is the text, `--x-soft` the fill behind it ---- */
+  --success: #0f7444;
+  --success-soft: #ebf8f2;
+  --warning: #7d5700;
+  --warning-soft: #fdf6e3;
+  --destructive: #c4282e;
+  --destructive-soft: #fdeeee;
+  --destructive-foreground: #ffffff;
+  --info: #2257a8;
+  --info-soft: #eaf2ff;
+
+  /* ---- charts: chart-2 is the first series the chart kit draws ---- */
+  --chart-1: #4d98fe;
+  --chart-2: var(--brand);
+  --chart-3: #ff72ab;
+  --chart-4: #f3c83d;
+  --chart-5: #18b170;
+
+  /* ---- sidebar when the store has not chosen its own colours ---- */
+  --sidebar: var(--canvas);
+  --sidebar-foreground: #2d2d2d;
+  --sidebar-accent: #ffffff;
+  --sidebar-accent-foreground: #202020;
+  --sidebar-border: #e1e1e1;
+  --sidebar-destructive: #b42318;
+  --sidebar-scheme: light;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-ring: var(--brand);
+}
+
+html:root[data-theme="dark"] {
+  --background: #1c1c1c;
+  --canvas: #0a0a0a;
+  --card: #1c1c1c;
+  --popover: #222222;
+  --muted: #272727;
+  --surface-sunken: #161616;
+  --button-secondary-bg: #292929;
+  --button-secondary-hover: #333333;
+  --secondary: #272727;
+  --accent: #272727;
+
+  --border: #3d3d3d;
+  --border-soft: #2f2f2f;
+  --input: #3d3d3d;
+
+  --foreground: #ededed;
+  --foreground-2: #d6d6d6;
+  --muted-foreground: #999999;
+  --faint-foreground: #7a7a7a;
+
+  --primary: #efefef;
+  --primary-foreground: #161616;
+  --brand: #dc4922;
+  --brand-deep: #e8603c;
+  --brand-ink: #d9a495;
+  --brand-soft: #2e211e;
+
+  /* Softer than the light set on purpose: full-strength status colours glare on a dark page. */
+  --success: #8cc7a4;
+  --success-soft: #19241f;
+  --warning: #cdae7a;
+  --warning-soft: #2a251c;
+  --destructive: #d9999a;
+  --destructive-soft: #2c1f1f;
+  --destructive-foreground: #161616;
+  --info: #9cbbe8;
+  --info-soft: #1a2230;
+
+  --chart-1: #69a7fb;
+  /* repeated here: tokens.css sets its own dark chart-2, which would win over the light block above */
+  --chart-2: var(--brand);
+  --chart-3: #fc75ac;
+  --chart-4: #f1cd58;
+  --chart-5: #1ec47e;
+
+  --sidebar: var(--canvas);
+  --sidebar-foreground: #d6d6d6;
+  --sidebar-accent: #1f1f1f;
+  --sidebar-accent-foreground: #ededed;
+  --sidebar-border: #262626;
+  --sidebar-destructive: #d9999a;
+  --sidebar-scheme: dark;
+}
+
+/* ---- one page width everywhere in the dashboard (small pages, such as "no access", stay narrow) ---- */
+[data-slot="page"][data-size="default"],
+[data-slot="settings-frame"] {
+  max-width: none;
+}
+
+/* ---- no card inside a card: a card within a card, or one that only frames a table, loses its own frame ---- */
+[data-slot="card"] [data-slot="card"],
+[data-slot="card"]:has([data-slot="table"], [data-slot="data-table"]) {
+  overflow: visible;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-slot="card"] [data-slot="card"],
+[data-slot="card"]:has([data-slot="table"], [data-slot="data-table"]) {
+  --card-spacing: 0.75rem;
+  padding-block: 0;
+}
+
+[data-slot="card"] [data-slot="card"] > *,
+[data-slot="card"]:has([data-slot="table"], [data-slot="data-table"]) > * {
+  padding-inline: 0;
+}
+
+[data-slot="card"]:has([data-slot="table"], [data-slot="data-table"]) {
+  padding-inline: 0;
+}
+
+/* boxes drawn inside a card become soft fills; dashed drop zones and coloured (selected or warning) frames stay */
+[data-slot="card"] :is(div, li, label, fieldset):is(.rounded-md, .rounded-lg, .rounded-xl).border:not(.border-dashed, [class*="border-primary"], [class*="border-warning"], [class*="border-destructive"], [class*="border-success"], [class*="border-info"], [data-slot]) {
+  border-color: transparent;
+  border-radius: var(--radius-field);
+}
+
+[data-slot="card"] :is(div, li, label, fieldset):is(.rounded-md, .rounded-lg, .rounded-xl).border:not(.border-dashed, [class*="-soft"], [class*="border-primary"], [data-slot]) {
+  background-color: var(--surface-sunken);
+}
+
+/* the table is then the one framed thing */
+[data-slot="card"]:has([data-slot="table"]) [data-slot="table-container"]:not([data-slot="data-table"] *) {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+}
+
+/* ---- the search box in the top bar sits on the grey frame, so it is solid ---- */
+[data-slot="search-trigger"] {
+  background-color: var(--card);
+  border-radius: var(--radius-button);
+}
+
+/* ---- a light gradient on the main button, built from --primary so a platform brand colour still shows ---- */
+[data-slot="button"][data-variant="primary"],
+[data-slot="button"][data-variant="default"] {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--primary) 90%, #ffffff), var(--primary));
+}
+
+[data-slot="button"][data-variant="outline"],
+[data-slot="button"][data-variant="secondary"] {
+  border-color: var(--border-soft);
+  background-color: var(--button-secondary-bg);
+  box-shadow: none;
+}
+
+[data-slot="button"][data-variant="outline"]:hover,
+[data-slot="button"][data-variant="secondary"]:hover {
+  background-color: var(--button-secondary-hover);
+}
+
+/* the To do pill sits on the grey frame, so it stays white like the search box */
+[data-slot="button"][data-testid="pending-items"] {
+  background-color: var(--card);
+}
+
+/* phones keep a finger-sized target */
+@media (max-width: 767px) {
+  html:root {
+    --button-height-md: 2.5rem;
+    --button-height-lg: 2.75rem;
+  }
+}
+
+/* ---- status badges ---- */
+[data-slot="badge"][data-variant="success"] {
+  border-color: transparent;
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+[data-slot="badge"][data-variant="warning"] {
+  border-color: transparent;
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+[data-slot="badge"][data-variant="destructive"] {
+  border-color: transparent;
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+
+/* ---- KPI card: the label on the sunken strip, the figure on its own surface ---- */
+[data-slot="metric-card"] {
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface-sunken);
+  box-shadow: none;
+}
+
+[data-slot="metric-head"] {
+  padding: 0.5rem 0.875rem;
+}
+
+[data-slot="metric-body"] {
+  flex: 1;
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border-top: 1px solid var(--border-soft);
+  border-radius: 12px 12px 0 0;
+  background: var(--card);
+}
+
+/* ---- the two menus (main sidebar and Settings) look alike: pill rows, the same text size, thin quiet icons ---- */
+[data-slot="sidebar-menu-button"],
+[data-slot="sidebar-menu-sub-button"] {
+  border-radius: var(--radius-button);
+}
+
+[data-slot="sidebar-menu-button"] > svg:not(.lucide-chevron-down),
+[data-slot="sidebar-menu-button"] > div > svg,
+[data-slot="sidebar-menu-sub-button"] > svg,
+nav[aria-label="Settings"] a > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  stroke-width: 1.6;
+}
+
+[data-slot="sidebar-menu-button"] > svg:not(.lucide-chevron-down),
+[data-slot="sidebar-menu-button"] > div > svg,
+[data-slot="sidebar-menu-sub-button"] > svg {
+  color: var(--muted-foreground);
+}
+
+nav[aria-label="Settings"] a > svg {
+  color: var(--muted-foreground);
+}
+
+/* ---- one text size in every table: a row's title is the same size as the rest of the row, only medium weight ---- */
+:is([data-slot="table-cell"], main table td),
+:is([data-slot="table-cell"], main table td) :is(a, p, span, div, button:not([data-slot="button"])):is(.text-sm, .text-base, .text-lg, .text-\[13px\], .text-\[14px\], .text-\[15px\]) {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+:is([data-slot="table-cell"], main table td) :is(.font-semibold, .font-bold) {
+  font-weight: 500;
+}
+
+/* ---- one column heading style in every table, sortable or not ---- */
+:is([data-slot="table-head"], main table th) {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+:is([data-slot="table-head"], main table th) button {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+/* ---- a list is as tall as its page size: the page scrolls, never the table (owner, 2026-12-25) ---- */
+[data-slot="table-container"] {
+  max-height: none;
+}

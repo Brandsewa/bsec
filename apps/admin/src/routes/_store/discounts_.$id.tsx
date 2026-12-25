@@ -305,7 +305,7 @@ function EditDiscountForm({ discount }: { discount: LoadedDiscount }) {
               <CardTitle>Summary</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3">
-              <p className="font-mono font-semibold text-foreground">{code || "Automatic discount"}</p>
+              <p className="font-mono font-medium text-foreground">{code || "Automatic discount"}</p>
               <p className="text-muted-foreground">
                 {kind === "products"
                   ? scope.target === "all"

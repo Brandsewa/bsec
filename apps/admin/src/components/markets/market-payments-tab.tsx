@@ -75,11 +75,11 @@ export function MarketPaymentsTab({
                         {method.provider === "cod" ? "Cash on Delivery" : method.provider}
                       </span>
                       {hasBlocking ? (
-                        <Badge variant="outline" className="border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 gap-1 text-[10px]">
+                        <Badge variant="outline" className="border-destructive/30 bg-destructive-soft text-destructive gap-1 text-[10px]">
                           <ShieldAlert className="h-3 w-3" /> Blocked
                         </Badge>
                       ) : hasWarning ? (
-                        <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 gap-1 text-[10px]">
+                        <Badge variant="outline" className="border-warning/30 bg-warning-soft text-warning gap-1 text-[10px]">
                           <AlertTriangle className="h-3 w-3" /> Warning
                         </Badge>
                       ) : null}
@@ -91,7 +91,7 @@ export function MarketPaymentsTab({
                         {method.blocking}
                       </p>
                     ) : hasWarning ? (
-                      <p className="text-amber-600 dark:text-amber-400 font-medium mt-1 text-[11px] flex items-center gap-1">
+                      <p className="text-warning font-medium mt-1 text-[11px] flex items-center gap-1">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                         {method.warning}
                       </p>

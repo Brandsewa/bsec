@@ -54,11 +54,11 @@ export function ComplianceAckCard({
 
       <div className="flex items-center justify-between border-t border-border/60 pt-3">
         {market.complianceAckAt ? (
-          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
+          <span className="text-[11px] text-success flex items-center gap-1 font-medium">
             <CheckCircle2 className="h-3.5 w-3.5" /> Acknowledged on {new Date(market.complianceAckAt).toLocaleDateString()}
           </span>
         ) : (
-          <span className="text-[11px] text-amber-600 dark:text-amber-400">
+          <span className="text-[11px] text-warning">
             Acknowledgement required before activating this market.
           </span>
         )}

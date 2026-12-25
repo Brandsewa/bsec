@@ -1,18 +1,18 @@
 import { createFileRoute, Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, type ReactNode } from "react";
-import { ArrowDownRight, ArrowUpRight, BarChart3, ChevronRight, Minus } from "lucide-react";
+import { BarChart3, ChevronRight } from "lucide-react";
 import { ANALYTICS_CATEGORIES, ANALYTICS_REPORTS, type AnalyticsOverview } from "@bs/contracts";
 import { formatMoney } from "@bs/contracts/money";
-import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, EmptyState, PageContainer, PageHeader, PageSkeleton, Skeleton } from "@bs/ui";
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, EmptyState, PageContainer, PageHeader, PageSkeleton, Skeleton, TableSection } from "@bs/ui";
+import { Delta, Kpi, type Metric } from "../../components/analytics/kpi.tsx";
 import { RangeControls } from "../../components/analytics/range-controls.tsx";
-import { change, rangeInput, resolveRange, validateAnalyticsSearch, type AnalyticsSearch } from "../../lib/analytics-range.ts";
+import { rangeInput, resolveRange, validateAnalyticsSearch, type AnalyticsSearch } from "../../lib/analytics-range.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { orpc } from "../../lib/orpc.ts";
 
 // Recharts is loaded only when this screen draws (docs/ANALYTICS-PLAN.md).
 const charts = () => import("../../components/analytics/overview-charts.tsx");
-const KpiSparkline = lazy(() => charts().then((m) => ({ default: m.KpiSparkline })));
 const SalesOverTimeChart = lazy(() => charts().then((m) => ({ default: m.SalesOverTimeChart })));
 const SessionsOverTimeChart = lazy(() => charts().then((m) => ({ default: m.SessionsOverTimeChart })));
 const ChannelDonut = lazy(() => charts().then((m) => ({ default: m.ChannelDonut })));
@@ -20,41 +20,9 @@ const ProductBars = lazy(() => charts().then((m) => ({ default: m.ProductBars })
 
 export const Route = createFileRoute("/_store/analytics")({
   validateSearch: validateAnalyticsSearch,
-  pendingComponent: () => <PageSkeleton />,
+  pendingComponent: () => <PageSkeleton size="full" />,
   component: AnalyticsPage,
 });
-
-type Metric = { value: number; previous: number | null };
-
-function Delta({ metric, invert = false }: { metric: Metric; invert?: boolean }) {
-  const c = change(metric.value, metric.previous);
-  if (!c) return null;
-  const Icon = c.trend === "up" ? ArrowUpRight : c.trend === "down" ? ArrowDownRight : Minus;
-  // For discounts and returns a rise is not good news, so the colour is flipped.
-  const good = invert ? c.trend === "down" : c.trend === "up";
-  const tone = c.trend === "neutral" ? "text-muted-foreground" : good ? "text-success" : "text-destructive";
-  return (
-    <span className={`inline-flex items-center gap-0.5 text-xs font-medium ${tone}`}>
-      <Icon className="size-3.5" aria-hidden />
-      {c.text}
-    </span>
-  );
-}
-
-function Kpi({ label, value, metric, spark }: { label: string; value: string; metric: Metric; spark?: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-border-soft bg-card p-4 shadow-xs">
-      <div className="min-w-0">
-        <p className="truncate text-sm text-muted-foreground">{label}</p>
-        <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-lg font-semibold tabular-nums text-foreground">
-          {value}
-          <Delta metric={metric} />
-        </p>
-      </div>
-      {spark ? <Suspense fallback={<Skeleton className="h-8 w-24" />}>{spark}</Suspense> : null}
-    </div>
-  );
-}
 
 function ChartCard({ title, description, total, metric, children, className }: { title: string; description?: string; total?: string; metric?: Metric; children: ReactNode; className?: string }) {
   return (
@@ -89,7 +57,7 @@ function Breakdown({ data }: { data: AnalyticsOverview }) {
     { label: "Total sales", metric: b.totalSales, strong: true },
   ];
   return (
-    <dl className="divide-y divide-border-soft">
+    <dl className="divide-y divide-border-soft px-4">
       {rows.map((r) => (
         <div key={r.label} className="flex items-center justify-between gap-3 py-2.5">
           <dt className={r.strong ? "text-sm font-medium text-foreground" : "text-sm text-muted-foreground"}>{r.label}</dt>
@@ -121,7 +89,7 @@ function AnalyticsPage() {
 
   if (!allowed) {
     return (
-      <PageContainer>
+      <PageContainer size="full">
         <PageHeader title="Analytics" />
         <EmptyState icon={BarChart3} title="You do not have access to analytics" description="Ask the store owner if you need to see these reports." />
       </PageContainer>
@@ -135,7 +103,7 @@ function AnalyticsPage() {
   const reportSearch = { from: range.from, to: range.to, ...(range.currency ? { currency: range.currency } : {}), ...(range.channel ? { channel: range.channel } : {}) };
 
   return (
-    <PageContainer>
+    <PageContainer size="full">
       <PageHeader
         title="Analytics"
         description={data ? `Days follow the store timezone (${data.timezone}).` : "Sales, orders, customers and store traffic."}
@@ -154,15 +122,15 @@ function AnalyticsPage() {
           }
         />
       ) : !data ? (
-        <PageSkeleton />
+        <PageSkeleton size="full" />
       ) : (
         <div className={`flex flex-col gap-4 ${query.isFetching ? "opacity-70 transition-opacity" : ""}`}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            <Kpi label="Total sales" value={money(data.kpis.totalSales.value)} metric={data.kpis.totalSales} spark={<KpiSparkline values={series.map((p) => p.total)} previous={prev?.map((p) => p.total) ?? null} />} />
-            <Kpi label="Orders" value={data.kpis.orders.value.toLocaleString()} metric={data.kpis.orders} spark={<KpiSparkline values={series.map((p) => p.orders)} previous={prev?.map((p) => p.orders) ?? null} />} />
-            <Kpi label="Sessions" value={data.kpis.sessions.value.toLocaleString()} metric={data.kpis.sessions} spark={<KpiSparkline values={series.map((p) => p.sessions)} previous={prev?.map((p) => p.sessions) ?? null} />} />
-            <Kpi label="Conversion rate" value={pctText(data.kpis.conversionRate.value)} metric={data.kpis.conversionRate} />
-            <Kpi label="Average order value" value={money(data.kpis.averageOrderValue.value)} metric={data.kpis.averageOrderValue} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+            <Kpi label="Total sales" value={money(data.kpis.totalSales.value)} metric={data.kpis.totalSales} series={series.map((p) => p.total)} previous={prev?.map((p) => p.total)} />
+            <Kpi label="Orders" value={data.kpis.orders.value.toLocaleString()} metric={data.kpis.orders} series={series.map((p) => p.orders)} previous={prev?.map((p) => p.orders)} />
+            <Kpi label="Sessions" value={data.kpis.sessions.value.toLocaleString()} metric={data.kpis.sessions} series={series.map((p) => p.sessions)} previous={prev?.map((p) => p.sessions)} />
+            <Kpi label="Conversion rate" value={pctText(data.kpis.conversionRate.value)} metric={data.kpis.conversionRate} series={series.map((p) => (p.sessions > 0 ? p.orders / p.sessions : 0))} previous={prev?.map((p) => (p.sessions > 0 ? p.orders / p.sessions : 0))} />
+            <Kpi label="Average order value" value={money(data.kpis.averageOrderValue.value)} metric={data.kpis.averageOrderValue} series={series.map((p) => (p.orders > 0 ? p.total / p.orders : 0))} previous={prev?.map((p) => (p.orders > 0 ? p.total / p.orders : 0))} />
             <Kpi label="Returning customer rate" value={pctText(data.kpis.returningCustomerRate.value)} metric={data.kpis.returningCustomerRate} />
             <Kpi label="Orders fulfilled" value={data.kpis.ordersFulfilled.value.toLocaleString()} metric={data.kpis.ordersFulfilled} />
             <Kpi label="Net sales" value={money(data.kpis.netSales.value)} metric={data.kpis.netSales} />
@@ -180,14 +148,9 @@ function AnalyticsPage() {
             <ChartCard className="xl:col-span-2" title="Total sales over time" total={money(data.kpis.totalSales.value)} metric={data.kpis.totalSales}>
               <SalesOverTimeChart data={data} />
             </ChartCard>
-            <Card>
-              <CardHeader>
-                <CardTitle>Total sales breakdown</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Breakdown data={data} />
-              </CardContent>
-            </Card>
+            <TableSection title="Total sales breakdown">
+              <Breakdown data={data} />
+            </TableSection>
           </div>
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">

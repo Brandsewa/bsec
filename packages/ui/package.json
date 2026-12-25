@@ -12,6 +12,7 @@
     "./charts": "./src/charts.tsx",
     "./styles.css": "./src/styles/index.css",
     "./tokens.css": "./src/styles/tokens.css",
+    "./themes/merchant.css": "./src/styles/themes/merchant.css",
     "./command": "./src/command/index.ts",
     "./command/palette": "./src/command/palette.tsx",
     "./command/help": "./src/command/help.tsx"

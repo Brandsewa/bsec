@@ -161,7 +161,7 @@ export function FinanceOverviewPage() {
 
         {/* Cost Coverage Warning */}
         {data && data.costCoverage.uncostedSharePercent > 0 && (
-          <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-4 text-amber-700 dark:text-amber-400 flex items-center justify-between">
+          <div className="rounded-lg border border-warning/30 bg-warning-soft p-4 text-warning flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm">
               <HelpCircle className="h-5 w-5 flex-shrink-0" />
               <span>
@@ -210,7 +210,7 @@ export function FinanceOverviewPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="rounded-lg border border-border bg-card p-5 space-y-4 shadow-xs">
               <h3 className="font-semibold text-base flex items-center gap-2">
-                <ArrowUpRight className="h-5 w-5 text-emerald-600" />
+                <ArrowUpRight className="h-5 w-5 text-success" />
                 Where it came from (Income)
               </h3>
               <div className="space-y-3">
@@ -244,7 +244,7 @@ export function FinanceOverviewPage() {
 
             <div className="rounded-lg border border-border bg-card p-5 space-y-4 shadow-xs">
               <h3 className="font-semibold text-base flex items-center gap-2">
-                <ArrowDownRight className="h-5 w-5 text-rose-600" />
+                <ArrowDownRight className="h-5 w-5 text-destructive" />
                 Where it went (Costs & Expenses)
               </h3>
               <div className="space-y-3">
@@ -300,7 +300,7 @@ export function FinanceOverviewPage() {
 
             <div className="rounded-lg border border-border bg-card p-5 space-y-4 shadow-xs">
               <h3 className="font-semibold text-base flex items-center gap-2">
-                <DollarSign className="h-5 w-5 text-amber-600" />
+                <DollarSign className="h-5 w-5 text-warning" />
                 Owed (Tax & Unpaid Bills)
               </h3>
               <div className="space-y-3">
@@ -339,7 +339,7 @@ export function FinanceOverviewPage() {
                 only recorded when payments are collected.
               </p>
             </div>
-            <span className="text-xl font-bold font-mono text-primary">
+            <span className="text-xl font-semibold font-mono text-primary">
               {formatPaise(data.gmvPaise, storeCurrency)}
             </span>
           </div>

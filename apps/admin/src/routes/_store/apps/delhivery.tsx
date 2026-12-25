@@ -28,7 +28,7 @@ function DelhiveryPage() {
       ) : !overview.data ? (
         <EmptyState title="Could not load Delhivery" description={errorMessage(overview.error)} action={<Button onClick={() => void overview.refetch()}>Try again</Button>} />
       ) : (
-        <div className="grid max-w-2xl gap-5">
+        <div className="grid gap-5">
           <Mode data={overview.data} reload={() => void overview.refetch()} />
           {/* keyed so typed values never carry over from one account to the other */}
           <Connection key={`c-${overview.data.settings.environment}`} data={overview.data} reload={() => void overview.refetch()} />

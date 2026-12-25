@@ -385,7 +385,7 @@ function PricesGrid() {
       {importNote ? <Alert role="status">{importNote}</Alert> : null}
 
       {dirtyCount > 0 ? (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+        <div className="flex items-center justify-between gap-3 rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-sm">
           <span>
             {dirtyCount} unsaved change{dirtyCount === 1 ? "" : "s"}
             {invalid ? " · some prices need fixing" : ""}

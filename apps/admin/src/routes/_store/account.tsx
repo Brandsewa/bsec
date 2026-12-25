@@ -37,7 +37,7 @@ function AccountPage() {
   return (
     <PageContainer>
       <PageHeader title="My account" description="Your details, how you sign in, the alerts you get and what you can access." />
-      <div className="grid w-full min-w-0 max-w-3xl gap-5">
+      <div className="grid w-full min-w-0 gap-5">
         <Tabs className="min-w-0" value={tab ?? "profile"} onValueChange={(v) => void navigate({ search: { tab: isTab(v) && v !== "profile" ? v : undefined }, replace: true })}>
           {/* Scrolls sideways on a phone instead of squeezing five labelled tabs into 375 px. */}
           <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

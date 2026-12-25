@@ -52,6 +52,7 @@ export default function RegisterPage() {
     <div data-testid="register-form">
       <AuthShell
         variant="store"
+        icon="user"
         brand={{ name: "Store" }}
         title="Create account"
         description="Sign up to track orders, save multiple addresses, and checkout faster."

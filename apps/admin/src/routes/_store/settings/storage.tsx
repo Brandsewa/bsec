@@ -132,7 +132,7 @@ export function StoragePage() {
                 state === "over" || state === "critical"
                   ? "bg-destructive"
                   : state === "warning"
-                    ? "bg-amber-500"
+                    ? "bg-warning"
                     : "bg-primary"
               }`}
               style={{ width: `${progressPercent}%` }}
@@ -152,11 +152,11 @@ export function StoragePage() {
           )}
 
           {state === "critical" && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-400" role="alert">
+            <div className="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning-soft p-3 text-xs text-warning" role="alert">
               <AlertTriangle className="size-4 shrink-0 mt-0.5" aria-hidden />
               <div>
                 <p className="font-semibold">Storage almost full</p>
-                <p className="text-amber-700/90 dark:text-amber-400/90">
+                <p className="text-warning">
                   You are approaching your plan limit. Consider cleaning up old images or requesting a larger plan to prevent upload disruptions.
                 </p>
               </div>

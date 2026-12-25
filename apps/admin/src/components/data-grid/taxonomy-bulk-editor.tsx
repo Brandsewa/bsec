@@ -218,7 +218,7 @@ export function TaxonomyBulkEditor({ kind }: { kind: Kind }) {
         const curId = ed.get(row.id, "imageMediaId", savedId);
         const url = images[curId] ?? (curId === savedId ? row.rec.imageUrl : null);
         return (
-          <button type="button" onClick={() => setPicking(row.id)} aria-label={`Featured image for ${nameOf(row.rec)}`} className={`flex h-7 w-full items-center gap-1.5 rounded-sm border border-transparent px-1.5 hover:border-border ${ed.isDirty(row.id, "imageMediaId") ? "bg-amber-500/10" : ""}`}>
+          <button type="button" onClick={() => setPicking(row.id)} aria-label={`Featured image for ${nameOf(row.rec)}`} className={`flex h-7 w-full items-center gap-1.5 rounded-sm border border-transparent px-1.5 hover:border-border ${ed.isDirty(row.id, "imageMediaId") ? "bg-warning-soft" : ""}`}>
             {url ? <img src={url} alt="" className="size-5 rounded object-cover" /> : <span className="text-muted-foreground">Add image</span>}
           </button>
         );

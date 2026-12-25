@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Save } from "lucide-react";
 import { useState } from "react";
-import { PageActions, FormSkeleton, PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
+import { FormSkeleton, PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
 import { ProductKindCard } from "../../../components/product/product-kind-card.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@bs/ui";
@@ -197,8 +197,12 @@ export function NewProductPage({ navigate }: { navigate?: (to: string) => void }
 
   return (
     <PageContainer size="full">
-      <PageActions>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title="Add Product"
+        description="Create a new catalog item with options, variants, category organization and SEO settings."
+        aside={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => go("/products")}>
               <ArrowLeft className="mr-1.5 size-3.5" aria-hidden />
               Back
@@ -214,11 +218,8 @@ export function NewProductPage({ navigate }: { navigate?: (to: string) => void }
               {createMutation.isPending ? "Saving..." : "Save Product"}
             </Button>
           </div>
-      </PageActions>
-
-      <PageHeader
-        title="Add Product"
-        description="Create a new catalog item with options, variants, category organization and SEO settings."
+          </div>
+        }
       />
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6" noValidate>

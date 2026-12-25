@@ -58,6 +58,7 @@ export default function VerifyEmailPage({ params }: { params: Promise<{ token: s
     <div data-testid="verify-email-page">
       <AuthShell
         variant="store"
+        icon="mail"
         brand={{ name: "Store" }}
         title="Email verification"
         description="Verifying your account email address"

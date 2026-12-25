@@ -123,7 +123,7 @@ export function LocationsPage() {
                       </Link>
                       {loc.isDefault && (
                         <Badge variant="secondary" className="gap-1 text-xs">
-                          <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                          <CheckCircle2 className="h-3 w-3 text-success" />
                           Default Origin
                         </Badge>
                       )}

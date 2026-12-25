@@ -336,8 +336,8 @@ export function ReturnDetailPage() {
                 </div>
               )}
               {d.decisionMessage && (
-                <div className="py-2.5 space-y-1 bg-blue-50/50 dark:bg-blue-950/20 px-2 rounded">
-                  <span className="text-blue-700 dark:text-blue-300 font-semibold">Message to customer:</span>
+                <div className="py-2.5 space-y-1 bg-info-soft px-2 rounded">
+                  <span className="text-info font-semibold">Message to customer:</span>
                   <p className="text-foreground">{d.decisionMessage}</p>
                 </div>
               )}

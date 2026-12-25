@@ -306,7 +306,7 @@ export function ReviewsPage() {
                       onClick={() => handleRatingFilter(search.rating === star ? undefined : star)}
                       className="gap-1"
                     >
-                      {star} <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                      {star} <Star className="h-3 w-3 fill-amber-400 text-warning" />
                     </Button>
                   ))}
                 </div>
@@ -441,7 +441,7 @@ export function ReviewsPage() {
                                 key={i}
                                 className={`h-3.5 w-3.5 ${
                                   i < review.rating
-                                    ? "fill-amber-400 text-amber-400"
+                                    ? "fill-amber-400 text-warning"
                                     : "text-muted-foreground/30"
                                 }`}
                               />
@@ -470,7 +470,7 @@ export function ReviewsPage() {
                             </Badge>
                           ) : null}
                           {review.isVerifiedPurchase && (
-                            <Badge variant="outline" className="mt-1 w-fit text-[10px] text-emerald-600 border-emerald-300 bg-emerald-50">
+                            <Badge variant="outline" className="mt-1 w-fit text-[10px] text-success border-success/30 bg-success-soft">
                               Verified Purchase
                             </Badge>
                           )}
@@ -485,15 +485,15 @@ export function ReviewsPage() {
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {review.status === "published" ? (
-                          <Badge className="bg-emerald-600 hover:bg-emerald-700">Published</Badge>
+                          <Badge className="bg-success hover:bg-success/90">Published</Badge>
                         ) : review.status === "spam" ? (
-                          <Badge variant="secondary" className="bg-red-100 text-red-800">
+                          <Badge variant="secondary" className="bg-destructive-soft text-destructive">
                             Spam
                           </Badge>
                         ) : review.status === "archived" ? (
                           <Badge variant="secondary">Archived</Badge>
                         ) : (
-                          <Badge variant="secondary" className="bg-amber-100 text-amber-800">
+                          <Badge variant="secondary" className="bg-warning-soft text-warning">
                             On Hold
                           </Badge>
                         )}
@@ -506,18 +506,18 @@ export function ReviewsPage() {
                           <DropdownMenuContent align="end">
                             {review.status !== "published" ? (
                               <DropdownMenuItem onClick={() => moveTo([review.id], "published")}>
-                                <CheckCircle2 className="mr-2 h-4 w-4 text-emerald-600" />
+                                <CheckCircle2 className="mr-2 h-4 w-4 text-success" />
                                 Approve
                               </DropdownMenuItem>
                             ) : (
                               <DropdownMenuItem onClick={() => moveTo([review.id], "on_hold")}>
-                                <Clock className="mr-2 h-4 w-4 text-amber-600" />
+                                <Clock className="mr-2 h-4 w-4 text-warning" />
                                 Put On Hold
                               </DropdownMenuItem>
                             )}
                             {review.status !== "spam" ? (
                               <DropdownMenuItem onClick={() => moveTo([review.id], "spam")}>
-                                <ShieldAlert className="mr-2 h-4 w-4 text-red-600" />
+                                <ShieldAlert className="mr-2 h-4 w-4 text-destructive" />
                                 Mark As Spam
                               </DropdownMenuItem>
                             ) : null}

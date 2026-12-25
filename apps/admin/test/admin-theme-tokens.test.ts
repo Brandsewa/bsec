@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { contrast, resolveAdminColors } from "../src/lib/admin-theme-tokens.ts";
+import { adminColorRule, contrast, resolveAdminColors } from "../src/lib/admin-theme-tokens.ts";
 
 describe("admin sidebar colours", () => {
-  it("defaults to a dark sidebar with readable text and a neutral divider", () => {
-    const c = resolveAdminColors();
-    expect(c).toMatchObject({ sidebar: "#18181b", text: "#fafafa", hover: "#38383a", hoverText: "#fafafa", border: "#38383a", light: false });
+  it("defaults to the theme sidebar of each colour mode, with readable text", () => {
+    expect(resolveAdminColors()).toMatchObject({ sidebar: "#f5f5f5", text: "#2d2d2d", hover: "#ffffff", light: true });
+    expect(resolveAdminColors(undefined, "dark")).toMatchObject({ sidebar: "#0a0a0a", text: "#d6d6d6", hover: "#1f1f1f", light: false });
+  });
+
+  it("leaves the theme to colour the sidebar until a colour is chosen", () => {
+    expect(adminColorRule("html:root")).not.toContain("--sidebar:");
+    expect(adminColorRule("html:root")).toContain("--sidebar-logo-on-light:block");
+    expect(adminColorRule("html:root", { sidebar: "#112233" })).toContain("--sidebar:#112233");
   });
 
   it("keeps the other half readable when only one of sidebar and text is chosen", () => {

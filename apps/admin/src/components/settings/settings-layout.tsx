@@ -34,7 +34,7 @@ export function SettingsLayout({ permissions }: { permissions: readonly string[]
   const active = activeSettingsItem(items, pathname);
 
   return (
-    <div className="flex min-h-[calc(100svh-3rem)] w-full flex-col lg:flex-row">
+    <div className="flex min-h-[calc(100svh-3.75rem-2px)] w-full flex-col lg:flex-row">
       {/* Tablet / phone: one grouped section chooser above the content */}
       <div className="border-b border-border bg-background p-4 lg:hidden">
         <SettingsUpdateBanner />
@@ -53,16 +53,16 @@ export function SettingsLayout({ permissions }: { permissions: readonly string[]
       {/* Desktop: docked secondary sidebar */}
       <aside
         aria-label="Settings navigation"
-        className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-background"
+        className="hidden lg:flex lg:w-56 lg:shrink-0 lg:flex-col lg:border-r lg:border-border-soft"
       >
-        <div className="sticky top-0 flex max-h-[calc(100dvh-3rem)] flex-col overflow-y-auto px-3 py-5">
+        <div className="sticky top-0 flex max-h-[calc(100dvh-3.75rem-2px)] flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-5 [scrollbar-width:thin]">
           <div className="mb-2 px-2.5">
-            <h1 className="text-xs font-semibold tracking-tight text-foreground">Settings</h1>
+            <h1 className="text-base font-semibold tracking-tight text-foreground">Settings</h1>
           </div>
           <nav aria-label="Settings" className="flex flex-col gap-4">
             {groups.map((group) => (
               <div key={group.id} className="flex flex-col gap-0.5">
-                <h2 className="px-2.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/80">
+                <h2 className="px-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                   {group.label}
                 </h2>
                 <ul className="flex flex-col gap-0.5">
@@ -76,10 +76,10 @@ export function SettingsLayout({ permissions }: { permissions: readonly string[]
                           activeOptions={{ exact: item.href === "/settings" }}
                           aria-current={isActive ? "page" : undefined}
                           className={cn(
-                            "group flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[11px] leading-4 transition-colors",
+                            "group flex min-h-8 items-center gap-2 rounded-full px-3 text-xs transition-colors",
                             isActive
                               ? "bg-accent font-medium text-accent-foreground"
-                              : "font-normal text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                              : "font-normal text-muted-foreground hover:bg-muted hover:text-foreground",
                           )}
                         >
                           <Icon
@@ -102,8 +102,8 @@ export function SettingsLayout({ permissions }: { permissions: readonly string[]
 
       {/* Main settings content: centered */}
       <main className="min-w-0 flex-1 px-4 py-6 md:px-8 lg:px-10 lg:py-8">
-        {/* Centred like every settings page; a screen with a wide table asks for the full width (useWideSettings). */}
-        <div className={cn("mx-auto w-full", wide ? "max-w-none" : "max-w-3xl")}>
+        {/* The same full width as every other page (owner, 2026-12-25). */}
+        <div className={cn("mx-auto w-full", wide ? "max-w-none" : "max-w-full")}>
           <div className="hidden lg:block">
             <SettingsUpdateBanner />
           </div>

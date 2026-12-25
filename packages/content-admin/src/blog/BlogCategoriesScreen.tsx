@@ -152,7 +152,7 @@ export function BlogCategoriesScreen() {
         }
       />
       <PageSection>
-        <div className="overflow-hidden rounded-xl bg-card shadow-xs">
+        <div className="overflow-hidden rounded-(--radius-card) border border-border-soft bg-card shadow-xs">
           {tree.isLoading ? (
             <div className="p-8 text-center text-sm text-muted-foreground">Loading categories...</div>
           ) : roots.length === 0 ? (

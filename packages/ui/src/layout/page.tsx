@@ -20,7 +20,7 @@ export function PageContainer({
 }: ComponentProps<"div"> & { size?: keyof typeof widths }) {
   // grid-cols-1 gives the single column minmax(0, 1fr). Without it the implicit column is `auto`, which grows to
   // the widest unshrinkable child (a row of tabs, a toolbar) and pushes the whole page past a phone's width.
-  return <div className={cn("mx-auto grid w-full grid-cols-1 gap-6 px-4 py-6 md:px-8", widths[size], className)} {...props} />;
+  return <div data-slot="page" data-size={size} className={cn("mx-auto grid w-full grid-cols-1 gap-6 px-4 py-6 md:px-8", widths[size], className)} {...props} />;
 }
 
 export interface Crumb {

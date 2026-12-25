@@ -81,7 +81,7 @@ export function SettingsOverviewPage() {
       ) : (
         <SettingsCard title="Action required">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <CircleCheck className="size-4 text-emerald-600" />
+            <CircleCheck className="size-4 text-success" />
             Everything needed to sell is set up.
           </div>
         </SettingsCard>

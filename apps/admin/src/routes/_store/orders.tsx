@@ -496,7 +496,7 @@ export function OrdersPage() {
               {extra && <span className="text-muted-foreground">{extra}</span>}
             </span>
             {o.shipsOn && (
-              <span className="inline-flex w-fit items-center rounded bg-amber-500/10 px-1 py-0.25 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+              <span className="inline-flex w-fit items-center rounded bg-warning-soft px-1 py-0.25 text-[10px] font-medium text-warning">
                 Pre-order · ships {new Date(o.shipsOn).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
               </span>
             )}

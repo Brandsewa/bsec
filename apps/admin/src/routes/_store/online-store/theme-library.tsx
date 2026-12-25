@@ -194,11 +194,11 @@ export function ThemeLibraryPage() {
                   name={live.name}
                   meta={`${libraryName(live.templateCode) ?? "Theme"} · version ${live.version}`}
                   badge={
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success">
                       <CheckCircle2 className="size-3" aria-hidden /> Active
                     </span>
                   }
-                  notice={live.updateVersion !== null ? <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400">Update available: version {live.updateVersion}</p> : null}
+                  notice={live.updateVersion !== null ? <p className="mt-1 text-xs font-medium text-warning">Update available: version {live.updateVersion}</p> : null}
                 >
                   {live.updateVersion !== null ? (
                     <Button size="sm" onClick={() => ask({ act: "update", ref: "live" })}>
@@ -245,7 +245,7 @@ export function ThemeLibraryPage() {
                   <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
                     {t.name}
                     {t.isCurrent ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success">
                         <CheckCircle2 className="size-3" aria-hidden /> In use
                       </span>
                     ) : null}

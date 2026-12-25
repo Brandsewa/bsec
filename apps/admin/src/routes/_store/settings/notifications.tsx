@@ -161,9 +161,9 @@ function NotificationForm({ data }: { data: NotificationSettings }) {
         </Button>
       </HeaderActions>
       {!data.platformMailerConfigured && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+        <div className="rounded-lg border border-warning/30 bg-warning-soft p-4 text-warning">
           <div className="flex items-start gap-3">
-            <Info className="size-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+            <Info className="size-5 shrink-0 text-warning mt-0.5" />
             <div>
               <p className="text-sm font-semibold">Email delivery is not enabled on this platform yet</p>
               <p className="mt-1 text-xs/relaxed">
@@ -366,9 +366,9 @@ function NotificationForm({ data }: { data: NotificationSettings }) {
                     <span
                       className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${
                         item.status === "sent"
-                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+                          ? "bg-success-soft text-success "
                           : item.status === "skipped"
-                          ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
+                          ? "bg-warning-soft text-warning "
                           : "bg-muted text-muted-foreground"
                       }`}
                     >

@@ -77,5 +77,6 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [068](068-platform-refunds-and-live-billing-tests.md) | Platform refunds with credit notes, and hidden live-billing test plans | Accepted |
 | [069](069-auth-management.md) | One auth management surface in Super Admin, sign-in code by email, suspension | Accepted |
 | [070](070-courier-neutral-shipping.md) | Delhivery is one courier; shipping stays courier-neutral | Accepted |
+| [071](071-merchant-admin-theme.md) | The merchant admin has its own theme file | Accepted |
 
-**Next number: 071.**
+**Next number: 072.**

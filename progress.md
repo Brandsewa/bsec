@@ -34,6 +34,7 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 
 ## In flight
 
+- Claude · `feat/admin-design-system` · merchant admin theme (ADR-071), dashboard Home, pending items drawer · 2026-12-25 · owner tested locally and asked to ship; PR open
 - Claude · `feat/shipping-and-integrations` · shipping and shipping integrations: updates and new features (scope from the owner to follow) · 2026-12-24 · map `docs/SHIPPING-MAP.md`
 
 ## Saved forms and form builder: live (#454 to #458, 2026-12-19)

@@ -34,7 +34,7 @@ const cellBase =
   "h-7 w-full rounded-sm border border-transparent bg-transparent px-1.5 text-xs outline-none hover:border-border focus:border-ring focus:bg-background focus:ring-1 focus:ring-ring";
 
 function dirtyCls(dirty?: boolean, error?: string | undefined) {
-  return cn(dirty && "bg-amber-500/10", error && "border-destructive text-destructive");
+  return cn(dirty && "bg-warning-soft", error && "border-destructive text-destructive");
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -240,14 +240,14 @@ export function SelectCell({
       onChange={onChange}
       options={options}
       {...(placeholder ? { placeholder } : {})}
-      className={cn("h-7 w-full border-transparent bg-transparent px-1.5 text-xs shadow-none hover:border-border", dirty && "bg-amber-500/10")}
+      className={cn("h-7 w-full border-transparent bg-transparent px-1.5 text-xs shadow-none hover:border-border", dirty && "bg-warning-soft")}
     />
   );
 }
 
 export function CheckCell({ checked, onChange, dirty, label }: { checked: boolean; onChange: (v: boolean) => void; dirty?: boolean; label: string }) {
   return (
-    <div className={cn("flex h-7 items-center justify-center rounded-sm", dirty && "bg-amber-500/10")}>
+    <div className={cn("flex h-7 items-center justify-center rounded-sm", dirty && "bg-warning-soft")}>
       <Checkbox aria-label={label} checked={checked} onCheckedChange={(c) => onChange(Boolean(c))} />
     </div>
   );
@@ -273,7 +273,7 @@ export function MultiCell({
       onChange={onChange}
       maxDisplay={1}
       {...(placeholder ? { placeholder } : {})}
-      className={cn("min-h-7 border-transparent hover:border-border", dirty && "bg-amber-500/10")}
+      className={cn("min-h-7 border-transparent hover:border-border", dirty && "bg-warning-soft")}
     />
   );
 }
@@ -295,7 +295,7 @@ export function PopoverCell({
   return (
     <Popover>
       <PopoverTrigger
-        className={cn(cellBase, "flex items-center gap-1 text-left", dirty && "bg-amber-500/10")}
+        className={cn(cellBase, "flex items-center gap-1 text-left", dirty && "bg-warning-soft")}
         aria-label={title}
       >
         <span className="min-w-0 flex-1 truncate">{summary}</span>

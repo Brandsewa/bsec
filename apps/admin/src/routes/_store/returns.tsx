@@ -172,23 +172,23 @@ type ReturnRow = {
 
 function StatusBadge({ status, refundState }: { status: string; refundState?: "in_progress" | "not_sent" | null | undefined }) {
   if (status === "refunded" && refundState) {
-    return <Badge variant="outline" className="bg-amber-500/10 text-amber-700 border-amber-300">{refundState === "in_progress" ? "Refund in progress" : "Refund not sent"}</Badge>;
+    return <Badge variant="outline" className="bg-warning-soft text-warning border-warning/30">{refundState === "in_progress" ? "Refund in progress" : "Refund not sent"}</Badge>;
   }
   switch (status) {
     case "requested":
-      return <Badge variant="outline" className="bg-amber-500/10 text-amber-700 border-amber-300">Needs review</Badge>;
+      return <Badge variant="outline" className="bg-warning-soft text-warning border-warning/30">Needs review</Badge>;
     case "approved":
-      return <Badge variant="outline" className="bg-blue-500/10 text-blue-700 border-blue-300">Approved</Badge>;
+      return <Badge variant="outline" className="bg-info-soft text-info border-info/30">Approved</Badge>;
     case "picked_up":
-      return <Badge variant="outline" className="bg-purple-500/10 text-purple-700 border-purple-300">Picked up</Badge>;
+      return <Badge variant="outline" className="bg-info-soft text-info border-info/30">Picked up</Badge>;
     case "received":
-      return <Badge variant="outline" className="bg-sky-500/10 text-sky-700 border-sky-300">Received</Badge>;
+      return <Badge variant="outline" className="bg-info-soft text-info border-info/30">Received</Badge>;
     case "refunded":
-      return <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 border-emerald-300">Refunded</Badge>;
+      return <Badge variant="outline" className="bg-success-soft text-success border-success/30">Refunded</Badge>;
     case "replaced":
       return <Badge variant="outline" className="bg-teal-500/10 text-teal-700 border-teal-300">Replaced</Badge>;
     case "rejected":
-      return <Badge variant="outline" className="bg-rose-500/10 text-rose-700 border-rose-300">Rejected</Badge>;
+      return <Badge variant="outline" className="bg-destructive-soft text-destructive border-destructive/30">Rejected</Badge>;
     case "cancelled":
       return <Badge variant="outline" className="bg-slate-500/10 text-slate-700 border-slate-300">Cancelled</Badge>;
     case "closed":

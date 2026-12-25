@@ -81,7 +81,7 @@ export function StatusVisibilityCard({
             ]}
           />
           {status === "unlisted" && (
-            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+            <p className="mt-1 text-xs text-warning">
               Unlisted products are reachable only by direct URL link; hidden from catalog lists, search, and sitemap.
             </p>
           )}
@@ -153,7 +153,7 @@ export function PricingQuotesCard({
               Sell at zero stock with an expected dispatch date. Applies to every variant of this product.
             </p>
             {mixedPreorder ? (
-              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+              <p className="mt-1 text-xs text-warning">
                 Only some variants are on pre-order right now. Switching this on or off changes all of them.
               </p>
             ) : null}

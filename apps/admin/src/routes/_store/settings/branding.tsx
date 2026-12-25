@@ -144,7 +144,7 @@ function BrandingEditor({ brand, storeName }: { brand: BrandSettings; storeName:
     for (const m of ADMIN_MODES) {
       const chosen = { sidebar: form[m.sidebar], sidebarText: form[m.text], hover: form[m.hover], hoverText: form[m.hoverText] };
       if (Object.values(chosen).some((v) => v && !HEX6.test(v))) return `Admin ${m.title.toLowerCase()} colours must be 6-digit hex values like #1a2b3c`;
-      const c = resolveAdminColors(chosen);
+      const c = resolveAdminColors(chosen, m.mode);
       if (chosen.hover && contrast(c.hover, c.hoverText) < 3) return `Admin ${m.title.toLowerCase()}: the hover text is too hard to read on the hover colour.`;
       if (contrast(c.sidebar, c.text) < 3) return `Admin ${m.title.toLowerCase()}: the text is too hard to read on that sidebar colour. Pick more contrasting colours.`;
     }
@@ -260,7 +260,7 @@ function BrandingEditor({ brand, storeName }: { brand: BrandSettings; storeName:
               <p className="text-xs text-muted-foreground">Set separately for light and dark mode. Leave a field empty to keep the default; an empty hover colour is worked out from your sidebar colours.</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 {ADMIN_MODES.map((m) => {
-                  const shown = resolveAdminColors({ sidebar: form[m.sidebar], sidebarText: form[m.text], hover: form[m.hover], hoverText: form[m.hoverText] });
+                  const shown = resolveAdminColors({ sidebar: form[m.sidebar], sidebarText: form[m.text], hover: form[m.hover], hoverText: form[m.hoverText] }, m.mode);
                   return (
                   <div key={m.mode} className="grid gap-3 rounded-lg border border-border p-3">
                     <p className="text-xs font-semibold text-foreground">{m.title}</p>

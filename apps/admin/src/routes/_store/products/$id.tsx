@@ -249,12 +249,12 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
 
   const statusBadgeColor =
     product.status === "active"
-      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+      ? "bg-success-soft text-success border-success/30"
       : product.status === "unlisted"
-        ? "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30"
+        ? "bg-warning-soft text-warning border-warning/30"
         : product.status === "archived"
           ? "bg-muted text-muted-foreground border-border"
-          : "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30";
+          : "bg-info-soft text-info border-info/30";
 
   return (
     <PageContainer size="full">
@@ -609,7 +609,7 @@ function StockSummary({ product, onManage }: { product: ProductDetailData; onMan
                 <span className="text-foreground">
                   {r.variantTitle ?? r.variantSku} <span className="text-muted-foreground">· {r.locationName}</span>
                 </span>
-                <span className={r.available > 0 ? "font-medium text-emerald-600" : "font-medium text-destructive"}>
+                <span className={r.available > 0 ? "font-medium text-success" : "font-medium text-destructive"}>
                   {r.available > 0 ? `${r.available} available` : "Out of stock"}
                 </span>
               </li>

@@ -78,6 +78,10 @@
   /* Shape & sizing */
   --radius: 8px;
   --radius-button: 6px;
+  --radius-field: 0.375rem;
+  --radius-card: 0.5rem;
+  --radius-panel: 0.75rem;
+  --surface-sunken: var(--muted);
   --touch-target: 2.5rem; /* 40px */
 
   /* Elevation */

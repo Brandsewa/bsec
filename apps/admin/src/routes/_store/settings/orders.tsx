@@ -161,7 +161,7 @@ function OrderSettingsForm({
               <Hash className="h-4 w-4" />
               <span>Example order ID:</span>
             </div>
-            <code className="rounded bg-background px-2.5 py-1 font-mono font-semibold text-foreground text-sm border border-border">
+            <code className="rounded bg-background px-2.5 py-1 font-mono font-medium text-foreground text-sm border border-border">
               {preview}
             </code>
           </div>

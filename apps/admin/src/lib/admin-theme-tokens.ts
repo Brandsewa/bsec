@@ -1,6 +1,7 @@
 /**
  * Colours of the admin sidebar (Settings > Branding). One resolver for the live sidebar and the settings preview, so what a
- * merchant sees while picking is what the team gets. With nothing set, both colour modes use a dark sidebar.
+ * merchant sees while picking is what the team gets. With nothing set, the sidebar is the theme's own (merchant.css),
+ * light in light mode and dark in dark mode.
  */
 
 export interface AdminModeColors {
@@ -10,8 +11,14 @@ export interface AdminModeColors {
   hoverText?: string | null | undefined;
 }
 
-export const DEFAULT_SIDEBAR = "#18181b";
-export const DEFAULT_SIDEBAR_TEXT = "#fafafa";
+/** The theme's sidebar, repeated here for the settings preview. Keep in step with merchant.css. */
+export const DEFAULT_SIDEBARS = {
+  light: { sidebar: "#f5f5f5", text: "#2d2d2d", hover: "#ffffff" },
+  dark: { sidebar: "#0a0a0a", text: "#d6d6d6", hover: "#1f1f1f" },
+} as const;
+export type ColorMode = keyof typeof DEFAULT_SIDEBARS;
+const DARK_TEXT = "#18181b";
+const LIGHT_TEXT = "#fafafa";
 
 /** Share of the text colour mixed into the sidebar for hovered rows and dividers: visible, never a bright line. */
 const TINT = 0.14;
@@ -36,7 +43,7 @@ export function contrast(a: string, b: string): number {
 
 /** True when dark text reads better on this colour than white text. */
 export function isLightColor(hex: string): boolean {
-  return contrast(hex, DEFAULT_SIDEBAR) > contrast(hex, "#ffffff");
+  return contrast(hex, DARK_TEXT) > contrast(hex, "#ffffff");
 }
 
 function mix(top: string, base: string, share: number): string {
@@ -46,17 +53,19 @@ function mix(top: string, base: string, share: number): string {
 
 const pick = (v: string | null | undefined): string | undefined => (v && HEX.test(v) ? v.toLowerCase() : undefined);
 
-export function resolveAdminColors(chosen?: AdminModeColors) {
+export function resolveAdminColors(chosen?: AdminModeColors, mode: ColorMode = "light") {
+  const theme = DEFAULT_SIDEBARS[mode];
   const chosenSidebar = pick(chosen?.sidebar);
   const chosenText = pick(chosen?.sidebarText);
   // Only one of the pair chosen: the other one follows it, so a white sidebar never gets the white default text.
-  const sidebar = chosenSidebar ?? (chosenText && !isLightColor(chosenText) ? "#ffffff" : DEFAULT_SIDEBAR);
-  const text = chosenText ?? (isLightColor(sidebar) ? DEFAULT_SIDEBAR : DEFAULT_SIDEBAR_TEXT);
+  const sidebar = chosenSidebar ?? (chosenText ? (isLightColor(chosenText) ? DARK_TEXT : "#ffffff") : theme.sidebar);
+  const text = chosenText ?? (chosenSidebar ? (isLightColor(sidebar) ? DARK_TEXT : LIGHT_TEXT) : theme.text);
+  const untouched = !chosenSidebar && !chosenText;
   const tint = mix(text, sidebar, TINT);
   return {
     sidebar,
     text,
-    hover: pick(chosen?.hover) ?? tint,
+    hover: pick(chosen?.hover) ?? (untouched ? theme.hover : tint),
     hoverText: pick(chosen?.hoverText) ?? text,
     border: tint,
     /** The sidebar is a light surface: it takes the logo drawn for light backgrounds. */
@@ -65,8 +74,11 @@ export function resolveAdminColors(chosen?: AdminModeColors) {
 }
 
 /** The CSS for one colour mode, for the `<style>` the shell adds. */
-export function adminColorRule(selector: string, chosen?: AdminModeColors): string {
-  const c = resolveAdminColors(chosen);
+export function adminColorRule(selector: string, chosen?: AdminModeColors, mode: ColorMode = "light"): string {
+  const c = resolveAdminColors(chosen, mode);
+  const logo = [`--sidebar-logo-on-light:${c.light ? "block" : "none"}`, `--sidebar-logo-on-dark:${c.light ? "none" : "block"}`];
+  // Nothing chosen: the theme stylesheet colours the sidebar, so only the logo variant is set here.
+  if (![chosen?.sidebar, chosen?.sidebarText, chosen?.hover, chosen?.hoverText].some(pick)) return `${selector}{${logo.join(";")}}`;
   return `${selector}{${[
     `--sidebar:${c.sidebar}`,
     `--sidebar-foreground:${c.text}`,
@@ -75,7 +87,6 @@ export function adminColorRule(selector: string, chosen?: AdminModeColors): stri
     `--sidebar-border:${c.border}`,
     `--sidebar-destructive:${c.light ? "#b42318" : "#f87171"}`,
     `--sidebar-scheme:${c.light ? "light" : "dark"}`,
-    `--sidebar-logo-on-light:${c.light ? "block" : "none"}`,
-    `--sidebar-logo-on-dark:${c.light ? "none" : "block"}`,
+    ...logo,
   ].join(";")}}`;
 }

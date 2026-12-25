@@ -79,7 +79,7 @@ export function PaymentsSettingsPage() {
                   <Banknote className="h-4 w-4 text-muted-foreground" aria-hidden /> Manual payments
                 </h3>
                 {codMethod?.status === "active" ? (
-                  <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 gap-1 text-[11px]">
+                  <Badge variant="outline" className="border-success/30 bg-success-soft text-success gap-1 text-[11px]">
                     <CheckCircle2 className="h-3 w-3" /> Active
                   </Badge>
                 ) : (
@@ -394,11 +394,11 @@ function GatewayStateBadge({ provider }: { provider: StorePaymentProvider }) {
   if (provider.state === "active") {
     return (
       <div className="flex items-center gap-1.5 flex-wrap">
-        <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 gap-1 text-[11px]">
+        <Badge variant="outline" className="border-success/30 bg-success-soft text-success gap-1 text-[11px]">
           <CheckCircle2 className="h-3 w-3" /> Active
         </Badge>
         {provider.checkoutLive ? (
-          <Badge variant="outline" className="border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 gap-1 text-[11px]">
+          <Badge variant="outline" className="border-info/30 bg-info-soft text-info gap-1 text-[11px]">
             Checkout live
           </Badge>
         ) : null}
@@ -407,14 +407,14 @@ function GatewayStateBadge({ provider }: { provider: StorePaymentProvider }) {
   }
   if (provider.state === "live_blocked") {
     return (
-      <Badge variant="outline" className="border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 gap-1 text-[11px]">
+      <Badge variant="outline" className="border-destructive/30 bg-destructive-soft text-destructive gap-1 text-[11px]">
         <ShieldAlert className="h-3 w-3" /> {STATE_LABEL[provider.state]}
       </Badge>
     );
   }
   if (provider.state === "connected_test") {
     return (
-      <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 gap-1 text-[11px]">
+      <Badge variant="outline" className="border-warning/30 bg-warning-soft text-warning gap-1 text-[11px]">
         <Clock className="h-3 w-3" /> {STATE_LABEL[provider.state]}
       </Badge>
     );

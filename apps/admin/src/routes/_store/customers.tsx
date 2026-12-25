@@ -306,7 +306,7 @@ function ImportDialog({ open, onOpenChange, onImported }: { open: boolean; onOpe
               <p>{phase.preview.created.toLocaleString("en-IN")} new customers</p>
               <p>{phase.preview.updated.toLocaleString("en-IN")} existing updated (name and tags only)</p>
               <p>{phase.preview.subscribeCount.toLocaleString("en-IN")} will be marked subscribed</p>
-              {phase.preview.duplicatesInFile > 0 ? <p className="text-amber-600">{phase.preview.duplicatesInFile} duplicate rows skipped</p> : null}
+              {phase.preview.duplicatesInFile > 0 ? <p className="text-warning">{phase.preview.duplicatesInFile} duplicate rows skipped</p> : null}
               {phase.preview.invalid.length > 0 ? <p className="text-destructive">{phase.preview.invalid.length} invalid rows</p> : null}
             </div>
             {phase.preview.invalid.length > 0 ? (
