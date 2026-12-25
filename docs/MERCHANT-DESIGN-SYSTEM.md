@@ -25,15 +25,17 @@ Removing `@import "@bs/ui/themes/merchant.css"` from `apps/admin/src/index.css` 
 The sidebar's default colours are repeated in `apps/admin/src/lib/admin-theme-tokens.ts` for the settings preview.
 A store's own sidebar colours (Settings > Branding) win over the theme.
 
+
+**Tables** (owner, 2026-12-25): the head is styled like a figure card's head (frame colour in dark mode, normal-case labels), the rows sit on a sheet with rounded top corners, and the filter row uses one shape. `themes/merchant.css` does this for any bordered box around a table, so use `DataTable` or a `border` wrapper; do not restyle heads per page.
 ## Colours
 
 | Token | Light | Dark | Use for |
 |---|---|---|---|
 | `canvas` | `#f5f5f5` | `#0a0a0a` | frame: sidebar, top bar, sign-in background |
-| `card` / `background` | `#ffffff` | `#1c1c1c` | the page panel, cards, popups |
+| `card` / `background` | `#ffffff` | `#18181b` | the page panel, cards, popups |
 | `brand` | `#ea461d` | `#dc4922` | accent: charts, focus ring, progress |
 | `primary` | `#242424` | `#efefef` | the one main action |
-| `border-soft` / `border` | `#ececec` / `#e1e1e1` | `#2f2f2f` / `#3d3d3d` | dividers / field lines |
+| `border-soft` / `border` | `#ececec` / `#e1e1e1` | `#27272a` / `#303033` | dividers / field lines |
 
 Status colours (`success`, `warning`, `destructive`, `info`, each with `-soft`) are deliberately muted in dark mode.
 Use tokens only, never hex values or palette classes in app code. `packages/ui/test/merchant-theme.test.ts` fails if a text

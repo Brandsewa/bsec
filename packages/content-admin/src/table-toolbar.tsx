@@ -55,7 +55,7 @@ export function TableToolbar({
 
   return (
     <>
-      <div className="grid gap-2 md:flex md:flex-wrap md:items-center">
+      <div data-slot="table-toolbar" className="grid gap-2 md:flex md:flex-wrap md:items-center">
         <Input
           type="search"
           aria-label={searchLabel}

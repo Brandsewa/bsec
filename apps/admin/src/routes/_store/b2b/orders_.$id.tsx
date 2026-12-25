@@ -2,7 +2,7 @@ import { must } from "../../../components/b2b/b2b-parts.tsx";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Download, PackageCheck } from "lucide-react";
 import {
   Badge,
   Button,
@@ -89,22 +89,22 @@ function OrderView({ order }: { order: B2bOrderDetail }) {
         description={`${order.company.name}${order.company.gstin ? ` · GSTIN ${order.company.gstin}` : ""}${order.buyerPoNumber ? ` · Buyer PO ${order.buyerPoNumber}` : ""}`}
         aside={
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => void downloadTradeOrderPdf(order.id, "po", `PO-${order.number}.pdf`).catch(onError)}>
-            Purchase order PDF
-          </Button>
-          {order.version > 0 ? (
-            <Button variant="outline" size="sm" onClick={() => void downloadTradeOrderPdf(order.id, "so", `SO-${order.number}.pdf`).catch(onError)}>
-              Sales order PDF
-            </Button>
-          ) : null}
           <StageBadge stage={order.stage} />
           {order.archived ? <Badge variant="outline">Archived</Badge> : null}
           {order.overdue ? <Badge variant="destructive">Overdue</Badge> : null}
           {order.receivedAt ? <Badge variant="success">Buyer confirmed receipt {when(order.receivedAt)}</Badge> : null}
           {order.validUntil && order.stage === "so_sent" ? <span className="text-sm text-muted-foreground">Valid until {when(order.validUntil)}</span> : null}
+          <Button variant="outline" size="sm" onClick={() => void downloadTradeOrderPdf(order.id, "po", `PO-${order.number}.pdf`).catch(onError)}>
+            <Download aria-hidden /> Purchase order PDF
+          </Button>
+          {order.version > 0 ? (
+            <Button variant="outline" size="sm" onClick={() => void downloadTradeOrderPdf(order.id, "so", `SO-${order.number}.pdf`).catch(onError)}>
+              <Download aria-hidden /> Sales order PDF
+            </Button>
+          ) : null}
           {order.orderId ? (
-            <Button variant="outline" size="sm" render={<Link to="/orders/$orderId" params={{ orderId: order.orderId }} />}>
-              Open order {order.delivery?.orderNumber} to dispatch
+            <Button size="sm" nativeButton={false} render={<Link to="/orders/$orderId" params={{ orderId: order.orderId }} />}>
+              <PackageCheck aria-hidden /> Open order {order.delivery?.orderNumber} to dispatch
             </Button>
           ) : null}
         </div>
@@ -112,7 +112,7 @@ function OrderView({ order }: { order: B2bOrderDetail }) {
       />
       <PageSection>
         <B2bPlanNotice />
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
           <div className="grid min-w-0 gap-4">
             {editable ? <SalesOrderEditor order={order} /> : <Summary order={order} />}
             {order.stage !== "po_submitted" ? <Payments order={order} /> : null}
@@ -393,47 +393,72 @@ function Payments({ order }: { order: B2bOrderDetail }) {
 
   return (
     <SectionCard title="Payments" description={order.termsText}>
-      <Totals
-        rows={[
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2">
+        {[
           ["Total", m(order.grandTotal)],
-          ...(order.money.deducted > 0 ? ([["Claim deductions", `-${m(order.money.deducted)}`]] as Array<[string, string]>) : []),
+          ...(order.money.deducted > 0 ? [["Claim deductions", `-${m(order.money.deducted)}`]] : []),
           ["Confirmed", m(order.money.verified)],
-          ...(order.money.submitted > 0 ? ([["Waiting for your check", m(order.money.submitted)]] as Array<[string, string]>) : []),
-          ["Still owed", m(order.money.owed), true],
-          ...(order.money.refundDue > 0 ? ([["Due back to buyer", m(order.money.refundDue), true]] as Array<[string, string, boolean]>) : []),
-        ]}
-      />
-      {order.balanceDueOn && order.money.owed > 0 ? <p className="mt-2 text-right text-sm text-muted-foreground">Balance due {when(order.balanceDueOn)}</p> : null}
+          ...(order.money.submitted > 0 ? [["Waiting for your check", m(order.money.submitted)]] : []),
+          ["Still owed", m(order.money.owed)],
+          ...(order.money.refundDue > 0 ? [["Due back to buyer", m(order.money.refundDue)]] : []),
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-(--radius-field) bg-surface-sunken px-3 py-2.5">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="mt-0.5 text-base font-semibold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {order.balanceDueOn && order.money.owed > 0 ? <p className="mt-2 text-sm text-muted-foreground">Balance due {when(order.balanceDueOn)}</p> : null}
       {order.money.verified < order.money.dispatchNeeds && order.stage === "confirmed" ? (
         <p className="mt-3 rounded-lg border border-border bg-muted/40 p-3 text-sm">Do not dispatch yet: {m(order.money.dispatchNeeds)} must be confirmed first.</p>
       ) : null}
 
       {order.payments.length > 0 ? (
-        <ul className="mt-3 divide-y divide-border/60">
-          {order.payments.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-              <div>
-                <span className="font-medium tabular-nums">{m(p.amount)}</span> · {METHOD_LABEL[p.method] ?? p.method}
-                {p.reference ? <span className="font-mono"> · {p.reference}</span> : null} · {when(p.createdAt)}
-                {p.shortReason ? <span className="block text-muted-foreground">Paid less: {REASON_LABEL[p.shortReason] ?? p.shortReason}. {p.shortNote}</span> : null}
-                {p.rejectReason ? <span className="block text-destructive">Not accepted: {p.rejectReason}</span> : null}
-                {p.voucherNumber ? (
-                  <Button variant="link" size="sm" className="block h-auto p-0" onClick={() => void downloadB2bVoucherPdf(p.id, `${p.voucherNumber}.pdf`).catch(onError)}>
-                    Download {p.method === "refund" ? "refund" : "receipt"} voucher {p.voucherNumber}
-                  </Button>
-                ) : null}
-              </div>
-              {p.status === "submitted" && can("orders.write") ? (
-                <div className="flex gap-2">
-                  <Button size="sm" disabled={verify.isPending} onClick={() => verify.mutate({ paymentId: p.id, approve: true })}>Money received</Button>
-                  <Button size="sm" variant="outline" onClick={() => setRejecting(p.id)}>Not received</Button>
-                </div>
-              ) : (
-                <Badge variant={p.status === "verified" ? "success" : p.status === "rejected" ? "destructive" : "warning"}>{p.status === "verified" ? "Confirmed" : p.status === "rejected" ? "Rejected" : "To check"}</Badge>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="mt-3">
+          <Table aria-label="Payments">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>Paid by</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">{order.payments.some((p) => p.voucherNumber) ? "Voucher" : <span className="sr-only">Actions</span>}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {order.payments.map((p) => (
+                <TableRow key={p.id}>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">{when(p.createdAt)}</TableCell>
+                  <TableCell>
+                    {METHOD_LABEL[p.method] ?? p.method}
+                    {p.reference ? <span className="block font-mono text-xs text-muted-foreground">{p.reference}</span> : null}
+                    {p.shortReason ? <span className="block text-muted-foreground">Paid less: {REASON_LABEL[p.shortReason] ?? p.shortReason}. {p.shortNote}</span> : null}
+                    {p.rejectReason ? <span className="block text-destructive">Not accepted: {p.rejectReason}</span> : null}
+                  </TableCell>
+                  <TableCell className="text-right font-medium tabular-nums">{m(p.amount)}</TableCell>
+                  <TableCell>
+                    <Badge variant={p.status === "verified" ? "success" : p.status === "rejected" ? "destructive" : "warning"}>{p.status === "verified" ? "Confirmed" : p.status === "rejected" ? "Rejected" : "To check"}</Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {p.status === "submitted" && can("orders.write") ? (
+                        <>
+                          <Button size="sm" disabled={verify.isPending} onClick={() => verify.mutate({ paymentId: p.id, approve: true })}>Money received</Button>
+                          <Button size="sm" variant="outline" onClick={() => setRejecting(p.id)}>Not received</Button>
+                        </>
+                      ) : null}
+                      {p.voucherNumber ? (
+                        <Button size="sm" variant="outline" aria-label={`Download ${p.method === "refund" ? "refund" : "receipt"} voucher ${p.voucherNumber}`} onClick={() => void downloadB2bVoucherPdf(p.id, `${p.voucherNumber}.pdf`).catch(onError)}>
+                          <Download aria-hidden /> {p.voucherNumber}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       ) : null}
 
       {can("orders.write") && (order.money.owed > 0 || order.money.refundDue > 0) && !["po_submitted", "change_requested", "declined"].includes(order.stage) ? (

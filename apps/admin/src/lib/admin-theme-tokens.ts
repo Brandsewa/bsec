@@ -14,7 +14,7 @@ export interface AdminModeColors {
 /** The theme's sidebar, repeated here for the settings preview. Keep in step with merchant.css. */
 export const DEFAULT_SIDEBARS = {
   light: { sidebar: "#f5f5f5", text: "#2d2d2d", hover: "#ffffff" },
-  dark: { sidebar: "#0a0a0a", text: "#d6d6d6", hover: "#1f1f1f" },
+  dark: { sidebar: "#0a0a0a", text: "#d6d6d6", hover: "#18181b" },
 } as const;
 export type ColorMode = keyof typeof DEFAULT_SIDEBARS;
 const DARK_TEXT = "#18181b";
@@ -73,6 +73,29 @@ export function resolveAdminColors(chosen?: AdminModeColors, mode: ColorMode = "
   };
 }
 
+/**
+ * The top bar shares the sidebar's frame, so with chosen colours its text, search box and buttons take theirs from the
+ * sidebar too. Only emitted then: the theme's own top bar is left as it is.
+ */
+const surface = (share: number) => `color-mix(in srgb,var(--sidebar-foreground) ${share}%,var(--sidebar))`;
+const CHROME = [
+  "--foreground:var(--sidebar-foreground)",
+  `--muted-foreground:${surface(68)}`,
+  "--faint-foreground:var(--muted-foreground)",
+  `--background:${surface(8)}`,
+  `--card:${surface(8)}`,
+  "--muted:var(--sidebar-border)",
+  "--accent:var(--sidebar-accent)",
+  "--accent-foreground:var(--sidebar-accent-foreground)",
+  "--border:var(--sidebar-border)",
+  "--border-soft:var(--sidebar-border)",
+  "--input:var(--sidebar-border)",
+  `--button-secondary-bg:${surface(8)}`,
+  `--button-secondary-hover:${surface(14)}`,
+  "color:var(--foreground)",
+  "color-scheme:var(--sidebar-scheme)",
+].join(";");
+
 /** The CSS for one colour mode, for the `<style>` the shell adds. */
 export function adminColorRule(selector: string, chosen?: AdminModeColors, mode: ColorMode = "light"): string {
   const c = resolveAdminColors(chosen, mode);
@@ -88,5 +111,5 @@ export function adminColorRule(selector: string, chosen?: AdminModeColors, mode:
     `--sidebar-destructive:${c.light ? "#b42318" : "#f87171"}`,
     `--sidebar-scheme:${c.light ? "light" : "dark"}`,
     ...logo,
-  ].join(";")}}`;
+  ].join(";")}}${selector} [data-chrome]{${CHROME}}${selector} [data-testid="trial-card"]{background-color:${surface(8)}}`;
 }

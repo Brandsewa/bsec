@@ -301,9 +301,10 @@ export function AppShell({
           {/* No hover rail on the sidebar's edge: the button here (or Ctrl+B) collapses it (owner, 2026-12-25). */}
           <SidebarFoot onSignOut={onSignOut} />
         </Sidebar>
-        <SidebarInset className="min-w-0 bg-canvas">
+        {/* The frame around the page is the sidebar's colour (the canvas unless the store chose its own). */}
+        <SidebarInset className="min-w-0 bg-sidebar">
           {banner}
-          <header className="flex h-12 items-center justify-between gap-2 border-b border-border-soft bg-canvas px-3 md:grid md:grid-cols-[1fr_auto_1fr] md:border-b-0 md:px-4">
+          <header data-chrome className="flex h-12 items-center justify-between gap-2 border-b border-border-soft bg-sidebar px-3 md:grid md:grid-cols-[1fr_auto_auto] xl:grid-cols-[1fr_auto_1fr] md:border-b-0 md:px-4">
             <div className="flex min-w-0 items-center gap-2">
               {/* Phones only: the sidebar is a sheet there, so it needs a button outside it. */}
               <SidebarTrigger aria-label="Toggle sidebar" className="md:hidden" />
