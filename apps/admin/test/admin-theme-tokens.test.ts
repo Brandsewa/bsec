@@ -18,6 +18,14 @@ describe("admin sidebar colours", () => {
     expect(adminColorRule("html:root", { sidebar: "#112233" })).toContain("html:root [data-chrome]{--foreground:var(--sidebar-foreground)");
   });
 
+  it("paints a chosen page colour, and keeps text readable when it goes against the mode", () => {
+    const same = adminColorRule("html:root", { page: "#fafaf5" }, "light");
+    expect(same).toContain("--background:#fafaf5");
+    expect(same).not.toContain("--foreground:#");
+    expect(same).not.toContain("--sidebar:");
+    expect(adminColorRule("html:root", { page: "#101820" }, "light")).toContain("--foreground:#fafafa");
+  });
+
   it("keeps the other half readable when only one of sidebar and text is chosen", () => {
     for (const chosen of [{ sidebar: "#ffffff" }, { sidebar: "#000000" }, { sidebarText: "#0f172a" }, { sidebarText: "#ffffff" }]) {
       const c = resolveAdminColors(chosen);

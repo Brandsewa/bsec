@@ -10,13 +10,13 @@ import { HeaderActions, SettingsCard, SettingsPageFrame, useUnsavedGuard } from 
 import type { BrandSettings } from "@bs/contracts";
 import { orpc } from "../../../lib/orpc.ts";
 import { MediaField } from "@bs/content-admin/media/media-field.tsx";
-import { contrast, resolveAdminColors } from "../../../lib/admin-theme-tokens.ts";
+import { contrast, DEFAULT_PAGES, resolveAdminColors } from "../../../lib/admin-theme-tokens.ts";
 
 const HEX6 = /^#[0-9a-fA-F]{6}$/;
 
 const ADMIN_MODES = [
-  { mode: "light", title: "Light mode", sidebar: "adminLightSidebar", text: "adminLightText", hover: "adminLightHover", hoverText: "adminLightHoverText" },
-  { mode: "dark", title: "Dark mode", sidebar: "adminDarkSidebar", text: "adminDarkText", hover: "adminDarkHover", hoverText: "adminDarkHoverText" },
+  { mode: "light", title: "Light mode", sidebar: "adminLightSidebar", text: "adminLightText", hover: "adminLightHover", hoverText: "adminLightHoverText", page: "adminLightPage" },
+  { mode: "dark", title: "Dark mode", sidebar: "adminDarkSidebar", text: "adminDarkText", hover: "adminDarkHover", hoverText: "adminDarkHoverText", page: "adminDarkPage" },
 ] as const;
 
 const IMAGE_SLOTS = [
@@ -43,6 +43,8 @@ interface FormState {
   adminDarkText: string;
   adminDarkHover: string;
   adminDarkHoverText: string;
+  adminLightPage: string;
+  adminDarkPage: string;
 }
 
 function fromServer(b: BrandSettings, storeName: string): FormState {
@@ -62,6 +64,8 @@ function fromServer(b: BrandSettings, storeName: string): FormState {
     adminDarkText: b.adminColors?.dark?.sidebarText ?? "",
     adminDarkHover: b.adminColors?.dark?.hover ?? "",
     adminDarkHoverText: b.adminColors?.dark?.hoverText ?? "",
+    adminLightPage: b.adminColors?.light?.page ?? "",
+    adminDarkPage: b.adminColors?.dark?.page ?? "",
   };
 }
 
@@ -143,7 +147,7 @@ function BrandingEditor({ brand, storeName }: { brand: BrandSettings; storeName:
     if (!form.storeName.trim()) return "Store name is required";
     for (const m of ADMIN_MODES) {
       const chosen = { sidebar: form[m.sidebar], sidebarText: form[m.text], hover: form[m.hover], hoverText: form[m.hoverText] };
-      if (Object.values(chosen).some((v) => v && !HEX6.test(v))) return `Admin ${m.title.toLowerCase()} colours must be 6-digit hex values like #1a2b3c`;
+      if (Object.values({ ...chosen, page: form[m.page] }).some((v) => v && !HEX6.test(v))) return `Admin ${m.title.toLowerCase()} colours must be 6-digit hex values like #1a2b3c`;
       const c = resolveAdminColors(chosen, m.mode);
       if (chosen.hover && contrast(c.hover, c.hoverText) < 3) return `Admin ${m.title.toLowerCase()}: the hover text is too hard to read on the hover colour.`;
       if (contrast(c.sidebar, c.text) < 3) return `Admin ${m.title.toLowerCase()}: the text is too hard to read on that sidebar colour. Pick more contrasting colours.`;
@@ -158,10 +162,10 @@ function BrandingEditor({ brand, storeName }: { brand: BrandSettings; storeName:
       toast.error(problem);
       return false;
     }
-    const { storeName: name, adminLightSidebar, adminLightText, adminLightHover, adminLightHoverText, adminDarkSidebar, adminDarkText, adminDarkHover, adminDarkHoverText, ...brandFields } = form;
+    const { storeName: name, adminLightSidebar, adminLightText, adminLightHover, adminLightHoverText, adminDarkSidebar, adminDarkText, adminDarkHover, adminDarkHoverText, adminLightPage, adminDarkPage, ...brandFields } = form;
     const adminColors = {
-      light: { sidebar: adminLightSidebar || null, sidebarText: adminLightText || null, hover: adminLightHover || null, hoverText: adminLightHoverText || null },
-      dark: { sidebar: adminDarkSidebar || null, sidebarText: adminDarkText || null, hover: adminDarkHover || null, hoverText: adminDarkHoverText || null },
+      light: { sidebar: adminLightSidebar || null, sidebarText: adminLightText || null, hover: adminLightHover || null, hoverText: adminLightHoverText || null, page: adminLightPage || null },
+      dark: { sidebar: adminDarkSidebar || null, sidebarText: adminDarkText || null, hover: adminDarkHover || null, hoverText: adminDarkHoverText || null, page: adminDarkPage || null },
     };
     try {
       if (name.trim() !== baseline.storeName) await updateSettings.mutateAsync({ storeName: name.trim() });
@@ -254,10 +258,10 @@ function BrandingEditor({ brand, storeName }: { brand: BrandSettings; storeName:
 
           <SettingsCard
             title="Admin dashboard"
-            description="Colours of the sidebar and navigation in your team's dashboard"
+            description="Colours of the sidebar, navigation and page background in your team's dashboard"
           >
             <div className="grid gap-4">
-              <p className="text-xs text-muted-foreground">Set separately for light and dark mode. Leave a field empty to keep the default; an empty hover colour is worked out from your sidebar colours.</p>
+              <p className="text-xs text-muted-foreground">Set separately for light and dark mode. The page background applies to every page of the dashboard. Leave a field empty to keep the default; an empty hover colour is worked out from your sidebar colours.</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 {ADMIN_MODES.map((m) => {
                   const shown = resolveAdminColors({ sidebar: form[m.sidebar], sidebarText: form[m.text], hover: form[m.hover], hoverText: form[m.hoverText] }, m.mode);
@@ -269,6 +273,7 @@ function BrandingEditor({ brand, storeName }: { brand: BrandSettings; storeName:
                       { key: m.text, label: "Sidebar text colour", fallback: shown.text },
                       { key: m.hover, label: "Hover colour", fallback: shown.hover },
                       { key: m.hoverText, label: "Hover text colour", fallback: shown.hoverText },
+                      { key: m.page, label: "Page background colour", fallback: DEFAULT_PAGES[m.mode] },
                     ] as const).map((f) => {
                       const value = form[f.key];
                       const valid = value === "" || HEX6.test(value);

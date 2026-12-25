@@ -25,7 +25,7 @@ export const APPROVED_BRAND_FONTS = [
 
 export type BrandFont = (typeof APPROVED_BRAND_FONTS)[number];
 
-type AdminModeInput = { sidebar?: string | null | undefined; sidebarText?: string | null | undefined; hover?: string | null | undefined; hoverText?: string | null | undefined };
+type AdminModeInput = { sidebar?: string | null | undefined; sidebarText?: string | null | undefined; hover?: string | null | undefined; hoverText?: string | null | undefined; page?: string | null | undefined };
 
 export interface UpdateBrandSettingsInput {
   adminColors?: { light?: AdminModeInput | undefined; dark?: AdminModeInput | undefined } | undefined;
@@ -292,7 +292,7 @@ async function validateMediaSlot(
 /**
  * Updates store brand settings.
  */
-type AdminModeColors = { sidebar?: string; sidebarText?: string; hover?: string; hoverText?: string };
+type AdminModeColors = { sidebar?: string; sidebarText?: string; hover?: string; hoverText?: string; page?: string };
 
 /** Keeps only valid hex values, lower-cased; an empty result means the default admin colours. */
 function cleanAdminColors(input: { light?: AdminModeInput | undefined; dark?: AdminModeInput | undefined }): { light?: AdminModeColors; dark?: AdminModeColors } | undefined {
@@ -305,6 +305,7 @@ function cleanAdminColors(input: { light?: AdminModeInput | undefined; dark?: Ad
     if (m.sidebarText) clean.sidebarText = m.sidebarText.toLowerCase();
     if (m.hover) clean.hover = m.hover.toLowerCase();
     if (m.hoverText) clean.hoverText = m.hoverText.toLowerCase();
+    if (m.page) clean.page = m.page.toLowerCase();
     if (Object.keys(clean).length > 0) out[mode] = clean;
   }
   return Object.keys(out).length > 0 ? out : undefined;

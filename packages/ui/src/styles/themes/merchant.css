@@ -60,7 +60,8 @@ html:root {
   --brand-deep: #cf3b16;
   --brand-ink: #bd3812;
   --brand-soft: #fff1ed;
-  --ring: var(--brand);
+  /* a calm neutral focus line: the brand orange looked like an error (owner, 2026-12-25) */
+  --ring: #8b8b93;
 
   /* ---- status: `--x` is the text, `--x-soft` the fill behind it ---- */
   --success: #0f7444;
@@ -90,10 +91,11 @@ html:root {
   --sidebar-scheme: light;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-ring: var(--brand);
+  --sidebar-ring: var(--ring);
 }
 
 html:root[data-theme="dark"] {
+  --ring: #74747c;
   --background: #18181b;
   --canvas: #0a0a0a;
   --card: #18181b;
@@ -253,6 +255,44 @@ main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> tabl
 html:root[data-theme="dark"] main [data-slot="table-toolbar"] [data-slot="button"][data-variant="outline"] {
   border-color: var(--input);
   background-color: var(--canvas);
+}
+
+/* ---- a focused field shows one thin soft line, with no thick ring around it (owner, 2026-12-25) ---- */
+html:root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, [data-slot="select-trigger"]):focus-visible,
+html:root [data-slot="input-group"]:focus-within {
+  --tw-ring-shadow: 0 0 #0000;
+  border-color: var(--ring);
+  outline: none;
+}
+
+/* a field inside a group leaves the line to the group */
+html:root [data-slot="input-group"] :is(input, textarea):focus-visible {
+  border-color: transparent;
+}
+
+/* ---- colour pickers are one round swatch, not a box inside a box (owner, 2026-12-25) ---- */
+html:root input[type="color"] {
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent);
+  border-radius: 999px;
+  background: transparent;
+}
+
+input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: 999px;
+}
+
+input[type="color"]::-moz-color-swatch {
+  border: 0;
+  border-radius: 999px;
 }
 
 /* ---- one page width everywhere in the dashboard (small pages, such as "no access", stay narrow) ---- */
