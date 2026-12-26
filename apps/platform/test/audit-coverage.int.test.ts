@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { call } from "@orpc/server";
 import { eq, sql } from "drizzle-orm";
 import { platformContract } from "@bs/contracts";
@@ -886,6 +886,17 @@ function contractMutations(): string[] {
 }
 
 describe("platform mutation audit coverage (real database, real router)", () => {
+  // Some cases set made-up storage keys. Left in place, the store reset below would try to delete files over the network
+  // for any store another suite left in a shared database.
+  const STORAGE_ENV = ["R2_PRIVATE_BUCKET_NAME", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"] as const;
+  const storageEnv = STORAGE_ENV.map((k) => [k, process.env[k]] as const);
+  afterEach(() => {
+    for (const [k, v] of storageEnv) {
+      if (v === undefined) Reflect.deleteProperty(process.env, k);
+      else process.env[k] = v;
+    }
+  });
+
   it("every mutation in the contract has a case here: a new mutation without an audit test fails this suite", () => {
     expect(Object.keys(CASES).sort()).toEqual(contractMutations());
   });
