@@ -69,6 +69,8 @@ const gateway = (fail?: string): SubscriptionBillingProvider =>
 beforeAll(async () => {
   env = await startTestDb();
   rt = createRuntime({ service: "platform", databaseUrl: env.as("app_platform"), poolMax: 5 });
+  // Another suite may have left mail settings in a shared database; these tests must not try to send.
+  await rt._db.db.delete(schema.platformEmailSettings);
   web = createRuntime({ service: "web", databaseUrl: env.as("app_rw"), saasDatabaseUrl: env.as("app_saas"), poolMax: 5 });
   staffId = (await seedPlatformStaff(rt._db.db, { email: `closure-owner-${Date.now()}@platform.test`, role: "platform_owner" })).userId;
 }, 180_000);

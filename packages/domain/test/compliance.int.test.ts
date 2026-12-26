@@ -59,6 +59,8 @@ const pendingOf = async (tenantId: string) => (await listComplianceForReview(rt,
 beforeAll(async () => {
   env = await startTestDb();
   rt = createRuntime({ service: "platform", databaseUrl: env.as("app_platform"), poolMax: 5 });
+  // Another suite may have left mail settings in a shared database; these tests must not try to send.
+  await rt._db.db.delete(schema.platformEmailSettings);
   web = createRuntime({ service: "web", databaseUrl: env.as("app_rw"), poolMax: 5 });
   admin = (await seedPlatformStaff(rt._db.db, { email: `cmp-admin-${Date.now()}@platform.test`, role: "platform_admin" })).userId;
   support = (await seedPlatformStaff(rt._db.db, { email: `cmp-support-${Date.now()}@platform.test`, role: "platform_support" })).userId;
