@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import type { StorefrontCart } from "@bs/domain";
 import { MiniCartDrawer } from "./MiniCartDrawer.tsx";
 import Link from "@/components/storefront/IntentLink.tsx";
@@ -26,8 +27,11 @@ function readCountCookie(): number {
 }
 
 const NO_DRAWER_PATHS = ["/cart", "/checkout"];
+const AUTH_PATHS = ["/account/login", "/account/register", "/account/forgot-password", "/account/reset-password", "/account/verify-email"];
 
 export function CartBadge({ count: initialCount, className = "", dock = false }: CartBadgeProps) {
+  const pathname = usePathname();
+  const hideDock = dock && AUTH_PATHS.some((p) => pathname === p || pathname?.startsWith(`${p}/`));
   const cookieCount = useSyncExternalStore(subscribeNever, readCountCookie, () => 0);
   const [liveCount, setLiveCount] = useState<number | null>(null);
   const [cart, setCart] = useState<StorefrontCart | null>(null);
@@ -72,6 +76,8 @@ export function CartBadge({ count: initialCount, className = "", dock = false }:
     void loadCart();
     setOpen(true);
   };
+
+  if (hideDock) return null;
 
   return (
     <>

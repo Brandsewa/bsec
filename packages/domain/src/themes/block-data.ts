@@ -30,6 +30,9 @@ import { buildProductSummaries, type StorefrontProductSummary } from "../storefr
 import { LISTED_PRODUCT_STATUSES } from "../storefront/product-status.ts";
 import { loadFormsForBlocks } from "../storefront/saved-forms.ts";
 import { blogMenuTargetsTx, recentBlogPostsTx, type BlogPostSummary } from "../blog/queries.ts";
+import { readActiveApp } from "../apps/service.ts";
+import { LOOKBOOK_APP } from "../apps/registry.ts";
+import { readLooks, readRail } from "../lookbook/service.ts";
 
 type Tx = Parameters<Parameters<typeof withTenant>[2]>[0];
 type ProductRow = typeof schema.products.$inferSelect;
@@ -744,6 +747,7 @@ export async function resolveBlockData(
   const reviewBlocks: BlockInstance[] = [];
   const bannerBlocks: BlockInstance[] = [];
   const formBlocks: BlockInstance[] = [];
+  const lookbookBlocks: BlockInstance[] = [];
 
   walkBlocks(blocks, (b) => {
     if (b.hidden) return;
@@ -755,6 +759,7 @@ export async function resolveBlockData(
     else if (b.type === "BlogShowcase") blogBlocks.push(b);
     else if (b.type === "ReviewsMarquee") reviewBlocks.push(b);
     else if (b.type === "Form") formBlocks.push(b);
+    else if (b.type === "RunwayLookbook" || b.type === "RailSlider") lookbookBlocks.push(b);
   });
 
   if (
@@ -765,7 +770,8 @@ export async function resolveBlockData(
     blogBlocks.length === 0 &&
     reviewBlocks.length === 0 &&
     bannerBlocks.length === 0 &&
-    formBlocks.length === 0
+    formBlocks.length === 0 &&
+    lookbookBlocks.length === 0
   ) {
     return {};
   }
@@ -791,6 +797,11 @@ export async function resolveBlockData(
             source: b.props["source"] === "latest" ? "latest" : "top",
           }),
         };
+      }
+
+      // Lookbook app (ADR-079): nothing is read, and the block draws nothing, unless the app is on for this store.
+      if (lookbookBlocks.length > 0 && (await readActiveApp(tx, ctx.tenantId, LOOKBOOK_APP)).active) {
+        for (const b of lookbookBlocks) out[b.id] = await resolveLookbookBlock(tx, ctx.tenantId, b);
       }
 
       for (const b of collectionBlocks) {
@@ -856,6 +867,63 @@ export async function resolveBlockData(
   });
 }
 
+/** The products of a lookbook that shoppers may see, in the current market's prices, by product id. */
+async function listedProducts(tx: Tx, ids: string[]): Promise<Map<string, BlockProduct>> {
+  if (ids.length === 0) return new Map();
+  const rows = await tx.select().from(schema.products).where(and(liveProducts(), inArray(schema.products.id, ids)));
+  const brandIds = [...new Set(rows.map((r) => r.brandId).filter((v): v is string => !!v))];
+  const brandRows = brandIds.length
+    ? await tx.select({ id: schema.brands.id, name: schema.brands.name }).from(schema.brands).where(inArray(schema.brands.id, brandIds))
+    : [];
+  const brandById = new Map(brandRows.map((b) => [b.id, b.name]));
+  const summaries = await buildProductSummaries(tx, rows.map((r) => r.id), rows);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return new Map(
+    summaries.map((s) => {
+      const bId = byId.get(s.id)?.brandId;
+      const bName = bId ? brandById.get(bId) : undefined;
+      return [s.id, { ...toBlockProduct(s), ...(bName ? { brandName: bName } : null) }];
+    }),
+  );
+}
+
+async function resolveLookbookBlock(tx: Tx, tenantId: string, b: BlockInstance): Promise<BlockData> {
+  const rail = b.type === "RailSlider";
+  const handle = typeof b.props["lookbookHandle"] === "string" ? (b.props["lookbookHandle"] as string) : "";
+  const [row] = handle
+    ? await tx
+        .select({ items: schema.lookbooks.items })
+        .from(schema.lookbooks)
+        .where(and(eq(schema.lookbooks.tenantId, tenantId), eq(schema.lookbooks.handle, handle), eq(schema.lookbooks.kind, rail ? "rail" : "looks")))
+        .limit(1)
+    : [];
+  if (rail) {
+    const items = readRail(row?.items);
+    const products = await listedProducts(tx, [...new Set(items.map((i) => i.productId))]);
+    return {
+      kind: "rail",
+      items: items.flatMap(({ productId, ...item }) => {
+        const product = products.get(productId);
+        return product ? [{ ...item, product }] : [];
+      }),
+    };
+  }
+  const looks = readLooks(row?.items);
+  const products = await listedProducts(tx, [...new Set(looks.flatMap((l) => l.products.map((p) => p.productId)))]);
+  return {
+    kind: "lookbook",
+    looks: looks.map((l) => ({
+      id: l.id,
+      title: l.title,
+      imageMediaId: l.imageMediaId,
+      products: l.products.flatMap(({ productId, x, y }) => {
+        const product = products.get(productId);
+        return product ? [{ product, ...(x !== undefined && y !== undefined ? { x, y } : {}) }] : [];
+      }),
+    })),
+  };
+}
+
 /** Media ids referenced by blocks (props) and by resolved data (product/collection images). */
 function collectMediaIds(blocks: BlockInstance[], data: Record<string, BlockData>): string[] {
   const docCollected = collectDocumentMediaIds({ version: 1, blocks });
@@ -871,6 +939,13 @@ function collectMediaIds(blocks: BlockInstance[], data: Record<string, BlockData
           if (p.imageMediaId) ids.add(p.imageMediaId);
         }
       }
+    } else if (d.kind === "lookbook") {
+      for (const look of d.looks) {
+        ids.add(look.imageMediaId);
+        for (const { product } of look.products) if (product.imageMediaId) ids.add(product.imageMediaId);
+      }
+    } else if (d.kind === "rail") {
+      for (const item of d.items) for (const id of [item.frontMediaId, item.sideMediaId, item.backMediaId]) if (id) ids.add(id);
     } else if (d.kind === "collections") {
       for (const c of d.collections) {
         if (c.imageMediaId) ids.add(c.imageMediaId);
@@ -901,7 +976,7 @@ export interface PageRenderData {
  * (CF_IMAGES_DELIVERY_URL=https://imagedelivery.net/<account-hash>), otherwise the R2 public
  * URL. Ids that cannot be resolved are omitted and the block renders its placeholder.
  */
-async function resolveMedia(
+export async function resolveMedia(
   tx: Tx,
   ids: string[],
 ): Promise<{ media: Record<string, string>; mediaMeta: Record<string, BlockMediaMeta> }> {

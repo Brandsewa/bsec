@@ -50,6 +50,12 @@ describe("Settings shell: grouped navigation", () => {
     expect(owner.map((g) => g.id)).toEqual(["overview", "store", "selling", "operations", "people", "compliance"]);
 
     // Without staff.manage or settings.read, the People group disappears entirely (empty groups are omitted).
+    // GSTIN and FSSAI is asked only from stores in India.
+    const { STORE_PERMISSIONS: all } = await import("@bs/auth/permissions");
+    const idsIn = (country: string) => visibleSettingsGroups(all, country).flatMap((g) => g.items.map((i) => i.id));
+    expect(idsIn("IN")).toContain("business-details");
+    expect(idsIn("US")).not.toContain("business-details");
+
     const noStaffOrBilling = visibleSettingsGroups(["analytics.read"]);
     expect(noStaffOrBilling.map((g) => g.id)).not.toContain("people");
 

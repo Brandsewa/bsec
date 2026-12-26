@@ -6,6 +6,7 @@ import {
   createRuntime,
   getPrivacySettings,
   getStorefrontConsentConfig,
+  getStorefrontSiteVerification,
   provisionTenant,
   updatePrivacySettings,
   type Runtime,
@@ -85,5 +86,21 @@ describe("cookie banner settings (real database)", () => {
     expect(await getStorefrontConsentConfig(web, ctxA.tenantId)).toBeNull();
     const noPerm = { ...ctxA, permissions: ["settings.read"] } as TenantContext;
     await expect(updatePrivacySettings(web, noPerm, { consent: on() })).rejects.toThrow(/Forbidden/);
+  });
+
+  it("keeps a Search Console code per store, accepts only the code, and leaves it when a save does not mention it", async () => {
+    const code = "a1B2c3D4e5F6g7H8i9J0_k-L";
+    const ids = { ga4MeasurementId: null, metaPixelId: null, metaTestEventCode: null };
+    for (const bad of [`<meta name="google-site-verification" content="${code}">`, "short", `${code} x`]) {
+      await expect(updatePrivacySettings(web, ctxA, { consent: on({ integrations: { ...ids, googleSiteVerification: bad } }) })).rejects.toThrow(/Bad Request/);
+    }
+    await updatePrivacySettings(web, ctxA, { consent: { ...DEFAULT_CONSENT_SETTINGS, integrations: { ...ids, googleSiteVerification: code } } });
+    // It needs no banner, and a screen that does not send it keeps it.
+    expect(await getStorefrontSiteVerification(web, ctxA.tenantId)).toBe(code);
+    await updatePrivacySettings(web, ctxA, { consent: on({ title: "Cookies", integrations: ids }) });
+    expect(await getStorefrontSiteVerification(web, ctxA.tenantId)).toBe(code);
+    expect(await getStorefrontSiteVerification(web, ctxB.tenantId)).toBeNull();
+    await updatePrivacySettings(web, ctxA, { consent: on({ integrations: { ...ids, googleSiteVerification: null } }) });
+    expect(await getStorefrontSiteVerification(web, ctxA.tenantId)).toBeNull();
   });
 });

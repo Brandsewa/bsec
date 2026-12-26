@@ -9,6 +9,7 @@ import { addVariantToCart } from "./AddToCartButton.tsx";
 import dynamic from "next/dynamic";
 
 // Only price-on-request products open it, so it loads on demand and stays out of the product page bundle (50 KB gzip budget).
+const ClassPicker = dynamic(() => import("../bookings/ClassPicker.tsx").then((m) => m.ClassPicker), { ssr: false });
 const RequestQuoteDialog = dynamic(() => import("./RequestQuoteDialog.tsx").then((m) => m.RequestQuoteDialog), { ssr: false });
 import { ShareButton } from "./ShareButton.tsx";
 import { buyModel } from "@/lib/buy-model.ts";
@@ -294,6 +295,11 @@ export function PurchaseActions({ addToCartLabel = "Add to cart", buyNowLabel = 
   }
 
   const label = !canBuy ? "Out of stock" : preorder ? "Pre-order" : addToCartLabel;
+
+  // A class is booked for a date, not bought by quantity (ADR-073).
+  if (product.isClass && selectedVariant) {
+    return <ClassPicker key={selectedVariant.id} productId={product.id} variantId={selectedVariant.id} addLabel="Add to cart" buyLabel="Book now" />;
+  }
 
   return (
     <div className="flex flex-col gap-3">

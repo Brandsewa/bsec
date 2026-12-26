@@ -1,3 +1,4 @@
+import { getPublicFssaiNumber } from "../compliance/index.ts";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
@@ -23,6 +24,8 @@ export interface InvoiceParty {
   email: string | null;
   phone: string | null;
   gstin: string | null;
+  /** Seller only: the verified FSSAI number (ADR-077). */
+  fssai?: string | null | undefined;
 }
 
 export type InvoiceLine = TaxLineCalculation & { variantTitle?: string | null | undefined };
@@ -190,6 +193,8 @@ export async function readSellerIdentity(tx: Parameters<Parameters<typeof withTe
     email: text(settings?.supportEmail),
     phone: text(settings?.supportPhone),
     website: domain?.hostname ?? null,
+    // Printed on every store document once staff have verified it (ADR-077).
+    fssai: await getPublicFssaiNumber(tx, tenantId),
   };
   return { party, logo: (logo ?? null) as ImageRow | null, signature: (signature ?? null) as ImageRow | null };
 }
@@ -203,7 +208,7 @@ export async function loadSellerImages(rt: Runtime, identity: { logo: ImageRow |
 export function sellerLines(seller: OrderInvoicePdfData["seller"]): { lines: string[]; boldLines: string[] } {
   return {
     lines: [...seller.address, ...(seller.email ? [`Email: ${seller.email}`] : []), ...(seller.phone ? [`Phone: ${seller.phone}`] : []), ...(seller.website ? [`Website: ${seller.website}`] : [])],
-    boldLines: seller.gstin ? [`GSTIN: ${seller.gstin}`, `PAN: ${seller.gstin.slice(2, 12)}`] : [],
+    boldLines: [...(seller.gstin ? [`GSTIN: ${seller.gstin}`, `PAN: ${seller.gstin.slice(2, 12)}`] : []), ...(seller.fssai ? [`FSSAI Lic. No.: ${seller.fssai}`] : [])],
   };
 }
 

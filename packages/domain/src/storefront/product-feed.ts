@@ -80,10 +80,23 @@ export function renderProductFeedXml(channel: { title: string; link: string }, i
   return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n  <channel>\n    <title>${xml(channel.title)}</title>\n    <link>${xml(channel.link)}</link>\n    <description>${xml(`Products of ${channel.title}`)}</description>\n${body}  </channel>\n</rss>\n`;
 }
 
-/** Every feed item of one store. `baseUrl` is the store's own address, without a trailing slash. */
-export async function getProductFeedItems(rt: Runtime, tenantId: string, opts: { baseUrl: string; storeName: string }): Promise<FeedItem[]> {
+export interface ProductFeedSummary {
+  included: number;
+  excludedNoImage: number;
+  excludedNoPrice: number;
+  excludedDigital: number;
+  excludedQuoteOnly: number;
+}
+
+/** Shared collector used by both the XML feed and the Merchant Center card summary so counts never drift. */
+async function collectProductFeed(
+  rt: Runtime,
+  tenantId: string,
+  opts: { baseUrl: string; storeName: string },
+): Promise<{ items: FeedItem[]; summary: ProductFeedSummary }> {
+  const empty: ProductFeedSummary = { included: 0, excludedNoImage: 0, excludedNoPrice: 0, excludedDigital: 0, excludedQuoteOnly: 0 };
   const db = rt._db.db;
-  if (!(await isFeatureEnabled(db, tenantId, "catalog"))) return [];
+  if (!(await isFeatureEnabled(db, tenantId, "catalog"))) return { items: [], summary: empty };
   const absolute = (url: string): string => (/^https?:\/\//.test(url) ? url : `${opts.baseUrl}${url.startsWith("/") ? "" : "/"}${url}`);
 
   return withTenant(db, tenantId, async (tx) => {
@@ -98,8 +111,15 @@ export async function getProductFeedItems(rt: Runtime, tenantId: string, opts: {
       .where(and(eq(schema.products.tenantId, tenantId), inArray(schema.products.status, [...LISTED_PRODUCT_STATUSES]), isNull(schema.products.deletedAt)))
       .orderBy(asc(schema.products.createdAt), asc(schema.products.id))
       .limit(PRODUCT_FEED_LIMIT);
-    const sellable = products.filter((p) => p.product.kind !== "digital" && !p.product.priceOnRequest);
-    if (sellable.length === 0) return [];
+
+    const summary: ProductFeedSummary = { ...empty };
+    const sellable = [];
+    for (const p of products) {
+      if (p.product.kind === "digital") summary.excludedDigital++;
+      else if (p.product.priceOnRequest) summary.excludedQuoteOnly++;
+      else sellable.push(p);
+    }
+    if (sellable.length === 0) return { items: [], summary };
     const ids = sellable.map((p) => p.product.id);
 
     const variants = await tx.select().from(schema.variants).where(and(eq(schema.variants.tenantId, tenantId), inArray(schema.variants.productId, ids))).orderBy(asc(schema.variants.position));
@@ -131,11 +151,22 @@ export async function getProductFeedItems(rt: Runtime, tenantId: string, opts: {
       const own = variants.filter((v) => v.productId === product.id);
       const names = options.filter((o) => o.productId === product.id).map((o) => o.name);
       const description = clip(decodeEntities(product.shortDescription?.trim() || plainTextOfDescription(product.descriptionJson) || product.title), 5000);
+      let productIncluded = false;
+      let productMissingImage = false;
+      let productMissingPrice = false;
 
       for (const v of own) {
         const image = images.find((m) => m.mediaId === v.imageMediaId) ?? images[0];
         const price = Number(v.price);
-        if (!image || !(price > 0)) continue;
+        if (!image) {
+          productMissingImage = true;
+          continue;
+        }
+        if (!(price > 0)) {
+          productMissingPrice = true;
+          continue;
+        }
+        productIncluded = true;
         const compareAt = v.compareAtPrice ? Number(v.compareAtPrice) : 0;
         const onSale = compareAt > price;
         const shipsOn = v.preorderShipsOn ? String(v.preorderShipsOn).slice(0, 10) : null;
@@ -168,7 +199,21 @@ export async function getProductFeedItems(rt: Runtime, tenantId: string, opts: {
           weightGrams: v.weightGrams ?? null,
         });
       }
+
+      if (productIncluded) summary.included++;
+      else if (productMissingImage) summary.excludedNoImage++;
+      else if (productMissingPrice) summary.excludedNoPrice++;
     }
-    return items;
+    return { items, summary };
   });
+}
+
+/** Every feed item of one store. `baseUrl` is the store's own address, without a trailing slash. */
+export async function getProductFeedItems(rt: Runtime, tenantId: string, opts: { baseUrl: string; storeName: string }): Promise<FeedItem[]> {
+  return (await collectProductFeed(rt, tenantId, opts)).items;
+}
+
+/** Product counts for the Merchant Center card, using the exact same rules as `/feeds/google.xml`. */
+export async function getProductFeedSummary(rt: Runtime, tenantId: string): Promise<ProductFeedSummary> {
+  return (await collectProductFeed(rt, tenantId, { baseUrl: "https://example.invalid", storeName: "Store" })).summary;
 }

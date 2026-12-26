@@ -1,17 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { AlertCircle, AlertTriangle, Clock, FileText, Mail, Phone, UserCheck } from "lucide-react";
+import { AlertTriangle, Clock, FileText, Mail, Phone, UserCheck } from "lucide-react";
 import { EmptyState, FormSkeleton, PageSkeleton, toast } from "@bs/ui";
 import { Button } from "@bs/ui";
 import { Input } from "@bs/ui";
 import { Switch } from "@bs/ui";
+import { InfoTip } from "@bs/ui";
+import { RECOVERY_PRESETS, RecoverySteps, recoveryStepOrderErrors } from "../../../components/abandoned/recovery-steps.tsx";
 import { SimpleSelect } from "@bs/ui";
 import { Field } from "@bs/ui";
 import { HeaderActions, SettingsCard, SettingsPageFrame, useUnsavedGuard } from "../../../components/settings/settings-page.tsx";
 import { orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
-import type { CheckoutSettings } from "@bs/contracts";
+import type { AbandonedCheckoutStep, CheckoutSettings } from "@bs/contracts";
 
 export const Route = createFileRoute("/_store/settings/checkout")({
   pendingComponent: () => <PageSkeleton />,
@@ -20,6 +22,12 @@ export const Route = createFileRoute("/_store/settings/checkout")({
 
 const TITLE = "Checkout settings";
 const DESCRIPTION = "Manage customer contact fields, account requirements, and abandoned checkout recovery.";
+
+/** Stores with reminders on but no steps saved send one after an hour; everyone else starts from the three presets. */
+function startingSteps(s: CheckoutSettings): AbandonedCheckoutStep[] {
+  if (s.abandoned.steps.length) return s.abandoned.steps;
+  return s.abandoned.recoveryEnabled ? [{ delayHours: 1 }] : RECOVERY_PRESETS;
+}
 
 interface CheckoutFormState {
   guestCheckout: boolean;
@@ -31,6 +39,7 @@ interface CheckoutFormState {
   marketingEmailLabel: string;
   termsConsentEnabled: boolean;
   recoveryEnabled: boolean;
+  steps: AbandonedCheckoutStep[];
   detectAfterMinutes: number;
   shippingTitle: string;
   shippingFreeLabel: string;
@@ -85,6 +94,7 @@ function CheckoutSettingsForm({
     marketingEmailLabel: initial.marketingEmail.label,
     termsConsentEnabled: initial.termsConsent?.enabled === true,
     recoveryEnabled: initial.abandoned.recoveryEnabled,
+    steps: startingSteps(initial),
     detectAfterMinutes: initial.abandoned.detectAfterMinutes,
     shippingTitle: initial.display.shippingTitle,
     shippingFreeLabel: initial.display.shippingFreeLabel,
@@ -102,11 +112,21 @@ function CheckoutSettingsForm({
     form.termsConsentEnabled !== (initial.termsConsent?.enabled === true) ||
     form.recoveryEnabled !== initial.abandoned.recoveryEnabled ||
     form.detectAfterMinutes !== initial.abandoned.detectAfterMinutes ||
+    JSON.stringify(form.steps) !== JSON.stringify(startingSteps(initial)) ||
     form.shippingTitle !== initial.display.shippingTitle ||
     form.shippingFreeLabel !== initial.display.shippingFreeLabel ||
     form.paymentTitle !== initial.display.paymentTitle;
 
   const guard = useUnsavedGuard(dirty);
+  const [rawThreshold, setRawThreshold] = useState(String(initial.abandoned.detectAfterMinutes));
+  const thresholdError = (() => {
+    const trimmed = rawThreshold.trim();
+    const n = Number(trimmed);
+    if (!trimmed || !Number.isInteger(n)) return "Enter a whole number between 15 and 10,080.";
+    if (n < 15 || n > 10080) return "Enter a number between 15 and 10,080 minutes.";
+    return "";
+  })();
+  const stepOrderError = form.recoveryEnabled && recoveryStepOrderErrors(form.steps).some(Boolean);
 
   const update = useMutation(
     orpc.admin.checkoutSettings.update.mutationOptions({
@@ -120,6 +140,10 @@ function CheckoutSettingsForm({
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (thresholdError || stepOrderError) {
+      toast.error(thresholdError || "Fix the reminder times before saving.");
+      return;
+    }
     update.mutate({
       guestCheckout: form.guestCheckout,
       accountCreation: form.accountCreation,
@@ -134,7 +158,7 @@ function CheckoutSettingsForm({
       abandoned: {
         recoveryEnabled: form.recoveryEnabled,
         detectAfterMinutes: form.detectAfterMinutes,
-        steps: initial.abandoned.steps,
+        steps: form.steps,
       },
       display: {
         shippingTitle: form.shippingTitle.trim() || "Shipping Method",
@@ -324,27 +348,20 @@ function CheckoutSettingsForm({
 
         <SettingsCard
           title="Abandoned checkouts"
-          description="Identify abandoned carts and send automated recovery reminders"
+          description="Email shoppers who leave with items in their cart"
         >
           <div className="space-y-4">
-            <div className="rounded-md border border-warning/30 bg-warning-soft p-4 text-warning">
-              <div className="flex items-start gap-2.5">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-                <div className="text-xs leading-relaxed">
-                  <strong>Email delivery notice:</strong> Recovery emails can't be sent until email delivery is enabled for the platform. Settings will be saved and active when email dispatch is live.
-                </div>
-              </div>
-            </div>
-
             <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
               <div className="space-y-0.5">
                 <label htmlFor="recovery-enabled" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <Mail className="h-4 w-4 text-muted-foreground" />
-                  Enable abandoned checkout recovery emails
+                  Send automatic recovery emails
+                  <InfoTip>
+                    Emails go only to shoppers who left an email address, and only for carts left after you turn this on. Reminders stop
+                    when they order, and every email has a link to stop them.
+                  </InfoTip>
                 </label>
-                <p className="text-xs text-muted-foreground">
-                  Send automated reminder emails with a recovery link to shoppers who started checkout but did not complete it.
-                </p>
+                <p className="text-xs text-muted-foreground">Each email has a button that brings their cart back, on any device.</p>
               </div>
               <Switch
                 id="recovery-enabled"
@@ -362,25 +379,34 @@ function CheckoutSettingsForm({
                   Inactivity delay before checkout is marked abandoned (15 to 10,080 minutes)
                 </p>
               </div>
-              <div className="flex items-center justify-start sm:justify-end gap-2">
-                <Clock className="h-4 w-4 text-muted-foreground shrink-0" />
-                <Input
-                  id="detectAfterMinutes"
-                  type="number"
-                  min={15}
-                  max={10080}
-                  className="w-28 text-right"
-                  value={form.detectAfterMinutes}
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value, 10);
-                    if (!Number.isNaN(val)) {
-                      setForm((prev) => ({ ...prev, detectAfterMinutes: Math.min(10080, Math.max(15, val)) }));
-                    }
-                  }}
-                />
-                <span className="text-xs text-muted-foreground w-12">mins</span>
+              <div className="space-y-1">
+                <div className="flex items-center justify-start sm:justify-end gap-2">
+                  <Clock className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <Input
+                    id="detectAfterMinutes"
+                    type="number"
+                    min={15}
+                    max={10080}
+                    step={1}
+                    className="w-28 text-right"
+                    aria-invalid={Boolean(thresholdError) || undefined}
+                    aria-describedby={thresholdError ? "detectAfterMinutes-err" : undefined}
+                    value={rawThreshold}
+                    onChange={(e) => {
+                      setRawThreshold(e.target.value);
+                      const val = Number(e.target.value.trim());
+                      if (Number.isInteger(val) && val >= 15 && val <= 10080) {
+                        setForm((prev) => ({ ...prev, detectAfterMinutes: val }));
+                      }
+                    }}
+                  />
+                  <span className="text-xs text-muted-foreground w-12">mins</span>
+                </div>
+                {thresholdError ? <p id="detectAfterMinutes-err" role="alert" className="text-right text-xs text-destructive">{thresholdError}</p> : null}
               </div>
             </div>
+
+            {form.recoveryEnabled ? <RecoverySteps steps={form.steps} onChange={(steps) => setForm((prev) => ({ ...prev, steps }))} /> : null}
           </div>
         </SettingsCard>
       </form>

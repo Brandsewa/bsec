@@ -34,7 +34,7 @@ export async function GET(
 
     if (!access.allowed || !access.tenantId) {
       if (access.httpStatus === 503) {
-        return new Response("Store Unavailable", { status: 503 });
+        return new Response(access.reason === "closed" ? "Store Closed" : "Store Unavailable", { status: 503 });
       }
       return new Response("Store Not Found", { status: 404 });
     }

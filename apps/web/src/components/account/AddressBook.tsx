@@ -8,8 +8,15 @@ import {
   Badge,
   Alert,
   AlertDescription,
+  SimpleSelect,
 } from "@bs/ui";
-import { FloatingField } from "./FloatingField.tsx";
+import { hasSubdivisions, matchRegion, postalLabel, postalRequired, regionLabel } from "@bs/domain/addresses";
+import { countryName } from "@bs/contracts/countries";
+import { PhoneField } from "@/components/forms/PhoneField.tsx";
+import { useRegions } from "@/lib/use-regions.ts";
+import { FLOATING_FIELD_CLASS, FloatingField } from "./FloatingField.tsx";
+
+const SMALL_LABEL = "pointer-events-none absolute left-3 top-1.5 text-[11px] text-muted-foreground";
 
 export interface SavedAddress {
   id: string;
@@ -21,11 +28,13 @@ export interface SavedAddress {
   city: string;
   stateCode: string;
   pincode: string;
+  country: string;
   type: string;
   isDefault: boolean;
 }
 
 interface FormState {
+  country: string;
   name: string;
   phone: string;
   line1: string;
@@ -44,7 +53,8 @@ const ADDRESS_TYPES = [
   { value: "other", label: "Other" },
 ];
 
-const blank = (phone: string | null): FormState => ({
+const blank = (phone: string | null, country: string): FormState => ({
+  country,
   name: "",
   phone: phone ?? "",
   line1: "",
@@ -58,10 +68,15 @@ const blank = (phone: string | null): FormState => ({
 });
 
 /** The shopper's saved addresses: add, edit, make default, remove. */
-export function AddressBook({ addresses, phone }: { addresses: SavedAddress[]; phone: string | null }) {
+export function AddressBook({ addresses, phone, countries = ["IN"] }: { addresses: SavedAddress[]; phone: string | null; countries?: string[] | undefined }) {
+  const home = countries.includes("IN") ? "IN" : (countries[0] ?? "IN");
   const router = useRouter();
   const [editing, setEditing] = useState<string | "new" | null>(null);
-  const [form, setForm] = useState<FormState>(blank(phone));
+  const [form, setForm] = useState<FormState>(() => blank(phone, home));
+  const regions = useRegions(form.country);
+  const listed = hasSubdivisions(form.country);
+  // A saved address outside today's list keeps its country.
+  const countryOptions = countries.includes(form.country) ? countries : [...countries, form.country];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,10 +94,11 @@ export function AddressBook({ addresses, phone }: { addresses: SavedAddress[]; p
             city: a.city,
             stateCode: a.stateCode,
             pincode: a.pincode,
+            country: a.country,
             type: a.type,
             isDefault: a.isDefault,
           }
-        : blank(phone),
+        : blank(phone, home),
     );
   }
 
@@ -204,34 +220,42 @@ export function AddressBook({ addresses, phone }: { addresses: SavedAddress[]; p
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FloatingField id="addr-name" label="Recipient name" required maxLength={120} value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
-            <FloatingField
-              id="addr-phone"
-              label="Phone"
-              required
-              inputMode="numeric"
-              pattern="[6-9][0-9]{9}"
-              maxLength={10}
-              value={form.phone}
-              onChange={(v) => setForm({ ...form, phone: v.replace(/\D/g, "") })}
-            />
+            <PhoneField id="addr-phone" label="Phone *" required value={form.phone} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} country={form.country} inputClassName={FLOATING_FIELD_CLASS} labelClassName={SMALL_LABEL} />
           </div>
 
+          {countryOptions.length > 1 ? (
+            <div className="grid gap-1.5">
+              <label htmlFor="addr-country" className="text-xs text-muted-foreground">
+                Country *
+              </label>
+              <SimpleSelect id="addr-country" value={form.country} onChange={(country) => country && setForm({ ...form, country, stateCode: "", pincode: "" })} options={countryOptions.map((c) => ({ value: c, label: countryName(c) }))} />
+            </div>
+          ) : null}
           <FloatingField id="addr-line1" label="Address line 1" required maxLength={200} value={form.line1} onChange={(v) => setForm({ ...form, line1: v })} />
           <FloatingField id="addr-line2" label="Apartment, suite (optional)" maxLength={200} value={form.line2} onChange={(v) => setForm({ ...form, line2: v })} />
           <FloatingField id="addr-landmark" label="Landmark (optional)" maxLength={200} value={form.landmark} onChange={(v) => setForm({ ...form, landmark: v })} />
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <FloatingField id="addr-city" label="City" required maxLength={80} value={form.city} onChange={(v) => setForm({ ...form, city: v })} />
-            <FloatingField id="addr-state" label="State" required maxLength={80} value={form.stateCode} onChange={(v) => setForm({ ...form, stateCode: v })} />
+            {listed ? (
+              <div className="grid gap-1.5">
+                <label htmlFor="addr-state" className="text-xs text-muted-foreground">
+                  {regionLabel(form.country)} *
+                </label>
+                <SimpleSelect id="addr-state" value={regions ? matchRegion(form.country, regions, form.stateCode) : ""} onChange={(stateCode) => setForm((f) => ({ ...f, stateCode }))} placeholder={regions ? "Select" : "Loading"} options={(regions ?? []).map((r) => ({ value: r.code, label: r.name }))} />
+              </div>
+            ) : (
+              <FloatingField id="addr-state" label={`${regionLabel(form.country)} (optional)`} maxLength={80} autoComplete="address-level1" value={form.stateCode} onChange={(v) => setForm({ ...form, stateCode: v })} />
+            )}
             <FloatingField
               id="addr-pincode"
-              label="Pincode"
-              required
-              inputMode="numeric"
-              pattern="[1-9][0-9]{5}"
-              maxLength={6}
+              label={`${form.country === "IN" ? "Pincode" : postalLabel(form.country)}${postalRequired(form.country) ? "" : " (optional)"}`}
+              required={postalRequired(form.country)}
+              autoComplete="postal-code"
+              {...(form.country === "IN" ? { inputMode: "numeric" as const, pattern: "[1-9][0-9]{5}" } : {})}
+              maxLength={form.country === "IN" ? 6 : 10}
               value={form.pincode}
-              onChange={(v) => setForm({ ...form, pincode: v.replace(/\D/g, "") })}
+              onChange={(v) => setForm({ ...form, pincode: form.country === "IN" ? v.replace(/\D/g, "") : v.toUpperCase() })}
             />
           </div>
 

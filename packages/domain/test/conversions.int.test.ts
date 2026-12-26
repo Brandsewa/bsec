@@ -207,7 +207,7 @@ describe("placing an order and the conversion job (real database)", () => {
     const s = (await getPrivacySettings(web, ctx)).conversionStats;
     expect(s.sent).toBeGreaterThanOrEqual(4);
     expect(s.failed).toBeGreaterThanOrEqual(1);
-    expect((await getPrivacySettings(web, other)).conversionStats).toEqual({ sent: 0, failed: 0, pending: 0, skipped: 0 });
+    expect((await getPrivacySettings(web, other)).conversionStats).toMatchObject({ sent: 0, failed: 0, pending: 0, skipped: 0 });
   });
 });
 

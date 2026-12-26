@@ -3,7 +3,7 @@ import { schema, withTenant, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
-import { readStoreConfig } from "./store-config.ts";
+import { ensureStoreSettings, readStoreConfig } from "./store-config.ts";
 
 export interface CodPublicConfig {
   v: 1;
@@ -246,13 +246,9 @@ export async function updateCodMethod(
     }
 
     // Dual-write to store_settings.checkout.cod for rolling compatibility
-    const [stRow] = await tx
-      .select({ checkout: schema.storeSettings.checkout })
-      .from(schema.storeSettings)
-      .where(eq(schema.storeSettings.tenantId, ctx.tenantId))
-      .limit(1);
+    const stRow = await ensureStoreSettings(tx, ctx.tenantId);
 
-    const currentCheckout = (stRow?.checkout && typeof stRow.checkout === "object" ? stRow.checkout : {}) as Record<string, unknown>;
+    const currentCheckout = (stRow.checkout && typeof stRow.checkout === "object" ? stRow.checkout : {}) as Record<string, unknown>;
     const updatedCheckout = {
       ...currentCheckout,
       cod: {
@@ -264,7 +260,7 @@ export async function updateCodMethod(
     await tx
       .update(schema.storeSettings)
       .set({ checkout: updatedCheckout, updatedAt: new Date() })
-      .where(eq(schema.storeSettings.tenantId, ctx.tenantId));
+      .where(eq(schema.storeSettings.id, stRow.id));
 
     // Audit log
     await tx.insert(schema.auditLogs).values({

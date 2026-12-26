@@ -5,7 +5,7 @@ import { formatMoney, minorUnitExponent } from "@bs/contracts/money";
 import { loadCheckoutMarket, toBaseCurrencyAmount } from "../markets/lookup.ts";
 import { computeTax, taxRegime, type TaxResult } from "../markets/rules.ts";
 import { gatewayCurrencyCheck } from "../markets/gateways.ts";
-import { addressProblem, phoneProblem, postalCodeProblem } from "../markets/addresses.ts";
+import { addressProblem, cleanPhoneValue, hasSubdivisions, phoneProblem, phoneVariants, postalCodeProblem } from "../markets/addresses.ts";
 import type { Db } from "@bs/db";
 import type { OrderTrackingRow } from "../analytics/conversions.ts";
 import type { OrderAttributionRow } from "../analytics/attribution.ts";
@@ -31,6 +31,7 @@ import type { Runtime } from "../runtime.ts";
 import type { TenantContext } from "../context.ts";
 import { clearCart, getOrCreateCart, revalidateCartLines } from "../storefront/cart.ts";
 import { reserveInventory } from "../catalog/inventory-reservations.ts";
+import { classesForVariants, holdPlacesForOrder, type BookingOrderLine } from "../bookings/places.ts";
 import { allocateOrderNumber } from "../admin/order-settings.ts";
 import { recordOrderDiscountApplications, redeemDiscount } from "./discounts.ts";
 import { priceOrder, toPricingDiscounts } from "./pricing.ts";
@@ -53,6 +54,7 @@ import { calculateTax } from "./tax-engine.ts";
 import { parseDigitalSettings, DEFAULT_DIGITAL_CONSENT } from "@bs/contracts/digital";
 import { validateGstin } from "./gst-validation.ts";
 import { resolveTaxClass, variantTaxClassIds } from "../admin/tax-settings.ts";
+import { markRecoverySource } from "../system/cart-recovery.ts";
 
 export interface PlaceOrderInput {
   /** What the server-side conversion APIs may remember about this order (decided by `decideOrderTracking`; null = nothing). */
@@ -118,11 +120,11 @@ export function checkoutContactProblem(input: Pick<PlaceOrderInput, "businessOrd
   const ship = input.shipTo;
   if (ship) {
     if (!ship.fullName?.trim()) return "Bad Request: Shipping name is required";
-    if (!ship.addressLine1?.trim() || !ship.city?.trim() || !ship.state?.trim()) return "Bad Request: Shipping address is incomplete";
     const shipCountry = (toCountryCode(ship.country) ?? billingCountry).toUpperCase();
+    if (!ship.addressLine1?.trim() || !ship.city?.trim() || (hasSubdivisions(shipCountry) && !ship.state?.trim())) return "Bad Request: Shipping address is incomplete";
     if (shipCountry === "IN") {
       if (!/^[1-9][0-9]{5}$/.test(ship.pincode?.trim() ?? "")) return "Bad Request: Shipping pincode must be 6 digits";
-      if (!/^[6-9][0-9]{9}$/.test((ship.phone ?? "").replace(/\D/g, ""))) return "Bad Request: Shipping contact needs a valid 10-digit mobile number";
+      if (phoneProblem("IN", ship.phone)) return "Bad Request: Shipping contact needs a valid 10-digit mobile number";
     } else {
       if (postalCodeProblem(shipCountry, ship.pincode)) return "Bad Request: Shipping postal code is not valid";
       if (phoneProblem(shipCountry, ship.phone)) return "Bad Request: Shipping contact needs a valid phone number";
@@ -199,10 +201,11 @@ export async function placeOrder(
   const executeOrderPlacement = async (tx: typeof rt._db.db): Promise<{ status: number; body: PlaceOrderResult }> => {
     // Assert tenant lifecycle allows checkout (PLAN §6.4)
     const [t] = await tx
-      .select({ status: tenants.status })
+      .select({ status: tenants.status, country: tenants.country })
       .from(tenants)
       .where(eq(tenants.id, tenantId))
       .limit(1);
+    const storeCountry = (t?.country ?? "IN").toUpperCase();
     if (t && !isCheckoutAllowed(t.status)) {
       throw new Error(`Checkout is not available for store in '${t.status}' state`);
     }
@@ -230,13 +233,14 @@ export async function placeOrder(
     // are looked up first, the same way they are found again below. A guest who matches nobody is a stranger here.
     let probeCustomerId = input.customerId ?? null;
     const probeEmail = input.email?.trim().toLowerCase();
-    const probePhone = input.phone?.trim() ? input.phone.trim().replace(/\D/g, "") : null;
+    // A number saved before country codes (bare digits) is the same number as the one typed today.
+    const probePhones = phoneVariants(input.phone, storeCountry);
     if (!probeCustomerId && probeEmail) {
       const [byEmail] = await tx.select({ id: customers.id }).from(customers).where(and(eq(customers.tenantId, tenantId), eq(customers.email, probeEmail))).limit(1);
       probeCustomerId = byEmail?.id ?? null;
     }
-    if (!probeCustomerId && probePhone) {
-      const [byPhone] = await tx.select({ id: customers.id }).from(customers).where(and(eq(customers.tenantId, tenantId), eq(customers.phone, probePhone))).limit(1);
+    if (!probeCustomerId && probePhones.length > 0) {
+      const [byPhone] = await tx.select({ id: customers.id }).from(customers).where(and(eq(customers.tenantId, tenantId), inArray(customers.phone, probePhones))).limit(1);
       probeCustomerId = byPhone?.id ?? null;
     }
     const cart = await getOrCreateCart(rt, ctx, input.cartToken, tx, undefined, { customerId: probeCustomerId, strict: true });
@@ -259,13 +263,19 @@ export async function placeOrder(
       .innerJoin(products, and(eq(products.tenantId, variants.tenantId), eq(products.id, variants.productId)))
       .where(and(eq(variants.tenantId, tenantId), inArray(variants.id, cart.items.map((i) => i.variantId))));
     const hasDigital = lineKinds.some((r) => r.kind === "digital");
-    const digitalOnly = lineKinds.length > 0 && lineKinds.every((r) => r.kind === "digital");
+    // Classes (ADR-073) ship nothing either, are kept in the buyer's account and are paid for up front.
+    const classLines = await classesForVariants(tx, tenantId, cart.items.map((i) => i.variantId));
+    const hasClass = classLines.size > 0;
+    const digitalOnly = lineKinds.length > 0 && lineKinds.every((r) => r.kind === "digital" || classLines.has(r.variantId));
     // A signed-in trade buyer orders physical goods by purchase order; digital goods they buy like anyone (ADR-062).
     if (!digitalOnly && input.customerId && (await findBuyer(tx as unknown as Db, tenantId, input.customerId))) {
       throw new Error("Bad Request: Trade accounts order by purchase order. Open your cart to send one.");
     }
     if (hasDigital && !input.customerId) {
       throw new Error("Bad Request: Please sign in or create an account to buy digital products. Your downloads are kept in your account.");
+    }
+    if (hasClass && !input.customerId) {
+      throw new Error("Bad Request: Please sign in or create an account to book a class. Your bookings are kept in your account.");
     }
     const rawDestination = toCountryCode(input.shipTo?.country ?? input.country);
     const destCountry = rawDestination ?? (mkt.isBase ? "IN" : (mkt.countries[0] ?? "IN"));
@@ -275,7 +285,7 @@ export async function placeOrder(
     // The full billing address is always required (a business or anyone wanting a proper invoice needs it); anything that ships also needs a phone.
     if (!input.addressLine1?.trim()) throw new Error(`Bad Request: ${digitalOnly ? "Billing address" : "Address line 1"} is required`);
     if (!input.city?.trim()) throw new Error("Bad Request: City is required");
-    if (!input.state?.trim()) throw new Error("Bad Request: State is required");
+    if (!input.state?.trim() && hasSubdivisions(toCountryCode(input.country) ?? destCountry)) throw new Error("Bad Request: State is required");
     if (!input.pincode?.trim()) throw new Error("Bad Request: Postal code required");
     if (!digitalOnly && !input.phone?.trim()) throw new Error("Bad Request: Phone number required");
     const billingProblem = addressProblem({ country: (toCountryCode(input.country) ?? destCountry), state: input.state, postalCode: input.pincode, ...(input.phone ? { phone: input.phone } : {}) });
@@ -310,6 +320,9 @@ export async function placeOrder(
 
     if (isCod && hasDigital) {
       throw new Error("Bad Request: Digital products must be paid online. Please choose another way to pay.");
+    }
+    if (isCod && hasClass) {
+      throw new Error("Bad Request: Classes must be paid online. Please choose another way to pay.");
     }
     if (isCod) {
       const codMethod = paymentMethodsList.find((m) => m.provider === "cod");
@@ -544,6 +557,8 @@ export async function placeOrder(
     // Pre-orders commit stock when goods arrive, not at checkout time (ORDERS-PREORDERS-PLAN §3.2 rule 8).
     const reserveItems = cart.items
       .filter((it) => {
+        // A class has no stock: its places are the limit, also for a variant added after the class was set up.
+        if (classLines.has(it.variantId)) return false;
         const v = variantMap.get(it.variantId);
         if (!v) return true;
         if (v.preorderEnabled) return false;
@@ -585,7 +600,8 @@ export async function placeOrder(
     // 5b. Resolve or create customer (PLAN §0b)
     let effectiveCustomerId = input.customerId ?? null;
     const checkoutEmail = input.email?.trim().toLowerCase();
-    const checkoutPhone = input.phone?.trim() ? input.phone.trim().replace(/\D/g, "") : null;
+    const checkoutPhone = cleanPhoneValue(input.phone) || null;
+    const checkoutPhones = phoneVariants(checkoutPhone, storeCountry);
     const checkoutName = input.fullName?.trim() || "";
 
     if (!effectiveCustomerId && (checkoutEmail || checkoutPhone)) {
@@ -603,7 +619,7 @@ export async function placeOrder(
         const [byPhone] = await tx
           .select()
           .from(customers)
-          .where(and(eq(customers.tenantId, tenantId), eq(customers.phone, checkoutPhone)))
+          .where(and(eq(customers.tenantId, tenantId), inArray(customers.phone, checkoutPhones)))
           .limit(1);
         existingCust = byPhone;
       }
@@ -623,7 +639,7 @@ export async function placeOrder(
           const [phoneTaken] = await tx
             .select({ id: customers.id })
             .from(customers)
-            .where(and(eq(customers.tenantId, tenantId), eq(customers.phone, checkoutPhone)))
+            .where(and(eq(customers.tenantId, tenantId), inArray(customers.phone, checkoutPhones)))
             .limit(1);
           if (!phoneTaken || phoneTaken.id === existingCust.id) {
             updates.phone = checkoutPhone;
@@ -642,7 +658,7 @@ export async function placeOrder(
           const [phoneTaken] = await tx
             .select({ id: customers.id })
             .from(customers)
-            .where(and(eq(customers.tenantId, tenantId), eq(customers.phone, checkoutPhone)))
+            .where(and(eq(customers.tenantId, tenantId), inArray(customers.phone, checkoutPhones)))
             .limit(1);
           if (phoneTaken) {
             safePhone = null;
@@ -731,7 +747,7 @@ export async function placeOrder(
             pincode: input.shipTo.pincode.trim(),
             country: input.shipTo.country ?? destCountry,
             // The delivery contact, kept apart from the buyer's own email and phone.
-            phone: input.shipTo.phone.replace(/\D/g, ""),
+            phone: cleanPhoneValue(input.shipTo.phone),
             ...(input.shipTo.email?.trim() ? { email: input.shipTo.email.trim().toLowerCase() } : {}),
           }
         : {
@@ -767,6 +783,7 @@ export async function placeOrder(
     });
 
     // 7. Insert Order Items (with snapshotted tax if gst_v2)
+    const bookingLines: BookingOrderLine[] = [];
     for (const [index, it] of cart.items.entries()) {
       const v = variantMap.get(it.variantId);
       const lineShipsOn = v?.preorderEnabled && v.preorderShipsOn
@@ -775,7 +792,12 @@ export async function placeOrder(
 
       const lineTax = taxCalc?.lines[index];
 
+      const orderItemId = randomUUID();
+      if (classLines.has(it.variantId)) {
+        bookingLines.push({ orderItemId, variantId: it.variantId, quantity: it.quantity, amount: Math.max(0, it.lineTotal - (lineDiscounts[index] ?? 0)), properties: it.properties });
+      }
       await tx.insert(orderItems).values({
+        id: orderItemId,
         discountAmount: lineDiscounts[index] ?? 0,
         tenantId,
         orderId,
@@ -829,6 +851,13 @@ export async function placeOrder(
         shippingAmount: d.freeShipping ? pricing.shippingDiscount : 0,
       })),
     );
+
+    // Class places (ADR-073) are taken here, in the order's own transaction: when a class is full this throws and the whole
+    // order rolls back.
+    if (bookingLines.length > 0) {
+      if (!input.customerId) throw new Error("Bad Request: Please sign in to book a class.");
+      await holdPlacesForOrder(tx as never, tenantId, { orderId, customerId: input.customerId, holdMinutes: orderSettings.stockHoldMinutes, lines: bookingLines });
+    }
 
     // 8. Payment Intent
     const intentId = randomUUID();
@@ -924,6 +953,8 @@ export async function placeOrder(
         ...(isAbandoned ? { recoveredAt: sql`now()` } : {}),
       })
       .where(eq(carts.id, cart.id));
+
+    await markRecoverySource(tx, tenantId, cart.id);
 
     // Clear cart items
     await clearCart(rt, ctx, input.cartToken, tx);

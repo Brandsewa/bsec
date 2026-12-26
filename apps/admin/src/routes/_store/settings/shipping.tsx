@@ -14,7 +14,7 @@ import { ConfirmDialog } from "@bs/ui";
 import { Disclosure } from "../../../components/settings/disclosure.tsx";
 import { HeaderActions, SettingsCard, SettingsPageFrame, useUnsavedGuard } from "../../../components/settings/settings-page.tsx";
 import { orpc } from "../../../lib/orpc.ts";
-import { INDIAN_STATES } from "../../../lib/india.ts";
+import { INDIAN_STATES } from "@bs/contracts/addresses";
 import {
   COUNTRY_OPTIONS,
   draftSignature,

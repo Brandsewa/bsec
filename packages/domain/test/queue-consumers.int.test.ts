@@ -230,6 +230,41 @@ describe("Queue Consumers Integration", () => {
     const sweepCartA = "0199a0e1-0000-7000-8000-000000000041";
     const sweepCartB = "0199a0e1-0000-7000-8000-000000000042";
 
+    /** The store's checkout settings decide whether a reminder goes out and after how long. */
+    async function setRecovery(recoveryEnabled: boolean, detectAfterMinutes = 60) {
+      const pgClient = new (await import("pg")).default.Client({ connectionString: superUrl });
+      await pgClient.connect();
+      await pgClient.query(
+        `INSERT INTO store_settings (tenant_id, store_name, checkout) VALUES ($1, 'Test Store E1', $2)
+         ON CONFLICT (tenant_id) DO UPDATE SET checkout = EXCLUDED.checkout`,
+        [tenantId, JSON.stringify({ v: 1, abandoned: { recoveryEnabled, detectAfterMinutes, steps: [] } })],
+      );
+      await pgClient.end();
+    }
+
+    it("sends nothing while the store has recovery switched off, but still marks the cart abandoned", async () => {
+      await setRecovery(false);
+      await seedStaleCart(sweepCartA, "sweep_tok_off");
+      const send = vi.fn().mockResolvedValue("job-1");
+
+      const res = await sweepAbandonedCarts(rwDb.db, tenantId, { jobs: { send } });
+
+      expect(res).toMatchObject({ abandonedCount: 1, emailsSentCount: 0 });
+      expect(send.mock.calls.map((c) => c[0])).toEqual(["cart.abandoned"]);
+      expect(await recoverySentAt(sweepCartA)).toBeNull();
+    });
+
+    it("waits as long as the store's delay says", async () => {
+      await setRecovery(true, 240);
+      await seedStaleCart(sweepCartA, "sweep_tok_wait"); // idle for 3 hours
+      const send = vi.fn().mockResolvedValue("job-1");
+
+      const res = await sweepAbandonedCarts(rwDb.db, tenantId, { jobs: { send } });
+
+      expect(res.abandonedCount).toBe(0);
+      expect(send).not.toHaveBeenCalled();
+    });
+
     async function seedStaleCart(id: string, token: string) {
       const pgClient = new (await import("pg")).default.Client({ connectionString: superUrl });
       await pgClient.connect();
@@ -237,6 +272,18 @@ describe("Queue Consumers Integration", () => {
       await pgClient.query(
         `INSERT INTO carts (id, tenant_id, token, email, status, last_activity_at)
          VALUES ('${id}', '${tenantId}', '${token}', 'sweep@example.com', 'active', now() - interval '3 hours')`,
+      );
+      await pgClient.end();
+    }
+
+    /** A reminder is only worth sending for a cart with something in it. */
+    async function addLine(cartRowId: string) {
+      const pgClient = new (await import("pg")).default.Client({ connectionString: superUrl });
+      await pgClient.connect();
+      await pgClient.query("SET session_replication_role = 'replica'");
+      await pgClient.query(
+        `INSERT INTO cart_items (tenant_id, cart_id, variant_id, quantity, unit_price_snapshot) VALUES ($1, $2, uuidv7(), 1, 1000)`,
+        [tenantId, cartRowId],
       );
       await pgClient.end();
     }
@@ -249,23 +296,27 @@ describe("Queue Consumers Integration", () => {
       return rows[0]?.recovery_sent_at;
     }
 
-    it("with a jobs provider, enqueues cart.abandoned with the email and does NOT send directly", async () => {
+    it("with a jobs provider, enqueues the event and the reminder job and does NOT send directly", async () => {
+      await setRecovery(true);
       await seedStaleCart(sweepCartA, "sweep_tok_a");
+      await addLine(sweepCartA);
       const fetchMock = vi.fn();
       globalThis.fetch = fetchMock;
       const send = vi.fn().mockResolvedValue("job-1");
 
       const res = await sweepAbandonedCarts(rwDb.db, tenantId, { jobs: { send } });
 
-      expect(res.abandonedCount).toBe(1);
+      expect(res).toMatchObject({ abandonedCount: 1, emailsSentCount: 1 });
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(send).toHaveBeenCalledTimes(1);
-      expect(send.mock.calls[0]?.[1]).toMatchObject({ cartId: sweepCartA, email: "sweep@example.com" });
-      expect(await recoverySentAt(sweepCartA)).not.toBeNull();
+      expect(sentMails).toHaveLength(0);
+      expect(send.mock.calls.map((c) => c[0])).toEqual(["cart.abandoned", "cart.recovery_email"]);
+      expect(send.mock.calls[0]?.[1]).toMatchObject({ cartId: sweepCartA });
     });
 
     it("without a jobs provider, logs a warning and leaves recovery unsent when the email fails", async () => {
+      await setRecovery(true);
       await seedStaleCart(sweepCartB, "sweep_tok_b");
+      await addLine(sweepCartB);
       setPlatformEmailTransportFactory(() => {
         return {
           sendMail: async () => {
@@ -279,7 +330,7 @@ describe("Queue Consumers Integration", () => {
 
       expect(res.emailsSentCount).toBe(0);
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0]?.[0]).toMatchObject({ cartId: sweepCartB, status: "failed" });
+      expect(warn.mock.calls[0]?.[0]).toMatchObject({ status: "retry" });
       expect(await recoverySentAt(sweepCartB)).toBeNull();
     });
   });

@@ -3,14 +3,17 @@ import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
-import { parseStoreConfig } from "./store-config.ts";
+import { ensureStoreSettings, parseStoreConfig } from "./store-config.ts";
 import {
   parseCheckoutSettings,
   parseCheckoutDisplay,
   isSafeLogoUrl,
   type CheckoutDisplayConfig,
   type CheckoutSettingsConfig,
+  cleanAbandonedStep,
+  type AbandonedCheckoutStepConfig,
 } from "./checkout-config.ts";
+import { assertDiscountCodeExists } from "../discounts/code-exists.ts";
 import { readCustomerAccountSettingsInternal } from "./customer-account-settings.ts";
 
 export interface UpdateCheckoutSettingsInput {
@@ -29,7 +32,7 @@ export interface UpdateCheckoutSettingsInput {
   abandoned?: {
     detectAfterMinutes: number;
     recoveryEnabled: boolean;
-    steps: Array<{ delayHours: number }>;
+    steps: AbandonedCheckoutStepConfig[];
   } | undefined;
   /** Wording of the shipping and payment sections. `payment` entries replace that provider's entry; an empty one clears it. */
   display?: {
@@ -78,15 +81,7 @@ export async function updateCheckoutSettings(
   assertPermission(ctx, "checkout.manage");
 
   const updatedConfig = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    const [row] = await tx
-      .select({ id: schema.storeSettings.id, checkout: schema.storeSettings.checkout, updatedAt: schema.storeSettings.updatedAt })
-      .from(schema.storeSettings)
-      .where(eq(schema.storeSettings.tenantId, ctx.tenantId))
-      .limit(1);
-
-    if (!row) {
-      throw new Error("Store settings not found for this tenant");
-    }
+    const row = await ensureStoreSettings(tx, ctx.tenantId);
 
     // 1. Optimistic concurrency
     if (input.expectedUpdatedAt && row.updatedAt.toISOString() !== input.expectedUpdatedAt) {
@@ -125,13 +120,24 @@ export async function updateCheckoutSettings(
       ? {
           detectAfterMinutes: Math.max(15, Math.min(10080, Math.round(input.abandoned.detectAfterMinutes))),
           recoveryEnabled: input.abandoned.recoveryEnabled,
-          steps: [...input.abandoned.steps]
-            .filter((s) => s.delayHours >= 1 && s.delayHours <= 720)
+          steps: input.abandoned.steps
+            .map(cleanAbandonedStep)
+            .filter((s) => s !== null)
             .sort((a, b) => a.delayHours - b.delayHours)
-            .slice(0, 3)
-            .map((s) => ({ delayHours: Math.round(s.delayHours) })),
+            .slice(0, 3),
+          // Carts left before recovery was switched on are never emailed (ADR-074).
+          enabledAt: !input.abandoned.recoveryEnabled
+            ? undefined
+            : currentParsed.abandoned.recoveryEnabled && currentParsed.abandoned.enabledAt
+              ? currentParsed.abandoned.enabledAt
+              : new Date().toISOString(),
         }
       : currentParsed.abandoned;
+
+    // A reminder may only carry a code that exists; the discount engine still decides at checkout whether it applies.
+    for (const step of input.abandoned ? nextAbandoned.steps : []) {
+      if (step.discountCode) await assertDiscountCodeExists(tx, ctx.tenantId, step.discountCode);
+    }
 
     const nextTermsConsent = input.termsConsent
       ? {

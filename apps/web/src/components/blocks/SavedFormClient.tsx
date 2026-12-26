@@ -1,5 +1,7 @@
 "use client";
 
+import { PhoneField } from "@/components/forms/PhoneField.tsx";
+import { useShopCountry } from "@/lib/shop-country.ts";
 import { useId, useRef, useState } from "react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -27,6 +29,7 @@ function FormBody({ options, onDone }: { options: FormRenderOptions; onDone?: ((
   const { form } = options;
   const st = form.style;
   const uid = useId();
+  const shopCountry = useShopCountry();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   useUserInvalidAria(formRef);
@@ -147,12 +150,14 @@ function FormBody({ options, onDone }: { options: FormRenderOptions; onDone?: ((
               <label htmlFor={id} className={TOP} style={st.labelColor ? { color: st.labelColor } : undefined}>{caption}</label>
             </>
           );
+        } else if (x.kind === "phone") {
+          control = <PhoneField id={id} name={x.id} label={caption} required={x.required} country={shopCountry} inputClassName={BOX} labelClassName={TOP} inputStyle={fieldStyle} labelStyle={lblStyle} />;
         } else {
-          const type = x.kind === "email" ? "email" : x.kind === "phone" ? "tel" : "text";
-          const auto = { first_name: "given-name", last_name: "family-name", email: "email", phone: "tel", company: "organization", job_title: "organization-title" }[x.kind as string];
+          const type = x.kind === "email" ? "email" : "text";
+          const auto = { first_name: "given-name", last_name: "family-name", email: "email", company: "organization", job_title: "organization-title" }[x.kind as string];
           control = (
             <>
-              <input {...common} className={BOX} type={type} inputMode={x.kind === "phone" ? "tel" : undefined} maxLength={x.kind === "email" ? 254 : 120} {...(auto ? { autoComplete: auto } : null)} />
+              <input {...common} className={BOX} type={type} maxLength={x.kind === "email" ? 254 : 120} {...(auto ? { autoComplete: auto } : null)} />
               <label htmlFor={id} className={FLOAT} style={lblStyle}>{caption}</label>
             </>
           );

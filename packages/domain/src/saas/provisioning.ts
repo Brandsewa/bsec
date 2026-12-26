@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { QUEUE_NAMES, schema, type Db } from "@bs/db";
 import { defaultWeightUnit, type UnitSystem } from "@bs/contracts/units";
+import { phoneValueProblem } from "@bs/contracts/phone";
 import { hashPassword, STORE_PERMISSIONS } from "@bs/auth";
 import { ensureSystemRoles } from "../admin/create-owner.ts";
 import { saasDb, type Runtime } from "../runtime.ts";
@@ -130,6 +131,10 @@ export async function provisionTenant(
   const pc = countryRows[0];
 
   const country = pc?.iso2 ?? reqCountry;
+  if (input.owner.phone?.trim()) {
+    const problem = phoneValueProblem(input.owner.phone, country);
+    if (problem) throw new Error(`Bad Request: ${problem}`);
+  }
   const currency = (input.currency || pc?.defaultCurrency || "INR").toUpperCase();
   const timezone = input.timezone || pc?.defaultTimezone || "Asia/Kolkata";
   const locale = pc?.defaultLocale || (country === "IN" ? "en-IN" : "en-US");
@@ -152,7 +157,7 @@ export async function provisionTenant(
       SELECT id FROM tenants WHERE LOWER(slug) = ${slug} LIMIT 1;
     `);
     if (existingTenant.rows[0]) {
-      throw new Error(`Subdomain '${slug}' is already registered to another store.`);
+      throw new Error(`Conflict: Subdomain '${slug}' is already registered to another store.`);
     }
 
     // 2. Check reserved slugs table

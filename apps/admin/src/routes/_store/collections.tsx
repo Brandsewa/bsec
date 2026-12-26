@@ -117,7 +117,7 @@ export function CollectionsPage() {
               <Pencil className="mr-1.5 size-4" aria-hidden />
               Bulk edit
             </Button>
-          <Button render={<Link to="/collections/new" />} size="default">
+          <Button nativeButton={false} render={<Link to="/collections/new" />} size="default">
             <Plus className="mr-1.5 size-4" aria-hidden />
             Create collection
           </Button>
@@ -190,7 +190,7 @@ export function CollectionsPage() {
                   {search.q ? "No collections match your search filter." : "Create manual or automated product collections."}
                 </p>
                 {!search.q && (
-                  <Button render={<Link to="/collections/new" />} size="sm" className="mt-4">
+                  <Button nativeButton={false} render={<Link to="/collections/new" />} size="sm" className="mt-4">
                     <Plus className="mr-1.5 size-4" aria-hidden />
                     Create collection
                   </Button>

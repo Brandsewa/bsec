@@ -1221,7 +1221,7 @@ export async function abandonUnpaidOnlineOrder(
     await tx.delete(schema.cartItems).where(eq(schema.cartItems.cartId, cart.id));
     for (const i of items) {
       if (i.variantId === null) continue; // its variant was deleted; nothing to put back in the cart
-      await tx.insert(schema.cartItems).values({ tenantId, cartId: cart.id, variantId: i.variantId, quantity: i.quantity, unitPriceSnapshot: i.unitPrice });
+      await tx.insert(schema.cartItems).values({ tenantId, cartId: cart.id, variantId: i.variantId, quantity: i.quantity, unitPriceSnapshot: i.unitPrice, properties: i.properties });
     }
     // 'abandoned' is what the Abandoned checkouts list reads; placing the order later marks the cart recovered.
     await tx

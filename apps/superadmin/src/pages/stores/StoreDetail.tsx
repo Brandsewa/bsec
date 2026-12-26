@@ -15,7 +15,7 @@ import { AuditList } from "../AuditLog.tsx";
 import { DomainsList } from "../Domains.tsx";
 import { TenantPromotions } from "../TenantPromotions.tsx";
 import { InvoicesList } from "../billing/Invoices.tsx";
-import { DeletionNotice, StoreActions, type StoreDialog } from "./StoreActions.tsx";
+import { ClosureNotice, DeletionNotice, StoreActions, type StoreDialog } from "./StoreActions.tsx";
 import { StoreControlsTab } from "./StoreControlsTab.tsx";
 import { StoreNotes } from "./StoreNotes.tsx";
 
@@ -73,6 +73,7 @@ function StorePage({ detail }: { detail: PlatformTenantDetail }) {
         }
         aside={<StoreActions detail={detail} siteUrl={`https://${host}`} dialog={dialog} setDialog={setDialog} onChanged={changed} />}
       />
+      <ClosureNotice detail={detail} setDialog={setDialog} />
       <DeletionNotice detail={detail} setDialog={setDialog} onChanged={changed} />
       <ScrollTabs
         value={tab}

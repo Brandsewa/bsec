@@ -164,6 +164,27 @@ export const tenantDeletions = pgTable("tenant_deletions", {
 });
 
 /**
+ * A store its owner closed (ADR-075). Platform-managed; no RLS, and the tenant runtime has no access (migration 0170).
+ * The open closure is the one with no `reactivatedAt`.
+ */
+export const tenantClosures = pgTable("tenant_closures", {
+  id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  closedBy: uuid("closed_by").references(() => users.id, { onDelete: "set null" }),
+  reasonCode: text("reason_code").notNull(),
+  reason: text("reason"),
+  /** Where reactivation puts the store back. */
+  previousStatus: text("previous_status").notNull(),
+  closedAt: timestamp("closed_at", { withTimezone: true }).notNull().default(sql`now()`),
+  /** Data is kept at least until this moment; deletion after it is still a manual staff action. */
+  retainUntil: timestamp("retain_until", { withTimezone: true }).notNull(),
+  /** E-mails already sent: 0 none, 1 confirmation, 2 and 3 reminders, 4 retention over. */
+  noticeStage: integer("notice_stage").notNull().default(0),
+  reactivatedAt: timestamp("reactivated_at", { withTimezone: true }),
+  reactivatedBy: uuid("reactivated_by").references(() => users.id, { onDelete: "set null" }),
+});
+
+/**
  * Tenant Notes: Internal operator notes for Super Admin (PLAN §6 "Notes tab").
  * Platform-managed; no RLS.
  */

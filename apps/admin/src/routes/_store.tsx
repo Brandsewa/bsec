@@ -3,7 +3,7 @@ import { StoreNotifications } from "../components/notifications/StoreNotificatio
 import { useEffect } from "react";
 import { loadRuttlForStore } from "../lib/ruttl.ts";
 import { useQuery } from "@tanstack/react-query";
-import { Outlet, createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Puzzle } from "lucide-react";
 import {
   Button,
@@ -18,6 +18,7 @@ import { AccountMenu } from "../components/account/account-menu.tsx";
 import { TrialCard } from "../components/billing/trial-card.tsx";
 import { apiBase } from "../lib/config.ts";
 import { GlobalSearch } from "../components/global-search.tsx";
+import { WhatsNewButton } from "../components/whats-new.tsx";
 import { PendingItems } from "../components/home/pending-items.tsx";
 import { hasPermission, type StorePermission } from "@bs/auth/permissions";
 import { NAV, pagePermission } from "../lib/commands.ts";
@@ -29,6 +30,7 @@ import { appHref, appIcon, isAppOn } from "../lib/app-meta.ts";
 import { getActiveStoreId, setActiveStoreId } from "../lib/session.ts";
 import { clearSupportSession } from "../lib/support.ts";
 import { ActivateStore } from "../components/billing/activate-store.tsx";
+import { ClosedStore } from "../components/store-closure/closed-store.tsx";
 
 /** Settings opens for anyone with at least one section, landing on the first one they may open (ADR-058). */
 function settingsHref(permissions: readonly string[]): string | undefined {
@@ -67,6 +69,7 @@ export const Route = createFileRoute("/_store")({
 function StoreShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { me, store } = Route.useRouteContext();
+  const navigate = useNavigate();
   const storefrontUrl = useStorefrontUrl();
   useEffect(() => loadRuttlForStore(storefrontUrl), [storefrontUrl]);
   useEffect(() => {
@@ -106,8 +109,24 @@ function StoreShell() {
     );
   }
 
+  // The owner closed the store (ADR-075): only the closed screen, billing and the account page open.
+  if (store.status === "closed" && !me.support && pathname !== "/settings/plan-and-billing" && pathname !== "/account") {
+    return (
+      <ClosedStore
+        onSignOut={() => void onSignOut()}
+        onBilling={() => void navigate({ to: "/settings/plan-and-billing" })}
+        stores={me.stores}
+        activeStoreId={store.tenantId}
+        onSwitchStore={(id) => {
+          setActiveStoreId(id);
+          window.location.assign("/");
+        }}
+      />
+    );
+  }
+
   // A store that signed up with the free trial off opens only after its first payment.
-  if (store.paymentRequired && !me.support) {
+  if (store.paymentRequired && !me.support && store.status !== "closed") {
     return <ActivateStore storeName={store.name} onSignOut={onSignOut} />;
   }
 
@@ -115,6 +134,7 @@ function StoreShell() {
     <>
       <AppShell
         brand={<span className="block truncate text-sm font-semibold">{store.name}</span>}
+        hideBrandOnMobile={me.stores.length > 1}
         storeUrl={storefrontUrl}
         onSignOut={me.support ? undefined : () => void onSignOut()}
         groups={visibleNav(store.permissions).map((g) => {
@@ -176,6 +196,7 @@ function StoreShell() {
                 options={me.stores.map((s) => ({ value: s.tenantId, label: s.name }))}
               />
             ) : null}
+            {me.support ? null : <WhatsNewButton />}
             {me.support || !store.permissions.includes("orders.read") ? null : <StoreNotifications canSeeActivity={store.permissions.includes("settings.read")} />}
             <span className="hidden text-sm text-muted-foreground sm:inline">{me.support ? `Support: ${me.user.email}` : null}</span>
             {me.support ? (

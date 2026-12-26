@@ -1,5 +1,5 @@
 import { Building2, Bot, BellRing, Download, CornerDownRight, SearchCheck, Mail, CreditCard, Globe, Heart,
-  ListPlus, Puzzle, HardDrive, History, Landmark, LayoutDashboard, LifeBuoy, Receipt, RotateCcw, ShoppingBag, ShoppingCart, Sparkles, Store, Truck, UserCheck, UserCog } from "lucide-react";
+  ListPlus, Plug, Puzzle, DoorClosed, FileCheck, HardDrive, History, Landmark, LayoutDashboard, LifeBuoy, Receipt, RotateCcw, ShoppingBag, ShoppingCart, Sparkles, Store, Truck, UserCheck, UserCog } from "lucide-react";
 import type { ComponentType } from "react";
 import { hasPermission, type StorePermission } from "@bs/auth/permissions";
 
@@ -12,6 +12,8 @@ export interface SettingsNavItem {
   icon: ComponentType<{ className?: string }>;
   /** Permission the store role must hold to see the section; omitted means everyone signed in. */
   perm?: string;
+  /** Asked only from stores in India. */
+  india?: boolean;
 }
 
 export interface SettingsNavGroup {
@@ -38,11 +40,15 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     label: "Store",
     items: [
       { id: "store-details", label: "Store details", href: "/settings/store-details", description: "Name, contact, address", icon: Store, perm: "settings.write" },
+      { id: "business-details", india: true, label: "GSTIN and FSSAI", href: "/settings/business-details", description: "Business registration details (India)", icon: FileCheck, perm: "settings.write" },
       { id: "branding", label: "Branding", href: "/settings/branding", description: "Logo, colours, fonts", icon: Sparkles, perm: "branding.manage" },
       { id: "storefront", label: "Storefront", href: "/settings/storefront", description: "Go live, coming soon, password", icon: Store, perm: "storefront.manage" },
       { id: "domains", label: "Domains", href: "/settings/domains", description: "Custom domains and DNS", icon: Globe, perm: "domains.manage" },
       { id: "redirects", label: "Redirects", href: "/settings/redirects", description: "Keep old addresses working", icon: CornerDownRight, perm: "content.write" },
+      { id: "connections", label: "Connections", href: "/settings/connections", description: "Google, Meta, Search Console", icon: Plug, perm: "privacy.manage" },
       { id: "seo", label: "SEO health", href: "/settings/seo", description: "What search engines and AI can see", icon: SearchCheck, perm: "settings.read" },
+      // Only the owner can close; the page says so to anyone else who opens it.
+      { id: "close-store", label: "Close store", href: "/settings/close-store", description: "Stop selling and keep your data for 90 days", icon: DoorClosed, perm: "settings.write" },
     ],
   },
   {
@@ -102,10 +108,10 @@ export const SETTINGS_NAV: readonly SettingsNavItem[] = SETTINGS_NAV_GROUPS.flat
  * The groups a role may see, omitting groups left empty after permission filtering
  * (prompt §B: "omitting empty groups after permission filtering").
  */
-export function visibleSettingsGroups(permissions: readonly string[]): readonly SettingsNavGroup[] {
+export function visibleSettingsGroups(permissions: readonly string[], country = "IN"): readonly SettingsNavGroup[] {
   return SETTINGS_NAV_GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter((i) => !i.perm || hasPermission(permissions, i.perm as StorePermission)),
+    items: g.items.filter((i) => (!i.india || country.toUpperCase() === "IN") && (!i.perm || hasPermission(permissions, i.perm as StorePermission))),
   })).filter((g) => g.items.length > 0);
 }
 

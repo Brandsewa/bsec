@@ -5,6 +5,7 @@ import { renderToStaticMarkup as render } from "react-dom/server";
 vi.mock("server-only", () => ({}));
 
 import { DEFAULT_PAGES, resolveDefaultPages, validateDefaultPages } from "@bs/blocks";
+import { StoreHeader } from "../src/components/storefront/StoreHeader.tsx";
 import { MiniCartDrawer } from "../src/components/storefront/MiniCartDrawer.tsx";
 import { FALLBACK_MINI_CART, MiniCartConfigProvider } from "../src/components/storefront/MiniCartConfig.tsx";
 import type { StorefrontCart } from "@bs/domain";
@@ -72,6 +73,21 @@ describe("mini cart", () => {
   it("says free shipping is unlocked once the threshold is reached, and hides the bar when the store has no free-shipping amount", () => {
     expect(render(drawer(50000))).toContain("You have unlocked free shipping");
     expect(render(drawer(null))).not.toContain("mini-cart-shipping-bar");
+  });
+
+  it("a class keeps its places: no quantity buttons, and no free-shipping bar when nothing is shipped", () => {
+    const line = { ...cart.items[0], properties: { booking: { sessions: [{ id: "s1", startsAt: "2030-01-07T12:30:00.000Z" }] } } };
+    const withClass = { ...cart, items: [line] } as unknown as StorefrontCart;
+    const html = render(React.createElement(MiniCartDrawer, { open: true, onClose: () => {}, cart: withClass, onCartChange: () => {}, freeShippingThresholdPaise: 299900 }));
+    expect(html).not.toContain("Increase quantity");
+    expect(html).not.toContain("mini-cart-shipping-bar");
+    expect(render(drawer(299900))).toContain("Increase quantity");
+  });
+
+  it("the built-in menu leaves out pages the store does not have", () => {
+    const menu = (hidden: string[]) => render(React.createElement(StoreHeader, { storeName: "S", hidden }));
+    expect(menu([])).toContain('href="/pages/contact"');
+    expect(menu(["/contact"])).not.toContain("/pages/contact");
   });
 
   it("uses the theme's wording and can drop the bar, the small print and the reassurance row", () => {

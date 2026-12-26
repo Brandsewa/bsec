@@ -241,7 +241,7 @@ export function SegmentsPage() {
           <Button variant="outline" size="sm" onClick={() => void createPresets()}>
             <Sparkles className="mr-1.5 size-3.5" aria-hidden /> Start from a template
           </Button>
-          <Button size="sm" render={<a href="/segments/new" />}>
+          <Button size="sm" nativeButton={false} render={<a href="/segments/new" />}>
             <Plus className="mr-1.5 size-3.5" aria-hidden /> Create segment
           </Button>
         </div>
@@ -254,7 +254,7 @@ export function SegmentsPage() {
         title="Segments"
         description="Groups of customers: automatic ones stay up to date from conditions, manual ones you fill yourself. Grouping and export only — nothing is sent from here."
         aside={
-          <Button size="sm" render={<Link to="/segments/new" />}>
+          <Button size="sm" nativeButton={false} render={<Link to="/segments/new" />}>
             <Plus className="mr-1.5 size-3.5" aria-hidden /> Create segment
           </Button>
         }

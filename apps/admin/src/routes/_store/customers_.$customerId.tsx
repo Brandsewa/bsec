@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Ban, MapPin, MoreHorizontal, Pencil, Plus, ShieldCheck, Tag, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { EmptyState, PageContainer, PageSkeleton, toast } from "@bs/ui";
+import { EmptyState, PageContainer, PageSkeleton, toast, AddressFields, PhoneInput, addressValueProblem } from "@bs/ui";
+import { phoneValueProblem } from "@bs/contracts/addresses";
+import { addressCountry, useStoreCountry } from "../../lib/store-country.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { UsersRound } from "lucide-react";
 import { Badge } from "@bs/ui";
@@ -69,6 +71,7 @@ type Detail = Awaited<ReturnType<typeof client.admin.customers.get>>;
 function ProfileCard({ detail }: { detail: Detail }) {
   const qc = useQueryClient();
   const c = detail.customer;
+  const storeCountry = useStoreCountry();
   const [name, setName] = useState(c.name);
   const [phone, setPhone] = useState(c.phone ?? "");
   const [email, setEmail] = useState(c.email);
@@ -102,7 +105,7 @@ function ProfileCard({ detail }: { detail: Detail }) {
           <Input id="cust-email" type="email" value={email} disabled={emailLocked} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field id="cust-phone" label="Phone">
-          <Input id="cust-phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone" />
+          <PhoneInput id="cust-phone" value={phone} onChange={setPhone} defaultCountry={storeCountry} />
         </Field>
       </div>
       <div className="mt-3 flex items-center gap-2">
@@ -126,12 +129,13 @@ function ProfileCard({ detail }: { detail: Detail }) {
 // ---------------------------------------------------------------------------------------------------------------
 
 type AddressType = "home" | "work" | "other";
-type AddressForm = { name: string; phone: string; line1: string; line2: string; city: string; stateCode: string; pincode: string; type: AddressType; isDefault: boolean };
-const emptyAddress: AddressForm = { name: "", phone: "", line1: "", line2: "", city: "", stateCode: "KA", pincode: "", type: "home", isDefault: false };
+type AddressForm = { name: string; phone: string; line1: string; line2: string; city: string; stateCode: string; pincode: string; country: string; type: AddressType; isDefault: boolean };
+const blankForm = (country: string): AddressForm => ({ name: "", phone: "", line1: "", line2: "", city: "", stateCode: "", pincode: "", country, type: "home", isDefault: false });
 
 function AddressesCard({ detail }: { detail: Detail }) {
   const qc = useQueryClient();
   const customerId = detail.customer.id;
+  const storeCountry = useStoreCountry();
   const [editing, setEditing] = useState<{ id: string | null; form: AddressForm } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const refresh = () => void qc.invalidateQueries({ queryKey: orpc.admin.customers.key() });
@@ -139,8 +143,12 @@ function AddressesCard({ detail }: { detail: Detail }) {
   const save = async () => {
     if (!editing) return;
     const f = editing.form;
+    const problem = !f.name.trim()
+      ? "Enter the name"
+      : phoneValueProblem(f.phone, f.country) ?? addressValueProblem({ country: f.country, line1: f.line1, line2: f.line2, city: f.city, state: f.stateCode, postalCode: f.pincode });
+    if (problem) return void toast.error(problem);
     try {
-      const address = { name: f.name, phone: f.phone, line1: f.line1, city: f.city, stateCode: f.stateCode, pincode: f.pincode, type: f.type, isDefault: f.isDefault, ...(f.line2.trim() ? { line2: f.line2.trim() } : {}) };
+      const address = { name: f.name, phone: f.phone, line1: f.line1, city: f.city, stateCode: f.stateCode, pincode: f.pincode, country: f.country, type: f.type, isDefault: f.isDefault, ...(f.line2.trim() ? { line2: f.line2.trim() } : {}) };
       if (editing.id) {
         await client.admin.customers.addresses.update({ id: customerId, addressId: editing.id, address });
         toast.success("Address updated.");
@@ -160,7 +168,7 @@ function AddressesCard({ detail }: { detail: Detail }) {
       <CardHeader>
         <CardTitle className="flex items-center justify-between gap-2">
           Addresses
-          <Button variant="outline" size="sm" onClick={() => setEditing({ id: null, form: emptyAddress })}>
+          <Button variant="outline" size="sm" onClick={() => setEditing({ id: null, form: blankForm(storeCountry) })}>
             <Plus className="mr-1 size-3.5" aria-hidden /> Add address
           </Button>
         </CardTitle>
@@ -190,7 +198,7 @@ function AddressesCard({ detail }: { detail: Detail }) {
                     variant="ghost"
                     size="sm"
                     onClick={() =>
-                      setEditing({ id: a.id, form: { name: a.name, phone: a.phone, line1: a.line1, line2: a.line2 ?? "", city: a.city, stateCode: a.stateCode, pincode: a.pincode, type: a.type as AddressType, isDefault: a.isDefault } })
+                      setEditing({ id: a.id, form: { name: a.name, phone: a.phone, line1: a.line1, line2: a.line2 ?? "", city: a.city, stateCode: a.stateCode, pincode: a.pincode, country: addressCountry(a, storeCountry), type: a.type as AddressType, isDefault: a.isDefault } })
                     }
                   >
                     <Pencil className="mr-1 size-3" aria-hidden /> Edit
@@ -205,7 +213,7 @@ function AddressesCard({ detail }: { detail: Detail }) {
         )}
 
         <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-          <DialogContent className="max-w-lg">
+          <DialogContent className="sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>{editing?.id ? "Edit address" : "Add address"}</DialogTitle>
             </DialogHeader>
@@ -216,26 +224,14 @@ function AddressesCard({ detail }: { detail: Detail }) {
                     <Input id="addr-name" value={editing.form.name} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, name: e.target.value } })} />
                   </Field>
                   <Field id="addr-phone" label="Phone">
-                    <Input id="addr-phone" value={editing.form.phone} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, phone: e.target.value } })} />
+                    <PhoneInput id="addr-phone" value={editing.form.phone} onChange={(phone) => setEditing({ ...editing, form: { ...editing.form, phone } })} defaultCountry={editing.form.country} />
                   </Field>
                 </div>
-                <Field id="addr-line1" label="Address line 1">
-                  <Input id="addr-line1" value={editing.form.line1} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, line1: e.target.value } })} />
-                </Field>
-                <Field id="addr-line2" label="Address line 2 (optional)">
-                  <Input id="addr-line2" value={editing.form.line2} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, line2: e.target.value } })} />
-                </Field>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <Field id="addr-city" label="City">
-                    <Input id="addr-city" value={editing.form.city} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, city: e.target.value } })} />
-                  </Field>
-                  <Field id="addr-state" label="State">
-                    <Input id="addr-state" value={editing.form.stateCode} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, stateCode: e.target.value.toUpperCase() } })} />
-                  </Field>
-                  <Field id="addr-pin" label="PIN code">
-                    <Input id="addr-pin" value={editing.form.pincode} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, pincode: e.target.value } })} />
-                  </Field>
-                </div>
+                <AddressFields
+                  idPrefix="addr"
+                  value={{ country: editing.form.country, line1: editing.form.line1, line2: editing.form.line2, city: editing.form.city, state: editing.form.stateCode, postalCode: editing.form.pincode }}
+                  onChange={(v) => setEditing({ ...editing, form: { ...editing.form, country: v.country, line1: v.line1, line2: v.line2, city: v.city, stateCode: v.state, pincode: v.postalCode } })}
+                />
                 <div className="flex items-center justify-between gap-3">
                   <label className="flex items-center gap-2 text-sm">
                     <Checkbox checked={editing.form.isDefault} onCheckedChange={(v) => setEditing({ ...editing, form: { ...editing.form, isDefault: v === true } })} />
@@ -749,7 +745,7 @@ export function CustomerDetailPage(props: { customerId?: string } = {}) {
   return (
     <PageContainer size="full">
       <div className="sticky top-0 z-10 -mx-4 mb-4 flex flex-wrap items-center gap-3 border-b border-border bg-background px-4 py-3">
-        <Button variant="ghost" size="icon" aria-label="Back to customers" render={<Link to="/customers" />}>
+        <Button variant="ghost" size="icon" aria-label="Back to customers" nativeButton={false} render={<Link to="/customers" />}>
           <ArrowLeft />
         </Button>
         <div className="min-w-0 flex-1">
@@ -761,7 +757,7 @@ export function CustomerDetailPage(props: { customerId?: string } = {}) {
           </h1>
           <p className="truncate text-xs text-muted-foreground">{c.email}</p>
         </div>
-        <Button variant="outline" size="sm" render={<Link to="/orders/new" />}>
+        <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/orders/new" search={{ customerId }} />}>
           Create order
         </Button>
       </div>

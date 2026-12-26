@@ -162,5 +162,13 @@
   "0166_auth_suspension.sql": "a5390259b9eb9d171b37bc5bee238ab1737052419b25ebbf7f439170fa897510",
   "0167_superadmin_insights.sql": "d0103e7c23e75b6b669a1b67e2617ffdafd3bc51c8f3d81beedcfa2221af4515",
   "0168_app_theme_numbers.sql": "c21eae130604bcb31131df2a7b833291c40c64472bc9f3f2904ae726d1b58150",
-  "0169_courier_boxes.sql": "be1c396f66e1a3ce59d93f547a9da920909fbccdf86be44a80200232f457efcf"
+  "0169_courier_boxes.sql": "be1c396f66e1a3ce59d93f547a9da920909fbccdf86be44a80200232f457efcf",
+  "0170_cart_recovery.sql": "e392c24c14faccb0e74beb6dc282f523d7c5eed77658f426cb01ebdd498e9b08",
+  "0171_bookings_app.sql": "7b2b97260177d9195d626d4239ab247d9528e65cb6c165e58b0cd02dda4e3849",
+  "0172_tenant_closures.sql": "fd789b73cd7748dcc0d5fdf93b4c58710a87fdac553b810937bf715d781bc19e",
+  "0173_changelog.sql": "c0f285089a4763a544566ebb9862ae95a2280a0c76fae4364749ffc31b96d5fc",
+  "0174_business_compliance.sql": "25809152ab667ebfe24ca7aeb83f17d32e6cb0117194c07f3ca7a5bfd2da150d",
+  "0175_supplier_apps.sql": "6185324fee267321cde4d0061f2fb1b6a245e8de809ba75451df436575bf2537",
+  "0176_lookbook.sql": "f5789fc548ef8e806e457b5de70b35a65c57d4f426f880d2cedb0e3bdc08fd00",
+  "0177_changelog_draft_fixes.sql": "58762cfd4ad61f59426ff98c115e6152f6ef7d13a5290764ad97d436ee808abe"
 }

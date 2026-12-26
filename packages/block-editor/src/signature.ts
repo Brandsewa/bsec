@@ -1,6 +1,6 @@
 import { isMediaKey, walkBlocks, type BlockInstance } from "@bs/blocks";
 
-const DATA_TYPES = new Set(["CollectionGrid", "ProductShowcase", "ReviewsMarquee", "CollectionShowcase"]);
+const DATA_TYPES = new Set(["CollectionGrid", "ProductShowcase", "ReviewsMarquee", "CollectionShowcase", "RunwayLookbook", "RailSlider"]);
 const DATA_PROPS = ["source", "collectionSlug", "productSlugs", "collectionSlugs", "limit", "tabs", "minRating", "showAll"] as const;
 
 /** Every file reference in a block's settings, however deep and whatever the field is called (imageMediaId, background.mediaId, ...). */

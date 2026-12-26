@@ -48,6 +48,9 @@ export type BlockType =
   | "CollectionShowcase"
   // Cards with icon or picture, heading, text and link: a grid, or a slider on tablets and phones
   | "MultiCard"
+  // Lookbook app (ADR-079): styled looks with their products on a runway, and garments on a clothing rail
+  | "RunwayLookbook"
+  | "RailSlider"
   // The collection page's product grid (sort, filters, cards) without its title block, so a page can put its own content around it
   | "CollectionProducts"
   // Recent posts as a slider (arrows, flat page lines) with cards per row per device and an optional list on phones
@@ -164,6 +167,8 @@ export type BlockData =
   | { kind: "footer-menus"; columns: Array<ResolvedMenuItem[] | null> }
   | { kind: "banner"; freeShippingThresholdPaise: number | null }
   | { kind: "form"; form: BlockFormData | null }
+  | { kind: "lookbook"; looks: Array<{ id: string; title: string; imageMediaId: string; products: Array<{ product: BlockProduct; x?: number | undefined; y?: number | undefined }> }> }
+  | { kind: "rail"; items: Array<{ id: string; product: BlockProduct; frontMediaId: string; sideMediaId?: string | undefined; backMediaId?: string | undefined }> }
   | { kind: "file"; filename: string; mime: string; bytes: number; url?: string | undefined };
 
 export interface RenderMediaDetail {
@@ -191,6 +196,8 @@ export interface RenderContext {
   renderProductCard?: ((product: BlockProduct, opts: { showPrice: boolean; showRating: boolean }) => ReactNode) | undefined;
   /** Set by renderBlockTree: the first background picture in the tree takes it and loads eagerly (the likely LCP). */
   lcpClaim?: { taken: boolean } | undefined;
+  /** True on the theme editor's canvas, where a block with nothing to show says why. */
+  editing?: boolean | undefined;
   /** Stable id of the block being rendered (for data lookup). */
   blockId?: string | undefined;
   /** The shopper's market currency and locale for prices (ADR-040). Prices render as INR when the host gives none. */
@@ -236,12 +243,80 @@ export interface RenderContext {
   renderProductShowcase?: ((p: { options: ProductShowcaseBehavior; children: ReactNode }) => ReactNode) | undefined;
   /** Wraps the gallery grid with its click-to-open viewer (a client component). The editor draws the grid without it. */
   renderGallery?: ((p: { images: GalleryViewerImage[]; children: ReactNode }) => ReactNode) | undefined;
+  /** The interactive Runway lookbook and Rail slider (client components of the storefront). The editor draws them static. */
+  renderRunwayLookbook?: ((p: { model: RunwayLookbookModel; fallback: ReactNode }) => ReactNode) | undefined;
+  renderRailSlider?: ((p: { model: RailSliderModel; fallback: ReactNode }) => ReactNode) | undefined;
   /** The website's store-name checker (a client component supplied by the marketing site); the editor draws a sample. */
   renderNameChecker?: (() => ReactNode) | undefined;
   /** The registered company details, kept in one place by the marketing site; the editor draws a sample. */
   renderCompany?: (() => ReactNode) | undefined;
   /** The plans table, fed live from Super Admin > Plans by the marketing site; the editor draws a sample. */
   renderPricing?: ((p: { heading: string; description: string }) => ReactNode) | undefined;
+}
+
+export interface RunwayLookbookProduct {
+  slug: string;
+  title: string;
+  brand?: string | undefined;
+  price: number;
+  priceOnRequest: boolean;
+  image?: string | undefined;
+  x?: number | undefined;
+  y?: number | undefined;
+}
+
+/** What the Runway lookbook client component needs, with picture addresses already resolved. Prices are in minor units. */
+export interface RunwayLookbookModel {
+  heading: string;
+  subtitle: string;
+  collectionLinkLabel: string;
+  collectionLinkHref?: string | undefined;
+  panelTitle: string;
+  ctaLabel: string;
+  pinHint: string;
+  displayStyle: "ring" | "queue";
+  background: "studio" | "white" | "warm" | "surface" | "dark";
+  imageBlend: "multiply" | "natural";
+  showPins: boolean;
+  autoplay: boolean;
+  interval: number;
+  depthBlur: boolean;
+  floorShadow: boolean;
+  heightMode: "viewport" | "tall" | "compact";
+  showPrices: boolean;
+  looks: Array<{
+    id: string;
+    title: string;
+    image: string;
+    products: RunwayLookbookProduct[];
+  }>;
+}
+
+/** What the Rail slider client component needs. */
+export interface RailSliderModel {
+  eyebrow: string;
+  heading: string;
+  headingAccent: string;
+  caption: string;
+  ctaLabel: string;
+  ctaHref?: string | undefined;
+  hintText: string;
+  background: "white" | "studio" | "warm" | "surface" | "dark";
+  imageBlend: "multiply" | "natural";
+  showPrices: boolean;
+  railStyle: "curved" | "straight";
+  curveDepth: "gentle" | "deep" | "flat";
+  items: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    brand?: string | undefined;
+    price: number;
+    priceOnRequest: boolean;
+    front: string;
+    side?: string | undefined;
+    back?: string | undefined;
+  }>;
 }
 
 /** One picture in the gallery viewer: the full-size source and a small one for the thumbnail strip. */

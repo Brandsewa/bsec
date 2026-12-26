@@ -20,6 +20,8 @@ import { server } from "@/server/runtime.ts";
 import { getCachedBrandAssets, getCachedStorefrontCollection, getCachedThemePage } from "@/server/cached-storefront.ts";
 import { withShareImage } from "@/lib/share-image.ts";
 import { BlockRenderer } from "@/components/blocks/BlockRenderer.tsx";
+import { ShopEvent } from "@/components/analytics/ShopEvent.tsx";
+import { buildViewItemListEvent } from "@bs/domain";
 import { CollectionListingSection } from "@/components/catalog/CollectionListingSection.tsx";
 
 interface CollectionPageProps {
@@ -253,6 +255,7 @@ export default async function CollectionDetailPage({
       {/* Schema.org structured data */}
       <JsonLd data={itemListJsonLd} />
       <JsonLd data={breadcrumbsJsonLd} />
+      <ShopEvent tenantId={tenantId} build={() => buildViewItemListEvent(collection.title, products.items, marketCurrency)} />
       {template ? (
         <BlockRenderer
           blocks={template.blocks}

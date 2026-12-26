@@ -19,8 +19,8 @@ export const StoreBillingState = z.enum(["paid", "trial", "past_due", "free", "t
 export type StoreBillingState = z.infer<typeof StoreBillingState>;
 
 export const StoreListInput = ListPageInput.extend({
-  tab: z.enum(["all", "active", "trial", "attention", "suspended", "deletion"]).optional(),
-  status: z.enum(["provisioning", "trial", "active", "past_due", "suspended", "archived", "deletion_requested", "deleted"]).optional(),
+  tab: z.enum(["all", "active", "trial", "attention", "suspended", "closed", "deletion"]).optional(),
+  status: z.enum(["provisioning", "trial", "active", "past_due", "suspended", "archived", "closed", "deletion_requested", "deleted"]).optional(),
   plan: z.string().max(40).optional(),
   billing: StoreBillingState.optional(),
   /** Two-letter country code, or "other" for every store outside India. */
@@ -47,7 +47,7 @@ export const StoreListRow = z.object({
   billing: StoreBillingState,
   interval: z.string().nullable(),
   periodEnd: z.string().nullable(),
-  attention: z.array(z.enum(["past_due", "trial_ending", "domain_failed"])),
+  attention: z.array(z.enum(["past_due", "trial_ending", "domain_failed", "ready_to_delete"])),
   orders30d: z.number().int(),
   products: z.number().int(),
   lastOrderAt: z.string().nullable(),

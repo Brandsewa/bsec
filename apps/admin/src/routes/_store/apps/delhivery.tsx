@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Badge, Button, Checkbox, ConfirmDialog, EmptyState, Field, Input, PageContainer, PageHeader, PageSkeleton, SimpleSelect, toast } from "@bs/ui";
+import { Alert, Badge, Button, Checkbox, ConfirmDialog, EmptyState, Field, Input, PageContainer, PageHeader, PageSkeleton, SimpleSelect, toast, PhoneInput } from "@bs/ui";
 import type { DelhiveryOverview } from "@bs/contracts";
 import { client, orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
@@ -223,7 +223,7 @@ function PickupPoints({ data, reload }: { data: DelhiveryOverview; reload: () =>
           {!existing ? (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field id="dlv-phone" label="Contact phone">
-                <Input id="dlv-phone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+                <PhoneInput id="dlv-phone" value={phone} onChange={setPhone} defaultCountry="IN" required />
               </Field>
               <Field id="dlv-email" label="Contact email">
                 <Input id="dlv-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />

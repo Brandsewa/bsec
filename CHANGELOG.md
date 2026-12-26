@@ -10,7 +10,18 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 
 ## 2026-12
 
+- **Added:** store owners can close their store from Settings, Close store, and reactivate it while the data is kept (at least 90 days).
+
+- **Added:** "What's new" in the store dashboard and a searchable changelog site.
+- **Added:** stores in India can give their GSTIN and FSSAI details; a verified FSSAI number shows on invoices and in the footer.
 ### Added
+- **Abandoned checkout emails that work:** up to three reminders you choose, your own message to one shopper, a link that brings their cart back on any device, and what the emails recovered.
+- **What is reserved:** click a reserved number in Inventory to see the orders holding that stock. Fixed: stock could stay reserved after a cancelled online payment.
+- **Connections:** set up Google Analytics, the Meta Pixel, Search Console and Merchant Center in one place, with step by step help.
+- **Bookings app**: sell online classes with limited places, one-off or weekly, with monthly passes, reminders and calendar invites. Switch it on under Apps.
+- **One address and phone field everywhere**: pick the country and get its states or provinces; phone numbers have a country code. Fixes stores outside India being offered only Indian states.
+- **Supliful and Roastify:** connect your supplier account under Apps, import products at your own price, and paid orders are sent to the supplier to pack and ship, with tracking added to the order.
+- **Lookbook app:** two widgets, a full-width lookbook of styled outfits and a clothing rail that swings as shoppers slide it. They pick sizes and add a piece, or a whole look, to the cart.
 - Merchant dashboard: white menu and cards on a soft grey page in light mode, and Home and Analytics loading screens that match the page.
 - Merchant dashboard: cleaner table headers, clearer dark mode, your sidebar colour now covers the top bar, and a clearer B2B order page.
 - **A refreshed dashboard** in light and dark: today's sales, work waiting and latest orders on Home, setup steps under "To do", and new sign-in pages.

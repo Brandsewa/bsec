@@ -118,7 +118,7 @@ export function MarketsListPage() {
       </div>
 
       <SettingsCard title="All Markets" description="Countries, currencies and status across all regional markets.">
-        <div className="rounded-md border border-border overflow-hidden">
+        <div className="overflow-x-auto rounded-md border border-border">
           <Table>
             <TableHeader>
               <TableRow>

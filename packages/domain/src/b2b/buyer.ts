@@ -18,6 +18,7 @@ import { freeUnits, loadPriceBook, minOrderValueOf, quantityProblem, schemeText 
 import { readB2bSettings } from "./settings.ts";
 import { addMessage, keepThread } from "./messages.ts";
 import { buildOrderView, isExpired, orderLines, orderRow } from "./views.ts";
+import { assertNoClassVariants, classesForVariants } from "../bookings/places.ts";
 
 const productJoin = () => and(eq(schema.products.tenantId, schema.variants.tenantId), eq(schema.products.id, schema.variants.productId));
 
@@ -74,6 +75,7 @@ async function priceLines(tx: Tx, tenantId: string, buyer: Buyer, lines: CartInp
   if (lines.length > 200) throw bad("A purchase order can have at most 200 lines");
   const ids = lines.map((l) => l.variantId);
   if (new Set(ids).size !== ids.length) throw bad("The same item is listed twice");
+  await assertNoClassVariants(tx as never, tenantId, ids);
   const rows = await tx.select(VARIANT_COLUMNS).from(schema.variants).innerJoin(schema.products, productJoin()).where(and(sellableVariantWhere(tenantId, undefined), inArray(schema.variants.id, ids)));
   const book = await loadPriceBook(tx, tenantId, buyer.company.priceListId, ids);
   const free: Array<(typeof rows)[number] & { quantity: number; unitPrice: number; priceReason: string | null }> = [];
@@ -108,6 +110,7 @@ export async function priceCartForTrade(rt: Runtime, tenantId: string, buyer: Bu
         ? (await tx.select({ id: schema.variants.id }).from(schema.variants).innerJoin(schema.products, productJoin()).where(and(eq(schema.variants.tenantId, tenantId), inArray(schema.variants.id, ids), eq(schema.products.kind, "digital")))).map((r) => r.id)
         : [],
     );
+    for (const id of (await classesForVariants(tx as never, tenantId, ids)).keys()) digital.add(id);
     const digitalItemIds: string[] = [];
     const problems: Record<string, string> = {};
     const schemes: Record<string, string> = {};

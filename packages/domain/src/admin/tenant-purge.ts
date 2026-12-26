@@ -15,6 +15,8 @@ export const PURGE_KEEP_TABLES: ReadonlySet<string> = new Set([
   "export_files",
   "support_sessions",
   "tenant_notes",
+  // The record of an owner closing the store (ADR-075) outlives the data, like the deletion record.
+  "tenant_closures",
 ]);
 const KEEP_TABLES = PURGE_KEEP_TABLES;
 

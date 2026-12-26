@@ -23,7 +23,7 @@ export async function orderAddresses(ctx: NonNullable<Awaited<ReturnType<typeof 
     .map((a) => ({
       id: a.id,
       isDefault: a.isDefault,
-      address: { fullName: a.name, phone: a.phone, addressLine1: a.line1, addressLine2: [a.line2, a.landmark].filter(Boolean).join(", ") || undefined, city: a.city, state: a.stateCode, pincode: a.pincode } satisfies Address,
+      address: { fullName: a.name, phone: a.phone, addressLine1: a.line1, addressLine2: [a.line2, a.landmark].filter(Boolean).join(", ") || undefined, city: a.city, state: a.stateCode, pincode: a.pincode, country: a.country } satisfies Address,
     }));
   return { companyAddress: ctx.buyer.company.shippingAddress as Address | null, saved };
 }

@@ -74,7 +74,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   const tax = await getCheckoutTax(rt, access.tenantId, cart);
   // A shopper who picked a country in another market arrives here with ?country=; it is honoured when this market sells to it.
   const requested = (wantedCountry ?? "").toUpperCase();
-  const region = { countries: options.countries, defaultCountry: options.countries.includes(requested) ? requested : options.defaultCountry };
+  // Else the shopper's own country (Cloudflare's header, only when the request came through it), if the store sells there.
+  const detected = h.get("cf-ray") ? (h.get("cf-ipcountry") ?? "").toUpperCase() : "";
+  const region = { countries: options.countries, defaultCountry: [requested, detected].find((c) => options.countries.includes(c)) ?? options.defaultCountry };
 
   // With more than one market, the shopper chooses the country first; each country belongs to one market (its prices, shipping and payment methods).
   const currentHandle = cartMarket?.handle ?? marketCtx.market?.handle ?? "";

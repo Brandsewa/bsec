@@ -5,6 +5,7 @@ import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
 import { escapeLikePattern } from "../media-services.ts";
 import { validateGstin } from "../orders/gst-validation.ts";
+import { phoneValueProblem } from "@bs/contracts/phone";
 import { assignId, ensureIds } from "./ids.ts";
 import { buildOrderView } from "./views.ts";
 import { assertB2bPlan, b2bPlanIncluded } from "./entitlement.ts";
@@ -159,8 +160,22 @@ export async function saveCompany(rt: Runtime, ctx: TenantContext, input: SaveCo
       updatedAt: new Date(),
     };
     let id = input.id;
+    let existingRow: typeof schema.b2bCompanies.$inferSelect | null = null;
     if (id) {
-      await companyRow(tx, ctx.tenantId, id);
+      existingRow = await companyRow(tx, ctx.tenantId, id);
+    }
+    const [tenantRow] = await tx.select({ country: schema.tenants.country }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId)).limit(1);
+    const defaultCountry = tenantRow?.country ?? "IN";
+    for (const [nextAddr, prevAddr] of [
+      [input.shippingAddress, existingRow?.shippingAddress as B2bAddress | null | undefined],
+      [input.billingAddress, existingRow?.billingAddress as B2bAddress | null | undefined],
+    ] as const) {
+      if (nextAddr?.phone?.trim() && nextAddr.phone !== prevAddr?.phone) {
+        const problem = phoneValueProblem(nextAddr.phone, (nextAddr as { country?: string }).country ?? defaultCountry);
+        if (problem) throw bad(problem);
+      }
+    }
+    if (id) {
       await tx.update(schema.b2bCompanies).set(values).where(and(eq(schema.b2bCompanies.tenantId, ctx.tenantId), eq(schema.b2bCompanies.id, id)));
     } else {
       const [created] = await tx.insert(schema.b2bCompanies).values({ tenantId: ctx.tenantId, ...values }).returning({ id: schema.b2bCompanies.id });

@@ -19,6 +19,7 @@ export const QUEUES = [
   { name: "refund.processed", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
   { name: "cart.abandoned", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
   { name: "wishlist.alert_sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 30 } },
+  { name: "cart.recovery_email", options: { retryLimit: 5, retryBackoff: true, retryDelay: 30 } },
   { name: "cart.recovery_sweep", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
   { name: "subscription.trial_expiry_sweep", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
   { name: "order.preorder_date_changed", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
@@ -64,6 +65,7 @@ export const QUEUES = [
   { name: "digital.grant", options: { retryLimit: 5, retryBackoff: true, retryDelay: 5 } },
   { name: "digital.deliver", options: { retryLimit: 5, retryBackoff: true, retryDelay: 10 } },
   { name: "digital.sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
+  { name: "bookings.sweep", options: { retryLimit: 0 } },
   // Staff invitation email: the payload holds the link token encrypted, never in the clear
   { name: "staff.invite_email", options: { retryLimit: 5, retryBackoff: true, retryDelay: 10 } },
   // Backup freshness check and Better Stack heartbeat (docs/BACKUP-DR-PLAN.md G4)
@@ -73,6 +75,9 @@ export const QUEUES = [
   { name: "b2b.reminder_sweep", options: { retryLimit: 3, retryBackoff: true, retryDelay: 60 } },
   // Courier tracking poll (ADR-067)
   { name: "courier.sync_sweep", options: { retryLimit: 1, retryBackoff: true, retryDelay: 60 } },
+  // Supplier apps (ADR-078): pick up, send, track and cancel supplier orders; copy imported images
+  { name: "supplier.sweep", options: { retryLimit: 1, retryBackoff: true, retryDelay: 60 } },
+  { name: "supplier.import_images", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
 ] as const;
 
 export type QueueName = (typeof QUEUES)[number]["name"];
@@ -90,9 +95,12 @@ export const QUEUE_NAMES = {
   B2B_EMAIL: "b2b.email",
   B2B_REMINDER_SWEEP: "b2b.reminder_sweep",
   COURIER_SYNC_SWEEP: "courier.sync_sweep",
+  SUPPLIER_SWEEP: "supplier.sweep",
+  SUPPLIER_IMPORT_IMAGES: "supplier.import_images",
   DIGITAL_GRANT: "digital.grant",
   DIGITAL_DELIVER: "digital.deliver",
   DIGITAL_SWEEP: "digital.sweep",
+  BOOKINGS_SWEEP: "bookings.sweep",
   FULFILLMENT_CREATED: "fulfillment.created",
   FULFILLMENT_DELIVERED: "fulfillment.delivered",
   FULFILLMENT_RTO: "fulfillment.rto",
@@ -101,6 +109,7 @@ export const QUEUE_NAMES = {
   CART_ABANDONED: "cart.abandoned",
   WISHLIST_ALERT_SWEEP: "wishlist.alert_sweep",
   CART_RECOVERY_SWEEP: "cart.recovery_sweep",
+  CART_RECOVERY_EMAIL: "cart.recovery_email",
   SUBSCRIPTION_TRIAL_EXPIRY_SWEEP: "subscription.trial_expiry_sweep",
   ORDER_PREORDER_DATE_CHANGED: "order.preorder_date_changed",
   ORDER_PREORDER_REMINDER_SWEEP: "order.preorder_reminder_sweep",

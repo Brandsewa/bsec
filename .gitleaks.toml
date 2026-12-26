@@ -20,3 +20,5 @@ paths = [
   # public integrity values, not secrets. Only this one file is silenced.
   '''(^|/)packages/db/migrations/checksums\.json$''',
 ]
+# The name of a setting, not a key: `key: "ga4MeasurementId"` in the admin's Connections page. Only this exact word is silenced.
+regexes = ['''^ga4MeasurementId$''']

@@ -8,8 +8,10 @@ const Body = z.object({
   addressLine1: z.string().trim().min(1, "Enter your address").max(200),
   addressLine2: z.string().trim().max(200).optional(),
   city: z.string().trim().min(1, "Enter the city").max(80),
-  state: z.string().trim().min(1, "Enter the state").max(80),
-  pincode: z.string().regex(/^[1-9][0-9]{5}$/, "Enter a valid 6-digit pincode"),
+  // The state and postal rules depend on the order's country, so the service checks them.
+  state: z.string().trim().max(80),
+  // Empty only where the country has no postal codes.
+  pincode: z.string().trim().regex(/^$|^[A-Za-z0-9][A-Za-z0-9 -]{2,11}$/, "Enter a valid postal code"),
 });
 
 /** A shopper corrects the delivery address of an order that has not shipped; the link in the URL is their proof. */

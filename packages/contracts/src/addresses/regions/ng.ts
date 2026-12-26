@@ -1,0 +1,2 @@
+// Generated from country-region-data 4.1.0 (MIT, see ../LICENCES.md). Do not edit by hand.
+export default "Abia;Abuja Federal Capital Territory;Adamawa;Akwa Ibom;Anambra;Bauchi;Bayelsa;Benue;Borno;Cross River;Delta;Ebonyi;Edo;Ekiti;Enugu;Gombe;Imo;Jigawa;Kaduna;Kano;Katsina;Kebbi;Kogi;Kwara;Lagos;Nasarawa;Niger;Ogun;Ondo;Osun;Oyo;Plateau;Rivers;Sokoto;Taraba;Yobe;Zamfara";

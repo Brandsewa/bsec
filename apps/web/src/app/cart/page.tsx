@@ -2,13 +2,14 @@ import React from "react";
 import { getMarketContext } from "@/server/market.ts";
 import type { Metadata } from "next";
 import { headers, cookies } from "next/headers";
-import { evaluateStorefrontAccess, getFreeShippingThresholdPaise, getOrCreateCart, isStoreGstExempt } from "@bs/domain";
+import { buildViewCartEvent, evaluateStorefrontAccess, getFreeShippingThresholdPaise, getOrCreateCart, isStoreGstExempt } from "@bs/domain";
 import { forShopper } from "@/server/trade-cart.ts";
 import { TradeCartView } from "@/components/account/b2b/TradeCartView.tsx";
 import { orderAddresses } from "@/server/b2b.ts";
 import type { Address } from "@/components/account/b2b/PurchaseOrderDialog.tsx";
 import { server } from "@/server/runtime.ts";
 import { CartView, DEFAULT_CART_CONTENTS_OPTIONS } from "@/components/cart/CartView.tsx";
+import { ShopEvent } from "@/components/analytics/ShopEvent.tsx";
 import { BlockRenderer } from "@/components/blocks/BlockRenderer.tsx";
 import { getCachedThemePage } from "@/server/cached-storefront.ts";
 import { CART_COOKIE_NAME } from "@/app/api/storefront/cart/route.ts";
@@ -104,6 +105,7 @@ export default async function CartPage() {
   }
 
   const hideGst = await isStoreGstExempt(rt, access.tenantId, cart.marketId);
+  const viewCart = <ShopEvent tenantId={access.tenantId} build={() => buildViewCartEvent(cart)} />;
 
   // The theme's own cart layout, when the store has one; the built-in layout otherwise.
   const template = await getCachedThemePage(access.tenantId, "cart", marketCtx.scope).catch(() => null);
@@ -112,6 +114,7 @@ export default async function CartPage() {
     // The built-in layout shows the free-shipping progress bar whenever the store has a free-shipping threshold.
     return (
       <div className="bs-skin">
+        {viewCart}
         <CartView
           cart={cart}
           hideGst={hideGst}
@@ -123,6 +126,7 @@ export default async function CartPage() {
   }
   return (
     <div className="bs-skin">
+      {viewCart}
       <BlockRenderer
         blocks={template.blocks}
         renderData={template.renderData}

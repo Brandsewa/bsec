@@ -1,0 +1,2 @@
+// Generated from country-region-data 4.1.0 (MIT, see ../LICENCES.md). Do not edit by hand.
+export default "Amazonas;Antioquia;Arauca;Archipiélago de San Andrés;Atlántico;Bogotá D.C.;Bolívar;Boyacá;Caldas;Caquetá;Casanare;Cauca;Cesar;Chocó;Córdoba;Cundinamarca;Guainía;Guaviare;Huila;La Guajira;Magdalena;Meta;Nariño;Norte de Santander;Putumayo;Quindío;Risaralda;Santander;Sucre;Tolima;Valle del Cauca;Vaupés;Vichada";

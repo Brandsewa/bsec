@@ -2,7 +2,8 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { isPlaceholderCustomerEmail } from "./placeholder-email.ts";
 import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { checkRateLimit, RateLimitExceededError } from "../system/rate-limit.ts";
-import { type Db, orders, orderItems, orderEvents, fulfillments, fulfillmentItems, trackingEvents, returns, actionTokens, customers, withTenant } from "@bs/db";
+import { type Db, orders, orderItems, orderEvents, fulfillments, fulfillmentItems, trackingEvents, returns, actionTokens, customers, tenants, withTenant } from "@bs/db";
+import { phoneVariants } from "../markets/addresses.ts";
 
 export interface OrderItemSummary {
   id: string;
@@ -194,7 +195,8 @@ export async function ownedBy(tx: Db, tenantId: string, customerId: string) {
 
   const conditions = [eq(orders.customerId, customerId)];
   if (c.phone && c.phoneVerified) {
-    conditions.push(eq(orders.phone, c.phone));
+    const [store] = await tx.select({ country: tenants.country }).from(tenants).where(eq(tenants.id, tenantId));
+    conditions.push(inArray(orders.phone, phoneVariants(c.phone, store?.country ?? "IN")));
   }
   if (c.email && c.emailVerified && !isPlaceholderCustomerEmail(c.email)) {
     conditions.push(eq(orders.email, c.email));

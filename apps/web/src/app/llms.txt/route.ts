@@ -1,6 +1,7 @@
 import { evaluateStorefrontAccess, getStoreSettings, getStorefrontLlmsTxt, getStorefrontSeoSettings } from "@bs/domain";
 import { isPlatformMarketingHost } from "@/server/hosts.ts";
 import { server } from "@/server/runtime.ts";
+import { feedDeniedResponse, isStorefrontFeedAllowed } from "@/server/storefront-feed-access.ts";
 
 const HEADERS = {
   "Content-Type": "text/plain; charset=utf-8",
@@ -19,9 +20,8 @@ export async function GET(req: Request) {
 
     const { rt } = server();
     const access = await evaluateStorefrontAccess(rt, host, { headers: req.headers });
-    const blockedModes = ["coming_soon", "password", "maintenance", "suspended"];
-    if (!access.tenantId || access.noindex === true || (access.mode && blockedModes.includes(access.mode))) {
-      return new Response("Not found", { status: 404 });
+    if (!isStorefrontFeedAllowed(access)) {
+      return feedDeniedResponse(access);
     }
 
     const ctx = {

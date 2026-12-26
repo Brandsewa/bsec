@@ -161,7 +161,7 @@ export function SettingsActivityPage() {
         title="Activity audit trail"
         description="Immutable record of administrative mutations with before/after changes"
       >
-        <div className="grid gap-4">
+        <div className="grid min-w-0 grid-cols-1 gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium text-foreground">Filter area:</span>

@@ -7,6 +7,7 @@ import {
   inventoryLevels,
   inventoryMovements,
   inventoryReservations,
+  orderEvents,
   withTenant,
 } from "@bs/db";
 import { bootstrapRoles } from "@bs/db/bootstrap";
@@ -242,5 +243,162 @@ describe("PLAN §11.3 Guarded Inventory Reservation & Concurrency Proof", () => 
     if (!manualRes) throw new Error("Expected reservation");
     const releaseResult = await releaseReservation(rwDb.db, tenantId, { reservationIds: [manualRes.id] });
     expect(releaseResult.releasedCount).toBe(1);
+  });
+});
+
+describe("X1: COD, staff, and already-expired order reservations", () => {
+  const mkVariant = async (suffix: string, onHand: number) => {
+    const vId = `0199a0c3-0000-7000-8000-1000000000${suffix}`;
+    await withTenant(rwDb.db, tenantId, async (tx) => {
+      await tx.execute(sql`
+        INSERT INTO variants (id, tenant_id, product_id, sku, title, price)
+        VALUES (${vId}, ${tenantId}, ${productId}, ${"SKU-X1-" + suffix}, ${"X1 " + suffix}, 5000)
+        ON CONFLICT DO NOTHING;
+      `);
+      await tx.execute(sql`
+        INSERT INTO inventory_levels (id, tenant_id, variant_id, location_id, on_hand, reserved)
+        VALUES (${"0199a0c3-0000-7000-8000-2000000000" + suffix}, ${tenantId}, ${vId}, ${locationId}, ${onHand}, 0)
+        ON CONFLICT (tenant_id, variant_id, location_id) DO UPDATE SET on_hand = ${onHand}, reserved = 0;
+      `);
+    });
+    return vId;
+  };
+
+  const mkOrder = async (suffix: string, number: string) => {
+    const oId = `0199a0c3-0000-7000-8000-3000000000${suffix}`;
+    await withTenant(rwDb.db, tenantId, async (tx) => {
+      await tx.execute(sql`
+        INSERT INTO orders (id, tenant_id, number, email, phone, subtotal, grand_total, shipping_address, status)
+        VALUES (${oId}, ${tenantId}, ${number}, 'x1@example.com', '+919876543210', 5000, 5000, '{}'::jsonb, 'pending')
+        ON CONFLICT DO NOTHING;
+      `);
+    });
+    return oId;
+  };
+
+  const getLevel = async (vId: string) =>
+    withTenant(rwDb.db, tenantId, async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(inventoryLevels)
+        .where(sql`${inventoryLevels.variantId} = ${vId} AND ${inventoryLevels.locationId} = ${locationId}`);
+      return row!;
+    });
+
+  it("keeps COD reservation active past hold time; confirm takes stock once; cancel returns once", async () => {
+    const vId = await mkVariant("01", 10);
+    const codOrder = await mkOrder("01", "ORD-X1-COD-1");
+    await reserveInventory(rwDb.db, tenantId, [{ variantId: vId, locationId, qty: 2 }], { orderId: codOrder, ttlMinutes: -10 });
+
+    await expireOldReservations(rwDb.db, tenantId);
+    expect(await getLevel(vId)).toMatchObject({ onHand: 10, reserved: 2 });
+    const [afterSweep] = await withTenant(rwDb.db, tenantId, (tx) =>
+      tx.select().from(inventoryReservations).where(eq(inventoryReservations.orderId, codOrder)),
+    );
+    expect(afterSweep?.status).toBe("active");
+
+    expect((await commitReservation(rwDb.db, tenantId, { orderId: codOrder })).committedCount).toBe(1);
+    expect(await getLevel(vId)).toMatchObject({ onHand: 8, reserved: 0 });
+    expect((await commitReservation(rwDb.db, tenantId, { orderId: codOrder })).committedCount).toBe(0);
+    expect(await getLevel(vId)).toMatchObject({ onHand: 8, reserved: 0 });
+
+    const cancelOrder = await mkOrder("02", "ORD-X1-COD-2");
+    await reserveInventory(rwDb.db, tenantId, [{ variantId: vId, locationId, qty: 2 }], { orderId: cancelOrder, ttlMinutes: -10 });
+    await expireOldReservations(rwDb.db, tenantId);
+    expect(await getLevel(vId)).toMatchObject({ onHand: 8, reserved: 2 });
+
+    expect((await releaseReservation(rwDb.db, tenantId, { orderId: cancelOrder, reason: "cancelled" })).releasedCount).toBe(1);
+    expect(await getLevel(vId)).toMatchObject({ onHand: 8, reserved: 0 });
+    expect((await releaseReservation(rwDb.db, tenantId, { orderId: cancelOrder, reason: "cancelled" })).releasedCount).toBe(0);
+  });
+
+  it("keeps staff order reservation active past hold time while PEND- online hold still expires", async () => {
+    const vId = await mkVariant("02", 10);
+    const staffOrder = await mkOrder("03", "ORD-X1-STAFF-1");
+    const onlineOrder = await mkOrder("04", "PEND-X1-ONLINE-1");
+    await reserveInventory(rwDb.db, tenantId, [{ variantId: vId, locationId, qty: 2 }], { orderId: staffOrder, ttlMinutes: -10 });
+    await reserveInventory(rwDb.db, tenantId, [{ variantId: vId, locationId, qty: 3 }], { orderId: onlineOrder, ttlMinutes: -10 });
+
+    await expireOldReservations(rwDb.db, tenantId);
+    expect(await getLevel(vId)).toMatchObject({ onHand: 10, reserved: 2 });
+
+    const rows = await withTenant(rwDb.db, tenantId, (tx) =>
+      tx.select().from(inventoryReservations).where(eq(inventoryReservations.variantId, vId)),
+    );
+    expect(rows.find((r) => r.orderId === staffOrder)?.status).toBe("active");
+    expect(rows.find((r) => r.orderId === onlineOrder)?.status).toBe("expired");
+  });
+
+  it("settles an order whose hold already expired before this fix, once, leaving released/committed untouched", async () => {
+    const vId = await mkVariant("03", 8);
+    const oldOrder = await mkOrder("05", "ORD-X1-OLD-1");
+    const [res] = await reserveInventory(rwDb.db, tenantId, [{ variantId: vId, locationId, qty: 2 }], { orderId: oldOrder, ttlMinutes: -10 });
+    // Simulate legacy expiry before this fix: status='expired', reserved returned.
+    await withTenant(rwDb.db, tenantId, async (tx) => {
+      await tx.update(inventoryReservations).set({ status: "expired" }).where(eq(inventoryReservations.id, res!.id));
+      await tx.execute(sql`UPDATE inventory_levels SET reserved = reserved - 2 WHERE tenant_id = ${tenantId} AND variant_id = ${vId} AND location_id = ${locationId};`);
+    });
+    expect(await getLevel(vId)).toMatchObject({ onHand: 8, reserved: 0 });
+
+    // Confirm commits the expired row from on_hand only.
+    expect((await commitReservation(rwDb.db, tenantId, { orderId: oldOrder })).committedCount).toBe(1);
+    expect(await getLevel(vId)).toMatchObject({ onHand: 6, reserved: 0 });
+
+    const moves = await withTenant(rwDb.db, tenantId, (tx) =>
+      tx.select().from(inventoryMovements).where(sql`${inventoryMovements.referenceId} = ${oldOrder}`),
+    );
+    expect(moves).toHaveLength(1);
+    expect(moves[0]).toMatchObject({ delta: -2, reason: "sold" });
+
+    // Safe to call twice.
+    expect((await commitReservation(rwDb.db, tenantId, { orderId: oldOrder })).committedCount).toBe(0);
+    expect(await getLevel(vId)).toMatchObject({ onHand: 6, reserved: 0 });
+
+    // Released row is never touched.
+    const relOrder = await mkOrder("06", "ORD-X1-REL-1");
+    const [relRes] = await reserveInventory(rwDb.db, tenantId, [{ variantId: vId, locationId, qty: 1 }], { orderId: relOrder });
+    await releaseReservation(rwDb.db, tenantId, { reservationIds: [relRes!.id] });
+    expect((await commitReservation(rwDb.db, tenantId, { orderId: relOrder })).committedCount).toBe(0);
+    expect(await getLevel(vId)).toMatchObject({ onHand: 6, reserved: 0 });
+  });
+
+  it("never drops on_hand below zero or reserved when settling an expired hold, and adds an order event", async () => {
+    const vId = await mkVariant("04", 3);
+    const otherOrder = await mkOrder("07", "ORD-X1-OTHER-1");
+    const shortOrder = await mkOrder("08", "ORD-X1-SHORT-1");
+    // 2 units actively reserved by another order; only 1 unreserved unit left.
+    await reserveInventory(rwDb.db, tenantId, [{ variantId: vId, locationId, qty: 2 }], { orderId: otherOrder });
+    // Simulate a legacy expired hold for 3 units on shortOrder.
+    await withTenant(rwDb.db, tenantId, async (tx) => {
+      await tx.insert(inventoryReservations).values({
+        tenantId,
+        variantId: vId,
+        locationId,
+        orderId: shortOrder,
+        qty: 3,
+        status: "expired",
+        expiresAt: new Date(Date.now() - 60_000),
+      });
+    });
+
+    await commitReservation(rwDb.db, tenantId, { orderId: shortOrder });
+    expect(await getLevel(vId)).toMatchObject({ onHand: 2, reserved: 2 });
+
+    const [row] = await withTenant(rwDb.db, tenantId, (tx) =>
+      tx.select().from(inventoryReservations).where(eq(inventoryReservations.orderId, shortOrder)),
+    );
+    expect(row?.status).toBe("committed");
+
+    const moves = await withTenant(rwDb.db, tenantId, (tx) =>
+      tx.select().from(inventoryMovements).where(sql`${inventoryMovements.referenceId} = ${shortOrder}`),
+    );
+    expect(moves).toHaveLength(1);
+    expect(moves[0]).toMatchObject({ delta: -1, reason: "sold" });
+
+    const events = await withTenant(rwDb.db, tenantId, (tx) =>
+      tx.select().from(orderEvents).where(eq(orderEvents.orderId, shortOrder)),
+    );
+    expect(events.length).toBeGreaterThanOrEqual(1);
+    expect(events[0]!.message).toMatch(/stock/i);
   });
 });

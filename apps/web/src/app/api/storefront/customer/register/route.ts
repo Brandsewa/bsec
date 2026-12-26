@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { evaluateStorefrontAccess, registerCustomer, getClientIp } from "@bs/domain";
+import { phoneValueProblem } from "@bs/domain/addresses";
 import { server } from "@/server/runtime.ts";
 import { getRequestHeaders, sameOrigin } from "@/server/customer-session.ts";
 
 const RegisterSchema = z.object({
   name: z.string().max(120).optional(),
   email: z.string().email("A valid email address is required").max(254),
-  phone: z.string().regex(/^[6-9][0-9]{9}$/, "Valid 10-digit Indian phone number").optional().or(z.literal("")),
+  phone: z.string().trim().max(20).refine((v) => v === "" || phoneValueProblem(v, "IN") === null, "Enter a valid phone number").optional(),
   password: z.string().min(10, "Password must be at least 10 characters").max(128).optional(),
   acceptsMarketing: z.boolean().optional(),
 });

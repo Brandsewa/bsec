@@ -36,7 +36,7 @@ export function AccountMenu({ name, email, showSettings, support }: { name: stri
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label="Account menu" className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full max-md:size-10">
+      <DropdownMenuTrigger aria-label="Account menu" className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:size-10">
         <Avatar size="sm" className="border border-border-soft">
           {image ? <AvatarImage src={image} alt="" /> : null}
           <AvatarFallback className="bg-brand-soft text-[11px] font-semibold text-brand-ink">{shownName.slice(0, 2).toUpperCase()}</AvatarFallback>

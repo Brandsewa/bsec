@@ -209,7 +209,7 @@ export interface PinnedApp {
  * Create and Go to commands this member may use. A read-only store has its write permissions removed server side, so its
  * create actions disappear here too.
  */
-export function buildCommands(permissions: readonly string[], pinned: readonly PinnedApp[] = []): Command[] {
+export function buildCommands(permissions: readonly string[], pinned: readonly PinnedApp[] = [], country = "IN"): Command[] {
   const can = (perm?: string) => !perm || hasPermission(permissions, perm as StorePermission);
   const create = CREATE.filter((c) => can(c.perm)).map(
     (c): Command => ({
@@ -237,7 +237,7 @@ export function buildCommands(permissions: readonly string[], pinned: readonly P
       }),
     );
   const apps = pinned.map((a): Command => ({ id: `app:${a.key}`, title: a.name, group: "Go to", icon: Puzzle, to: a.href, keywords: "app" }));
-  const settings = visibleSettingsGroups(permissions)
+  const settings = visibleSettingsGroups(permissions, country)
     .flatMap((g) => g.items)
     .map(
       (i): Command => ({

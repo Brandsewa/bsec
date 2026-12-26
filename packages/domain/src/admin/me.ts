@@ -9,6 +9,8 @@ export interface AdminMeStore {
   name: string;
   slug: string;
   status: string;
+  /** The store's country (ISO code): address and phone fields start there. */
+  country: string;
   role: string;
   permissions: string[];
   /** Created with the free trial off and not paid yet (admin shows "Activate your store"). */
@@ -63,7 +65,7 @@ export async function getAdminMe(rt: Runtime, userId: string): Promise<AdminMe> 
         .limit(1),
     );
     const [tenant] = await db
-      .select({ id: schema.tenants.id, name: schema.tenants.name, slug: schema.tenants.slug, status: schema.tenants.status })
+      .select({ id: schema.tenants.id, name: schema.tenants.name, slug: schema.tenants.slug, status: schema.tenants.status, country: schema.tenants.country })
       .from(schema.tenants)
       .where(eq(schema.tenants.id, tenantId))
       .limit(1);
@@ -80,6 +82,7 @@ export async function getAdminMe(rt: Runtime, userId: string): Promise<AdminMe> 
       name: tenant.name,
       slug: tenant.slug,
       status: tenant.status,
+      country: tenant.country,
       role: role.name,
       permissions: [...new Set([...(role.permissions ?? []), ...systemRoleDefinedPermissions(role.name)])],
     });
@@ -116,7 +119,7 @@ export async function getSupportAdminMe(rt: Runtime, ctx: TenantContext): Promis
     .where(eq(schema.users.id, ctx.actor.userId))
     .limit(1);
   const [tenant] = await db
-    .select({ id: schema.tenants.id, name: schema.tenants.name, slug: schema.tenants.slug, status: schema.tenants.status })
+    .select({ id: schema.tenants.id, name: schema.tenants.name, slug: schema.tenants.slug, status: schema.tenants.status, country: schema.tenants.country })
     .from(schema.tenants)
     .where(eq(schema.tenants.id, ctx.tenantId))
     .limit(1);
@@ -130,6 +133,7 @@ export async function getSupportAdminMe(rt: Runtime, ctx: TenantContext): Promis
         name: tenant.name,
         slug: tenant.slug,
         status: tenant.status,
+        country: tenant.country,
         role: "support",
         permissions: [...ctx.permissions],
       },

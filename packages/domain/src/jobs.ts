@@ -2,6 +2,7 @@ import { loadEmailBrand } from "./system/email-context.ts";
 import { runB2bReminderSweep } from "./b2b/reminders.ts";
 import { PgBoss } from "pg-boss";
 import type { ImportImageJob } from "./catalog/bulk-io/import-images.ts";
+import type { ImportSupplierImagesJob } from "./suppliers/catalog.ts";
 import { formatMoney } from "@bs/contracts/money";
 import type { Logger } from "pino";
 import { QUEUE_NAMES } from "@bs/db";
@@ -13,6 +14,7 @@ import { sendTransactionalEmail } from "./system/email.ts";
 import type { NotifyInput } from "./notifications/dispatcher.ts";
 import { sweepWishlistAlerts } from "./system/wishlist-alerts.ts";
 import { sweepAbandonedCarts } from "./system/abandoned-carts.ts";
+import { deliverRecoveryMessage } from "./system/cart-recovery.ts";
 import { schema } from "@bs/db";
 import { eq, and, notInArray } from "drizzle-orm";
 import { acquireTenantJobSlot, cleanExpiredRateLimits, reapStaleTenantJobSlots, releaseTenantJobSlot } from "./system/rate-limit.ts";
@@ -406,6 +408,13 @@ export async function handleCartAbandonedJob(
       data: { cartToken: token },
       eventRef: `cart_abandoned_${cartId}`,
     });
+  }
+}
+
+/** Sends one queued recovery reminder (ADR-074). Throws to make pg-boss retry a failed send. */
+export async function handleCartRecoveryEmailJob(db: Db, data: { tenantId: string; messageId: string }): Promise<void> {
+  if ((await deliverRecoveryMessage(db, data.tenantId, data.messageId)) === "retry") {
+    throw new Error("Cart recovery email delivery failed");
   }
 }
 
@@ -1093,11 +1102,47 @@ export async function startJobs(opts: {
     }
   });
 
+  // Bookings (ADR-073): holds, confirmations, reminders and renewals, every minute.
+  await boss.work<{ tenantId?: string }>(QUEUE_NAMES.BOOKINGS_SWEEP, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      const { runBookingSweep } = await import("./bookings/sweep.ts");
+      const r = await runBookingSweep(db, opts.log, job.data?.tenantId);
+      opts.log.info({ job_id: job.id, sent: r.sent }, "bookings.sweep processed");
+    }
+  });
+
   await boss.work<{ tenantId?: string }>(QUEUE_NAMES.COURIER_SYNC_SWEEP, { localConcurrency: 1 }, async (batch) => {
     for (const job of batch) {
       const { sweepCourierTracking } = await import("./shipping/sync.ts");
       const updated = await sweepCourierTracking(db, opts.log, { jobs: { send: (queue, data) => boss.send(queue, data) } }, job.data?.tenantId);
       opts.log.info({ job_id: job.id, updated }, "courier.sync_sweep processed");
+    }
+  });
+
+  await boss.work<{ tenantId: string; messageId: string }>(QUEUE_NAMES.CART_RECOVERY_EMAIL, { localConcurrency: 2 }, async (batch) => {
+    for (const job of batch) {
+      try {
+        await handleCartRecoveryEmailJob(db, job.data);
+      } catch (err) {
+        opts.log.error({ err, job_id: job.id }, "cart.recovery_email failed");
+        throw err;
+      }
+    }
+  });
+
+  // Supplier apps (ADR-078). Overlapping sweeps are safe: a send is claimed once and a parcel is recorded once.
+  await boss.work<{ tenantId?: string }>(QUEUE_NAMES.SUPPLIER_SWEEP, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      const { sweepSuppliers } = await import("./suppliers/sweep.ts");
+      const done = await sweepSuppliers(db, opts.log, { jobs: { send: (queue, data) => boss.send(queue, data) } }, job.data?.tenantId);
+      opts.log.info({ job_id: job.id, ...done }, "supplier.sweep processed");
+    }
+  });
+  await boss.work<ImportSupplierImagesJob>(QUEUE_NAMES.SUPPLIER_IMPORT_IMAGES, { localConcurrency: 2 }, async (batch) => {
+    for (const job of batch) {
+      const { importSupplierImages } = await import("./suppliers/images.ts");
+      const done = await importSupplierImages(db, job.data, { log: opts.log });
+      opts.log.info({ job_id: job.id, ...done }, "supplier.import_images processed");
     }
   });
 
@@ -1651,10 +1696,13 @@ export async function startJobs(opts: {
     await boss.schedule(QUEUE_NAMES.RESERVATION_EXPIRY, "* * * * *", {});
     await boss.schedule(QUEUE_NAMES.IDEMPOTENCY_CLEANUP, "*/15 * * * *", {});
     await boss.schedule(QUEUE_NAMES.BACKUP_CHECK, "*/30 * * * *", {});
-    await boss.schedule(QUEUE_NAMES.CART_RECOVERY_SWEEP, "0 * * * *", {});
+    // Every 15 minutes: the shortest delay a store can choose.
+    await boss.schedule(QUEUE_NAMES.CART_RECOVERY_SWEEP, "*/15 * * * *", {});
     await boss.schedule(QUEUE_NAMES.WISHLIST_ALERT_SWEEP, "17 * * * *", {});
     await boss.schedule(QUEUE_NAMES.DIGITAL_SWEEP, "*/5 * * * *", {});
+    await boss.schedule(QUEUE_NAMES.BOOKINGS_SWEEP, "* * * * *", {});
     await boss.schedule(QUEUE_NAMES.COURIER_SYNC_SWEEP, "*/5 * * * *", {});
+    await boss.schedule(QUEUE_NAMES.SUPPLIER_SWEEP, "* * * * *", {});
     await boss.schedule(QUEUE_NAMES.SUBSCRIPTION_TRIAL_EXPIRY_SWEEP, "0 * * * *", {});
     await boss.schedule(QUEUE_NAMES.DOMAINS_SWEEP, "*/5 * * * *", {});
     await boss.schedule(QUEUE_NAMES.NOTIFICATION_RETENTION_SWEEP, "30 3 * * *", {});

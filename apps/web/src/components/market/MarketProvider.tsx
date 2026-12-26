@@ -6,6 +6,8 @@ import { formatMinor } from "@/lib/money-client.ts";
 export interface MarketClientValue {
   currency: string;
   locale: string;
+  /** The shopper's country for address and phone fields. */
+  country?: string | undefined;
   /** "/us" for a prefixed market, "" otherwise. */
   prefix: string;
   /** Every market the shopper can be in, for the footer selector. */

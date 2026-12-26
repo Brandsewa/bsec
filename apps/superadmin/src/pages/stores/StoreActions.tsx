@@ -24,7 +24,8 @@ export function StoreActions({ detail, siteUrl, dialog, setDialog, onChanged }: 
   const isAdmin = useHasRole("platform_admin");
   const [exporting, setExporting] = useState(false);
   const sub = detail.billing.subscription;
-  const gone = ["archived", "deletion_requested", "deleted"].includes(store.status);
+  // A store its owner closed is only reopened by the owner; staff delete it through its closure notice (ADR-075).
+  const gone = ["archived", "closed", "deletion_requested", "deleted"].includes(store.status);
   const paused = store.status === "suspended" || store.status === "archived";
 
   async function exportData() {
@@ -401,6 +402,31 @@ function SupportSession({ detail, onClose, onChanged }: { detail: PlatformTenant
         </div>
       </div>
     </ConfirmDialog>
+  );
+}
+
+/** Shown while the store is closed by its owner: how long the data is kept and, afterwards, the manual delete (ADR-075). */
+export function ClosureNotice({ detail, setDialog }: { detail: PlatformTenantDetail; setDialog: (d: StoreDialog) => void }) {
+  const isOwner = useHasRole("platform_owner");
+  const c = detail.closure;
+  if (!c || detail.overview.status !== "closed") return null;
+  return (
+    <div role="status" className="grid gap-2 rounded-lg bg-warning/10 p-4 text-sm">
+      <p className="font-semibold text-foreground">Closed by the owner on {fmtDate(c.closedAt)}</p>
+      <p className="text-foreground">
+        {c.readyForDeletion
+          ? `The data was kept until ${fmtDate(c.retainUntil)}. It is ready for manual deletion. Nothing is deleted until someone does it here.`
+          : `The data is kept until ${fmtDate(c.retainUntil)}. The owner can reopen the store any time before it is deleted.`}
+      </p>
+      {c.reason ? <p className="text-muted-foreground">What they said: {c.reason}</p> : null}
+      {c.readyForDeletion && isOwner ? (
+        <div>
+          <Button size="sm" variant="destructive" onClick={() => setDialog("purge")}>
+            <Trash2 aria-hidden /> Delete for good
+          </Button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

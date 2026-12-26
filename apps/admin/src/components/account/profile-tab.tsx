@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Avatar, AvatarFallback, Button, Field, FieldDescription, FieldGroup, FieldLabel, FormSkeleton, Input, SimpleSelect, toast } from "@bs/ui";
+import { Avatar, AvatarFallback, Button, Field, FieldDescription, FieldGroup, FieldLabel, FormSkeleton, Input, SimpleSelect, toast, PhoneInput } from "@bs/ui";
+import { useStoreCountry } from "../../lib/store-country.ts";
 import { AccountCard } from "./account-card.tsx";
 import { ChangeEmailButton } from "./email-change.tsx";
 import { client } from "../../lib/orpc.ts";
@@ -60,6 +61,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
   const qc = useQueryClient();
   const [name, setName] = useState(profile.name);
   const [jobTitle, setJobTitle] = useState(profile.jobTitle ?? "");
+  const storeCountry = useStoreCountry();
   const [phone, setPhone] = useState(profile.phone ?? "");
   const [timezone, setTimezone] = useState(profile.timezone ?? DEFAULT);
   const [dateFormat, setDateFormat] = useState(profile.dateFormat ?? DEFAULT);
@@ -125,7 +127,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
             </Field>
             <Field>
               <FieldLabel htmlFor="acct-phone">Phone</FieldLabel>
-              <Input id="acct-phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="+91 98765 43210" />
+              <PhoneInput id="acct-phone" value={phone} onChange={setPhone} defaultCountry={storeCountry} />
             </Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">

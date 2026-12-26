@@ -153,7 +153,7 @@ html:root[data-theme="dark"] {
 /* ---- dark mode: table headers and fields are as dark as the menu and top bar (owner, 2026-12-25) ---- */
 html:root[data-theme="dark"] :is([data-slot="table-head"], main table th),
 html:root[data-theme="dark"] main :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="input-group"], input[type="search"]) {
-  background-color: var(--canvas);
+  background-color: var(--surface-sunken);
 }
 
 /* ---- dark mode: empty checkboxes and image tiles sit on the same near-black (owner, 2026-12-25) ---- */
@@ -380,7 +380,7 @@ html:root:not([data-theme="dark"]) [data-auth] {
 }
 
 [data-slot="card"] :is(div, li, label, fieldset):is(.rounded-md, .rounded-lg, .rounded-xl).border:not(.border-dashed, [class*="-soft"], [class*="border-primary"], [data-slot]) {
-  background-color: var(--surface-sunken);
+  background-color: color-mix(in srgb, var(--muted) 55%, var(--card));
 }
 
 /* the table is then the one framed thing */
@@ -389,9 +389,8 @@ html:root:not([data-theme="dark"]) [data-auth] {
   border-radius: var(--radius-card);
 }
 
-/* ---- the search box in the top bar sits on the grey frame, so it is solid ---- */
+/* ---- the search box in the top bar takes the page's colour and pill shape ---- */
 [data-slot="search-trigger"] {
-  background-color: var(--card);
   border-radius: var(--radius-button);
 }
 

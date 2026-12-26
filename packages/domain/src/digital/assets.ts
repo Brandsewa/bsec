@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { ensureStoreSettings } from "../admin/store-config.ts";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import { encryptSecret, isEncryptionKeyConfigured } from "@bs/payments";
@@ -76,10 +77,9 @@ export async function updateDigitalSettings(rt: Runtime, ctx: TenantContext, inp
   const body = asBadRequest(() => cleanDigitalRich(parsed.deliveryEmail.body));
   const next: DigitalSettings = { ...parsed, deliveryEmail: { subject: parsed.deliveryEmail.subject, body } };
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    const [row] = await tx.select({ id: schema.storeSettings.id, s: schema.storeSettings.digitalSettings }).from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, ctx.tenantId)).limit(1);
-    if (row) await tx.update(schema.storeSettings).set({ digitalSettings: next, updatedAt: new Date() }).where(eq(schema.storeSettings.id, row.id));
-    else await tx.insert(schema.storeSettings).values({ tenantId: ctx.tenantId, storeName: "Store", digitalSettings: next });
-    await audit(tx, ctx, "digital_settings.update", "digital_settings", ctx.tenantId, { before: parseDigitalSettings(row?.s), after: next });
+    const row = await ensureStoreSettings(tx, ctx.tenantId);
+    await tx.update(schema.storeSettings).set({ digitalSettings: next, updatedAt: new Date() }).where(eq(schema.storeSettings.id, row.id));
+    await audit(tx, ctx, "digital_settings.update", "digital_settings", ctx.tenantId, { before: parseDigitalSettings(row.digitalSettings), after: next });
   });
   return next;
 }

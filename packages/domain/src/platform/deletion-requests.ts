@@ -18,6 +18,16 @@ export type DeletionStep =
   | "verified"
   | "deleted";
 
+/** The open closure of a store its owner closed (ADR-075): its data may not be purged before `retainUntil`. */
+async function openOwnerClosure(tx: Parameters<Parameters<Runtime["_db"]["db"]["transaction"]>[0]>[0], tenantId: string) {
+  const [row] = await tx
+    .select({ id: schema.tenantClosures.id, retainUntil: schema.tenantClosures.retainUntil })
+    .from(schema.tenantClosures)
+    .where(and(eq(schema.tenantClosures.tenantId, tenantId), isNull(schema.tenantClosures.reactivatedAt)))
+    .limit(1);
+  return row;
+}
+
 interface DeletionMetadata {
   previousStatus?: string;
   /** New deletions never purge on their own: the platform owner approves the purge once retention is over. */
@@ -255,6 +265,33 @@ export async function approveTenantPurge(
     if (!tenant) throw new Error(`Not Found: tenant not found: ${input.tenantId}`);
     if (input.confirmSlug.trim() !== tenant.slug) {
       throw new Error(`Bad Request: type the store's slug "${tenant.slug}" to confirm the purge`);
+    }
+    // A store its owner closed (ADR-075) keeps its data for the full retention period, however it got queued for deletion.
+    const closure = await openOwnerClosure(tx, input.tenantId);
+    if (closure && closure.retainUntil.getTime() > now.getTime()) {
+      throw new Error(`Conflict: the owner closed this store; its data is kept until ${closure.retainUntil.toISOString().slice(0, 10)}`);
+    }
+    // Closed by its owner and past retention: the approval itself queues it, so no further 30 days are added.
+    if (closure && tenant.status === "closed") {
+      assertCanTransitionTenant(tenant.status, "deletion_requested");
+      await tx.update(schema.tenants).set({ status: "deletion_requested", updatedAt: sql`now()` }).where(eq(schema.tenants.id, input.tenantId));
+      const [queued] = await tx
+        .insert(schema.tenantDeletions)
+        .values({
+          tenantId: input.tenantId,
+          requestedBy: platformStaffUserId,
+          reason: "Closed by the owner; retention period over",
+          step: "requested",
+          scheduledFor: now,
+          metadata: { previousStatus: "closed", manualPurge: true, purgeApprovedAt: now.toISOString(), purgeApprovedBy: platformStaffUserId } satisfies DeletionMetadata,
+        })
+        .returning({ id: schema.tenantDeletions.id });
+      await writePlatformAudit(tx, platformStaffUserId, "tenant.purge_approved", "tenant", input.tenantId, input.tenantId, {
+        deletionId: queued?.id ?? null,
+        closedByOwner: true,
+        retentionEnded: closure.retainUntil.toISOString(),
+      }, meta);
+      return { ok: true as const, alreadyApproved: false };
     }
     if (tenant.status !== "deletion_requested") throw new Error("Conflict: only a store that is scheduled for deletion can be purged");
 

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
   cartItems,
+  cartRecoveryMessages,
   carts,
   orderItems,
   orders,
@@ -30,8 +31,11 @@ export interface AbandonedCheckoutItemRecord {
   abandonedAt: string;
   recovered: boolean;
   recoveredAt: string | null;
+  /** The order this cart became, itself or through a recovery link. */
+  order: { id: string; number: string } | null;
   emailStatus: "not_sent" | "sent" | "failed" | "not_applicable";
   recoverySentAt: string | null;
+  remindersSent: number;
 }
 
 export interface AbandonedCheckoutStatsRecord {
@@ -40,6 +44,9 @@ export interface AbandonedCheckoutStatsRecord {
   recovered: number;
   emailsSent: number;
   potentialRevenue: number; // paise
+  /** Orders placed from a cart after a recovery email had gone out for it, and their total in the store currency. */
+  recoveredOrders: number;
+  recoveredValue: number;
 }
 
 export interface ListAdminAbandonedCheckoutsInput {
@@ -104,7 +111,26 @@ export async function getAdminAbandonedCheckoutStats(
         ),
       );
 
+    // Recovered by email (ADR-074): an order from the cart, or from a cart restored from it, placed after a reminder was sent.
+    const [byEmail] = (
+      await tx.execute<{ orders: number; value: string }>(sql`
+        SELECT count(*)::int AS orders, coalesce(sum(coalesce(o.base_grand_total, o.grand_total)), 0)::bigint AS value
+        FROM orders o
+        JOIN carts c ON c.tenant_id = o.tenant_id AND c.id = o.cart_id
+        WHERE o.tenant_id = ${ctx.tenantId}
+          AND o.number NOT LIKE 'PEND-%' AND o.status <> 'cancelled'
+          ${range.dateFrom ? sql`AND o.placed_at >= ${range.dateFrom}` : sql``}
+          ${range.dateTo ? sql`AND o.placed_at <= ${range.dateTo}` : sql``}
+          AND EXISTS (
+            SELECT 1 FROM cart_recovery_messages m
+            WHERE m.tenant_id = o.tenant_id AND m.cart_id = coalesce(c.recovered_from_cart_id, c.id)
+              AND m.status = 'sent' AND m.sent_at <= o.placed_at
+          )`)
+    ).rows;
+
     return {
+      recoveredOrders: Number(byEmail?.orders ?? 0),
+      recoveredValue: Number(byEmail?.value ?? 0),
       abandoned: Number(stats?.abandoned ?? 0),
       open: Number(stats?.open ?? 0),
       recovered: Number(stats?.recovered ?? 0),
@@ -174,8 +200,7 @@ export async function listAdminAbandonedCheckouts(
     } else if (emailStatus === "not_applicable") {
       conditions.push(isNull(carts.email));
     } else if (emailStatus === "failed") {
-      // In Phase 1 without retry ladder, no carts are in failed state
-      conditions.push(sql`FALSE`);
+      conditions.push(sql`${carts.recoverySentAt} IS NULL AND EXISTS (SELECT 1 FROM cart_recovery_messages m WHERE m.tenant_id = ${carts.tenantId} AND m.cart_id = ${carts.id} AND m.status = 'failed')`);
     }
 
     // Search filter: customer name, email, phone, or product title
@@ -287,6 +312,26 @@ export async function listAdminAbandonedCheckouts(
       .where(inArray(orders.cartId, cartIds))
       .orderBy(asc(orderItems.createdAt));
 
+    const messageCounts = await tx
+      .select({
+        cartId: cartRecoveryMessages.cartId,
+        sent: sql<number>`count(*) FILTER (WHERE ${cartRecoveryMessages.status} = 'sent')::int`,
+        failed: sql<number>`count(*) FILTER (WHERE ${cartRecoveryMessages.status} = 'failed')::int`,
+      })
+      .from(cartRecoveryMessages)
+      .where(inArray(cartRecoveryMessages.cartId, cartIds))
+      .groupBy(cartRecoveryMessages.cartId);
+    // An online order has a temporary number until it is paid.
+    // A recovery link opens the items in a new cart, so the order can belong to that one.
+    const cartOrders = await tx
+      .select({ cartId: orders.cartId, sourceCartId: carts.recoveredFromCartId, id: orders.id, number: orders.number })
+      .from(orders)
+      .innerJoin(carts, and(eq(carts.tenantId, orders.tenantId), eq(carts.id, orders.cartId)))
+      .where(and(or(inArray(orders.cartId, cartIds), inArray(carts.recoveredFromCartId, cartIds)), sql`${orders.number} NOT LIKE 'PEND-%'`))
+      .orderBy(asc(orders.placedAt));
+    const orderByCart = new Map(cartOrders.flatMap((o) => [o.sourceCartId, o.cartId].map((cartId) => [cartId, { id: o.id, number: o.number }] as const)));
+    const countsByCart = new Map(messageCounts.map((m) => [m.cartId, m]));
+
     // Map previews by cartId
     const previewsByCart = new Map<
       string,
@@ -349,6 +394,8 @@ export async function listAdminAbandonedCheckouts(
         emailStatus = "not_applicable";
       } else if (row.recoverySentAt) {
         emailStatus = "sent";
+      } else if ((countsByCart.get(row.id)?.failed ?? 0) > 0) {
+        emailStatus = "failed";
       }
 
       const computed = Number(row.computedTotal);
@@ -373,8 +420,11 @@ export async function listAdminAbandonedCheckouts(
         abandonedAt: row.lastActivityAt.toISOString(),
         recovered: Boolean(row.isRecovered),
         recoveredAt: row.recoveredAt ? row.recoveredAt.toISOString() : null,
+        order: row.isRecovered ? (orderByCart.get(row.id) ?? null) : null,
         emailStatus,
         recoverySentAt: row.recoverySentAt ? row.recoverySentAt.toISOString() : null,
+        // Carts emailed before messages were recorded still count their one email.
+        remindersSent: Math.max(countsByCart.get(row.id)?.sent ?? 0, row.recoverySentAt ? 1 : 0),
       };
     });
 

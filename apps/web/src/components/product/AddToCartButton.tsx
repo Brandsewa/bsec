@@ -13,11 +13,11 @@ export interface AddToCartButtonProps {
  * Adds a variant to the shopper's cart. The server creates the cart on the first add and remembers it in an HttpOnly
  * cookie, so no cart token is sent: a made-up token matches no cart and is answered "Cart not found".
  */
-export async function addVariantToCart(variantId: string, quantity: number, fetchFn: typeof fetch = fetch): Promise<void> {
+export async function addVariantToCart(variantId: string, quantity: number, fetchFn: typeof fetch = fetch, properties?: Record<string, unknown>): Promise<void> {
   const res = await fetchFn("/api/storefront/cart/items", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ variantId, quantity }),
+    body: JSON.stringify({ variantId, quantity, ...(properties ? { properties } : {}) }),
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;

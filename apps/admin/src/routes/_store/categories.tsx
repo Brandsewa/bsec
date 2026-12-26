@@ -191,7 +191,7 @@ export function CategoriesPage() {
               <Pencil className="mr-1.5 size-4" aria-hidden />
               Bulk edit
             </Button>
-          <Button render={<Link to="/categories/new" />} size="default">
+          <Button nativeButton={false} render={<Link to="/categories/new" />} size="default">
             <Plus className="mr-1.5 size-4" aria-hidden />
             Add category
           </Button>
@@ -262,7 +262,7 @@ export function CategoriesPage() {
                   {search.q ? "No categories match your search term." : "Create your first category to organize your catalog."}
                 </p>
                 {!search.q && (
-                  <Button render={<Link to="/categories/new" />} size="sm" className="mt-4">
+                  <Button nativeButton={false} render={<Link to="/categories/new" />} size="sm" className="mt-4">
                     <Plus className="mr-1.5 size-4" aria-hidden />
                     Add category
                   </Button>

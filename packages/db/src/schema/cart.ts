@@ -7,6 +7,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { tenantForeignKey, tenantTable } from "../tenant-table.ts";
@@ -39,6 +40,8 @@ export const carts = tenantTable(
     lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().default(sql`now()`),
     recoveredAt: timestamp("recovered_at", { withTimezone: true }),
     recoverySentAt: timestamp("recovery_sent_at", { withTimezone: true }),
+    /** The abandoned cart this one was restored from by a recovery link (ADR-074). The SET NULL lives in the migration. */
+    recoveredFromCartId: uuid("recovered_from_cart_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => [
@@ -84,4 +87,45 @@ export const cartItems = tenantTable(
       onDelete: "restrict",
     }),
   ],
+);
+
+/**
+ * One recovery email for one abandoned cart (ADR-074). Automatic reminders are one row per step, which the partial unique
+ * index makes impossible to send twice. No address is stored: it is read from the cart when the email goes out.
+ */
+export const cartRecoveryMessages = tenantTable(
+  "cart_recovery_messages",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    cartId: uuid("cart_id").notNull(),
+    kind: text("kind").notNull(), // auto | manual
+    step: integer("step"),
+    subject: text("subject").notNull(),
+    message: text("message"),
+    discountCode: text("discount_code"),
+    status: text("status").notNull().default("queued"), // queued | sending | sent | failed | skipped
+    attempts: integer("attempts").notNull().default(0),
+    error: text("error"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("cart_recovery_messages_step_uniq").on(t.tenantId, t.cartId, t.step).where(sql`${t.step} IS NOT NULL`),
+    index("cart_recovery_messages_cart_idx").on(t.tenantId, t.cartId),
+    index("cart_recovery_messages_status_idx").on(t.tenantId, t.status),
+    tenantForeignKey({ tableTenantId: t.tenantId, column: t.cartId, target: carts, name: "cart_recovery_messages_cart_fk", onDelete: "cascade" }),
+  ],
+);
+
+/** Addresses that asked for no more cart reminders from this store (ADR-074). Only a hash of the address is kept. */
+export const cartRecoverySuppressions = tenantTable(
+  "cart_recovery_suppressions",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    emailHash: text("email_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [unique("cart_recovery_suppressions_uniq").on(t.tenantId, t.emailHash)],
 );

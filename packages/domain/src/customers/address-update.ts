@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, notInArray, inArray } from "drizzle-orm";
 import { type Db, actionTokens, courierBookings, fulfillments, orderEvents, orders, withTenant } from "@bs/db";
+import { hasSubdivisions, postalCodeProblem } from "../markets/addresses.ts";
 
 /** A shopper has three days from the email to fix the address. */
 const ADDRESS_UPDATE_TTL_MS = 3 * 86_400_000;
@@ -123,9 +124,8 @@ export async function getAddressUpdateView(db: Db, tenantId: string, token: stri
   });
 }
 
-const PINCODE = /^[1-9][0-9]{5}$/;
-
-function clean(input: AddressUpdateInput): ShippingAddress {
+/** The parcel stays in the order's country; its state and postal code rules apply. */
+function clean(input: AddressUpdateInput, country: string): ShippingAddress {
   const t = (v: string | undefined) => (v ?? "").trim().replace(/\s+/g, " ");
   const out: ShippingAddress = {
     fullName: t(input.fullName),
@@ -134,10 +134,10 @@ function clean(input: AddressUpdateInput): ShippingAddress {
     city: t(input.city),
     state: t(input.state),
     pincode: t(input.pincode),
-    country: "IN",
+    country,
   };
-  if (!out.fullName || !out.addressLine1 || !out.city || !out.state) throw new Error("Bad Request: Fill in your name, address, city and state");
-  if (!PINCODE.test(out.pincode)) throw new Error("Bad Request: Enter a valid 6-digit pincode");
+  if (!out.fullName || !out.addressLine1 || !out.city || (hasSubdivisions(country) && !out.state)) throw new Error("Bad Request: Fill in your name, address, city and state");
+  if (postalCodeProblem(country, out.pincode)) throw new Error(country === "IN" ? "Bad Request: Enter a valid 6-digit pincode" : "Bad Request: Enter a valid postal code");
   if (out.fullName.length > 120 || out.addressLine1.length > 200 || (out.addressLine2?.length ?? 0) > 200 || out.city.length > 80 || out.state.length > 80) {
     throw new Error("Bad Request: One of the fields is too long");
   }
@@ -150,13 +150,13 @@ function clean(input: AddressUpdateInput): ShippingAddress {
  * once the address can no longer change.
  */
 export async function updateOrderAddressByToken(db: Db, tenantId: string, token: string, input: AddressUpdateInput): Promise<ShippingAddress> {
-  const next = clean(input);
   return await withTenant(db, tenantId, async (tx) => {
     const found = await loadForToken(tx, tenantId, token, true);
     if (!found) throw new Error("Not Found: This link is not valid any more");
     if (!found.editable) throw new Error("Precondition: This order has already been handed over for delivery, so the address can no longer be changed");
 
     const previous = toAddress(found.order.shippingAddress);
+    const next = clean(input, previous.country.toUpperCase());
     // Keep any extra keys the order carries and replace the address fields.
     const merged: Record<string, unknown> = { ...(found.order.shippingAddress as Record<string, unknown>), ...next };
     if (!next.addressLine2) delete merged.addressLine2;

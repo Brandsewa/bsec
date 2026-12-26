@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Archive, ArchiveRestore, CheckCircle2, Clock, Copy, Download, ExternalLink, FileText, MoreHorizontal, PackageCheck, Plus, ShoppingBag, Trash2, Truck, XCircle } from "lucide-react";
+import { Archive, ArchiveRestore, CheckCircle2, Clock, Copy, Download, ExternalLink, FileText, IndianRupee, MoreHorizontal, PackageCheck, Plus, ShoppingBag, Trash2, TrendingUp, Truck, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { MetricCard, MetricCardSkeleton, PageContainer, PageHeader, PageSection, PageSkeleton, TableSkeleton, toast } from "@bs/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -184,8 +184,8 @@ function OrderStatsStrip() {
       <MetricCard label="Total orders" value={data.totalOrders.toLocaleString("en-IN")} icon={ShoppingBag} />
       <MetricCard label="Open orders" value={data.openOrders.toLocaleString("en-IN")} icon={Clock} />
       <MetricCard label="Paid orders" value={data.paidOrders.toLocaleString("en-IN")} icon={PackageCheck} />
-      <MetricCard label="Total revenue" value={money(data.totalRevenue, storeCurrency)} />
-      <MetricCard label="Average order value" value={money(data.avgOrderValue, storeCurrency)} />
+      <MetricCard label="Paid revenue" value={money(data.totalRevenue, storeCurrency)} icon={IndianRupee} />
+      <MetricCard label="Average order value" value={money(data.avgOrderValue, storeCurrency)} icon={TrendingUp} />
     </div>
   );
 }
@@ -661,7 +661,7 @@ export function OrdersPage() {
           <div className="flex items-center gap-2 max-md:w-full">
             <Button className="max-md:hidden" variant="outline" size="sm" disabled={bulk.busy || total === 0} onClick={() => void exportOrders("matching")}>
               <Download className="mr-1.5 size-3.5" aria-hidden />
-              Export
+              Export CSV
             </Button>
             {canCreate ? (
               <Button className="max-md:min-h-9 max-md:w-full max-md:text-[13px]" size="sm" nativeButton={false} render={<Link to="/orders/new" />}>
@@ -683,7 +683,7 @@ export function OrdersPage() {
           <div className="min-w-0 max-md:[&_button]:h-8 max-md:[&_button]:text-[13px]">
           <TableToolbar
             searchLabel="Search orders"
-            searchPlaceholder="Search order ID, invoice, name, email, phone"
+            searchPlaceholder="Search ID, invoice, customer"
             searchText={searchText}
             onSearchText={setSearchText}
             filters={filterControls}
@@ -754,7 +754,7 @@ export function OrdersPage() {
               </Button>
             ) : null}
             <Button variant="outline" size="sm" disabled={bulk.busy} onClick={() => void exportOrders("selection")}>
-              <Download className="mr-1.5" /> Export
+              <Download className="mr-1.5" /> Export CSV
             </Button>
             <Button variant="destructive" size="sm" disabled={bulk.busy || sel.allResults} onClick={() => ask("cancel", sel.picked)}>
               <XCircle className="mr-1.5" /> Cancel
@@ -826,6 +826,7 @@ export function OrdersPage() {
             pageSize={s.size}
             total={total}
             disabled={list.isFetching}
+            loading={list.isLoading}
             onPageChange={(p) => update({ page: p === 1 ? undefined : p })}
             onPageSizeChange={(n) => update({ size: n === 25 ? undefined : n, page: undefined })}
           />

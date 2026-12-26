@@ -24,8 +24,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  toast,
-} from "@bs/ui";
+  toast, PhoneInput } from "@bs/ui";
 import { client } from "../lib/orpc.ts";
 import { changePassword, regenerateBackupCodes } from "../lib/auth.ts";
 import { messageOf } from "../lib/errors.ts";
@@ -142,7 +141,7 @@ function ProfileTab() {
           </Field>
           <Field>
             <FieldLabel htmlFor="pa-phone">Phone</FieldLabel>
-            <Input id="pa-phone" value={draft.phone ?? a.phone ?? ""} inputMode="tel" onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
+            <PhoneInput id="pa-phone" value={draft.phone ?? a.phone ?? ""} onChange={(phone) => setDraft({ ...draft, phone })} defaultCountry="IN" />
           </Field>
         </div>
         <div className="flex justify-end">

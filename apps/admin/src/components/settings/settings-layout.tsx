@@ -1,3 +1,4 @@
+import { useStoreCountry } from "../../lib/store-country.ts";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ShieldAlert } from "lucide-react";
@@ -29,7 +30,7 @@ export function SettingsLayout({ permissions }: { permissions: readonly string[]
   const navigate = useNavigate();
   const [wide, setWide] = useState(false);
 
-  const groups = visibleSettingsGroups(permissions);
+  const groups = visibleSettingsGroups(permissions, useStoreCountry());
   const items = groups.flatMap((g) => g.items);
   const active = activeSettingsItem(items, pathname);
 

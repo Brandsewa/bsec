@@ -1,5 +1,7 @@
 "use client";
 
+import { PhoneField } from "@/components/forms/PhoneField.tsx";
+import { useShopCountry } from "@/lib/shop-country.ts";
 import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { GoogleSignIn } from "@/components/account/GoogleSignIn.tsx";
@@ -11,6 +13,7 @@ export default function RegisterPage() {
   const formRef = useRef<HTMLFormElement>(null);
   useUserInvalidAria(formRef);
   const [email, setEmail] = useState("");
+  const shopCountry = useShopCountry();
   const [phone, setPhone] = useState("");
   const [acceptsMarketing, setAcceptsMarketing] = useState(false);
 
@@ -59,7 +62,7 @@ export default function RegisterPage() {
         footer={
           <span>
             Already have an account?{" "}
-            <Link href="/account/login" className="font-semibold text-[var(--brand-ink)] hover:opacity-70 transition-opacity">
+            <Link href="/account/login" className="rounded-sm font-semibold text-[var(--brand-ink)] transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
               Sign in
             </Link>
           </span>
@@ -116,28 +119,14 @@ export default function RegisterPage() {
             </Field>
 
             <Field className="space-y-1.5">
-              <FieldLabel htmlFor="register-phone">Phone number (optional)</FieldLabel>
-              <Input
-                id="register-phone"
-                inputMode="numeric"
-                pattern="[6-9][0-9]{9}"
-                maxLength={10}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-                autoComplete="tel-national"
-                placeholder="10-digit number"
-                data-error="register-phone-error"
-                className="h-10 sm:h-9"
-              />
-              <p id="register-phone-error" className="bs-field-error">
-                <span aria-hidden="true">⚠ </span>Enter a 10-digit mobile number starting with 6, 7, 8 or 9.
-              </p>
+              <PhoneField id="register-phone" label="Phone number (optional)" value={phone} onChange={setPhone} country={shopCountry} labelAbove labelClassName="text-sm font-medium" inputClassName="bs-field h-10 w-full rounded-md border border-input bg-background px-3 text-sm sm:h-9" />
               <span className="block text-[11px] text-[var(--muted-foreground)]">Mandatory only at checkout for delivery.</span>
             </Field>
 
             <div className="flex items-start gap-2.5 pt-1">
               <Checkbox
                 id="accepts-marketing"
+                aria-label="Email me about news, new arrivals and exclusive offers"
                 checked={acceptsMarketing}
                 onCheckedChange={(checked) => setAcceptsMarketing(checked === true)}
                 className="mt-0.5"

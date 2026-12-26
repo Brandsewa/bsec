@@ -6,9 +6,10 @@ import {
   platformSitePagesSitemap,
 } from "@bs/domain";
 import { MARKETING_PAGES } from "@/components/marketing/landing/site-info.ts";
-import { isPlatformMarketingHost } from "@/server/hosts.ts";
+import { isChangelogHost, isPlatformMarketingHost } from "@/server/hosts.ts";
 import { server } from "@/server/runtime.ts";
 import { siteStatus } from "@/server/site-settings.ts";
+import { feedDeniedResponse, isStorefrontFeedAllowed } from "@/server/storefront-feed-access.ts";
 
 export async function GET(req: Request) {
   const headers = {
@@ -21,6 +22,9 @@ export async function GET(req: Request) {
       req.headers.get("x-forwarded-host") ??
       req.headers.get("host") ??
       "localhost";
+
+    // The changelog is never indexed (ADR-076), so its host has no sitemap.
+    if (isChangelogHost(host)) return new Response("Not found", { status: 404 });
 
     // The platform's own site lists its public pages (home, about, contact, pricing and the legal pages).
     if (isPlatformMarketingHost(host)) {
@@ -40,13 +44,11 @@ export async function GET(req: Request) {
     const { rt } = server();
     const access = await evaluateStorefrontAccess(rt, host, { headers: req.headers });
 
-    // If no tenant or indexing is disallowed
-    const blockedModes = ["coming_soon", "password", "maintenance", "suspended"];
-    if (
-      !access.tenantId ||
-      access.noindex === true ||
-      (access.mode && blockedModes.includes(access.mode))
-    ) {
+    // A store its owner closed has no sitemap at all, and no cache may keep an old one (ADR-075).
+    if (access.reason === "closed") return feedDeniedResponse(access);
+
+    // Refuse whenever access is not allowed (covers suspended, provisioning, coming soon, password, maintenance, not found) or noindex.
+    if (!isStorefrontFeedAllowed(access)) {
       return new Response(generateSitemapXml([]), {
         status: 200,
         headers,

@@ -83,7 +83,7 @@ function SegmentDetailPage() {
   return (
     <PageContainer size="full">
       <div className="sticky top-0 z-10 -mx-4 mb-4 flex flex-wrap items-center gap-3 border-b border-border bg-background px-4 py-3">
-        <Button variant="ghost" size="icon" aria-label="Back to segments" render={<Link to="/segments" />}>
+        <Button variant="ghost" size="icon" aria-label="Back to segments" nativeButton={false} render={<Link to="/segments" />}>
           <ArrowLeft />
         </Button>
         <div className="min-w-0 flex-1">
@@ -625,7 +625,7 @@ function SegmentRail({ segmentId, kind, name, memberCount, countedAt }: { segmen
 
       <SectionCard title="Use this segment" description="Segments group and export only.">
         <div className="grid gap-2">
-          <Button variant="outline" size="sm" render={<Link to="/customers" />}>
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/customers" />}>
             View customers
           </Button>
           <p className="text-xs text-muted-foreground">Export with a marketing-state column from the Customers tab; subscribed only is on by default.</p>

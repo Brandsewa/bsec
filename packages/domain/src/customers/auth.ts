@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { actionTokens, customers, withTenant, type Db } from "@bs/db";
 import { hashPassword, verifyPassword } from "@bs/auth";
+import { cleanPhoneValue } from "../markets/addresses.ts";
 import {
   createCustomerSession,
   destroyAllCustomerSessions,
@@ -56,9 +57,7 @@ function hashToken(raw: string): string {
 }
 
 function cleanPhone(phone?: string | null): string | null {
-  if (!phone) return null;
-  const digits = phone.trim().replace(/\D/g, "");
-  return digits.length > 0 ? digits : null;
+  return cleanPhoneValue(phone) || null;
 }
 
 function validateCustomerPassword(password: string): void {

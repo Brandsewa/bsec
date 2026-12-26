@@ -1,0 +1,2 @@
+// Generated from country-region-data 4.1.0 (MIT, see ../LICENCES.md). Do not edit by hand.
+export default "Aguascalientes;Baja California;Baja California Sur;Campeche;Ciudad de México;Chiapas;Chihuahua;Coahuila de Zaragoza;Colima;Durango;Estado de México;Guanajuato;Guerrero;Hidalgo;Jalisco;Michoacán de Ocampo;Morelos;Nayarit;Nuevo León;Oaxaca;Puebla;Querétaro de Arteaga;Quintana Roo;San Luis Potosí;Sinaloa;Sonora;Tabasco;Tamaulipas;Tlaxcala;Veracruz;Yucatán;Zacatecas";

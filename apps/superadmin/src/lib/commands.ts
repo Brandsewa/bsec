@@ -24,6 +24,7 @@ import {
   LayoutDashboard,
   LogIn,
   Mail,
+  Megaphone,
   Menu,
   Palette,
   Plus,
@@ -71,6 +72,7 @@ export const NAV: readonly NavSection[] = [
     items: [
       { label: "Stores", href: "/stores", icon: Building2, key: "t", keywords: "tenants merchants" },
       { label: "Domains", href: "/domains", icon: Globe, key: "d", keywords: "hostnames dns ssl" },
+      { label: "Business documents", href: "/business-documents", icon: ShieldCheck, keywords: "gstin fssai compliance review certificates" },
       { label: "Signups", href: "/signups", icon: UserPlus, keywords: "leads prospects funnel" },
       { label: "Support sessions", href: "/support", icon: Headphones, key: "s", keywords: "tickets access" },
     ],
@@ -101,6 +103,7 @@ export const NAV: readonly NavSection[] = [
       { label: "Blog", href: "/storefront/blog", icon: FileText, min: "platform_admin", keywords: "posts articles storefront" },
       { label: "Navigation", href: "/storefront/navigation", icon: Menu, min: "platform_admin", keywords: "menus storefront" },
       { label: "Media", href: "/storefront/media", icon: Images, min: "platform_admin", keywords: "images files storefront" },
+      { label: "Changelog", href: "/changelog", icon: Megaphone, min: "platform_admin", keywords: "release notes updates what's new" },
       { label: "Website settings", href: "/storefront/settings", icon: Settings, min: "platform_admin", keywords: "search privacy visibility storefront" },
     ],
   },

@@ -184,6 +184,8 @@ describe("B2: app_rw privileges on platform vs tenant tables", () => {
 const NON_RLS_TABLES_WRITABLE_BY_APP_RW: string[] = [
   "_platform_meta",
   "accounts",
+  // What's new read state (ADR-076, migration 0171): one row per user; entries themselves are SELECT-only for app_rw.
+  "changelog_reads",
   "agent_tokens", // AI access (ADR-050, migration 0119): SELECT, INSERT, DELETE and UPDATE(rotated_at, revoked_at) only; a token is resolved before the store is known
   "domains",
   "oauth_authorization_requests", // AI access (ADR-050): single-use authorization requests; SELECT, INSERT, DELETE and UPDATE of the approval columns only
@@ -236,8 +238,8 @@ describe("B2: app_saas write surface stays intentional", () => {
             or has_table_privilege('app_rw', c.oid, 'DELETE'))
         order by 1`,
     );
-    // platform_daily_metrics (0167) is granted on its own: INSERT and UPDATE for the hourly sweep, no DELETE.
-    expect(rows.map((r) => r.table_name)).toEqual([...APP_SAAS_WRITABLE_TABLES, "platform_daily_metrics"].sort());
+    // platform_daily_metrics (0167) and tenant_closures (0170) are granted on their own: INSERT and UPDATE, no DELETE.
+    expect(rows.map((r) => r.table_name)).toEqual([...APP_SAAS_WRITABLE_TABLES, "platform_daily_metrics", "tenant_closures"].sort());
   });
 });
 

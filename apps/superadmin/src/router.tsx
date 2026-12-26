@@ -37,6 +37,8 @@ import { GatewaySettings } from "./pages/billing/GatewaySettings.tsx";
 import { DangerZone } from "./pages/DangerZone.tsx";
 import { Domains } from "./pages/Domains.tsx";
 import { Promotions } from "./pages/Promotions.tsx";
+import { Changelog } from "./pages/Changelog.tsx";
+import { Compliance } from "./pages/Compliance.tsx";
 import { Refunds } from "./pages/Refunds.tsx";
 import { Marketplace } from "./pages/Marketplace.tsx";
 import { Signups } from "./pages/Signups.tsx";
@@ -249,6 +251,8 @@ const subscriptionsRoute = createRoute({ getParentRoute: () => authLayoutRoute, 
 const invoicesRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/invoices", component: Invoices, pendingComponent: listPending(7) });
 const refundsRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/refunds", component: Refunds, pendingComponent: listPending(6) });
 const plansRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/plans", component: PlansAndLimits, pendingComponent: cardsPending });
+const changelogRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/changelog", component: Changelog, pendingComponent: listPending(5) });
+const complianceRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/business-documents", component: Compliance, pendingComponent: listPending(5) });
 const promotionsRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/promotions", component: Promotions, pendingComponent: listPending(6) });
 const billingSettingsRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/settings", component: BillingSettings, pendingComponent: cardsPending });
 const gatewayRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/settings/$gateway", component: GatewaySettings, pendingComponent: cardsPending });
@@ -266,6 +270,7 @@ const moved = <P extends string>(from: P, to: string, extra: Record<string, stri
     component: () => null,
   });
 const movedRoutes = [
+  moved("/compliance", "/business-documents"),
   moved("/tenants", "/stores"),
   moved("/tenants/create", "/stores/new"),
   moved("/tenants/$id", "/stores/$id"),
@@ -757,6 +762,8 @@ export const routeTree = rootRoute.addChildren([
     dangerRoute,
     ...movedRoutes,
     promotionsRoute,
+    changelogRoute,
+    complianceRoute,
     refundsRoute,
     marketplaceRoute,
     signupsRoute,

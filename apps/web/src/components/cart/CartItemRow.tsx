@@ -1,5 +1,6 @@
 "use client";
 
+import { BookedDates, isBookedLine } from "@/components/bookings/BookedDates.tsx";
 import { PLACEHOLDER_IMAGE_URL } from "@/lib/placeholder.ts";
 import React, { useState } from "react";
 import Link from "next/link";
@@ -29,6 +30,7 @@ export function CartItemRow({ item, qty, offerAmount = 0, onUpdateQuantity, onRe
   const shown = qty ?? item.quantity;
   const weight = weightLabel(item);
   const lineTotal = item.unitPriceSnapshot * shown;
+  const isBooking = isBookedLine(item);
 
   const run = async (fn: (() => Promise<void> | void) | undefined) => {
     if (updating || !fn) return;
@@ -66,6 +68,7 @@ export function CartItemRow({ item, qty, offerAmount = 0, onUpdateQuantity, onRe
           {weight ? `${weight} × ` : ""}
           {money(item.unitPriceSnapshot)} × {shown}
         </p>
+        <BookedDates properties={item.properties} />
         {onRemove ? (
           <button
             type="button"
@@ -100,27 +103,34 @@ export function CartItemRow({ item, qty, offerAmount = 0, onUpdateQuantity, onRe
       </div>
 
       <div className="flex shrink-0 flex-col items-end gap-1.5">
-        <div className="flex items-center overflow-hidden rounded-lg border border-border bg-background">
-          <button
-            type="button"
-            disabled={updating || shown <= 1}
-            onClick={() => void run(() => onUpdateQuantity?.(item.id, item.quantity - 1))}
-            aria-label="Decrease quantity"
-            className="h-7 w-7 text-sm text-foreground/80 transition-colors hover:bg-muted disabled:opacity-40 disabled:hover:bg-transparent"
-          >
-            -
-          </button>
-          <span className="w-6 text-center text-sm font-medium">{shown}</span>
-          <button
-            type="button"
-            disabled={updating}
-            onClick={() => void run(() => onUpdateQuantity?.(item.id, item.quantity + 1))}
-            aria-label="Increase quantity"
-            className="h-7 w-7 text-sm text-foreground/80 transition-colors hover:bg-muted disabled:opacity-40"
-          >
-            +
-          </button>
-        </div>
+        {isBooking ? (
+          <div className="text-right">
+            <span className="inline-flex h-7 items-center rounded-lg border border-border bg-background px-2.5 text-sm font-medium">{shown}</span>
+            <p className="mt-1 max-w-[10rem] text-[11px] leading-snug text-muted-foreground">To change places, remove the class and choose again.</p>
+          </div>
+        ) : (
+          <div className="flex items-center overflow-hidden rounded-lg border border-border bg-background">
+            <button
+              type="button"
+              disabled={updating || shown <= 1}
+              onClick={() => void run(() => onUpdateQuantity?.(item.id, item.quantity - 1))}
+              aria-label="Decrease quantity"
+              className="h-7 w-7 text-sm text-foreground/80 transition-colors hover:bg-muted disabled:opacity-40 disabled:hover:bg-transparent"
+            >
+              -
+            </button>
+            <span className="w-6 text-center text-sm font-medium">{shown}</span>
+            <button
+              type="button"
+              disabled={updating}
+              onClick={() => void run(() => onUpdateQuantity?.(item.id, item.quantity + 1))}
+              aria-label="Increase quantity"
+              className="h-7 w-7 text-sm text-foreground/80 transition-colors hover:bg-muted disabled:opacity-40"
+            >
+              +
+            </button>
+          </div>
+        )}
         <p className="text-sm font-bold text-foreground">{money(lineTotal)}</p>
       </div>
     </div>

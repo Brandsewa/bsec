@@ -17,6 +17,9 @@ export const META_PIXEL_ID = /^[0-9]{8,20}$/;
 /** The "Test events" code shown in Meta Events Manager, e.g. TEST12345. Not a secret. */
 export const META_TEST_EVENT_CODE = /^[A-Z0-9]{3,20}$/;
 
+/** The `content` value of Google Search Console's verification tag. Only the value: never the tag itself. */
+export const GOOGLE_SITE_VERIFICATION = /^[A-Za-z0-9_-]{20,100}$/;
+
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 export const ConsentSettings = z.object({
@@ -37,6 +40,8 @@ export const ConsentSettings = z.object({
     metaPixelId: z.string().trim().regex(META_PIXEL_ID, "Use the numeric Pixel ID (8 to 20 digits)").nullable(),
     /** Marks server-side Meta events as test traffic while the merchant checks them in Events Manager. */
     metaTestEventCode: z.string().trim().regex(META_TEST_EVENT_CODE, "Use the test code from Meta Events Manager").nullable().default(null),
+    /** Search Console ownership proof. Sets no cookie, so it needs no banner. Left out of a save = unchanged. */
+    googleSiteVerification: z.string().trim().regex(GOOGLE_SITE_VERIFICATION, "Paste only the code, not the whole tag").nullable().optional(),
   }),
 });
 export type ConsentSettings = z.infer<typeof ConsentSettings>;

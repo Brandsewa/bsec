@@ -11,6 +11,7 @@ const STORE_STATUS: Named = {
   past_due: ["Past due", "warning"],
   suspended: ["Suspended", "destructive"],
   archived: ["Archived", "neutral"],
+  closed: ["Closed by owner", "warning"],
   deletion_requested: ["Deletion queued", "destructive"],
   deleted: ["Deleted", "neutral"],
 };
@@ -83,7 +84,7 @@ export const GATEWAY_LABEL: Record<string, string> = { razorpay: "Razorpay", cas
 export const gatewayName = (g: string | null | undefined): string => (g ? (GATEWAY_LABEL[g] ?? words(g)) : "None");
 export const intervalName = (i: string | null | undefined): string => (i === "yearly" ? "Yearly" : i === "monthly" ? "Monthly" : i ? words(i) : "–");
 
-export const ATTENTION_LABEL = { past_due: "Payment past due", trial_ending: "Trial ends soon", domain_failed: "Domain not working" } as const;
+export const ATTENTION_LABEL = { past_due: "Payment past due", trial_ending: "Trial ends soon", domain_failed: "Domain not working", ready_to_delete: "Ready for manual deletion" } as const;
 
 /** What a domain's check found, in words a store owner would understand. */
 export function domainReason(d: { status: string; type: string; routingStatus: string | null; failureReason: string | null; sslStatus: string | null }): string {

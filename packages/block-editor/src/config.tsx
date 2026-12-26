@@ -6,6 +6,7 @@ import { galleryImagesField } from "./GalleryImagesField.tsx";
 import { iconField } from "./IconField.tsx";
 import { menuField } from "./MenuField.tsx";
 import { formField } from "./FormField.tsx";
+import { lookbookField } from "./LookbookField.tsx";
 import { collectionsField } from "./CollectionsField.tsx";
 import { productsField } from "./ProductsField.tsx";
 import { trustStylesField } from "./TrustStripField.tsx";
@@ -962,6 +963,85 @@ export const BLOCK_SPECS: Record<BlockType, Spec> = {
       },
     ]),
   },
+  RunwayLookbook: {
+    label: "Lookbook",
+    category: "bcom",
+    fields: accordionFields("RunwayLookbook", [
+      {
+        id: "content",
+        title: "Lookbook & copy",
+        fields: {
+          lookbookHandle: lookbookField("Lookbook", "looks") as Field,
+          heading: text("Heading"),
+          subtitle: text("Subtitle"),
+          collectionLinkLabel: text("Collection link label"),
+          collectionLinkHref: link("Collection link URL"),
+          panelTitle: text("Side panel title"),
+          ctaLabel: text("Add full look button label"),
+          pinHint: text("Focused hint text"),
+        },
+      },
+      {
+        id: "motion",
+        title: "Display & motion",
+        fields: {
+          displayStyle: select("Carousel style", { ring: "3D ring (center stage)", queue: "Classic queue (diagonal lineup)" }),
+          heightMode: select("Stage height", { viewport: "Full screen", tall: "Tall", compact: "Compact" }),
+          autoplay: radio("Autoplay looks"),
+          interval: num("Seconds per look", 2, 15),
+          depthBlur: radio("Depth-of-field blur on side looks"),
+          floorShadow: radio("Soft floor shadow under looks"),
+          showPins: radio("Numbered hotspot pins"),
+          showPrices: radio("Show prices"),
+        },
+      },
+      {
+        id: "style",
+        title: "Style",
+        fields: {
+          background: select("Backdrop", { studio: "Studio alabaster", white: "Pure white", warm: "Warm cream", surface: "Theme soft surface", dark: "Dark studio" }),
+          imageBlend: select("Studio photo blend", { multiply: "Seamless cutout (multiply on light)", natural: "Original photo background" }),
+        },
+      },
+    ]),
+  },
+  RailSlider: {
+    label: "Rail slider",
+    category: "bcom",
+    fields: accordionFields("RailSlider", [
+      {
+        id: "content",
+        title: "Slider & copy",
+        fields: {
+          lookbookHandle: lookbookField("Slider (front / side / back)", "rail") as Field,
+          eyebrow: text("Eyebrow label"),
+          heading: text("Heading"),
+          headingAccent: text("Heading muted accent"),
+          caption: text("Bottom right caption"),
+          ctaLabel: text("Collection link label"),
+          ctaHref: link("Collection link URL"),
+          hintText: text("Bottom left hint"),
+        },
+      },
+      {
+        id: "motion",
+        title: "Display & motion",
+        fields: {
+          railStyle: select("Rail style", { curved: "Curved rail", straight: "Straight line rail" }),
+          curveDepth: select("Curve depth (when curved)", { gentle: "Gentle sag", deep: "Deep curve", flat: "Straight" }),
+          showPrices: radio("Show prices"),
+        },
+      },
+      {
+        id: "style",
+        title: "Style",
+        fields: {
+          background: select("Backdrop", { white: "Pure white", studio: "Studio alabaster", warm: "Warm cream", surface: "Theme soft surface", dark: "Dark studio" }),
+          imageBlend: select("Garment photo blend", { multiply: "Seamless cutout (multiply on light)", natural: "Original photo background" }),
+        },
+      },
+    ]),
+  },
   CollectionShowcase: {
     label: "Collection showcase",
     category: "bcom",
@@ -1400,7 +1480,7 @@ function EditorBlock({ type, props }: { type: BlockType; props: AnyProps }): Rea
   const parsed = def.schema.safeParse(blockProps);
   const effective = parsed.success ? parsed.data : { ...def.defaultProps, ...blockProps };
 
-  const ctx: RenderContext = { blockId: id, data, mediaUrl: (mid) => media[mid] ?? null, ...(storeName ? { storeName } : {}) };
+  const ctx: RenderContext = { editing: true, blockId: id, data, mediaUrl: (mid) => media[mid] ?? null, ...(storeName ? { storeName } : {}) };
   const children = slot
     ? ({ className, style }: { className?: string; style?: CSSProperties }) => {
         const Slot = slot;
@@ -1471,7 +1551,10 @@ export function blockAllowed(type: BlockType, kind: EditorPageKind): boolean {
   return true;
 }
 
-export function buildPuckConfig(options: { themeVars: Record<string, string>; pageKind?: EditorPageKind }): Config {
+/** Blocks an installed app brings (ADR-079): offered in the picker only while the app is on. */
+const APP_BLOCKS: Partial<Record<BlockType, "lookbook">> = { RunwayLookbook: "lookbook", RailSlider: "lookbook" };
+
+export function buildPuckConfig(options: { themeVars: Record<string, string>; pageKind?: EditorPageKind; apps?: ReadonlySet<string> }): Config {
   const kind = options.pageKind ?? "custom";
   const components: Record<string, unknown> = {};
   const byCategory: Record<string, string[]> = { layout: [], content: [], store: [], bcom: [], website: [] };
@@ -1479,7 +1562,8 @@ export function buildPuckConfig(options: { themeVars: Record<string, string>; pa
   for (const [type, spec] of Object.entries(BLOCK_SPECS) as Array<[BlockType, Spec]>) {
     if (!blockAllowed(type, kind)) continue;
     const def = getBlockDefinition(type);
-    if (!hiddenFromPicker(type, kind)) byCategory[spec.category]?.push(type);
+    const app = APP_BLOCKS[type];
+    if (!hiddenFromPicker(type, kind) && (!app || options.apps?.has(app))) byCategory[spec.category]?.push(type);
     components[type] = {
       label: spec.label,
       fields: spec.fields,

@@ -1,7 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import {
-  Clock,
   Download,
+  Link2,
   MoreHorizontal,
   Send,
   ShoppingCart,
@@ -47,7 +47,9 @@ import {
   useDebouncedValue,
   useUrlTableState,
 } from "../../components/data-table/use-table-state.ts";
+import { RecoveryMessageDialog } from "../../components/abandoned/recovery-message-dialog.tsx";
 import { money } from "../../components/order-parts.tsx";
+import { useAccess } from "../../lib/use-can.ts";
 import { useStoreCurrency } from "../../lib/use-store-currency.ts";
 import { DateRangePicker, ScrollTabs, SimpleSelect } from "@bs/ui";
 import { downloadCsv, toCsv } from "../../lib/csv.ts";
@@ -75,6 +77,7 @@ const EMAIL_FILTERS: ReadonlyArray<{ value: EmailStatusFilter; label: string }> 
   { value: "all", label: "All email statuses" },
   { value: "sent", label: "Sent" },
   { value: "not_sent", label: "Not sent" },
+  { value: "failed", label: "Failed" },
   { value: "not_applicable", label: "No email" },
 ];
 
@@ -133,7 +136,8 @@ function AbandonedCheckoutsStatsStrip() {
 
   if (statsQuery.isLoading) {
     return (
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-6">
+        <MetricCardSkeleton />
         <MetricCardSkeleton />
         <MetricCardSkeleton />
         <MetricCardSkeleton />
@@ -144,7 +148,7 @@ function AbandonedCheckoutsStatsStrip() {
   }
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-6">
       <MetricCard
         label="Abandoned checkouts"
         value={stats?.abandoned.toLocaleString("en-IN") ?? "0"}
@@ -160,6 +164,11 @@ function AbandonedCheckoutsStatsStrip() {
       <MetricCard
         label="Recovery emails sent"
         value={stats?.emailsSent.toLocaleString("en-IN") ?? "0"}
+      />
+      <MetricCard
+        label="Recovered by email"
+        value={money(stats?.recoveredValue ?? 0, storeCurrency)}
+        description={`${stats?.recoveredOrders ?? 0} order${stats?.recoveredOrders === 1 ? "" : "s"}`}
       />
       <MetricCard
         label="Potential revenue"
@@ -241,6 +250,7 @@ function AbandonedCheckoutsPage() {
       {
         id: "abandonedAt",
         header: "Abandoned",
+        sort: { asc: "abandoned_asc", desc: "abandoned_desc" },
         cell: (row) => (
           <div className="flex flex-col">
             <span className="text-foreground">
@@ -259,6 +269,7 @@ function AbandonedCheckoutsPage() {
       {
         id: "total",
         header: "Total",
+        sort: { asc: "total_asc", desc: "total_desc" },
         cell: (row) => (
           <span className="font-medium tabular-nums text-foreground">
             {money(row.total, storeCurrency)}
@@ -270,7 +281,7 @@ function AbandonedCheckoutsPage() {
         header: "Email",
         cell: (row) => {
           if (row.emailStatus === "sent") {
-            return <Badge variant="default">Sent</Badge>;
+            return <Badge variant="default">{row.remindersSent > 1 ? `Sent ×${row.remindersSent}` : "Sent"}</Badge>;
           }
           if (row.emailStatus === "not_applicable") {
             return <Badge variant="outline">No email</Badge>;
@@ -286,9 +297,16 @@ function AbandonedCheckoutsPage() {
         header: "Recovery",
         cell: (row) =>
           row.recovered ? (
-            <Badge variant="default" className="bg-success hover:bg-success/90 text-background">
-              Recovered
-            </Badge>
+            <span className="inline-flex items-center gap-2">
+              <Badge variant="default" className="bg-success hover:bg-success/90 text-background">
+                Recovered
+              </Badge>
+              {row.order ? (
+                <Link to="/orders/$orderId" params={{ orderId: row.order.id }} className="underline underline-offset-2" onClick={(e) => e.stopPropagation()}>
+                  {row.order.number}
+                </Link>
+              ) : null}
+            </span>
           ) : (
             <Badge variant="outline" className="text-muted-foreground">
               Not recovered
@@ -305,43 +323,41 @@ function AbandonedCheckoutsPage() {
     [columns, visibility],
   );
 
-  const rowMenu = (_row: AbandonedCheckoutItem) => (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
-            <MoreHorizontal className="h-4 w-4" />
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuItem
-          disabled
-          title="Email delivery is deferred pending platform transactional email service"
-          className="opacity-50 cursor-not-allowed"
-        >
-          <Send className="mr-2 h-4 w-4" />
-          Send recovery email
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled
-          title="Restoring an abandoned cart link requires storefront recovery endpoint"
-          className="opacity-50 cursor-not-allowed"
-        >
-          <Clock className="mr-2 h-4 w-4" />
-          Copy recovery link
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled
-          title="Checkout restoration link requires storefront recovery endpoint"
-          className="opacity-50 cursor-not-allowed"
-        >
-          <ShoppingCart className="mr-2 h-4 w-4" />
-          Open checkout
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const { can } = useAccess();
+  const [messaging, setMessaging] = useState<AbandonedCheckoutItem | null>(null);
+
+  async function copyRecoveryLink(cartId: string) {
+    try {
+      const { url } = await client.admin.abandonedCheckouts.recoveryLink({ cartId });
+      await navigator.clipboard.writeText(url);
+      toast.success("Recovery link copied. It works for 30 days.");
+    } catch (err: unknown) {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  const rowMenu = (row: AbandonedCheckoutItem) =>
+    can("orders.write") ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button variant="ghost" size="icon" aria-label="Actions" className="h-8 w-8 text-muted-foreground hover:text-foreground">
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          }
+        />
+        <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuItem disabled={!row.customer.email || row.recovered} onClick={() => setMessaging(row)}>
+            <Send className="mr-2 h-4 w-4" />
+            Send recovery email
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => void copyRecoveryLink(row.id)}>
+            <Link2 className="mr-2 h-4 w-4" />
+            Copy recovery link
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : null;
 
   const rows = listQuery.data?.items ?? [];
   const total = listQuery.data?.total ?? 0;
@@ -457,7 +473,8 @@ function AbandonedCheckoutsPage() {
       <PageSection>
         <Suspense
           fallback={
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-6">
+              <MetricCardSkeleton />
               <MetricCardSkeleton />
               <MetricCardSkeleton />
               <MetricCardSkeleton />
@@ -577,6 +594,8 @@ function AbandonedCheckoutsPage() {
             selectedIds={sel.selectedIds}
             onToggleRow={sel.toggleRow}
             onTogglePage={sel.togglePage}
+            sort={s.sort}
+            onSortChange={(next) => update({ sort: next as AbandonedSort, page: undefined })}
             rowActions={(r) => rowMenu(r)}
             renderCard={(r, ctx) => (
               <div className="flex items-start gap-3 p-3">
@@ -586,7 +605,7 @@ function AbandonedCheckoutsPage() {
                 <div className="grid min-w-0 flex-1 gap-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-foreground text-xs">{r.customer.name || "Guest"}</span>
-                    {r.recovered ? <Badge variant="outline">Recovered</Badge> : <Badge variant="outline">Open</Badge>}
+                    {r.recovered ? <Badge variant="outline">Recovered{r.order ? ` · ${r.order.number}` : ""}</Badge> : <Badge variant="outline">Open</Badge>}
                   </div>
                   <div className="text-xs text-muted-foreground truncate">{r.customer.email || r.customer.phone || "No contact info"}</div>
                   <div className="flex items-center justify-between text-xs pt-1">
@@ -594,6 +613,7 @@ function AbandonedCheckoutsPage() {
                     <span className="font-medium text-foreground">{money(r.total, storeCurrency)}</span>
                   </div>
                 </div>
+                <div onClick={(e) => e.stopPropagation()}>{rowMenu(r)}</div>
               </div>
             )}
           />
@@ -609,6 +629,7 @@ function AbandonedCheckoutsPage() {
           )}
         </div>
       </PageSection>
+      {messaging ? <RecoveryMessageDialog checkout={messaging} onClose={() => setMessaging(null)} /> : null}
     </PageContainer>
   );
 }

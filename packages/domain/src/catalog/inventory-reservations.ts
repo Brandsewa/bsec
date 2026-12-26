@@ -4,6 +4,7 @@ import {
   withTenant,
   inventoryReservations,
   inventoryMovements,
+  orderEvents,
   tenants,
 } from "@bs/db";
 
@@ -143,44 +144,91 @@ export async function commitReservation(
   opts: { orderId?: string | undefined; reservationIds?: string[] | undefined },
 ): Promise<{ committedCount: number }> {
   return await withTenant(db, tenantId, async (tx) => {
-    // Find active reservations matching criteria with FOR UPDATE
+    // When confirming/paying an order, also settle any row previously expired before X1 (from on_hand only).
     let query = sql`
-      SELECT id, variant_id, location_id, qty, order_id
+      SELECT id, variant_id, location_id, qty, order_id, status
         FROM inventory_reservations
        WHERE tenant_id = ${tenantId}
-         AND status = 'active'
     `;
 
     if (opts.orderId) {
-      query = sql`${query} AND order_id = ${opts.orderId}`;
+      query = sql`${query} AND status IN ('active', 'expired') AND order_id = ${opts.orderId}`;
     } else if (opts.reservationIds && opts.reservationIds.length > 0) {
       const idList = opts.reservationIds.map((id) => sql`${id}::uuid`);
-      query = sql`${query} AND id IN (${sql.join(idList, sql`, `)})`;
+      query = sql`${query} AND status = 'active' AND id IN (${sql.join(idList, sql`, `)})`;
     } else {
       return { committedCount: 0 };
     }
 
     query = sql`${query} FOR UPDATE`;
 
-    const activeRowsRes = await tx.execute<{
+    const rowsRes = await tx.execute<{
       id: string;
       variant_id: string;
       location_id: string;
       qty: number;
       order_id: string | null;
+      status: string;
     }>(query);
 
-    const activeRows = activeRowsRes.rows;
-    if (activeRows.length === 0) {
+    const rows = rowsRes.rows;
+    if (rows.length === 0) {
       return { committedCount: 0 };
     }
 
-    for (const row of activeRows) {
+    for (const row of rows) {
       // 1. Mark reservation committed
       await tx
         .update(inventoryReservations)
         .set({ status: "committed", updatedAt: new Date() })
         .where(eq(inventoryReservations.id, row.id));
+
+      if (row.status === "expired") {
+        // Its reserved portion was already released, so deduct from on_hand only without going below 0 or reserved.
+        const levelRes = await tx.execute<{ on_hand: number; reserved: number }>(sql`
+          SELECT on_hand, reserved
+            FROM inventory_levels
+           WHERE tenant_id = ${tenantId}
+             AND variant_id = ${row.variant_id}
+             AND location_id = ${row.location_id}
+           FOR UPDATE;
+        `);
+        const level = levelRes.rows[0];
+        const available = level ? Math.max(0, Math.min(level.on_hand, level.on_hand - level.reserved)) : 0;
+        const take = Math.min(row.qty, available);
+
+        if (take > 0) {
+          await tx.execute(sql`
+            UPDATE inventory_levels
+               SET on_hand = on_hand - ${take},
+                   updated_at = now()
+             WHERE tenant_id = ${tenantId}
+               AND variant_id = ${row.variant_id}
+               AND location_id = ${row.location_id};
+          `);
+          await tx.insert(inventoryMovements).values({
+            tenantId,
+            variantId: row.variant_id,
+            locationId: row.location_id,
+            delta: -take,
+            reason: "sold",
+            referenceType: "order",
+            referenceId: opts.orderId ?? row.order_id,
+          });
+        }
+
+        const shortfallOrderId = opts.orderId ?? row.order_id;
+        if (take < row.qty && shortfallOrderId) {
+          await tx.insert(orderEvents).values({
+            tenantId,
+            orderId: shortfallOrderId,
+            type: "inventory.shortfall",
+            message: `Could only take ${take} of ${row.qty} unit(s) from stock because the reservation had expired. Please check the stock count.`,
+            actorType: "system",
+          });
+        }
+        continue;
+      }
 
       // 2. Decrease on_hand and reserved
       await tx.execute(sql`
@@ -205,7 +253,7 @@ export async function commitReservation(
       });
     }
 
-    return { committedCount: activeRows.length };
+    return { committedCount: rows.length };
   });
 }
 
@@ -359,19 +407,21 @@ async function expireTenantOldReservations(
   tenantId: string,
 ): Promise<{ expiredCount: number }> {
   return await withTenant(db, tenantId, async (tx) => {
-    // Select active reservations where expires_at < now()
+    // Expire only holds with no order or temporary online payment holds (PEND-%); real orders hold stock until confirmed or cancelled.
     const expiredRowsRes = await tx.execute<{
       id: string;
       variant_id: string;
       location_id: string;
       qty: number;
     }>(sql`
-      SELECT id, variant_id, location_id, qty
-        FROM inventory_reservations
-       WHERE tenant_id = ${tenantId}
-         AND status = 'active'
-         AND expires_at < now()
-       FOR UPDATE SKIP LOCKED
+      SELECT r.id, r.variant_id, r.location_id, r.qty
+        FROM inventory_reservations r
+        LEFT JOIN orders o ON o.tenant_id = r.tenant_id AND o.id = r.order_id
+       WHERE r.tenant_id = ${tenantId}
+         AND r.status = 'active'
+         AND r.expires_at < now()
+         AND (r.order_id IS NULL OR o.number LIKE 'PEND-%')
+       FOR UPDATE OF r SKIP LOCKED
        LIMIT 100;
     `);
 

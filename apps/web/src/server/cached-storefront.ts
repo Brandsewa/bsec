@@ -31,6 +31,7 @@ import {
   type ThemeSystemPageKey,
   resolvePageRenderData,
   resolveRelatedBlockData,
+  getStorefrontFssaiNumber,
   getStoreSettings,
   listPublicBlogPosts,
   listPublicBlogCategories,
@@ -46,8 +47,10 @@ import {
   listStorefrontMarkets,
   type StorefrontMarket,
   getStorefrontConsentConfig,
+  getStorefrontSiteVerification,
   getProductFeedItems,
   getUnpublishedPolicyPaths,
+  isStorefrontPathMissing,
   type FeedItem,
 } from "@bs/domain";
 import type { PublicConsentConfig } from "@bs/contracts";
@@ -246,6 +249,11 @@ async function loadRenderData(tenantId: string, tenantCtx: TenantContext, docume
     if (b.type === "ReviewsMarquee") needsCatalog = true;
     if (b.type === "CollectionGrid" || b.type === "CollectionShowcase" || b.type === "ProductShowcase") needsCatalog = true;
     if (b.type === "SiteHeader" || b.type === "SiteFooter") needsNav = true;
+    // Lookbook app (ADR-079): product edits refresh it, and so does editing a lookbook or switching the app (theme tag).
+    if (b.type === "RunwayLookbook" || b.type === "RailSlider") {
+      needsCatalog = true;
+      cacheTag(tenantTag(tenantId, "theme"));
+    }
   });
   if (needsCatalog) {
     cacheTag(tenantTag(tenantId, "product"));
@@ -358,12 +366,28 @@ export async function getCachedStoreName(tenantId: string): Promise<string> {
   return settings.storeName;
 }
 
+/** The store's verified FSSAI number for the footer (ADR-077), or null. */
+export async function getCachedFssaiNumber(tenantId: string): Promise<string | null> {
+  "use cache";
+  cacheTag(tenantTag(tenantId, "store-shell"));
+  const { rt } = server();
+  return getStorefrontFssaiNumber(rt, tenantId);
+}
+
 /** The cookie banner config (null when the store has no banner). Refreshed with the store shell when privacy settings are saved. */
 export async function getCachedConsentConfig(tenantId: string): Promise<PublicConsentConfig | null> {
   "use cache";
   cacheTag(tenantTag(tenantId, "store-shell"));
   const { rt } = server();
   return getStorefrontConsentConfig(rt, tenantId);
+}
+
+/** The store's Search Console code for the page head, or null. Refreshed when privacy settings are saved. */
+export async function getCachedSiteVerification(tenantId: string): Promise<string | null> {
+  "use cache";
+  cacheTag(tenantTag(tenantId, "store-shell"));
+  const { rt } = server();
+  return getStorefrontSiteVerification(rt, tenantId);
 }
 
 /**
@@ -503,14 +527,16 @@ export async function getCachedBlogFeed(tenantId: string) {
   return listBlogForFeed(rt, createStorefrontTenantContext(tenantId), 20);
 }
 
-/** Policy addresses to leave out of menus and footers. Publishing a policy refreshes the store shell, so this follows. */
+/** Policy, About and Contact addresses to leave out of menus and footers. Publishing a policy refreshes the store shell, so this follows. */
 export async function getCachedUnpublishedPolicyPaths(tenantId: string): Promise<string[]> {
   "use cache";
   cacheTag(tenantTag(tenantId, "store-shell"));
   // The platform can switch the policies feature without touching the store, so this is kept short.
   cacheLife({ stale: 30, revalidate: 60, expire: 3600 });
   const { rt } = server();
-  return getUnpublishedPolicyPaths(rt, tenantId);
+  // The built-in menus also offer About and Contact, which exist only when the store has those pages.
+  const [policies, about, contact] = await Promise.all([getUnpublishedPolicyPaths(rt, tenantId), isStorefrontPathMissing(rt, tenantId, "/pages/about"), isStorefrontPathMissing(rt, tenantId, "/pages/contact")]);
+  return [...policies, ...(about ? ["/about", "/pages/about"] : []), ...(contact ? ["/contact", "/pages/contact"] : [])];
 }
 
 /** The Google product feed's items (docs/AGENT-READINESS-PLAN.md B1). Stock moves without an edit, so it also expires. */

@@ -38,6 +38,8 @@ export interface BlockEditorHost {
   listMenus?: (() => Promise<Array<{ handle: string; title: string }>>) | undefined;
   /** The store's saved forms (active and off), for the Form block's picker. Hosts without a store leave it out. */
   listForms?: (() => Promise<Array<{ handle: string; title: string }>>) | undefined;
+  /** The store's lookbooks, or null while the Lookbook app is off. Hosts without a store leave it out. */
+  listLookbooks?: (() => Promise<Array<{ handle: string; title: string; kind: "looks" | "rail" }> | null>) | undefined;
   /** The store's published collections, for the collection pickers. Hosts without a store leave it out. */
   listCollections?: (() => Promise<Array<{ slug: string; title: string }>>) | undefined;
   /** The store's active categories, for the category pickers. Hosts without a store leave it out. */

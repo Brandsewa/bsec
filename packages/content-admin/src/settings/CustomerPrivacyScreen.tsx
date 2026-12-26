@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, Download, Shield, Trash2, UserMinus } from "lucide-react";
 import { EmptyState, FormSkeleton, InfoTip, SimpleSelect, Switch, Textarea, toast } from "@bs/ui";
 import { Button } from "@bs/ui";
@@ -15,7 +15,11 @@ import { DEFAULT_CONSENT_SETTINGS, GA4_ID, META_PIXEL_ID, META_TEST_EVENT_CODE }
 const TITLE = "Customer Privacy";
 const DESCRIPTION = "Manage customer data privacy requests, contact points, statutory turnaround times, and cookie disclosure.";
 
-export function CustomerPrivacyScreen() {
+/**
+ * `connections`: where the host keeps the Google and Meta IDs on their own page, a note linking to it replaces the ID
+ * fields here. The saved IDs are still sent back unchanged when the banner is saved.
+ */
+export function CustomerPrivacyScreen({ connections }: { connections?: ReactNode } = {}) {
   const query = useQuery(orpc.admin.customerPrivacy.getSettings.queryOptions());
   const requestsQuery = useQuery(orpc.admin.customerPrivacy.listRequests.queryOptions({ input: {} }));
   const cookiesQuery = useQuery(orpc.admin.customerPrivacy.cookieInventory.queryOptions());
@@ -52,6 +56,7 @@ export function CustomerPrivacyScreen() {
       requestsLoading={requestsQuery.isLoading}
       onRequestsRefetch={() => void requestsQuery.refetch()}
       cookies={cookiesQuery.data ?? []}
+      connections={connections}
     />
   );
 }
@@ -62,12 +67,14 @@ function PrivacyForm({
   requestsLoading,
   onRequestsRefetch,
   cookies,
+  connections,
 }: {
   data: PrivacySettings;
   requests: PrivacyRequestItem[];
   requestsLoading: boolean;
   onRequestsRefetch: () => void;
   cookies: CookieInventoryItem[];
+  connections?: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState({
@@ -302,19 +309,25 @@ function PrivacyForm({
               <Switch id="consent-enabled" checked={consent.enabled || hasIntegration} disabled={hasIntegration} onCheckedChange={(v) => setConsent({ enabled: Boolean(v) })} aria-label="Show a cookie banner" />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field id="ga4MeasurementId" label="Google Analytics 4 ID" hint="Looks like G-ABC123XYZ. Loads only after the visitor accepts analytics." error={ga4Bad ? "Use the format G-XXXXXXXXXX" : undefined}>
-                <Input id="ga4MeasurementId" value={consent.ga4MeasurementId} onChange={(e) => setConsent({ ga4MeasurementId: e.target.value })} placeholder="G-ABC123XYZ" maxLength={20} />
-              </Field>
-              <Field id="metaPixelId" label="Meta Pixel ID" hint="The numeric Pixel ID. Loads only after the visitor accepts marketing." error={pixelBad ? "Use the numeric Pixel ID (8 to 20 digits)" : undefined}>
-                <Input id="metaPixelId" value={consent.metaPixelId} onChange={(e) => setConsent({ metaPixelId: e.target.value })} placeholder="1234567890123456" maxLength={20} inputMode="numeric" />
-              </Field>
-            </div>
-            {consent.metaPixelId.trim() !== "" ? (
-              <Field id="metaTestEventCode" label="Meta test event code" hint="Optional. From Events Manager, Test events. While set, server-side events are marked as tests; clear it when you go live." error={testCodeBad ? "Use the test code from Meta Events Manager" : undefined}>
-                <Input id="metaTestEventCode" value={consent.metaTestEventCode} onChange={(e) => setConsent({ metaTestEventCode: e.target.value })} placeholder="TEST12345" maxLength={20} />
-              </Field>
-            ) : null}
+            {connections ? (
+              <p className="text-sm text-muted-foreground">{connections}</p>
+            ) : (
+              <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="ga4MeasurementId" label="Google Analytics 4 ID" hint="Looks like G-ABC123XYZ. Loads only after the visitor accepts analytics." error={ga4Bad ? "Use the format G-XXXXXXXXXX" : undefined}>
+                  <Input id="ga4MeasurementId" value={consent.ga4MeasurementId} onChange={(e) => setConsent({ ga4MeasurementId: e.target.value })} placeholder="G-ABC123XYZ" maxLength={20} />
+                </Field>
+                <Field id="metaPixelId" label="Meta Pixel ID" hint="The numeric Pixel ID. Loads only after the visitor accepts marketing." error={pixelBad ? "Use the numeric Pixel ID (8 to 20 digits)" : undefined}>
+                  <Input id="metaPixelId" value={consent.metaPixelId} onChange={(e) => setConsent({ metaPixelId: e.target.value })} placeholder="1234567890123456" maxLength={20} inputMode="numeric" />
+                </Field>
+              </div>
+              {consent.metaPixelId.trim() !== "" ? (
+                <Field id="metaTestEventCode" label="Meta test event code" hint="Optional. From Events Manager, Test events. While set, server-side events are marked as tests; clear it when you go live." error={testCodeBad ? "Use the test code from Meta Events Manager" : undefined}>
+                  <Input id="metaTestEventCode" value={consent.metaTestEventCode} onChange={(e) => setConsent({ metaTestEventCode: e.target.value })} placeholder="TEST12345" maxLength={20} />
+                </Field>
+              ) : null}
+              </>
+            )}
             {hasIntegration ? (
               <p className="text-xs text-muted-foreground">
                 These tools set their own cookies and are run by Google or Meta, not by us. Mention them in your privacy policy. They receive page views and shop events (view item, add to cart, begin checkout and purchase) from visitors who accepted. The browser events carry no customer details; see Server-side events below for what the server adds.
@@ -364,7 +377,7 @@ function PrivacyForm({
       </form>
 
 
-      {saved.consent.metaPixelId.trim() !== "" || saved.consent.ga4MeasurementId.trim() !== "" ? (
+      {!connections && (saved.consent.metaPixelId.trim() !== "" || saved.consent.ga4MeasurementId.trim() !== "") ? (
         <SettingsCard
           title="Server-side events"
           description="Send purchases from our server as well, so they still count when a visitor's browser blocks the tracking script. Meta also gets add to cart and begin checkout from the server. Only for visitors who accepted the matching cookie choice."

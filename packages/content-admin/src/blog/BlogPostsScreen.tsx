@@ -152,26 +152,24 @@ export function BlogPostsScreen({ search }: { search: BlogListSearch }) {
       <PageSection>
         <div className="grid gap-3">
           <ScrollTabs tabs={STATUS_TABS.map((t) => ({ ...t, count: list.data?.counts[t.id] }))} value={status} onChange={(val) => setSearch({ status: val as StatusFilter })} />
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="min-w-[240px] flex-1">
-              <TableToolbar
-                searchLabel="Search posts"
-                searchPlaceholder="Search posts..."
-                searchText={queryText}
-                onSearchText={(v) => {
-                  setQueryText(v);
-                  setSearch({ q: v.trim() || undefined });
-                }}
-                resultCount={total}
-                noun="posts"
-              />
-            </div>
-            <div className="w-56">
-              <SimpleSelect ariaLabel="Filter by category" value={search.category ?? ""} onChange={(v) => setSearch({ category: v || undefined })} options={categoryOptions} placeholder="All categories" />
-            </div>
-          </div>
+          <TableToolbar
+            searchLabel="Search posts"
+            searchPlaceholder="Search posts..."
+            searchText={queryText}
+            onSearchText={(v) => {
+              setQueryText(v);
+              setSearch({ q: v.trim() || undefined });
+            }}
+            filters={
+              <div className="w-56">
+                <SimpleSelect ariaLabel="Filter by category" value={search.category ?? ""} onChange={(v) => setSearch({ category: v || undefined })} options={categoryOptions} placeholder="All categories" />
+              </div>
+            }
+            resultCount={total}
+            noun="posts"
+          />
 
-          <div className="overflow-hidden rounded-(--radius-card) border border-border-soft bg-card shadow-xs">
+          <div data-slot="data-table" className="overflow-hidden rounded-(--radius-card) border border-border-soft bg-card shadow-xs">
             {list.isLoading ? (
               <div className="p-8 text-center text-sm text-muted-foreground">Loading posts...</div>
             ) : items.length === 0 ? (
@@ -189,7 +187,7 @@ export function BlogPostsScreen({ search }: { search: BlogListSearch }) {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-muted/60 text-xs font-medium text-muted-foreground">
+                  <thead>
                     <tr>
                       <th className="py-3 pr-4 pl-6">Post</th>
                       <th className="px-4 py-3">Category</th>

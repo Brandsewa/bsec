@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Pencil, Plus } from "lucide-react";
 import { Badge, Button, ConfirmDialog, EmptyState, Field, FieldLabel, PageContainer, PageHeader, PageSection, PageSkeleton, SectionCard, SimpleSelect, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger, Textarea, toast } from "@bs/ui";
 import type { B2bCompanyDetail, B2bPaymentTerm, B2bPriceList } from "@bs/contracts";
+import { useStoreCountry } from "../../../lib/store-country.ts";
 import { AddressFields, addressDraft, addressValue, LabeledInput, StageBadge } from "../../../components/b2b/b2b-parts.tsx";
 import { CreateOrderDialog } from "../../../components/b2b/create-order-dialog.tsx";
 import { StatementTab } from "../../../components/b2b/statement-tab.tsx";
@@ -55,7 +56,8 @@ function CompanyForm({ company, lists, terms, onDone }: { company: B2bCompanyDet
   const [termId, setTermId] = useState(company?.termId ?? NONE);
   const [limit, setLimit] = useState(company?.creditLimit == null ? "" : String(company.creditLimit / 100));
   const [hold, setHold] = useState(company?.holdWhenOverdue ? "yes" : "no");
-  const [address, setAddress] = useState(() => addressDraft(company?.shippingAddress));
+  const storeCountry = useStoreCountry();
+  const [address, setAddress] = useState(() => addressDraft(company?.shippingAddress, storeCountry));
   const [note, setNote] = useState(company?.note ?? "");
   const [deleting, setDeleting] = useState(false);
 

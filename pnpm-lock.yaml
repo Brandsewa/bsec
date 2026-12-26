@@ -821,6 +821,9 @@ importers:
       '@bs/blocks':
         specifier: workspace:*
         version: link:../blocks
+      '@bs/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@bs/db':
         specifier: workspace:*
         version: link:../db
@@ -858,9 +861,6 @@ importers:
       '@bs/config':
         specifier: workspace:*
         version: link:../config
-      '@bs/contracts':
-        specifier: workspace:*
-        version: link:../contracts
       '@testcontainers/postgresql':
         specifier: 12.2.2
         version: 12.2.2(bare-buffer@3.7.3)
@@ -1012,6 +1012,9 @@ importers:
       '@bs/blocks':
         specifier: workspace:*
         version: link:../blocks
+      '@bs/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@fontsource-variable/geist':
         specifier: 5.3.0
         version: 5.3.0

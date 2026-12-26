@@ -444,7 +444,7 @@ function OrderDetailPage() {
             </span>
             <StatusBadge status={order.paymentStatus} className="max-md:h-auto max-md:px-1 max-md:py-px max-md:text-[9px]" />
             <StatusBadge status={order.fulfillmentStatus} className="max-md:h-auto max-md:px-1 max-md:py-px max-md:text-[9px]" />
-            {cancelled ? <StatusBadge status="cancelled" className="max-md:h-auto max-md:px-1 max-md:py-px max-md:text-[9px]" /> : null}
+            {cancelled && order.paymentStatus !== "cancelled" && order.fulfillmentStatus !== "cancelled" ? <StatusBadge status="cancelled" className="max-md:h-auto max-md:px-1 max-md:py-px max-md:text-[9px]" /> : null}
             {order.archivedAt ? <Badge variant="secondary">Archived</Badge> : null}
           </span>
         }

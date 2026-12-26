@@ -269,18 +269,16 @@ function ProductEditor({ product, go }: { product: ProductDetailData; go: (to: s
           </span>
         }
         aside={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => go("/products")}>
               <ArrowLeft className="mr-1.5 size-3.5" aria-hidden />
               Products
             </Button>
             {previewHref ? (
               product.status === "active" || product.status === "unlisted" ? (
-                <Button variant="outline" size="sm" asChild>
-                  <a href={previewHref} target="_blank" rel="noopener noreferrer">
-                    <Eye className="mr-1.5 size-3.5" aria-hidden />
-                    Preview
-                  </a>
+                <Button variant="outline" size="sm" nativeButton={false} render={<a href={previewHref} target="_blank" rel="noopener noreferrer" />}>
+                  <Eye className="mr-1.5 size-3.5" aria-hidden />
+                  Preview
                 </Button>
               ) : (
                 <Button variant="outline" size="sm" disabled title="Only active or unlisted products can be viewed on the storefront">

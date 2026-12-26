@@ -1,5 +1,6 @@
 "use client";
 
+import { isBookedLine } from "@/components/bookings/BookedDates.tsx";
 import React, { useState } from "react";
 import Link from "@/components/storefront/IntentLink.tsx";
 import type { StorefrontCart } from "@bs/domain";
@@ -38,10 +39,12 @@ export interface CartViewProps {
 export function CartView({ cart: initialCart, options = DEFAULT_CART_CONTENTS_OPTIONS, freeShippingThresholdPaise, hideGst = false }: CartViewProps) {
   const [cart, setCart] = useState<StorefrontCart>(initialCart);
   const [loading, setLoading] = useState(false);
+  const [qtyError, setQtyError] = useState<string | null>(null);
   const money = useMoney();
 
   const handleUpdateQuantity = async (itemId: string, quantity: number) => {
     setLoading(true);
+    setQtyError(null);
     try {
       const res = await fetch("/api/storefront/cart/items", {
         method: "PATCH",
@@ -54,7 +57,12 @@ export function CartView({ cart: initialCart, options = DEFAULT_CART_CONTENTS_OP
         if (typeof window !== "undefined") {
           window.dispatchEvent(new Event("cart-updated"));
         }
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setQtyError((err.error ?? "Could not update quantity.").replace(/^Bad Request:\s*/i, ""));
       }
+    } catch {
+      setQtyError("Could not update quantity. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -62,6 +70,7 @@ export function CartView({ cart: initialCart, options = DEFAULT_CART_CONTENTS_OP
 
   const handleRemoveItem = async (itemId: string) => {
     setLoading(true);
+    setQtyError(null);
     try {
       const res = await fetch("/api/storefront/cart/items", {
         method: "DELETE",
@@ -133,6 +142,11 @@ export function CartView({ cart: initialCart, options = DEFAULT_CART_CONTENTS_OP
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         {/* Cart items list */}
         <div className={`lg:col-span-8 flex flex-col ${options.summaryPosition === "left" ? "lg:order-2" : ""} ${loading ? "opacity-60 pointer-events-none" : ""}`}>
+          {qtyError ? (
+            <p role="alert" className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {qtyError}
+            </p>
+          ) : null}
           <div>
             {cartRows(cart).map((row) =>
               row.free ? (
@@ -153,7 +167,7 @@ export function CartView({ cart: initialCart, options = DEFAULT_CART_CONTENTS_OP
 
         {/* Order summary sidebar */}
         <div className={`lg:col-span-4 flex flex-col gap-4 ${options.summaryPosition === "left" ? "lg:order-1" : ""} ${options.stickySummary ? "lg:sticky lg:top-24" : ""}`}>
-          {options.showFreeShippingBar && freeShippingThresholdPaise ? (
+          {options.showFreeShippingBar && freeShippingThresholdPaise && !cart.items.every(isBookedLine) ? (
             <FreeShippingBar subtotal={cart.subtotal} thresholdPaise={freeShippingThresholdPaise} money={money} />
           ) : null}
 

@@ -207,6 +207,7 @@ Notes:
 - While the admin, platform or superadmin container has no healthy instance, the wildcard also catches its host and the web app answers for it ("Store Not Found" or "Opening Soon") instead of a 503.
 - During a deploy Coolify removes the old container a few seconds after starting the new one, and Traefik sends nothing to a container until Docker reports it healthy. The app images therefore probe every second while starting (`--start-interval=1s`, needs Docker Engine 25 or later). Keep that flag when changing a `HEALTHCHECK`.
 - `media.bcom.si` is the public address of the R2 images bucket, so `media` can never be a store slug.
+- `CHANGELOG_HOST` (web, optional; default `changelog.<PLATFORM_DOMAIN>`): the public changelog's own host (ADR-076). It works at `/changelog` on the platform's site without any setup; `CHANGELOG_URL` (web, optional) overrides the link the dashboard opens. To give it its own host: (1) add a DNS record for the host in Cloudflare pointing at the same target as the storefront, (2) add the host as a domain of the web application in Coolify so TLS is issued, (3) set `CHANGELOG_HOST` on web, (4) redeploy, then check that `/` shows the changelog and answers with `X-Robots-Tag: noindex`.
 - The platform's own site (`bcom.si`, `www.bcom.si`, or `MARKETING_HOST`) is served by the same application but is recognised by the layout and middleware (`apps/web/src/server/hosts.ts`) and never gets the store gate, header or footer.
 
 ## Custom domains (Cloudflare for SaaS)

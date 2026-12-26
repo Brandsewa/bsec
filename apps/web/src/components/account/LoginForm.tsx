@@ -1,5 +1,8 @@
 "use client";
 
+import { phoneValueProblem } from "@bs/domain/addresses";
+import { PhoneField } from "@/components/forms/PhoneField.tsx";
+import { useShopCountry } from "@/lib/shop-country.ts";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,6 +18,7 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
+  const shopCountry = useShopCountry();
   // OTP login state
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [phone, setPhone] = useState("");
@@ -185,10 +189,10 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
             {busy ? "Checking…" : "Sign in"}
           </Button>
           <div className="flex items-center justify-between text-xs">
-            <button type="button" className="text-[var(--brand-ink)] hover:opacity-70 disabled:opacity-60" disabled={busy || wait > 0} onClick={() => void sendSignInCode()}>
+            <button type="button" className="rounded-sm text-[var(--brand-ink)] hover:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60" disabled={busy || wait > 0} onClick={() => void sendSignInCode()}>
               {wait > 0 ? `Send again in ${wait}s` : "Send a new code"}
             </button>
-            <button type="button" className="text-[var(--brand-ink)] hover:opacity-70" onClick={() => { setCodeSentTo(null); setSignInCode(""); setError(null); }}>
+            <button type="button" className="rounded-sm text-[var(--brand-ink)] hover:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" onClick={() => { setCodeSentTo(null); setSignInCode(""); setError(null); }}>
               Use password instead
             </button>
           </div>
@@ -210,12 +214,7 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
           </Field>
 
           <Field className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <FieldLabel htmlFor="login-password">Password</FieldLabel>
-              <Link href="/account/forgot-password" className="text-xs text-[var(--brand-ink)] hover:opacity-70 transition-opacity">
-                Forgot password?
-              </Link>
-            </div>
+            <FieldLabel htmlFor="login-password">Password</FieldLabel>
             <div className="relative">
               <Input
                 id="login-password"
@@ -230,7 +229,7 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] p-1 text-xs"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 {showPassword ? (
                   <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -243,6 +242,11 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
                   </svg>
                 )}
               </button>
+            </div>
+            <div className="flex justify-end">
+              <Link href="/account/forgot-password" className="rounded-sm text-xs text-[var(--brand-ink)] transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                Forgot password?
+              </Link>
             </div>
           </Field>
 
@@ -258,7 +262,7 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
 
           <p className="pt-1 text-center text-xs text-[var(--muted-foreground)]">
             Don&apos;t have an account?{" "}
-            <Link href="/account/register" className="font-semibold text-[var(--brand-ink)] hover:opacity-70 transition-opacity">
+            <Link href="/account/register" className="rounded-sm font-semibold text-[var(--brand-ink)] transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
               Create account
             </Link>
           </p>
@@ -266,28 +270,16 @@ export function LoginForm({ initialTab = "otp", redirectTo = "/account", phoneLo
       ) : step === "phone" ? (
         <form onSubmit={sendCode} className="space-y-4">
           <Field className="space-y-1.5">
-            <FieldLabel htmlFor="login-phone">Mobile number</FieldLabel>
-            <Input
-              id="login-phone"
-              required
-              inputMode="numeric"
-              pattern="[6-9][0-9]{9}"
-              maxLength={10}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-              autoComplete="tel-national"
-              placeholder="10-digit number"
-              className="h-10 sm:h-9"
-            />
+            <PhoneField id="login-phone" label="Mobile number" required value={phone} onChange={setPhone} country={shopCountry} labelAbove labelClassName="text-sm font-medium" inputClassName="bs-field h-10 w-full rounded-md border border-input bg-background px-3 text-sm sm:h-9" />
           </Field>
 
-          <Button type="submit" size="md" disabled={busy || phone.length < 10} loading={busy} className="w-full">
+          <Button type="submit" size="md" disabled={busy || !phone || phoneValueProblem(phone, shopCountry) !== null} loading={busy} className="w-full">
             {busy ? "Sending…" : "Send code"}
           </Button>
 
           <p className="pt-1 text-center text-xs text-[var(--muted-foreground)]">
             Don&apos;t have an account?{" "}
-            <Link href="/account/register" className="font-semibold text-[var(--brand-ink)] hover:opacity-70 transition-opacity">
+            <Link href="/account/register" className="rounded-sm font-semibold text-[var(--brand-ink)] transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
               Create account
             </Link>
           </p>

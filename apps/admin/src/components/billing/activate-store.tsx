@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
-import { Badge, Button, Input, PageContainer, PageSkeleton, cn, toast } from "@bs/ui";
+import { Badge, Button, PageContainer, PageSkeleton, cn, toast, PhoneInput } from "@bs/ui";
 import { formatMoney } from "@bs/contracts/money";
 import { orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
@@ -225,8 +225,8 @@ export function ActivateStore({ storeName, onSignOut, mode = "blocked", onBack }
 
             {needsPhone ? (
               <div className="max-w-xs space-y-1.5">
-                <p className="text-xs font-medium text-muted-foreground">Mobile number</p>
-                <Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="10-digit mobile" aria-label="Mobile number for the payment mandate" />
+                <label htmlFor="mandate-phone" id="mandate-phone-label" className="text-xs font-medium text-muted-foreground">Mobile number for the payment mandate</label>
+                <PhoneInput id="mandate-phone" value={phone} onChange={setPhone} defaultCountry="IN" aria-describedby="mandate-phone-label" />
               </div>
             ) : null}
 

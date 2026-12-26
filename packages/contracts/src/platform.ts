@@ -123,6 +123,17 @@ export const PlatformTenantDetail = z.object({
     createdAt: z.string(),
   })),
   /** The open (not cancelled, not finished) deletion of this store, if any. */
+  /** Set while the store is closed by its owner (ADR-075). */
+  closure: z
+    .object({
+      closedAt: z.string(),
+      retainUntil: z.string(),
+      reasonCode: z.string(),
+      reason: z.string().nullable(),
+      /** The retention period is over: the platform owner may delete the data. Nothing deletes it by itself. */
+      readyForDeletion: z.boolean(),
+    })
+    .nullable(),
   deletion: z
     .object({
       id: z.string(),
@@ -363,6 +374,7 @@ export const platformTenantsContract = {
         clientEmail: z.string().email(),
         clientName: z.string().optional(),
         clientPhone: z.string().optional(),
+        country: z.string().length(2).optional(),
         planCode: z.enum(["starter", "growth", "pro"]).default("growth"),
         themeTemplate: z.string().default("starter-minimal"),
         state: z.enum(["trial", "comped", "active"]).default("trial"),
@@ -394,6 +406,19 @@ export const platformTenantsContract = {
     .route({ method: "GET", path: "/platform/store-address" })
     .input(z.object({ slug: z.string().min(1).max(63) }))
     .output(z.object({ available: z.boolean(), reason: z.string().nullable() })),
+  /** Enabled countries available when creating a store in Super Admin. */
+  countries: oc
+    .route({ method: "GET", path: "/platform/countries" })
+    .output(
+      z.array(
+        z.object({
+          iso2: z.string(),
+          name: z.string(),
+          defaultCurrency: z.string(),
+          defaultTimezone: z.string(),
+        }),
+      ),
+    ),
   resendOwnerInvite: oc
     .route({ method: "POST", path: "/platform/tenants/{id}/resend-invite" })
     .input(z.object({ id: z.string().uuid(), email: z.string().email().optional() }))

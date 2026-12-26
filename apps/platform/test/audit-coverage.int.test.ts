@@ -352,6 +352,43 @@ const CASES: Record<string, Case> = {
     action: "marketplace.app.suspend",
     input: async () => ({ key: "state-pricing", tenantId: (await mkStore()).tenantId, suspended: true }),
   },
+  ...Object.fromEntries(
+    ([["create", "created"], ["update", "updated"], ["publish", "published"], ["unpublish", "unpublished"], ["delete", "deleted"]] as const).map(([name, done]) => [
+      `changelog.${name}`,
+      {
+        role: "platform_admin" as const,
+        action: `changelog.${done}`,
+        input: async () => {
+          const entry = { title: `Coverage ${++seq}`, summary: "Audit coverage", body: "", label: "new" as const, area: "orders" as const, tryPath: null, imageMediaId: null, imageAlt: null };
+          if (name === "create") return entry;
+          const [row] = await rt._db.db.insert(schema.changelogEntries).values({ ...entry, slug: `cov-${++seq}-${Date.now()}` }).returning({ id: schema.changelogEntries.id });
+          return name === "update" ? { id: row!.id, ...entry } : { id: row!.id };
+        },
+      },
+    ]),
+  ),
+  "compliance.certificate": {
+    role: "platform_admin",
+    action: "compliance.certificate_viewed",
+    input: async () => {
+      process.env.R2_PRIVATE_BUCKET_NAME = "private-cov";
+      process.env.R2_ACCOUNT_ID = "cov";
+      process.env.R2_ACCESS_KEY_ID = "cov";
+      process.env.R2_SECRET_ACCESS_KEY = "cov";
+      const s = await mkStore();
+      const [d] = await rt._db.db.insert(schema.complianceDocuments).values({ tenantId: s.tenantId, kind: "gst", number: "X", certificateKey: `compliance/${s.tenantId}/gst/${crypto.randomUUID()}.pdf` }).returning({ id: schema.complianceDocuments.id });
+      return { id: d!.id };
+    },
+  },
+  "compliance.review": {
+    role: "platform_admin",
+    action: "compliance.verified",
+    input: async () => {
+      const s = await mkStore();
+      const [d] = await rt._db.db.insert(schema.complianceDocuments).values({ tenantId: s.tenantId, kind: "gst", number: "X", certificateKey: "compliance/x" }).returning({ id: schema.complianceDocuments.id });
+      return { id: d!.id, decision: "verified" as const };
+    },
+  },
   "promotions.create": {
     role: "platform_owner",
     action: "promotion.created",

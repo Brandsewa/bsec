@@ -2,13 +2,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { AlertTriangle } from "lucide-react";
-import { Button, EmptyState, FormSkeleton, Input, Label, PageSkeleton, Switch, toast } from "@bs/ui";
+import { Button, EmptyState, FormSkeleton, Input, Label, PageSkeleton, Switch, toast, AddressFields, PhoneInput } from "@bs/ui";
 import { HeaderActions, SettingsCard, SettingsPageFrame, useUnsavedGuard } from "../../../components/settings/settings-page.tsx";
 import { Field } from "@bs/ui";
 import { SimpleSelect } from "@bs/ui";
 import { orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
-import { INDIAN_STATES } from "../../../lib/india.ts";
 import { STORE_TIMEZONES } from "@bs/contracts";
 import { defaultWeightUnit, unitsForSystem, type UnitSystem, type WeightUnit } from "@bs/contracts/units";
 
@@ -114,6 +113,7 @@ function StoreDetailsForm({ data }: { data: SettingsData }) {
   const update = useMutation(orpc.admin.settings.update.mutationOptions());
   const baseline = toFormState(data);
   const [form, setForm] = useState<FormState>(baseline);
+  const storeCountry = (data.address?.countryCode ?? data.country ?? "IN").toUpperCase();
   const set = (k: keyof FormState) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline);
@@ -177,29 +177,19 @@ function StoreDetailsForm({ data }: { data: SettingsData }) {
               <Input id="supportEmail" type="email" value={form.supportEmail} onChange={set("supportEmail")} />
             </Field>
             <Field id="supportPhone" label="Support phone">
-              <Input id="supportPhone" type="tel" value={form.supportPhone} onChange={set("supportPhone")} />
+              <PhoneInput id="supportPhone" value={form.supportPhone} onChange={(supportPhone) => setForm((f) => ({ ...f, supportPhone }))} defaultCountry={storeCountry} />
             </Field>
           </div>
         </SettingsCard>
 
         <SettingsCard title="Business address" description="Your registered or dispatch address.">
-          <Field id="line1" label="Address line 1">
-            <Input id="line1" value={form.line1} onChange={set("line1")} />
-          </Field>
-          <Field id="line2" label="Address line 2">
-            <Input id="line2" value={form.line2} onChange={set("line2")} />
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field id="city" label="City">
-              <Input id="city" value={form.city} onChange={set("city")} />
-            </Field>
-            <Field id="state" label="State">
-              <SimpleSelect id="state" value={form.state} placeholder="Select state" onChange={(v) => setForm((f) => ({ ...f, state: v }))} options={INDIAN_STATES.map((s) => ({ value: s, label: s }))} />
-            </Field>
-            <Field id="pincode" label="PIN code">
-              <Input id="pincode" inputMode="numeric" maxLength={6} value={form.pincode} onChange={set("pincode")} />
-            </Field>
-          </div>
+          {/* The store's country is set when the store is made, so only that one is offered here. */}
+          <AddressFields
+            idPrefix="store"
+            countries={[storeCountry]}
+            value={{ country: storeCountry, line1: form.line1, line2: form.line2, city: form.city, state: form.state, postalCode: form.pincode }}
+            onChange={(v) => setForm((f) => ({ ...f, line1: v.line1, line2: v.line2, city: v.city, state: v.state, pincode: v.postalCode }))}
+          />
         </SettingsCard>
 
         <SettingsCard title="Regional defaults">
@@ -267,12 +257,14 @@ function StoreDetailsForm({ data }: { data: SettingsData }) {
           </div>
         </SettingsCard>
 
-        <SettingsCard title="Tax identity" description={<span>Managed in <Link to="/settings/taxes" className="underline underline-offset-2 hover:text-foreground">Settings &gt; Taxes</Link></span>}>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="gstin" className="text-xs font-medium text-foreground">GSTIN</Label>
-            <Input id="gstin" disabled readOnly value={data.tax?.gstin ?? "Not set"} />
-          </div>
-        </SettingsCard>
+        {storeCountry === "IN" ? (
+          <SettingsCard title="Tax identity" description={<span>Managed in <Link to="/settings/taxes" className="underline underline-offset-2 hover:text-foreground">Settings &gt; Taxes</Link></span>}>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="gstin" className="text-xs font-medium text-foreground">GSTIN</Label>
+              <Input id="gstin" disabled readOnly value={data.tax?.gstin ?? "Not set"} />
+            </div>
+          </SettingsCard>
+        ) : null}
 
         <SettingsCard
           title="Review moderation"

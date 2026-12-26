@@ -8,6 +8,8 @@ export interface StoreHeaderProps {
   logoUrl?: string | null | undefined;
   logoWidth?: number | undefined;
   cartItemCount?: number | undefined;
+  /** Addresses this store has no page for; the menu leaves them out. */
+  hidden?: readonly string[] | undefined;
 }
 
 export function StoreHeader({
@@ -15,6 +17,7 @@ export function StoreHeader({
   logoUrl,
   logoWidth = 150,
   cartItemCount,
+  hidden = [],
 }: StoreHeaderProps) {
   return (
     <header
@@ -60,18 +63,22 @@ export function StoreHeader({
             >
               Collections
             </Link>
-            <Link
-              href="/about"
-              className="transition-colors hover:text-[var(--color-primary,#0f172a)]"
-            >
-              About
-            </Link>
-            <Link
-              href="/contact"
-              className="transition-colors hover:text-[var(--color-primary,#0f172a)]"
-            >
-              Contact
-            </Link>
+            {hidden.includes("/about") ? null : (
+              <Link
+                href="/pages/about"
+                className="transition-colors hover:text-[var(--color-primary,#0f172a)]"
+              >
+                About
+              </Link>
+            )}
+            {hidden.includes("/contact") ? null : (
+              <Link
+                href="/pages/contact"
+                className="transition-colors hover:text-[var(--color-primary,#0f172a)]"
+              >
+                Contact
+              </Link>
+            )}
           </nav>
         </div>
 

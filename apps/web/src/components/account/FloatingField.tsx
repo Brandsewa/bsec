@@ -1,7 +1,7 @@
 import React from "react";
 
 // The same field as the checkout form: the name sits inside the box, then shrinks to the top edge once there is text or focus.
-const FIELD_CLASS =
+export const FLOATING_FIELD_CLASS =
   "bs-field peer h-12 w-full rounded-lg border px-3 pb-1 pt-5 text-sm text-foreground placeholder-transparent transition-colors hover:border-border focus:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/15";
 const FLOAT_LABEL =
   "pointer-events-none absolute left-3 top-3 origin-left text-sm text-muted-foreground transition-all peer-focus:top-1.5 peer-focus:text-[11px] peer-[:not(:placeholder-shown)]:top-1.5 peer-[:not(:placeholder-shown)]:text-[11px]";
@@ -51,7 +51,7 @@ export function FloatingField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder=" "
-        className={`${FIELD_CLASS}${trailing ? " pr-11" : ""}${disabled ? " opacity-70" : ""}`}
+        className={`${FLOATING_FIELD_CLASS}${trailing ? " pr-11" : ""}${disabled ? " opacity-70" : ""}`}
       />
       <label htmlFor={id} className={FLOAT_LABEL}>
         {label}
@@ -87,7 +87,7 @@ export function FloatingTextarea({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder=" "
-        className={`${FIELD_CLASS} h-auto resize-none pt-6`}
+        className={`${FLOATING_FIELD_CLASS} h-auto resize-none pt-6`}
       />
       <label htmlFor={id} className={FLOAT_LABEL}>
         {label}

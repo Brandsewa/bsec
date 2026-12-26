@@ -3,7 +3,12 @@ import { oc } from "@orpc/contract";
 import { marketsContract } from "./markets.ts";
 import { appsContract } from "./apps.ts";
 import { delhiveryContract } from "./delhivery.ts";
+import { bookingsContract } from "./bookings.ts";
+import { suppliersContract } from "./suppliers.ts";
+import { lookbooksContract } from "./lookbooks.ts";
 import { aiContract } from "./ai.ts";
+import { WhatsNew } from "./changelog.ts";
+import { complianceAdminContract } from "./compliance.ts";
 import { z } from "zod";
 import { PublicPlanCompareGroup } from "./plan-content.ts";
 import { financeContract } from "./finance.ts";
@@ -360,6 +365,11 @@ export type UpdateOrderSettingsInput = z.infer<typeof UpdateOrderSettingsInput>;
 // Settings Rebuild Phase 4: Checkout Settings
 export const AbandonedCheckoutStep = z.object({
   delayHours: z.number().int().min(1).max(720),
+  /** Plain text only (ADR-074). Empty = the built-in wording. */
+  subject: z.string().trim().max(150).optional(),
+  message: z.string().trim().max(1000).optional(),
+  /** An existing code from Discounts, shown in the email and applied when the cart is restored. */
+  discountCode: z.string().trim().max(60).optional(),
 });
 export type AbandonedCheckoutStep = z.infer<typeof AbandonedCheckoutStep>;
 
@@ -1561,6 +1571,7 @@ export const AdminMeStore = z.object({
   name: z.string(),
   slug: z.string(),
   status: z.string(),
+  country: z.string().default("IN"),
   role: z.string(),
   permissions: z.array(z.string()),
   /** A store created with the free trial off that has not paid yet: the admin shows "Activate your store" until it does. */
@@ -1763,8 +1774,11 @@ export const AbandonedCheckoutItem = z.object({
   abandonedAt: z.string(),
   recovered: z.boolean(),
   recoveredAt: z.string().nullable().optional(),
+  /** The order a recovered cart became. */
+  order: z.object({ id: z.string().uuid(), number: z.string() }).nullable().optional(),
   emailStatus: z.enum(["not_sent", "sent", "failed", "not_applicable"]),
   recoverySentAt: z.string().nullable().optional(),
+  remindersSent: z.number().int().min(0),
 });
 export type AbandonedCheckoutItem = z.infer<typeof AbandonedCheckoutItem>;
 
@@ -1774,6 +1788,8 @@ export const AbandonedCheckoutStats = z.object({
   recovered: z.number().int().min(0),
   emailsSent: z.number().int().min(0),
   potentialRevenue: z.number().int().min(0), // paise
+  recoveredOrders: z.number().int().min(0),
+  recoveredValue: z.number().int().min(0),
 });
 export type AbandonedCheckoutStats = z.infer<typeof AbandonedCheckoutStats>;
 
@@ -2380,7 +2396,26 @@ export const PrivacySettings = z.object({
   /** Server-side conversion credentials: only whether they are set, never the values. */
   conversionCredentials: z.object({ metaAccessTokenSet: z.boolean(), ga4ApiSecretSet: z.boolean() }),
   /** Server-side purchase events of the last 7 days, by outcome. */
-  conversionStats: z.object({ sent: z.number().int(), failed: z.number().int(), pending: z.number().int(), skipped: z.number().int() }),
+  conversionStats: z.object({
+    sent: z.number().int(),
+    failed: z.number().int(),
+    pending: z.number().int(),
+    skipped: z.number().int(),
+    byProvider: z.object({
+      meta: z.object({ sent: z.number().int(), failed: z.number().int(), pending: z.number().int() }),
+      ga4: z.object({ sent: z.number().int(), failed: z.number().int(), pending: z.number().int() }),
+    }),
+  }),
+  /** Counts of products included/excluded from `/feeds/google.xml`. */
+  feedSummary: z
+    .object({
+      included: z.number().int(),
+      excludedNoImage: z.number().int(),
+      excludedNoPrice: z.number().int(),
+      excludedDigital: z.number().int(),
+      excludedQuoteOnly: z.number().int(),
+    })
+    .optional(),
   version: z.number().int(),
 });
 
@@ -2521,6 +2556,9 @@ export const adminContract = {
   markets: marketsContract,
   apps: appsContract,
   delhivery: delhiveryContract,
+  bookings: bookingsContract,
+  suppliers: suppliersContract,
+  lookbooks: lookbooksContract,
   ai: aiContract,
   support: {
     list: oc.route({ method: "GET", path: "/admin/support/sessions" }).output(z.array(StoreSupportSession)),
@@ -2566,6 +2604,9 @@ export const adminContract = {
       .route({ method: "PUT", path: "/admin/account/alerts" })
       .input(z.object({ key: z.string().min(1).max(100), muted: z.boolean() }))
       .output(z.object({ ok: z.literal(true) })),
+    /** "What's new": the latest changelog entries and whether this person has seen them (ADR-076). */
+    whatsNew: oc.route({ method: "GET", path: "/admin/account/whats-new" }).output(WhatsNew),
+    markWhatsNewSeen: oc.route({ method: "POST", path: "/admin/account/whats-new/seen" }).output(z.object({ ok: z.literal(true) })),
   },
   payments: {
     get: oc.route({ method: "GET", path: "/admin/payments" }).output(PaymentsStatus),
@@ -3668,6 +3709,33 @@ export const adminContract = {
         }),
       )
       .output(z.object({ success: z.boolean(), newOnHand: z.number() })),
+    reservations: oc
+      .route({ method: "GET", path: "/admin/inventory/reservations" })
+      .input(
+        z.object({
+          variantId: z.string().uuid(),
+          locationId: z.string().uuid(),
+          limit: z.number().int().min(1).max(100).default(25),
+          offset: z.number().int().min(0).default(0),
+        }),
+      )
+      .output(
+        z.object({
+          reserved: z.number().int(),
+          held: z.number().int(),
+          unlinked: z.number().int(),
+          total: z.number().int(),
+          items: z.array(
+            z.object({
+              id: z.string().uuid(),
+              quantity: z.number().int(),
+              createdAt: z.string(),
+              expiresAt: z.string(),
+              order: z.object({ id: z.string().uuid(), number: z.string(), customerName: z.string().nullable(), paymentPending: z.boolean() }).nullable(),
+            }),
+          ),
+        }),
+      ),
   },
 
   // Media
@@ -4271,6 +4339,8 @@ export const adminContract = {
             .optional(),
           shippingMethod: z.string().optional(),
           courierQuoteId: z.string().uuid().optional(),
+          /** Cash on delivery: the store's fee is taxed with shipping. */
+          cod: z.boolean().optional(),
         }),
       )
       .output(
@@ -4904,6 +4974,7 @@ export const adminContract = {
               city: z.string(),
               stateCode: z.string(),
               pincode: z.string(),
+              country: z.string(),
               type: z.string(),
               isDefault: z.boolean(),
             }),
@@ -5014,8 +5085,9 @@ export const adminContract = {
               line1: z.string().min(1),
               line2: z.string().optional(),
               city: z.string().min(1),
-              stateCode: z.string().min(1),
-              pincode: z.string().min(1),
+              stateCode: z.string(),
+              pincode: z.string(),
+              country: z.string().length(2).optional(),
               type: z.enum(["home", "work", "other"]).default("home"),
               isDefault: z.boolean().default(false),
             }),
@@ -5034,8 +5106,9 @@ export const adminContract = {
               line1: z.string().min(1),
               line2: z.string().optional(),
               city: z.string().min(1),
-              stateCode: z.string().min(1),
-              pincode: z.string().min(1),
+              stateCode: z.string(),
+              pincode: z.string(),
+              country: z.string().length(2).optional(),
               type: z.enum(["home", "work", "other"]).default("home"),
               isDefault: z.boolean().optional(),
             }),
@@ -5088,8 +5161,9 @@ export const adminContract = {
               line1: z.string().min(1),
               line2: z.string().optional(),
               city: z.string().min(1),
-              stateCode: z.string().min(1),
-              pincode: z.string().min(1),
+              stateCode: z.string(),
+              pincode: z.string(),
+              country: z.string().length(2).optional(),
               phone: z.string().optional(),
               name: z.string().optional(),
             })
@@ -5707,6 +5781,37 @@ export const adminContract = {
       ),
   },
 
+  // A merchant closes their own store (ADR-075). Owner only for close and reactivate.
+  storeClosure: {
+    get: oc.route({ method: "GET", path: "/admin/store-closure" }).output(
+      z.object({
+        storeName: z.string(),
+        closure: z.object({ closedAt: z.string(), retainUntil: z.string() }).nullable(),
+        isOwner: z.boolean(),
+        blockers: z.array(z.object({ kind: z.enum(["failed_charge", "unpaid_invoice", "payment_processing"]), description: z.string(), amountMinor: z.number().nullable(), currency: z.string() })),
+        warnings: z.object({ openOrders: z.number().int(), unpaidRefunds: z.number().int(), shipmentsInProgress: z.number().int() }),
+        needsPlan: z.boolean(),
+        hasPassword: z.boolean(),
+        retentionDays: z.number().int(),
+      }),
+    ),
+    close: oc
+      .route({ method: "POST", path: "/admin/store-closure" })
+      .input(
+        z.object({
+          confirmName: z.string().min(1).max(200),
+          password: z.string().min(1).max(128),
+          reasonCode: z.enum(["not_selling", "moving_platform", "too_expensive", "missing_features", "temporary_break", "other"]),
+          reason: z.string().max(1000).optional(),
+        }),
+      )
+      .output(z.object({ closedAt: z.string(), retainUntil: z.string() })),
+    reactivate: oc.route({ method: "POST", path: "/admin/store-closure/reactivate" }).output(z.object({ status: z.string() })),
+  },
+
+  // GSTIN and FSSAI for stores in India (ADR-077).
+  compliance: complianceAdminContract,
+
   planAndBilling: {
     get: oc
       .route({ method: "GET", path: "/admin/plan-and-billing" })
@@ -5880,6 +5985,37 @@ export const adminContract = {
           .optional(),
       )
       .output(z.object({ items: z.array(AbandonedCheckoutItem), total: z.number().int() })),
+    recoveryLink: oc
+      .route({ method: "GET", path: "/admin/abandoned-checkouts/{cartId}/link" })
+      .input(z.object({ cartId: z.string().uuid() }))
+      .output(z.object({ url: z.string() })),
+    messages: oc
+      .route({ method: "GET", path: "/admin/abandoned-checkouts/{cartId}/messages" })
+      .input(z.object({ cartId: z.string().uuid() }))
+      .output(
+        z.array(
+          z.object({
+            id: z.string().uuid(),
+            kind: z.enum(["auto", "manual"]),
+            subject: z.string(),
+            status: z.enum(["queued", "sending", "sent", "failed", "skipped"]),
+            note: z.string().nullable(),
+            createdAt: z.string(),
+            sentAt: z.string().nullable(),
+          }),
+        ),
+      ),
+    sendMessage: oc
+      .route({ method: "POST", path: "/admin/abandoned-checkouts/{cartId}/messages" })
+      .input(
+        z.object({
+          cartId: z.string().uuid(),
+          subject: z.string().trim().min(1).max(150),
+          message: z.string().trim().min(1).max(1000),
+          discountCode: z.string().trim().max(60).optional(),
+        }),
+      )
+      .output(z.object({ messageId: z.string().uuid() })),
   },
 
   finance: financeContract,

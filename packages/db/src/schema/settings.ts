@@ -51,6 +51,8 @@ export const storeSettings = tenantTable(
     sellsPhysical: boolean("sells_physical").notNull().default(true),
     sellsDigital: boolean("sells_digital").notNull().default(true),
     autoPublishReviews: boolean("auto_publish_reviews").notNull().default(false),
+    /** "Do you sell food?" (ADR-077); null until the store answers. Decides whether FSSAI is asked for. */
+    sellsFood: boolean("sells_food"),
     standingConsentForSupport: boolean("standing_consent_for_support").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),

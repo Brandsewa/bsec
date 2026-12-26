@@ -1,5 +1,5 @@
 import { evaluateStorefrontAccess, generateRobotsTxt, getStorefrontSeoSettings } from "@bs/domain";
-import { isPlatformMarketingHost } from "@/server/hosts.ts";
+import { isChangelogHost, isPlatformMarketingHost } from "@/server/hosts.ts";
 import { server } from "@/server/runtime.ts";
 import { siteStatus } from "@/server/site-settings.ts";
 
@@ -9,6 +9,9 @@ export async function GET(req: Request) {
       req.headers.get("x-forwarded-host") ??
       req.headers.get("host") ??
       "localhost";
+
+    // The changelog host is crawlable on purpose: crawlers must reach the pages to see their noindex (ADR-076). No sitemap.
+    if (isChangelogHost(host)) return new Response("User-agent: *\nAllow: /\nDisallow: /api/\n", { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 
     // The platform's own site is meant to be found (and reviewed by payment providers): allow the public pages.
     if (isPlatformMarketingHost(host)) {

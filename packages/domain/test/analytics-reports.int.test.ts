@@ -120,8 +120,9 @@ describe("analytics overview (real database)", () => {
     // Three customers bought in March; one had bought before.
     expect(o.kpis.returningCustomerRate.value).toBeCloseTo(33.3, 1);
     expect(o.kpis.sessions.value).toBe(2);
-    // Three web orders in any currency (the admin one is not a storefront conversion) over two measured visits.
-    expect(o.kpis.conversionRate.value).toBe(150);
+    // Three web orders in any currency (the admin one is not a storefront conversion) over two measured visits: visits are
+    // undercounted by design, so the rate is shown as at most 100%.
+    expect(o.kpis.conversionRate.value).toBe(100);
     expect(o.series.reduce((s, p) => s + p.total, 0)).toBe(165_000);
     expect(o.series.find((p) => p.bucket === "2026-03-05")).toMatchObject({ orders: 2, total: 135_000, sessions: 2 });
     expect(o.previousSeries).toHaveLength(o.series.length);

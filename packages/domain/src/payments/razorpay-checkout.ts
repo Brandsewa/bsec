@@ -7,6 +7,7 @@ import { allocateOrderNumber } from "../admin/order-settings.ts";
 import { commitReservation } from "../catalog/inventory-reservations.ts";
 import { getTenantPaymentMethods } from "../admin/payment-methods.ts";
 import { readPlatformProviderState } from "../admin/payment-providers.ts";
+import { markRecoverySource } from "../system/cart-recovery.ts";
 
 /**
  * Razorpay at the storefront checkout (ADMIN-IMPROVEMENTS-PLAN §6.4, ADR-008, ADR-006).
@@ -266,6 +267,7 @@ export async function settleProviderPayment(db: Db, tenantId: string, input: Set
           .update(schema.carts)
           .set({ status: "converted", lastActivityAt: new Date(), ...(cart.status === "abandoned" ? { recoveredAt: new Date() } : {}) })
           .where(eq(schema.carts.id, order.cartId));
+        await markRecoverySource(tx, tenantId, order.cartId);
       }
     }
     await tx.insert(schema.orderEvents).values({

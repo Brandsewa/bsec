@@ -7,6 +7,18 @@ import { PageBreadcrumbs } from "../src/layout/page.tsx";
 import type { ColumnDef, DataTableProps } from "../src/patterns/data-table.tsx";
 
 describe("@bs/ui", () => {
+  it("the search in a drop-down matches the start, a word or a part, and never loosely (D2-1)", async () => {
+    const { matchOption } = await import("../src/components/combobox.tsx");
+    const states = ["Andaman and Nicobar Islands", "Dadra and Nagar Haveli and Daman and Diu", "Lakshadweep", "Madhya Pradesh", "Maharashtra"];
+    const best = (typed: string) => states.map((s) => [s, matchOption(s, typed)] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([s]) => s);
+    expect(best("maha")).toEqual(["Maharashtra"]);
+    expect(best("aha")).toEqual(["Maharashtra"]);
+    expect(best("nico")).toEqual(["Andaman and Nicobar Islands"]);
+    expect(best("xyz")).toEqual([]);
+    expect(matchOption("India +91", "91")).toBeGreaterThan(0);
+    expect(matchOption("Côte d'Ivoire", "cote")).toBe(1);
+  });
+
   it("cn merges conflicting tailwind classes", () => {
     expect(cn("px-2", false, "px-4")).toBe("px-4");
   });

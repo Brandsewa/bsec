@@ -7,9 +7,9 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
+import { PageContainer, PageHeader, PageSkeleton, toast, AddressFields, PhoneInput, addressValueProblem, type AddressValue } from "@bs/ui";
 import { Alert } from "@bs/ui";
 import { Badge } from "@bs/ui";
 import { Button } from "@bs/ui";
@@ -26,8 +26,9 @@ import { RadioGroup, RadioGroupItem } from "@bs/ui";
 import { Textarea } from "@bs/ui";
 import { orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
-import { INDIAN_STATES, indianStateName } from "../../lib/india.ts";
-import { money } from "../../components/order-parts.tsx";
+import { indianStateName, phoneValueProblem } from "@bs/contracts/addresses";
+import { addressCountry, useStoreCountry } from "../../lib/store-country.ts";
+import { money as moneyIn } from "../../components/order-parts.tsx";
 import { formatMoney, currencySymbol } from "@bs/contracts/money";
 import { useStoreCurrency } from "../../lib/use-store-currency.ts";
 import { SimpleSelect } from "@bs/ui";
@@ -35,11 +36,14 @@ import { NewCustomerDialog } from "../../components/customers/new-customer-dialo
 
 export interface CreateOrderSearch {
   quoteId?: string | undefined;
+  /** Opened from a customer's page: that customer is already picked. */
+  customerId?: string | undefined;
 }
 
 export const Route = createFileRoute("/_store/orders_/new")({
   validateSearch: (raw: Record<string, unknown>): CreateOrderSearch => ({
     quoteId: typeof raw["quoteId"] === "string" ? raw["quoteId"] : undefined,
+    customerId: typeof raw["customerId"] === "string" ? raw["customerId"] : undefined,
   }),
   pendingComponent: () => <PageSkeleton />,
   component: CreateOrderPage,
@@ -77,11 +81,13 @@ interface SavedAddress {
   city: string;
   stateCode: string;
   pincode: string;
+  country?: string | undefined;
   type: string;
   isDefault: boolean;
 }
 
 interface AddressForm {
+  country: string;
   fullName: string;
   line1: string;
   line2: string;
@@ -90,18 +96,22 @@ interface AddressForm {
   pincode: string;
 }
 
-const EMPTY_ADDRESS: AddressForm = { fullName: "", line1: "", line2: "", city: "", state: "", pincode: "" };
+const emptyForm = (country: string): AddressForm => ({ country, fullName: "", line1: "", line2: "", city: "", state: "", pincode: "" });
 
-function addressFromSaved(a: SavedAddress): AddressForm {
-  return { fullName: a.name, line1: a.line1, line2: a.line2 ?? "", city: a.city, state: indianStateName(a.stateCode), pincode: /^\d{6}$/.test(a.pincode) ? a.pincode : "" };
+function addressFromSaved(a: SavedAddress, storeCountry: string): AddressForm {
+  const country = addressCountry(a, storeCountry);
+  return { country, fullName: a.name, line1: a.line1, line2: a.line2 ?? "", city: a.city, state: country === "IN" ? indianStateName(a.stateCode) : a.stateCode, pincode: a.pincode };
 }
+
+const asFields = (a: AddressForm): AddressValue => ({ country: a.country, line1: a.line1, line2: a.line2, city: a.city, state: a.state, postalCode: a.pincode });
+const fromFields = (fullName: string, v: AddressValue): AddressForm => ({ fullName, country: v.country, line1: v.line1, line2: v.line2, city: v.city, state: v.state, pincode: v.postalCode });
 
 function savedAddressLabel(a: SavedAddress): string {
   return [a.line1, a.city, a.pincode].filter(Boolean).join(", ") + (a.isDefault ? " (default)" : "");
 }
 
 function addressComplete(a: AddressForm): boolean {
-  return Boolean(a.fullName.trim() && a.line1.trim() && a.city.trim() && a.state && /^\d{6}$/.test(a.pincode));
+  return Boolean(a.fullName.trim()) && addressValueProblem(asFields(a)) === null;
 }
 
 function addressPayload(a: AddressForm) {
@@ -112,16 +122,17 @@ function addressPayload(a: AddressForm) {
     city: a.city.trim(),
     state: a.state,
     pincode: a.pincode,
-    country: "IN",
+    country: a.country,
   };
 }
 
 function CreateOrderPage() {
   const storeCurrency = useStoreCurrency();
   const sym = currencySymbol(storeCurrency);
+  const money = (minor: number) => moneyIn(minor, storeCurrency);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { quoteId } = Route.useSearch();
+  const { quoteId, customerId } = Route.useSearch();
 
   // Quote prefilling if navigated from Quotes workbench
   const quoteQuery = useQuery(
@@ -147,9 +158,11 @@ function CreateOrderPage() {
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
   const [pincode, setPincode] = useState("");
+  const storeCountry = useStoreCountry();
+  const [country, setCountry] = useState(storeCountry);
   // Billing is the shipping address unless the merchant says otherwise.
   const [billingSame, setBillingSame] = useState(true);
-  const [billing, setBilling] = useState<AddressForm>(EMPTY_ADDRESS);
+  const [billing, setBilling] = useState<AddressForm>(() => emptyForm(storeCountry));
   // The linked customer's saved addresses, offered as a picker for shipping and billing.
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
 
@@ -257,6 +270,7 @@ function CreateOrderPage() {
       state: state || undefined,
       city: city || undefined,
       pincode: pincode || undefined,
+      country,
     },
     manualDiscount:
       hasDiscount && numDiscountVal > 0
@@ -273,6 +287,7 @@ function CreateOrderPage() {
         : undefined,
     shippingMethod: shippingChoice === "store" && shippingMethod ? shippingMethod : undefined,
     courierQuoteId,
+    cod: paymentOutcome === "cod",
   };
 
   const estimate = useQuery(
@@ -336,6 +351,7 @@ function CreateOrderPage() {
     setCity(a.city);
     setState(a.state);
     setPincode(a.pincode);
+    setCountry(a.country);
   }
 
   // Only the latest pick may fill the form: a slow answer for an earlier customer must not overwrite the new one.
@@ -350,9 +366,9 @@ function CreateOrderPage() {
     // address) stays behind when the new one has none on file.
     setEmail(cust.email);
     setPhone(cust.phone ?? "");
-    applyShipping({ ...EMPTY_ADDRESS, fullName: cust.name ?? "" });
+    applyShipping({ ...emptyForm(storeCountry), fullName: cust.name ?? "" });
     setBillingSame(true);
-    setBilling(EMPTY_ADDRESS);
+    setBilling(emptyForm(storeCountry));
     // Owner, 2026-12-14: picking a customer also fills the phone and their saved address, not only name and email.
     try {
       const detail = await queryClient.fetchQuery(orpc.admin.customers.get.queryOptions({ input: { id: cust.id } }));
@@ -363,7 +379,7 @@ function CreateOrderPage() {
       const phoneOnFile = detail.customer.phone || first?.phone;
       if (phoneOnFile) setPhone(phoneOnFile);
       if (first) {
-        const filled = addressFromSaved(first);
+        const filled = addressFromSaved(first, storeCountry);
         // The name on the saved address wins, then the customer's own.
         applyShipping({ ...filled, fullName: filled.fullName.trim() || detail.customer.name || cust.name || "" });
       }
@@ -373,6 +389,22 @@ function CreateOrderPage() {
       toast.error(`Could not load the customer's saved addresses: ${errorMessage(e)}`);
     }
   }
+
+  // Opened from a customer's page: pick that customer once, the same way the search does.
+  const customerPicked = useRef(false);
+  const pickFromAddress = useEffectEvent(async (id: string) => {
+    try {
+      const { customer: c } = await queryClient.fetchQuery(orpc.admin.customers.get.queryOptions({ input: { id } }));
+      await selectCustomer({ id: c.id, name: c.name, email: c.email, phone: c.phone });
+    } catch (e) {
+      toast.error(`Could not load the customer: ${errorMessage(e)}`);
+    }
+  });
+  useEffect(() => {
+    if (!customerId || quoteId || customerPicked.current) return;
+    customerPicked.current = true;
+    void pickFromAddress(customerId);
+  }, [customerId, quoteId]);
 
   function clearCustomer() {
     pickToken.current++;
@@ -393,12 +425,9 @@ function CreateOrderPage() {
 
   const ready =
     email.trim() &&
-    phone.trim().length >= 5 &&
+    phoneValueProblem(phone, country) === null &&
     fullName.trim() &&
-    addressLine1.trim() &&
-    city.trim() &&
-    state &&
-    /^\d{6}$/.test(pincode) &&
+    addressValueProblem({ country, line1: addressLine1, line2: addressLine2, city, state, postalCode: pincode }) === null &&
     (billingSame || addressComplete(billing)) &&
     lines.length > 0 &&
     !hasLinePriceOverrideError &&
@@ -427,9 +456,9 @@ function CreateOrderPage() {
         city: city.trim(),
         state,
         pincode,
-        country: "IN",
+        country,
       },
-      billingAddress: billingSame ? addressPayload({ fullName, line1: addressLine1, line2: addressLine2, city, state, pincode }) : addressPayload(billing),
+      billingAddress: billingSame ? addressPayload({ country, fullName, line1: addressLine1, line2: addressLine2, city, state, pincode }) : addressPayload(billing),
       items: lines.map((l) => ({
         variantId: l.variantId,
         quantity: l.quantity,
@@ -543,12 +572,12 @@ function CreateOrderPage() {
 
           {/* Customer Selection & Inline Creation (D6) */}
           <Card>
-            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <CardHeader className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <CardTitle className="flex items-center gap-1.5">
                 Customer
                 <InfoTip>Link to an existing customer or create a new guest profile.</InfoTip>
               </CardTitle>
-              <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+              <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-1 sm:flex-nowrap">
                 {selectedCustomer ? null : (
                   <div
                     className="relative min-w-0 flex-1 sm:max-w-72"
@@ -619,7 +648,7 @@ function CreateOrderPage() {
                       value=""
                       onChange={(id) => {
                         const a = savedAddresses.find((x) => x.id === id);
-                        if (a) applyShipping(addressFromSaved(a));
+                        if (a) applyShipping(addressFromSaved(a, storeCountry));
                       }}
                       placeholder="Choose a saved address"
                       options={savedAddressOptions}
@@ -630,7 +659,7 @@ function CreateOrderPage() {
                   <FieldLabel htmlFor="order-name">Customer name *</FieldLabel>
                   <Input id="order-name" required autoComplete="off" value={fullName} onChange={(e) => setFullName(e.target.value)} />
                 </Field>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 xl:grid-cols-2">
                   <Field>
                     <FieldLabel htmlFor="order-email">Customer email *</FieldLabel>
                     <Input
@@ -644,58 +673,22 @@ function CreateOrderPage() {
                     />
                   </Field>
                   <Field>
-                    <div className="flex items-center gap-1.5">
-                      <FieldLabel htmlFor="order-phone">Phone number *</FieldLabel>
-                      <InfoTip>Include the country code if the number is not Indian.</InfoTip>
-                    </div>
-                    <Input
-                      id="order-phone"
-                      type="tel"
-                      required
-                      autoComplete="off"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+91 98XXXXXXXX"
-                    />
+                    <FieldLabel htmlFor="order-phone">Phone number *</FieldLabel>
+                    <PhoneInput id="order-phone" required autoComplete="off" value={phone} onChange={setPhone} defaultCountry={country} />
                   </Field>
                 </div>
-                <Field>
-                  <FieldLabel htmlFor="order-line1">Address line 1 *</FieldLabel>
-                  <Input id="order-line1" required value={addressLine1} onChange={(e) => setAddressLine1(e.target.value)} />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="order-line2">Apartment, suite, etc. (optional)</FieldLabel>
-                  <Input id="order-line2" value={addressLine2} onChange={(e) => setAddressLine2(e.target.value)} />
-                </Field>
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <Field>
-                    <FieldLabel htmlFor="order-city">City *</FieldLabel>
-                    <Input id="order-city" required value={city} onChange={(e) => setCity(e.target.value)} />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="order-state">State *</FieldLabel>
-                    <SimpleSelect
-                      id="order-state"
-                      value={state}
-                      onChange={setState}
-                      placeholder="Select state"
-                      options={INDIAN_STATES.map((s) => ({ value: s, label: s }))}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="order-pincode">PIN code *</FieldLabel>
-                    <Input
-                      id="order-pincode"
-                      required
-                      inputMode="numeric"
-                      maxLength={6}
-                      pattern="\d{6}"
-                      value={pincode}
-                      onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
-                      placeholder="6 digits"
-                    />
-                  </Field>
-                </div>
+                <AddressFields
+                  idPrefix="order"
+                  value={{ country, line1: addressLine1, line2: addressLine2, city, state, postalCode: pincode }}
+                  onChange={(v) => {
+                    setCountry(v.country);
+                    setAddressLine1(v.line1);
+                    setAddressLine2(v.line2);
+                    setCity(v.city);
+                    setState(v.state);
+                    setPincode(v.postalCode);
+                  }}
+                />
                 <Field orientation="horizontal">
                   <Checkbox id="order-billing-same" checked={billingSame} onCheckedChange={(v) => setBillingSame(v === true)} />
                   <FieldLabel htmlFor="order-billing-same" className="font-normal">Billing address is the same as shipping</FieldLabel>
@@ -703,7 +696,7 @@ function CreateOrderPage() {
                 {billingSame ? null : (
                   <BillingAddressFields value={billing} onChange={setBilling} savedOptions={savedAddressOptions} onPickSaved={(id) => {
                     const a = savedAddresses.find((x) => x.id === id);
-                    if (a) setBilling(addressFromSaved(a));
+                    if (a) setBilling(addressFromSaved(a, storeCountry));
                   }} />
                 )}
               </FieldGroup>
@@ -987,9 +980,9 @@ function CreateOrderPage() {
               </div>
 
               {/* GST Tax Breakdown (D1) */}
-              <div className="rounded-md border border-border bg-muted/30 p-2.5 text-xs">
+              <div className="border-t border-border-soft pt-2 text-xs">
                 <div className="flex items-center justify-between font-medium text-foreground">
-                  <span>{est?.tax.lines ? "Tax" : "GST Tax"}</span>
+                  <span>{est?.tax.lines || storeCountry !== "IN" ? "Tax" : "GST Tax"}</span>
                   <span>{money(displayTax)}</span>
                 </div>
                 {est?.tax ? (
@@ -1080,6 +1073,7 @@ function CreateOrderPage() {
             setCity(addr.city);
             setState(addr.state);
             setPincode(addr.pincode);
+            setCountry(addr.country);
           }
         }}
       />
@@ -1099,7 +1093,6 @@ function BillingAddressFields({
   savedOptions: Array<{ value: string; label: string }>;
   onPickSaved: (id: string) => void;
 }) {
-  const set = (k: keyof AddressForm) => (v: string) => onChange({ ...value, [k]: v });
   return (
     <fieldset className="grid gap-4 rounded-lg border border-border p-3">
       <legend className="px-1 text-sm font-medium text-foreground">Billing address</legend>
@@ -1111,40 +1104,9 @@ function BillingAddressFields({
       ) : null}
       <Field>
         <FieldLabel htmlFor="billing-name">Name *</FieldLabel>
-        <Input id="billing-name" required autoComplete="off" value={value.fullName} onChange={(e) => set("fullName")(e.target.value)} />
+        <Input id="billing-name" required autoComplete="off" value={value.fullName} onChange={(e) => onChange({ ...value, fullName: e.target.value })} />
       </Field>
-      <Field>
-        <FieldLabel htmlFor="billing-line1">Address line 1 *</FieldLabel>
-        <Input id="billing-line1" required autoComplete="off" value={value.line1} onChange={(e) => set("line1")(e.target.value)} />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="billing-line2">Apartment, suite, etc. (optional)</FieldLabel>
-        <Input id="billing-line2" autoComplete="off" value={value.line2} onChange={(e) => set("line2")(e.target.value)} />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field>
-          <FieldLabel htmlFor="billing-city">City *</FieldLabel>
-          <Input id="billing-city" required autoComplete="off" value={value.city} onChange={(e) => set("city")(e.target.value)} />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="billing-state">State *</FieldLabel>
-          <SimpleSelect id="billing-state" value={value.state} onChange={set("state")} placeholder="Select state" options={INDIAN_STATES.map((st) => ({ value: st, label: st }))} />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="billing-pincode">PIN code *</FieldLabel>
-          <Input
-            id="billing-pincode"
-            required
-            inputMode="numeric"
-            maxLength={6}
-            pattern="\d{6}"
-            autoComplete="off"
-            value={value.pincode}
-            onChange={(e) => set("pincode")(e.target.value.replace(/\D/g, ""))}
-            placeholder="6 digits"
-          />
-        </Field>
-      </div>
+      <AddressFields idPrefix="billing" value={asFields(value)} onChange={(v) => onChange(fromFields(value.fullName, v))} />
     </fieldset>
   );
 }
@@ -1203,10 +1165,10 @@ function LineItemRow({
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               <span>{line.variantTitle}</span>
               <span>·</span>
-              <span className={isOverridden ? "line-through" : ""}>{money(line.originalPrice, storeCurrency)}</span>
+              <span className={isOverridden ? "line-through" : ""}>{moneyIn(line.originalPrice, storeCurrency)}</span>
               {isOverridden ? (
                 <Badge variant="outline" className="text-warning font-mono text-[10px]">
-                  {money(line.effectivePrice, storeCurrency)}
+                  {moneyIn(line.effectivePrice, storeCurrency)}
                 </Badge>
               ) : null}
             </div>
@@ -1240,7 +1202,7 @@ function LineItemRow({
         <button type="button" className="cursor-pointer text-xs text-primary hover:underline" onClick={openDialog}>
           {isOverridden ? "Edit price override" : "Override price"}
         </button>
-        <span className="font-semibold text-foreground tabular-nums">{money(line.effectivePrice * line.quantity, storeCurrency)}</span>
+        <span className="font-semibold text-foreground tabular-nums">{moneyIn(line.effectivePrice * line.quantity, storeCurrency)}</span>
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -1248,7 +1210,7 @@ function LineItemRow({
           <DialogHeader>
             <DialogTitle>Override price</DialogTitle>
             <DialogDescription>
-              {line.productTitle} ({line.variantTitle}), catalog price {money(line.originalPrice, storeCurrency)}. The change applies to this order only.
+              {line.productTitle} ({line.variantTitle}), catalog price {moneyIn(line.originalPrice, storeCurrency)}. The change applies to this order only.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">

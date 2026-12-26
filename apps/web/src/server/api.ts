@@ -61,6 +61,8 @@ import {
   buildTenantContext,
   getAdminMe,
   getAccountProfile,
+  getWhatsNew,
+  markWhatsNewSeen,
   updateAccountProfile,
   requestEmailChange,
   confirmEmailChange,
@@ -105,6 +107,14 @@ import {
   MAX_MEDIA_BYTES,
   updateStoreStatus,
   getSupportAdminMe,
+  getStoreClosure,
+  closeStore,
+  reactivateStore,
+  getCompliance,
+  setSellsFood,
+  requestCertificateUpload,
+  submitCompliance,
+  getOwnCertificateUrl,
   listStoreSupportSessions,
   approveStoreSupportSession,
   denyStoreSupportSession,
@@ -171,6 +181,7 @@ import {
   listCategories,
   listCollections,
   listInventoryLevels,
+  listReservedStock,
   listMedia,
   listMemberships,
   listMenus,
@@ -288,6 +299,22 @@ import {
   removeDelhiveryPickupPoint,
   requestDelhiveryPickup,
   saveDelhiveryToken,
+  getSupplierOverview,
+  saveSupplierKey,
+  clearSupplierKey,
+  testSupplierConnection,
+  listSupplierCatalog,
+  importSupplierProducts,
+  syncSupplierNow,
+  listSupplierOrders,
+  approveSupplierOrder,
+  retrySupplierOrder,
+  cancelSupplierOrder,
+  listLookbooks,
+  getLookbook,
+  createLookbook,
+  updateLookbook,
+  removeLookbook,
   testDelhiveryConnection,
   setAppStatus,
   uninstallApp,
@@ -369,6 +396,9 @@ import {
   linkOrderToQuote,
   getAdminAbandonedCheckoutStats,
   listAdminAbandonedCheckouts,
+  getAbandonedRecoveryLink,
+  listAbandonedRecoveryMessages,
+  sendAbandonedRecoveryMessage,
   createAdminOrderInvoice,
   listAdminCustomers,
   listSegments,
@@ -387,6 +417,14 @@ import {
   getAdminCustomerDetail,
   getAdminWishlistSettings,
   getDigitalSettings,
+  listBookingClasses,
+  saveBookingClass,
+  archiveBookingClass,
+  addClassSession,
+  listClassSessions,
+  cancelClassSession,
+  listClassBookings,
+  decideBookingRefund,
   updateDigitalSettings,
   getDigitalUsage,
   listDigitalAssets,
@@ -637,6 +675,15 @@ const os = implement(storeContract).$context<ApiContext>();
 
 /** Domain code signals auth problems with "Unauthorized:/Forbidden:/Bad Request:" prefixes; map them to real HTTP-level codes. */
 function mapAuthError(err: unknown): unknown {
+  if (err instanceof FeatureDisabledError) {
+    return new ORPCError("SERVICE_UNAVAILABLE", {
+      message: err.message,
+      data: {
+        code: "FEATURE_DISABLED",
+        featureKey: err.featureKey,
+      },
+    });
+  }
   if (err instanceof QuotaExceededError) {
     return new ORPCError("FORBIDDEN", {
       message: err.message,
@@ -832,6 +879,8 @@ export const storeRouter = os.router({
       }),
     },
     account: {
+      whatsNew: os.admin.account.whatsNew.handler(({ context }) => getWhatsNew(context.rt, staffUserId(context))),
+      markWhatsNewSeen: os.admin.account.markWhatsNewSeen.handler(({ context }) => markWhatsNewSeen(context.rt, staffUserId(context))),
       get: os.admin.account.get.handler(({ context }) => getAccountProfile(context.rt, staffUserId(context))),
       update: os.admin.account.update.handler(({ context, input }) =>
         updateAccountProfile(context.rt, staffUserId(context), input).catch((e) => {
@@ -1330,6 +1379,154 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return refreshDelhiveryTracking(context.rt, context.tenantCtx, input.orderId).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+    },
+    suppliers: {
+      overview: os.admin.suppliers.overview
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getSupplierOverview(context.rt, context.tenantCtx, input.provider).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      saveKey: os.admin.suppliers.saveKey
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return saveSupplierKey(context.rt, context.tenantCtx, input.provider, input.key).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      clearKey: os.admin.suppliers.clearKey
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return clearSupplierKey(context.rt, context.tenantCtx, input.provider).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      testConnection: os.admin.suppliers.testConnection
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return testSupplierConnection(context.rt, context.tenantCtx, input.provider).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      catalog: os.admin.suppliers.catalog
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listSupplierCatalog(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      importProducts: os.admin.suppliers.importProducts
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return importSupplierProducts(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      sync: os.admin.suppliers.sync
+        .use(requireAdmin)
+        .use(requirePermission("apps.manage"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return syncSupplierNow(context.rt, context.tenantCtx, input.provider).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      orders: os.admin.suppliers.orders
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listSupplierOrders(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      approveOrder: os.admin.suppliers.approveOrder
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return approveSupplierOrder(context.rt, context.tenantCtx, input.id).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      retryOrder: os.admin.suppliers.retryOrder
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return retrySupplierOrder(context.rt, context.tenantCtx, input.id).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      cancelOrder: os.admin.suppliers.cancelOrder
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return cancelSupplierOrder(context.rt, context.tenantCtx, input.id).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+    },
+    lookbooks: {
+      list: os.admin.lookbooks.list
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listLookbooks(context.rt, context.tenantCtx).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      get: os.admin.lookbooks.get
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getLookbook(context.rt, context.tenantCtx, input.id).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      create: os.admin.lookbooks.create
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return createLookbook(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      update: os.admin.lookbooks.update
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return updateLookbook(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      remove: os.admin.lookbooks.remove
+        .use(requireAdmin)
+        .use(requirePermission("content.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return removeLookbook(context.rt, context.tenantCtx, input.id).catch((e) => {
             throw mapAuthError(e);
           });
         }),
@@ -2591,6 +2788,13 @@ export const storeRouter = os.router({
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return adjustInventory(context.rt, context.tenantCtx, input);
         }),
+      reservations: os.admin.inventory.reservations
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listReservedStock(context.rt, context.tenantCtx, input);
+        }),
     },
 
     // Media (MEDIA-LIBRARY-PLAN §7)
@@ -3725,6 +3929,80 @@ export const storeRouter = os.router({
         }
       }),
     },
+    bookings: {
+      classes: os.admin.bookings.classes
+        .use(requireAdmin)
+        .use(requirePermission("products.read"))
+        .handler(({ context }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listBookingClasses(context.rt, context.tenantCtx).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      saveClass: os.admin.bookings.saveClass
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return saveBookingClass(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      archiveClass: os.admin.bookings.archiveClass
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return archiveBookingClass(context.rt, context.tenantCtx, input.id).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      addSession: os.admin.bookings.addSession
+        .use(requireAdmin)
+        .use(requirePermission("products.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return addClassSession(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      sessions: os.admin.bookings.sessions
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listClassSessions(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      cancelSession: os.admin.bookings.cancelSession
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return cancelClassSession(context.rt, context.tenantCtx, input.id).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      list: os.admin.bookings.list
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listClassBookings(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+      decideRefund: os.admin.bookings.decideRefund
+        .use(requireAdmin)
+        .use(requirePermission("orders.refund"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return decideBookingRefund(context.rt, context.tenantCtx, input).catch((e) => {
+            throw mapAuthError(e);
+          });
+        }),
+    },
     digital: {
       getSettings: os.admin.digital.getSettings
         .use(requireAdmin)
@@ -4560,6 +4838,59 @@ export const storeRouter = os.router({
           };
         }),
     },
+    storeClosure: {
+      // Any member of the store may see that it is closed; the service shows owed amounts to the owner only.
+      get: os.admin.storeClosure.get.use(requireAdmin).handler(async ({ context }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return getStoreClosure(context.rt, context.tenantCtx).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      close: os.admin.storeClosure.close.use(requireAdmin).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return closeStore(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      reactivate: os.admin.storeClosure.reactivate.use(requireAdmin).handler(async ({ context }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return reactivateStore(context.rt, context.tenantCtx).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+    },
+    compliance: {
+      get: os.admin.compliance.get.use(requireAdmin).use(requirePermission("settings.read")).handler(async ({ context }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return getCompliance(context.rt, context.tenantCtx).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      setSellsFood: os.admin.compliance.setSellsFood.use(requireAdmin).use(requirePermission("settings.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return setSellsFood(context.rt, context.tenantCtx, input.sellsFood).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      requestUpload: os.admin.compliance.requestUpload.use(requireAdmin).use(requirePermission("settings.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return requestCertificateUpload(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      submit: os.admin.compliance.submit.use(requireAdmin).use(requirePermission("settings.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return submitCompliance(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      certificateUrl: os.admin.compliance.certificateUrl.use(requireAdmin).use(requirePermission("settings.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return getOwnCertificateUrl(context.rt, context.tenantCtx, input.kind).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+    },
     planAndBilling: {
       get: os.admin.planAndBilling.get
         .use(requireAdmin)
@@ -4773,6 +5104,27 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return listAdminAbandonedCheckouts(context.rt, context.tenantCtx, input);
+        }),
+      recoveryLink: os.admin.abandonedCheckouts.recoveryLink
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return getAbandonedRecoveryLink(context.rt, context.tenantCtx, input);
+        }),
+      messages: os.admin.abandonedCheckouts.messages
+        .use(requireAdmin)
+        .use(requirePermission("orders.read"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return listAbandonedRecoveryMessages(context.rt, context.tenantCtx, input);
+        }),
+      sendMessage: os.admin.abandonedCheckouts.sendMessage
+        .use(requireAdmin)
+        .use(requirePermission("orders.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return sendAbandonedRecoveryMessage(context.rt, context.tenantCtx, input);
         }),
     },
     analytics: {

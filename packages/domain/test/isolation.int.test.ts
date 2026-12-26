@@ -24,6 +24,22 @@ import {
   quoteDelhiveryForDraft,
   getDelhiveryOrderPanel,
   getDelhiveryOverview,
+  getSupplierOverview,
+  saveSupplierKey,
+  clearSupplierKey,
+  testSupplierConnection,
+  listSupplierCatalog,
+  importSupplierProducts,
+  syncSupplierNow,
+  listSupplierOrders,
+  approveSupplierOrder,
+  retrySupplierOrder,
+  cancelSupplierOrder,
+  listLookbooks,
+  getLookbook,
+  createLookbook,
+  updateLookbook,
+  removeLookbook,
   linkDelhiveryPickupPoint,
   refreshDelhiveryTracking,
   releaseDelhiveryBooking,
@@ -440,6 +456,10 @@ import {
   restoreMedia,
   deleteMediaPermanent,
   getAdminAbandonedCheckoutStats,
+  getAbandonedRecoveryLink,
+  listAbandonedRecoveryMessages,
+  sendAbandonedRecoveryMessage,
+  listReservedStock,
   getAnalyticsOverview,
   getAnalyticsReport,
   saveConversionCredentials,
@@ -472,6 +492,14 @@ import {
   listPaymentMethods,
   updateCodMethod,
   getPlanAndBilling,
+  getStoreClosure,
+  closeStore,
+  reactivateStore,
+  getCompliance,
+  setSellsFood,
+  requestCertificateUpload,
+  submitCompliance,
+  getOwnCertificateUrl,
   listAvailablePlans,
   getPlanCompare,
   requestPlanChange,
@@ -534,6 +562,14 @@ import {
   updateDigitalSettings,
   getDigitalUsage,
   listDigitalAssets,
+  listBookingClasses,
+  saveBookingClass,
+  archiveBookingClass,
+  addClassSession,
+  listClassSessions,
+  cancelClassSession,
+  listClassBookings,
+  decideBookingRefund,
   setProductDigitalTerms,
   requestDigitalUpload,
   finalizeDigitalUpload,
@@ -1214,6 +1250,19 @@ async function isoVariant(ctx: TenantContext): Promise<{ productId: string; vari
   return { productId, variantId: v.rows[0]!.id };
 }
 
+/** An abandoned cart with one item and an email, for the recovery procedures. A permission failure needs none. */
+async function abandonedCartFixture(rt: Runtime, ctx: TenantContext): Promise<string> {
+  if (!ctx.permissions.includes("orders.write")) return "00000000-0000-7000-8000-00000000dead";
+  return await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const [cart] = await tx
+      .insert(schema.carts)
+      .values({ tenantId: ctx.tenantId, token: crypto.randomUUID(), email: `${crypto.randomUUID()}@test.com`, status: "abandoned" })
+      .returning({ id: schema.carts.id });
+    await tx.insert(schema.cartItems).values({ tenantId: ctx.tenantId, cartId: cart!.id, variantId: testVariantA, quantity: 1, unitPriceSnapshot: 1000 });
+    return cart!.id;
+  });
+}
+
 async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantContext) {
     switch (procPath) {
       case "memberships.roles":
@@ -1395,6 +1444,8 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       }
       case "inventory.list":
         return await listInventoryLevels(rt, ctx);
+      case "inventory.reservations":
+        return await listReservedStock(rt, ctx, { variantId: testVariantA, locationId: "00000000-0000-7000-8000-00000000dead" });
       case "inventory.adjust":
         return await adjustInventory(rt, ctx, {
           variantId: testVariantA,
@@ -2006,6 +2057,27 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         });
 
       // --- Settings Phase 5: Plan and Billing View & Request Flow ---
+      // --- Store closure (ADR-075). The service writes through the self-service role; the platform runtime stands in for it here.
+      // Close and reactivate are refused before any write (wrong name; not closed); the real flows are in store-closure.int.test.ts.
+      case "storeClosure.get":
+        return await getStoreClosure(rtPlatform, ctx);
+      case "storeClosure.close":
+        return await closeStore(rtPlatform, asOwner(ctx), { confirmName: "not-the-store-name", password: "x", reasonCode: "other" }).catch(notAvailable);
+      case "storeClosure.reactivate":
+        return await reactivateStore(rtPlatform, asOwner(ctx)).catch(notAvailable);
+
+      // --- Business compliance (ADR-077). Each call is refused or reads only this store; uploads have no bucket here.
+      case "compliance.get":
+        return await getCompliance(rt, ctx);
+      case "compliance.setSellsFood":
+        return await setSellsFood(rt, ctx, false);
+      case "compliance.requestUpload":
+        return await requestCertificateUpload(rt, ctx, { kind: "gst", mime: "application/pdf", bytes: 10 }).catch(notAvailable);
+      case "compliance.submit":
+        return await submitCompliance(rt, ctx, { kind: "gst", number: "NOT-A-GSTIN", certificateKey: "x", legalName: "x", state: "Delhi" }).catch(notAvailable);
+      case "compliance.certificateUrl":
+        return await getOwnCertificateUrl(rt, ctx, "gst").catch(notAvailable);
+
       case "planAndBilling.get":
         return await getPlanAndBilling(rt, ctx);
       case "planAndBilling.availablePlans":
@@ -2210,6 +2282,12 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await listAdminAbandonedCheckouts(rt, ctx);
       case "abandonedCheckouts.stats":
         return await getAdminAbandonedCheckoutStats(rt, ctx);
+      case "abandonedCheckouts.recoveryLink":
+        return await getAbandonedRecoveryLink(rt, ctx, { cartId: await abandonedCartFixture(rt, ctx) });
+      case "abandonedCheckouts.messages":
+        return await listAbandonedRecoveryMessages(rt, ctx, { cartId: "00000000-0000-7000-8000-00000000dead" });
+      case "abandonedCheckouts.sendMessage":
+        return await sendAbandonedRecoveryMessage(rt, ctx, { cartId: await abandonedCartFixture(rt, ctx), subject: "Still here", message: "Your items are waiting." });
 
       // --- Customers create ---
       case "customers.create":
@@ -2981,7 +3059,41 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await getBlogSettings(rt, ctx);
       case "blog.settings.update":
         return await updateBlogSettings(rt, ctx, { postsPerPage: 9 });
+      // --- Supplier apps (ADR-078): stores here have no supplier account, so each call stops at its own check ---
+      case "suppliers.overview":
+        return await getSupplierOverview(rt, ctx, "supliful").catch(notAvailable);
+      case "suppliers.saveKey":
+        return await saveSupplierKey(rt, ctx, "supliful", "isolation-test-key").catch(notAvailable);
+      case "suppliers.clearKey":
+        return await clearSupplierKey(rt, ctx, "supliful").catch(notAvailable);
+      case "suppliers.testConnection":
+        return await testSupplierConnection(rt, ctx, "supliful").catch(notAvailable);
+      case "suppliers.catalog":
+        return await listSupplierCatalog(rt, ctx, { provider: "supliful" }).catch(notAvailable);
+      case "suppliers.importProducts":
+        return await importSupplierProducts(rt, ctx, { provider: "supliful", items: [{ id: missingId, price: 100 }] }).catch(notAvailable);
+      case "suppliers.sync":
+        return await syncSupplierNow(rt, ctx, "supliful").catch(notAvailable);
+      case "suppliers.orders":
+        return await listSupplierOrders(rt, ctx, { provider: "supliful", view: "all" });
+      case "suppliers.approveOrder":
+        return await approveSupplierOrder(rt, ctx, missingId).catch(notAvailable);
+      case "suppliers.retryOrder":
+        return await retrySupplierOrder(rt, ctx, missingId).catch(notAvailable);
+      case "suppliers.cancelOrder":
+        return await cancelSupplierOrder(rt, ctx, missingId).catch(notAvailable);
       // --- Delhivery app (ADR-067): stores here have no courier account, so each call stops at its own check after the permission check ---
+      // --- Lookbook app (ADR-079): the app is off for these stores, so changes stop at that check ---
+      case "lookbooks.list":
+        return await listLookbooks(rt, ctx);
+      case "lookbooks.get":
+        return await getLookbook(rt, ctx, missingId).catch(notAvailable);
+      case "lookbooks.create":
+        return await createLookbook(rt, ctx, { name: "Iso", kind: "looks" }).catch(notAvailable);
+      case "lookbooks.update":
+        return await updateLookbook(rt, ctx, { id: missingId, name: "Iso" }).catch(notAvailable);
+      case "lookbooks.remove":
+        return await removeLookbook(rt, ctx, missingId).catch(notAvailable);
       case "delhivery.draftOptions":
         return await getDelhiveryDraftOptions(rt, ctx, []).catch(notAvailable);
       case "delhivery.quoteDraft":
@@ -3020,6 +3132,23 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await getDelhiveryLabel(rt, ctx, missingId).catch(notAvailable);
       case "delhivery.refresh":
         return await refreshDelhiveryTracking(rt, ctx, missingId).catch(notAvailable);
+      // --- Bookings (ADR-073) ---
+      case "bookings.classes":
+        return await listBookingClasses(rt, ctx);
+      case "bookings.saveClass":
+        return await saveBookingClass(rt, ctx, { productId: testProductA, joinUrl: "https://meet.example/x", durationMinutes: 30, capacity: 5 }).catch(notAvailable);
+      case "bookings.archiveClass":
+        return await archiveBookingClass(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "bookings.addSession":
+        return await addClassSession(rt, ctx, { classId: "00000000-0000-4000-8000-000000000000", date: "2031-01-06", time: "10:00" }).catch(notAvailable);
+      case "bookings.sessions":
+        return await listClassSessions(rt, ctx, { from: "2027-01-01T00:00:00.000Z", to: "2027-02-01T00:00:00.000Z" });
+      case "bookings.cancelSession":
+        return await cancelClassSession(rt, ctx, "00000000-0000-4000-8000-000000000000").catch(notAvailable);
+      case "bookings.list":
+        return await listClassBookings(rt, ctx, {});
+      case "bookings.decideRefund":
+        return await decideBookingRefund(rt, ctx, { id: "00000000-0000-4000-8000-000000000000", approve: false }).catch(notAvailable);
       // --- Apps and State Pricing (ADR-043, ADR-044) ---
       case "apps.list":
         return await listStoreApps(rt, ctx);
@@ -3150,6 +3279,8 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
     "account.securityEvents",
     "account.alerts",
     "account.setAlertMuted",
+    "account.whatsNew",
+    "account.markWhatsNewSeen",
   ]);
   const PUBLIC = new Set(["memberships.acceptInvite"]);
 

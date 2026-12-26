@@ -1,3 +1,4 @@
+import { isAppActive } from "@bs/domain";
 import React from "react";
 import { notFound } from "next/navigation";
 import { AuthShell } from "@bs/ui";
@@ -30,6 +31,7 @@ export async function AccountGate({ children }: { children: React.ReactNode }) {
 
   // Trade buyers get the order sheet; a failed check only hides the link.
   const trade = Boolean(await getB2bBuyer(store.rt, store.tenantId, customer.id).catch(() => null));
+  const bookings = await isAppActive(store.rt, store.tenantId, "bookings").catch(() => false);
 
   const displayName = customer.name || customer.phone || "My account";
   // guest accounts carry a placeholder address that is not worth showing
@@ -39,7 +41,7 @@ export async function AccountGate({ children }: { children: React.ReactNode }) {
   // same container as the header and pages: the theme's site width plus the 2.5rem side padding the header row uses
   return (
     <div className="bs-account mx-auto w-full px-4 py-5 sm:px-6 sm:py-8 lg:max-w-[calc(var(--bs-site-w-d,1200px)+5rem)] lg:px-10">
-      <AccountSidebar initials={initials} name={displayName} email={showEmail ? customer.email : null} trade={trade}>
+      <AccountSidebar initials={initials} name={displayName} email={showEmail ? customer.email : null} trade={trade} bookings={bookings}>
         {children}
       </AccountSidebar>
     </div>

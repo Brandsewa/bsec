@@ -31,7 +31,7 @@ export function MobileHome() {
   const canSeeRevenue = useAccess().can("analytics.read");
   const range = { placedFrom: dayStartIso(from), placedTo: dayAfterIso(to), limit: 1, offset: 0 };
   const placed = useQuery({ ...orpc.admin.orders.list.queryOptions({ input: range }), placeholderData: keepPreviousData });
-  const open = useQuery({ ...orpc.admin.orders.list.queryOptions({ input: { ...range, view: "open" } }), placeholderData: keepPreviousData });
+  const open = useQuery({ ...orpc.admin.orders.list.queryOptions({ input: { view: "open", limit: 1, offset: 0 } }), placeholderData: keepPreviousData });
   const recent = useQuery({ ...orpc.admin.orders.list.queryOptions({ input: { view: "all", sort: "placed_desc", limit: 5, offset: 0 } }), refetchOnWindowFocus: true });
 
   return (
@@ -48,7 +48,7 @@ export function MobileHome() {
         <CardContent className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold">Latest orders</h2>
-            <Link to="/orders" className="flex min-h-11 items-center text-[13px] underline underline-offset-4">
+            <Link to="/orders" className="inline-flex min-h-8 items-center rounded-full border border-border-soft bg-card px-3 text-xs font-medium text-foreground hover:bg-muted">
               View all
             </Link>
           </div>
@@ -95,7 +95,7 @@ function AbandonedCard({ from, to }: { from: string; to: string }) {
     <Link to="/abandoned-checkouts" className="block">
       <Card>
         <CardContent className="flex flex-col gap-1">
-          <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Abandoned checkouts</h2>
+          <h2 className="text-xs font-medium text-muted-foreground">Abandoned checkouts</h2>
           <p className="text-2xl font-semibold tabular-nums">{abandoned}</p>
           <p className="text-[12px] text-muted-foreground">
             {money(potentialRevenue, currency)} still to recover · {recovered} recovered
@@ -122,7 +122,7 @@ function RevenueCard({ from, to }: { from: string; to: string }) {
   return (
     <Card>
       <CardContent className="flex flex-col gap-1">
-        <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Total revenue</h2>
+        <h2 className="text-xs font-medium text-muted-foreground">Total revenue</h2>
         <p className="text-2xl font-semibold tabular-nums">{money(value, overview.data.currency)}</p>
         {delta ? (
           <p className={`flex items-center gap-1 text-sm ${tone}`}>

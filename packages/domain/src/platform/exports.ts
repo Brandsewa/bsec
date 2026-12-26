@@ -34,6 +34,7 @@ const EXCLUDED_TABLES = new Set([
   "tenant_owner_invites",
   "support_sessions",
   "tenant_deletions",
+  "tenant_closures",
   "tenant_notes",
   "platform_audit_logs",
   "quota_events",

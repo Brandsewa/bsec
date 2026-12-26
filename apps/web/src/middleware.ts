@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { MARKETING_PAGES } from "./components/marketing/landing/site-info.ts";
-import { isPlatformMarketingHost } from "./server/hosts.ts";
+import { isChangelogHost, isPlatformMarketingHost } from "./server/hosts.ts";
 import { BOT_UA, decideMarket, type MarketEntry } from "./lib/market-detect.ts";
-import { MARKET_COOKIE, MARKET_PREFIX_HEADER, PATH_HEADER } from "./lib/market-constants.ts";
+import { CHANGELOG_HEADER, MARKET_COOKIE, MARKET_PREFIX_HEADER, PATH_HEADER } from "./lib/market-constants.ts";
 import { legacyStorefrontPath } from "./lib/legacy-paths.ts";
 import { TRUSTED_TYPES_REPORT_ONLY, adminFrameAncestors, createNonce, mediaOriginsFrom, storefrontCsp } from "./lib/csp.ts";
 
@@ -18,6 +18,7 @@ export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const base = new Headers(request.headers);
   base.delete("x-nonce");
+  base.delete(CHANGELOG_HEADER);
   base.delete("content-security-policy");
   const isPage =
     !pathname.startsWith("/_next") &&
@@ -62,6 +63,15 @@ function platformOrigin(raw: string | undefined): string[] {
 const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 
+/** A malformed percent sequence in an address must not break the page: it is looked up as written. */
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 async function route(request: NextRequest, base: Headers): Promise<NextResponse> {
   const pathname = request.nextUrl.pathname;
 
@@ -77,6 +87,56 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
 
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "localhost";
   const hostname = host.split(":")[0]?.toLowerCase() ?? "localhost";
+  // The public changelog (ADR-076): its own host, or /changelog on the platform's site. No store gate, never indexed.
+  const changelogPath = pathname === "/changelog" || pathname.startsWith("/changelog/");
+  const onChangelogHost = isChangelogHost(hostname);
+  if (onChangelogHost || (changelogPath && (isPlatformMarketingHost(hostname) || hostname === "localhost"))) {
+    if (pathname.startsWith("/api/") || pathname.startsWith("/media/")) return NextResponse.next({ request: { headers: base } });
+    base.set(CHANGELOG_HEADER, "1");
+    const target = request.nextUrl.clone();
+    if (!changelogPath) target.pathname = pathname === "/" ? "/changelog" : `/changelog${pathname}`;
+    const entryMatch = /^\/changelog\/([^/]+)$/.exec(target.pathname);
+    let missing = false;
+    if (entryMatch && (request.method === "GET" || request.method === "HEAD")) {
+      const evalUrl = new URL("/api/storefront/status/evaluate", request.url);
+      evalUrl.searchParams.set("changelog_slug", safeDecode(entryMatch[1] ?? ""));
+      const targets = [evalUrl.toString()];
+      const port = process.env.PORT ?? request.nextUrl.port;
+      if (port) {
+        const local = new URL(evalUrl.toString());
+        local.protocol = "http:";
+        local.hostname = "127.0.0.1";
+        local.port = port;
+        if (local.toString() !== targets[0]) targets.push(local.toString());
+      }
+      for (const t of targets) {
+        try {
+          const res = await fetch(t, { signal: AbortSignal.timeout(2000) });
+          if (res.ok) {
+            missing = Boolean(((await res.json()) as { missing?: boolean }).missing);
+            break;
+          }
+        } catch {
+          // Fail open so a transient check failure never hides a real update.
+        }
+      }
+    }
+    let response: NextResponse;
+    if (missing) {
+      // Rewrite to an unmatched path inside /changelog so Next.js returns a real HTTP 404 (not a 200 PPR shell).
+      const missingTarget = request.nextUrl.clone();
+      missingTarget.pathname = "/changelog/_missing/404";
+      missingTarget.search = "";
+      response = NextResponse.rewrite(missingTarget, { request: { headers: base }, status: 404 });
+    } else if (changelogPath) {
+      response = NextResponse.next({ request: { headers: base } });
+    } else {
+      response = NextResponse.rewrite(target, { request: { headers: base } });
+    }
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return response;
+  }
+
   // Marketing platform host (e.g. bcom.si, www.bcom.si, or MARKETING_HOST) serves public SaaS pages
   const isMarketingHost =
     isPlatformMarketingHost(hostname) ||
@@ -247,8 +307,10 @@ async function route(request: NextRequest, base: Headers): Promise<NextResponse>
       }
       responseHeaders.set("Content-Type", "text/html; charset=utf-8");
 
-      const title = access.reason === "maintenance" ? "Store Maintenance" : "Store Unavailable";
-      const message = access.message ?? "We are currently undergoing scheduled maintenance. Please check back shortly.";
+      // A store its owner closed (ADR-075): the same neutral page, with no Retry-After because no return date is known.
+      const closed = access.reason === "closed";
+      const title = closed ? "Store Closed" : access.reason === "maintenance" ? "Store Maintenance" : "Store Unavailable";
+      const message = closed ? "This store is closed." : (access.message ?? "We are currently undergoing scheduled maintenance. Please check back shortly.");
 
       const html = `<!DOCTYPE html>
 <html lang="en">

@@ -8,6 +8,7 @@ import {
   createRuntime,
   type Runtime,
   provisionTenant,
+  platformCreateTenantForClient,
   normalizeSubdomainSlug,
   validateSubdomainFormat,
   reserveSubdomain,
@@ -576,5 +577,40 @@ describe("M8 Atomic Tenant Provisioning Engine (PLAN §5.1, §6.4, §7 / ADR-016
     const free = rates.find((r) => r.rateType === "free_above_threshold");
     expect(flat?.pricePaise).toBe(700); // $7.00 CAD
     expect(free?.thresholdPaise).toBe(7500); // $75.00 CAD
+  });
+
+  it("refuses taken subdomain with Conflict: (1-F5), validates owner phone (1-F2), and creates US store via platformCreateTenantForClient (1-F4)", async () => {
+    const slug = `b2-us-${Date.now()}`;
+    const res = await platformCreateTenantForClient(rtPlatform, {
+      storeName: "US Test Store",
+      slug,
+      clientEmail: `us-${slug}@test.example`,
+      clientName: "US Owner",
+      clientPhone: "+14155552671",
+      country: "US",
+    });
+    const [tenant] = await platformDb.db.select().from(schema.tenants).where(sql`id = ${res.tenantId}`);
+    expect(tenant).toMatchObject({ country: "US", currency: "USD" });
+    const [mkt] = await platformDb.db.select().from(schema.markets).where(sql`tenant_id = ${res.tenantId}`);
+    expect(mkt).toMatchObject({ isBase: true, currency: "USD" });
+
+    // Duplicate slug -> Conflict:
+    await expect(
+      platformCreateTenantForClient(rtPlatform, {
+        storeName: "Dup",
+        slug,
+        clientEmail: `dup-${slug}@test.example`,
+      }),
+    ).rejects.toThrow(/^Conflict:/);
+
+    // Invalid short owner phone -> Bad Request:
+    await expect(
+      platformCreateTenantForClient(rtPlatform, {
+        storeName: "Bad Phone",
+        slug: `b2-badph-${Date.now()}`,
+        clientEmail: `badph-${slug}@test.example`,
+        clientPhone: "+9112345",
+      }),
+    ).rejects.toThrow(/^Bad Request:/);
   });
 });

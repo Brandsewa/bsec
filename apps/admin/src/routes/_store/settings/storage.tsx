@@ -47,14 +47,25 @@ export function StoragePage() {
   }
 
   if (query.isError || !query.data) {
+    const err = query.error as { code?: string; status?: number; data?: { code?: string } } | null;
+    const isDisabled =
+      err?.code === "SERVICE_UNAVAILABLE" ||
+      err?.data?.code === "FEATURE_DISABLED" ||
+      err?.status === 503 ||
+      /disabled/i.test(errorMessage(query.error));
+
     return (
       <SettingsPageFrame title={TITLE} description={DESCRIPTION}>
         <SettingsCard>
           <EmptyState
-            icon={AlertTriangle}
-            title="Could not load storage usage"
-            description={errorMessage(query.error)}
-            action={<Button onClick={() => void query.refetch()}>Try again</Button>}
+            icon={isDisabled ? HardDrive : AlertTriangle}
+            title={isDisabled ? "Storage usage is not enabled" : "Could not load storage usage"}
+            description={
+              isDisabled
+                ? "The storage usage breakdown is currently turned off for this store. Contact platform support if you need it enabled."
+                : errorMessage(query.error)
+            }
+            action={isDisabled ? undefined : <Button onClick={() => void query.refetch()}>Try again</Button>}
           />
         </SettingsCard>
       </SettingsPageFrame>

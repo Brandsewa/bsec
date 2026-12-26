@@ -53,7 +53,7 @@ const MAX_RANGE_DAYS = 800;
 const ATTRIBUTION_NOTE =
   "A sale is credited to the visitor's last visit from another site or a campaign link on the same day they ordered. Orders from visitors who first came on an earlier day, who opted out of measurement, or whose browser blocked the page counter are shown as direct.";
 const NET_PROFIT_NOTE =
-  "Everything here includes tax (owner decision 2026-12-16). Gross profit is total sales (tax and shipping included, less returns) minus the cost price of the goods sold and the shipping cost, which is the shipping charged plus any shipping adjustments you add on the order. Cost prices are taken as entered on your products, which includes tax. Net profit also takes off the costs and other adjustments recorded on these orders and your store expenses dated in this period (stock purchases are left out, the goods are counted when sold).";
+  "Everything here includes tax. Gross profit is total sales (tax and shipping included, less returns) minus the cost price of the goods sold and the shipping cost, which is the shipping charged plus any shipping adjustments you add on the order. Cost prices are taken as entered on your products, which includes tax. Net profit also takes off the costs and other adjustments recorded on these orders and your store expenses dated in this period (stock purchases are left out, the goods are counted when sold).";
 const PROFIT_NOTE =
   "Sales here are after discounts and include tax. Only order lines that had a cost price when the order was placed are counted, so set cost prices on your products first. Shipping and returns are not included.";
 /** Revenue of an order line: after discounts and including tax (taxable value plus tax when the order recorded them). */
@@ -797,7 +797,7 @@ const BUILDERS: Record<AnalyticsReportId, (tx: Db, p: P) => Promise<Built>> = {
     ];
     return {
       columns: [c("step", "Step", "text"), c("sessions", "Sessions"), c("rate", "Of all sessions", "percent")],
-      rows: steps.map(([step, n]) => ({ step, sessions: n, rate: pct(n, sessions) })),
+      rows: steps.map(([step, n]) => ({ step, sessions: n, rate: Math.min(100, pct(n, sessions)) })),
       chart: { type: "bar", x: "step", series: ["sessions"] },
       note: TRAFFIC_NOTE,
     };
@@ -1037,7 +1037,7 @@ export async function getAnalyticsOverview(rt: Runtime, ctx: TenantContext, inpu
         averageOrderValue: m((t) => (t.orders > 0 ? Math.round(t.grand / t.orders) : 0)),
         returningCustomerRate: m((t) => pct(t.returning, t.customers)),
         sessions: m((t) => t.sessions),
-        conversionRate: m((t) => pct(t.webOrders, t.sessions)),
+        conversionRate: m((t) => Math.min(100, pct(t.webOrders, t.sessions))),
       },
       breakdown: {
         grossSales: m((t) => t.gross),

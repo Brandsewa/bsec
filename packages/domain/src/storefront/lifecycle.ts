@@ -26,6 +26,7 @@ export type StorefrontAccessReason =
   | "not_found"
   | "provisioning"
   | "suspended"
+  | "closed"
   | "coming_soon"
   | "maintenance"
   | "password_required";
@@ -243,6 +244,8 @@ export async function evaluateStorefrontAccess(
       tenantStatus,
       ...(lifecycle.reason === "provisioning" ? { message: "Store is being provisioned" } : {}),
       ...(lifecycle.reason === "suspended" ? { message: "This store is temporarily unavailable" } : {}),
+      // A closed store is never indexed and has no feeds (ADR-075).
+      ...(lifecycle.reason === "closed" ? { message: "This store is closed", noindex: true } : {}),
     };
   }
 

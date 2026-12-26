@@ -228,7 +228,7 @@ describe("Abandoned Checkouts Domain Integration Suite", () => {
     const wide = await getAdminAbandonedCheckoutStats(rtWeb, ctxA, { dateFrom: "2000-01-01T00:00:00.000Z", dateTo: "2999-01-01T00:00:00.000Z" });
     const before = await getAdminAbandonedCheckoutStats(rtWeb, ctxA, { dateTo: "2000-01-01T00:00:00.000Z" });
     expect(wide).toEqual(allTime);
-    expect(before).toEqual({ abandoned: 0, open: 0, recovered: 0, emailsSent: 0, potentialRevenue: 0 });
+    expect(before).toEqual({ abandoned: 0, open: 0, recovered: 0, emailsSent: 0, potentialRevenue: 0, recoveredOrders: 0, recoveredValue: 0 });
   });
 
   it("computes all 5 KPI cards accurately matching the seeded set", async () => {
@@ -360,6 +360,21 @@ describe("Abandoned Checkouts Domain Integration Suite", () => {
     // Check stats after recovery: open decreased, recovered increased
     const statsAfter = await getAdminAbandonedCheckoutStats(rtWeb, ctxA);
     expect(statsAfter.recovered).toBe(statsBefore.recovered + 1);
+
+    // The recovered row names its order.
+    const { items } = await listAdminAbandonedCheckouts(rtWeb, ctxA, { view: "recovered", limit: 100 });
+    expect(items.find((i) => i.id === cart.id)?.order).toMatchObject({ number: orderRes.orderNumber });
+
+    // The same through a recovery link, which opens a new cart: the abandoned one names the order too.
+    const link = (from: string | null, at: Date | null) =>
+      withTenant(rtWeb._db.db, ctxA.tenantId, async (tx) => {
+        await tx.update(schema.carts).set({ recoveredFromCartId: from }).where(eq(schema.carts.id, cart.id));
+        await tx.update(schema.carts).set({ recoveredAt: at }).where(eq(schema.carts.id, cart1Id));
+      });
+    await link(cart1Id, new Date());
+    const viaLink = await listAdminAbandonedCheckouts(rtWeb, ctxA, { view: "recovered", limit: 100 });
+    expect(viaLink.items.find((i) => i.id === cart1Id)?.order).toMatchObject({ number: orderRes.orderNumber });
+    await link(null, null);
   });
 
   it("enforces tenant isolation under RLS (Tenant A never sees Tenant B checkouts)", async () => {

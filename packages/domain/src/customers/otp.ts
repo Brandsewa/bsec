@@ -1,7 +1,8 @@
 import { createHmac, randomInt } from "node:crypto";
 import { placeholderEmailForPhone } from "./placeholder-email.ts";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
-import { type Db, customerOtps, customers, withTenant } from "@bs/db";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { type Db, customerOtps, customers, tenants, withTenant } from "@bs/db";
+import { cleanPhoneValue, phoneVariants } from "../markets/addresses.ts";
 import { createCustomerSession } from "./session.ts";
 import { isSignInMethodBlocked } from "../admin/customer-account-settings.ts";
 
@@ -44,7 +45,7 @@ export async function requestCustomerOtp(
     throw new Error("Phone OTP sign-in is disabled for this store");
   }
 
-  const cleanPhone = phone.trim().replace(/\D/g, "");
+  const cleanPhone = cleanPhoneValue(phone);
   // Generate 6 digit OTP
   const rawOtp = String(randomInt(100000, 999999));
   const otpHash = hashOtp(rawOtp);
@@ -78,7 +79,7 @@ export async function verifyCustomerOtp(
     throw new Error("Phone OTP sign-in is disabled for this store");
   }
 
-  const cleanPhone = phone.trim().replace(/\D/g, "");
+  const cleanPhone = cleanPhoneValue(phone);
   const providedHash = hashOtp(otp);
 
   const outcome = await withTenant(db, tenantId, async (tx): Promise<VerifyOtpResult | { failed: true }> => {
@@ -115,12 +116,15 @@ export async function verifyCustomerOtp(
       .set({ consumedAt: new Date() })
       .where(eq(customerOtps.id, record.id));
 
-    // A blocked customer cannot sign in; the failure looks exactly like a wrong code.
+    // An account saved before country codes holds the same number in another form: sign that one in, not a new one.
+    const [store] = await tx.select({ country: tenants.country }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
     const [blocked] = await tx
-      .select({ id: customers.id, status: customers.status })
+      .select({ id: customers.id, status: customers.status, phone: customers.phone })
       .from(customers)
-      .where(and(eq(customers.tenantId, tenantId), eq(customers.phone, cleanPhone)))
+      .where(and(eq(customers.tenantId, tenantId), inArray(customers.phone, phoneVariants(cleanPhone, store?.country ?? "IN"))))
       .limit(1);
+    const accountPhone = blocked?.phone ?? cleanPhone;
+    // A blocked customer cannot sign in; the failure looks exactly like a wrong code.
     if (blocked && blocked.status !== "active") {
       return { failed: true };
     }
@@ -130,8 +134,8 @@ export async function verifyCustomerOtp(
       .insert(customers)
       .values({
         tenantId,
-        phone: cleanPhone,
-        email: placeholderEmailForPhone(cleanPhone),
+        phone: accountPhone,
+        email: placeholderEmailForPhone(accountPhone),
         name: "",
         phoneVerified: true,
         isGuest: false,

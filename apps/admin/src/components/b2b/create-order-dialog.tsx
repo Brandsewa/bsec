@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { ImageOff, Plus, Trash2 } from "lucide-react";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, toast } from "@bs/ui";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, addressValueProblem, toast } from "@bs/ui";
+import { phoneValueProblem } from "@bs/contracts/addresses";
+import { useStoreCountry } from "../../lib/store-country.ts";
 import type { B2bAddressData, B2bOrderCatalog } from "@bs/contracts";
 import { AddressFields, addressDraft, LabeledInput, Pager, toCount, toMinor, type AddressDraft } from "./b2b-parts.tsx";
 import { money } from "../order-parts.tsx";
@@ -19,10 +21,14 @@ interface Line {
 const variantName = (v: Variant) => (/^Default( Title)?$/.test(v.title) ? "" : v.title);
 const unitPrice = (v: Variant, quantity: number) => v.breaks.findLast((b) => quantity >= b.minQty)?.unitPrice ?? v.price;
 const addressText = (a: Partial<B2bAddressData> | null) => [a?.companyName, a?.fullName, a?.addressLine1, a?.addressLine2, a?.city, a?.state, a?.pincode, a?.phone].filter(Boolean).join(", ");
-const complete = (a: AddressDraft) => [a.fullName, a.phone, a.addressLine1, a.city, a.state, a.pincode].every((v) => v.trim());
+const complete = (a: AddressDraft) =>
+  Boolean(a.fullName.trim()) &&
+  phoneValueProblem(a.phone, a.country) === null &&
+  addressValueProblem({ country: a.country, line1: a.addressLine1, line2: a.addressLine2, city: a.city, state: a.state, postalCode: a.pincode }) === null;
 
 /** Staff build an order for a company: its products and prices on the left, the order on the right. */
 export function CreateOrderDialog({ companyId, companyName, address, currency, onClose, onCreated }: { companyId: string; companyName: string; address: B2bAddressData | null; currency: string; onClose: () => void; onCreated: (id: string, number: string) => void }) {
+  const storeCountry = useStoreCountry();
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const catalog = useQuery({ ...orpc.admin.b2b.companies.catalog.queryOptions({ input: { id: companyId, page, ...(q.trim() ? { q: q.trim() } : {}) } }), placeholderData: keepPreviousData });
@@ -148,7 +154,7 @@ export function CreateOrderDialog({ companyId, companyName, address, currency, o
               <p className="font-medium">Deliver to</p>
               <p className="break-words text-muted-foreground">{shipTo || "No delivery address saved. Add one."}</p>
               <div className="flex gap-3">
-                <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => setEditing(another ?? addressDraft(null))}>Use another address</Button>
+                <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => setEditing(another ?? addressDraft(null, storeCountry))}>Use another address</Button>
                 {another ? <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => setAnother(null)}>Back to the company address</Button> : null}
               </div>
             </div>
@@ -184,7 +190,7 @@ export function CreateOrderDialog({ companyId, companyName, address, currency, o
                   e.preventDefault();
                   // The outer order form is not submitted by this one.
                   e.stopPropagation();
-                  if (!complete(editing)) return toast.error("Fill in the name, phone, address, city, state and PIN code");
+                  if (!complete(editing)) return toast.error("Fill in the name, a valid phone number and the full address");
                   setAnother(editing);
                   setEditing(null);
                 }}

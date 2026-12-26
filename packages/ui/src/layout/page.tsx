@@ -78,19 +78,21 @@ export function PageHeader({
   aside?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-      <div className="grid gap-1">
-        {back ? (
-          <UiLink href={back.href} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="size-3.5" aria-hidden />
-            {back.label}
-          </UiLink>
-        ) : null}
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
-        {description ? <p className="text-sm text-foreground-2">{description}</p> : null}
-        {meta ? <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">{meta}</div> : null}
+    <header className="grid gap-1">
+      {back ? (
+        <UiLink href={back.href} className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-3.5" aria-hidden />
+          {back.label}
+        </UiLink>
+      ) : null}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="grid min-w-0 gap-1">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
+          {description ? <p className="text-sm text-foreground-2">{description}</p> : null}
+          {meta ? <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">{meta}</div> : null}
+        </div>
+        {aside ? <div className="flex flex-wrap items-center gap-2 lg:justify-end">{aside}</div> : null}
       </div>
-      {aside ? <div className="flex shrink-0 items-center gap-2">{aside}</div> : null}
     </header>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { PhoneField } from "@/components/forms/PhoneField.tsx";
+import { useShopCountry } from "@/lib/shop-country.ts";
 import { useId, useRef, useState } from "react";
 import { useUserInvalidAria } from "@/lib/user-invalid-aria.ts";
 import type { FormEvent } from "react";
@@ -15,6 +17,7 @@ const LABEL_TOP = "pointer-events-none absolute left-3 top-1.5 text-[11px] text-
 
 /** The live contact form: posts to the store, shows a thank-you on success and a plain error otherwise. */
 export function ContactFormClient({ options }: { options: ContactFormOptions }) {
+  const shopCountry = useShopCountry();
   const uid = useId();
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [error, setError] = useState("");
@@ -85,10 +88,7 @@ export function ContactFormClient({ options }: { options: ContactFormOptions }) 
         </p>
       </div>
       {options.showPhone ? (
-        <div className="relative">
-          <input id={`${uid}-phone`} name="phone" type="tel" inputMode="tel" required={options.phoneRequired} maxLength={20} autoComplete="tel" placeholder=" " className={FIELD} />
-          <label htmlFor={`${uid}-phone`} className={FLOAT_LABEL}>Phone number{options.phoneRequired ? " *" : ""}</label>
-        </div>
+        <PhoneField id={`${uid}-phone`} name="phone" label={`Phone number${options.phoneRequired ? " *" : ""}`} required={options.phoneRequired} country={shopCountry} inputClassName={FIELD} labelClassName={LABEL_TOP} />
       ) : null}
       {options.showDropdown && choices.length > 0 && options.dropdownMultiple ? (
         <MultiSelectField name="choice" label={options.dropdownLabel} choices={choices} selected={picked} onChange={setPicked} fieldClassName={FIELD} />

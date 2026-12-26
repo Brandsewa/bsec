@@ -29,10 +29,24 @@ const BADGE_VARIANT: Record<string, "default" | "secondary" | "destructive" | "o
 /** Status tag on phones (owner, 2026-12-12): small text with tight padding, so several wrap cleanly. */
 export const PHONE_TAG = "h-auto px-1 py-px text-[9px]";
 
+const ACRONYMS: Record<string, string> = { cod: "COD", rto: "RTO", pos: "POS", gst: "GST", b2b: "B2B" };
+
+/** Formats status slugs like `cod_collected` as `COD collected` and `rto` as `RTO`. */
+export function formatStatusLabel(status: string): string {
+  const words = status.replace(/_/g, " ").trim().split(/\s+/).filter(Boolean);
+  return words
+    .map((word, index) => {
+      const lower = word.toLowerCase();
+      if (ACRONYMS[lower]) return ACRONYMS[lower];
+      return index === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
+    })
+    .join(" ");
+}
+
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
   return (
-    <Badge variant={BADGE_VARIANT[status] ?? "outline"} className={className ? `capitalize ${className}` : "capitalize"}>
-      {status.replace(/_/g, " ")}
+    <Badge variant={BADGE_VARIANT[status] ?? "outline"} className={className}>
+      {formatStatusLabel(status)}
     </Badge>
   );
 }

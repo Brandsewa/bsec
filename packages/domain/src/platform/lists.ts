@@ -80,7 +80,9 @@ const DOMAIN_ATTENTION = sql`d.type = 'custom' AND d.status NOT IN ('active', 'r
 const DOMAIN_FAILED = sql`EXISTS (SELECT 1 FROM domains d WHERE d.tenant_id = t.id AND d.type = 'custom' AND d.status IN ('failed', 'degraded'))`;
 const TRIAL_ENDING = sql`(${STORE_BILLING_STATE} = 'trial' AND s.current_period_end BETWEEN now() AND now() + interval '7 days')`;
 const LISTED = sql`t.kind = 'store' AND t.status <> 'deleted'`;
-const STORE_ATTENTION = sql`(t.status NOT IN ('deletion_requested', 'archived') AND (${STORE_BILLING_STATE} = 'past_due' OR ${TRIAL_ENDING} OR ${DOMAIN_FAILED}))`;
+/** Closed by its owner and past the retention period: waiting for a person to delete it (ADR-075). Nothing does so by itself. */
+const CLOSURE_OVER = sql`(t.status = 'closed' AND EXISTS (SELECT 1 FROM tenant_closures c WHERE c.tenant_id = t.id AND c.reactivated_at IS NULL AND c.retain_until <= now()))`;
+const STORE_ATTENTION = sql`(${CLOSURE_OVER} OR t.status NOT IN ('deletion_requested', 'archived', 'closed') AND (${STORE_BILLING_STATE} = 'past_due' OR ${TRIAL_ENDING} OR ${DOMAIN_FAILED}))`;
 
 const STORE_TABS: Record<string, SQL> = {
   all: sql`true`,
@@ -88,6 +90,7 @@ const STORE_TABS: Record<string, SQL> = {
   trial: sql`${STORE_BILLING_STATE} = 'trial' AND t.status NOT IN ('deletion_requested', 'archived')`,
   attention: STORE_ATTENTION,
   suspended: sql`t.status = 'suspended'`,
+  closed: sql`t.status = 'closed'`,
   deletion: sql`t.status = 'deletion_requested'`,
 };
 
@@ -118,7 +121,7 @@ export async function listStores(rt: Runtime, staffUserId: string, input: StoreL
       ${PRIMARY_HOST} AS hostname, u.email::text AS owner_email, u.name AS owner_name, p.code AS plan_code, p.name AS plan_name,
       ${STORE_BILLING_STATE} AS billing, s.interval, s.current_period_end, coalesce(s.payment_required, false) AS payment_required,
       (SELECT z.tier FROM tenant_size_tiers z WHERE z.tenant_id = t.id LIMIT 1) AS tier,
-      ${TRIAL_ENDING} AS trial_ending, ${DOMAIN_FAILED} AS domain_failed,
+      ${TRIAL_ENDING} AS trial_ending, ${DOMAIN_FAILED} AS domain_failed, ${CLOSURE_OVER} AS closure_over,
       (SELECT count(*)::int FROM orders o WHERE o.tenant_id = t.id AND o.created_at >= now() - interval '30 days' AND o.status <> 'cancelled') AS orders_30d,
       (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = t.id) AS last_order_at,
       (SELECT count(*)::int FROM products x WHERE x.tenant_id = t.id) AS products`,
@@ -144,7 +147,7 @@ export async function listStores(rt: Runtime, staffUserId: string, input: StoreL
       billing: r.billing as StoreListRow["billing"],
       interval: (r.interval as string | null) ?? null,
       periodEnd: iso(r.current_period_end),
-      attention: ["deletion_requested", "archived"].includes(String(r.status)) ? [] : [...(r.billing === "past_due" ? ["past_due" as const] : []), ...(r.trial_ending ? ["trial_ending" as const] : []), ...(r.domain_failed ? ["domain_failed" as const] : [])],
+      attention: r.closure_over ? ["ready_to_delete" as const] : ["deletion_requested", "archived", "closed"].includes(String(r.status)) ? [] : [...(r.billing === "past_due" ? ["past_due" as const] : []), ...(r.trial_ending ? ["trial_ending" as const] : []), ...(r.domain_failed ? ["domain_failed" as const] : [])],
       orders30d: num(r.orders_30d),
       products: num(r.products),
       lastOrderAt: iso(r.last_order_at),

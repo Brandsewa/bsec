@@ -9,6 +9,7 @@ import {
   placeOrder,
   transitionOrder,
   listAdminCustomers,
+  createAdminCustomer,
   getAdminCustomerDetail,
   getAdminCustomerStats,
   updateAdminCustomer,
@@ -434,8 +435,8 @@ describe("Phase 1B: profile update", () => {
     expect(audits).toHaveLength(1);
     expect(audits[0]?.diff).toMatchObject({ name: { from: "Ola Old", to: "Ola Updated" }, phone: { to: "9600000099" } });
 
-    await expect(updateAdminCustomer(rtWeb, ctxA, { id: old1, phone: "9600000001" })).rejects.toThrow(/already exists/);
-    await expect(updateAdminCustomer(rtWeb, ctxA, { id: old1, email: "acct-1@phase1.test" })).rejects.toThrow(/already exists/);
+    await expect(updateAdminCustomer(rtWeb, ctxA, { id: old1, phone: "9600000001" })).rejects.toThrow(/Conflict: Another customer already has this phone number\./);
+    await expect(updateAdminCustomer(rtWeb, ctxA, { id: old1, email: "acct-1@phase1.test" })).rejects.toThrow(/Conflict: Another customer already has this email address\./);
   });
 
   it("lets staff fix a guest's email but clears verification; a verified account's email is staff-immutable", async () => {
@@ -789,5 +790,73 @@ describe("Phase 1C: delete and anonymise", () => {
     await expect(deleteAdminCustomer(rtWeb, ctxLimited, { id: row!.id })).rejects.toThrow(/permission/i);
     await expect(deleteAdminCustomer(rtWeb, ctxB, { id: row!.id })).rejects.toThrow(/not found/i);
     await expect(deleteAdminCustomer(rtWeb, ctxA, { id: "0199a000-0000-7000-8000-beef00000dea" })).rejects.toThrow(/not found/i);
+  });
+
+  it("stores 'home' on create, normalises legacy 'shipping' type on read/update (1-F1), validates changed phones (1-F2), and returns Conflict for duplicates without echoing value (1-F3)", async () => {
+    const email1 = `b2-one-${Date.now()}@phase1.test`;
+    const email2 = `b2-two-${Date.now()}@phase1.test`;
+    const created = await createAdminCustomer(rtWeb, ctxA, {
+      name: "Batch Two One",
+      email: email1,
+      phone: "+919811112222",
+      address: {
+        name: "Batch Two One",
+        phone: "+919811112222",
+        line1: "12 MG Road",
+        city: "Mumbai",
+        stateCode: "MH",
+        pincode: "400001",
+      },
+    });
+    const detail1 = await getAdminCustomerDetail(rtWeb, ctxA, { id: created.customer.id });
+    expect(detail1.addresses[0]?.type).toBe("home");
+
+    // 1-F1: Simulate legacy 'shipping' row -> reads as 'other', updates cleanly
+    await withTenant(rtWeb._db.db, ctxA.tenantId, (tx) =>
+      tx.update(schema.customerAddresses).set({ type: "shipping" }).where(eq(schema.customerAddresses.id, detail1.addresses[0]!.id)),
+    );
+    const legacyDetail = await getAdminCustomerDetail(rtWeb, ctxA, { id: created.customer.id });
+    expect(legacyDetail.addresses[0]?.type).toBe("other");
+    await updateAdminCustomerAddress(rtWeb, ctxA, {
+      customerId: created.customer.id,
+      addressId: detail1.addresses[0]!.id,
+      address: {
+        name: "Batch Two One",
+        phone: "+919811112222",
+        line1: "14 MG Road",
+        city: "Mumbai",
+        stateCode: "MH",
+        pincode: "400001",
+        type: "other",
+      },
+    });
+
+    // 1-F3: Duplicate phone (both spellings) and email throw Conflict without echoing the value
+    await expect(
+      createAdminCustomer(rtWeb, ctxA, { name: "Dup Phone", email: email2, phone: "9811112222" }),
+    ).rejects.toThrow(/^Conflict: Another customer already has this phone number\.$/);
+    await expect(
+      createAdminCustomer(rtWeb, ctxA, { name: "Dup Email", email: email1 }),
+    ).rejects.toThrow(/^Conflict: Another customer already has this email address\.$/);
+
+    // 1-F2: 5-digit phone refused on create, edit, add/edit address; unchanged legacy odd phone still allows name edit
+    await expect(
+      createAdminCustomer(rtWeb, ctxA, { name: "Short Phone", email: email2, phone: "+9112345" }),
+    ).rejects.toThrow(/Bad Request:/);
+    await expect(
+      updateAdminCustomer(rtWeb, ctxA, { id: created.customer.id, phone: "+9112345" }),
+    ).rejects.toThrow(/Bad Request:/);
+    await expect(
+      addAdminCustomerAddress(rtWeb, ctxA, {
+        customerId: created.customer.id,
+        address: { name: "X", phone: "+9112345", line1: "1 St", city: "Mumbai", stateCode: "MH", pincode: "400001" },
+      }),
+    ).rejects.toThrow(/Bad Request:/);
+
+    await withTenant(rtWeb._db.db, ctxA.tenantId, (tx) =>
+      tx.update(schema.customers).set({ phone: "12345" }).where(eq(schema.customers.id, created.customer.id)),
+    );
+    const renamed = await updateAdminCustomer(rtWeb, ctxA, { id: created.customer.id, name: "Renamed Legacy" });
+    expect(renamed.name).toBe("Renamed Legacy");
   });
 });

@@ -53,6 +53,11 @@ body {
   color: var(--foreground);
 }
 
+/* Soft neutral focus line on customer auth cards (matches merchant admin design system). */
+:is([data-testid="login-form"], [data-testid="register-form"], [data-testid="forgot-password-form"], [data-testid="reset-password-form"]) {
+  --ring: #8b8b93;
+}
+
 @keyframes store-shimmer {
   from { opacity: 1; }
   50% { opacity: 0.55; }
@@ -65,6 +70,12 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .store-skeleton { animation: none; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 /* While a route streams in, the skeleton fills the first screen so the footer starts below the fold; otherwise the page
    arrives above a footer that was already on screen and pushes it down (layout shift of about 0.5 on block-built pages). */
@@ -139,6 +150,10 @@ main:has(.store-skeleton, [aria-busy="true"]) { min-height: 100dvh; }
 .bs-panel { border-radius: 0.75rem; background: #ffffff; border: 1px solid #e5e7eb; }
 /* Form fields on a panel: the page colour lightened towards white, so they follow whatever colour the merchant picks and still lift off the panel. */
 .bs-field { background: color-mix(in srgb, var(--color-background, #ffffff) 35%, #ffffff); border-color: color-mix(in srgb, var(--color-foreground, #0f172a) 14%, transparent); }
+/* Suppress the native dropdown triangle on selects that render their own chevron (1-F12); Chrome 159+ still shows ::picker-icon with appearance:none. */
+select.bs-field:not(.bs-select) { -webkit-appearance: none; -moz-appearance: none; appearance: none; }
+select.bs-field::picker-icon { display: none; }
+select.bs-field:not(.bs-select)::-ms-expand { display: none; }
 
 /* Header account button (signed in): the small arrow, and the account menu's slide-in (below 1024px) or quick fade (dropdown). */
 button.bsb-site-account { border: 0; cursor: pointer; font-family: inherit; }
