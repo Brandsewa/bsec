@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Agent:** antigravity
-- **Branch:** `feat/dec-25-round` (combined pull request, not merged yet); built on `fix/qa-3-admin-redesign`
+- **Branch:** `feat/dec-25-round` (merged in #498, a3d83600); built on `fix/qa-3-admin-redesign`
 - **Area:** admin, ui, content-admin, web, domain, docs
 - **Type:** fix
 - **Supersedes:** none

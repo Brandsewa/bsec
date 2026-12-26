@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Agent:** claude
-- **Branch:** `feat/dec-25-round` (combined pull request, not merged yet); built on `feat/changelog-site`
+- **Branch:** `feat/dec-25-round` (merged in #498, a3d83600); built on `feat/changelog-site`
 - **Area:** db, domain, contracts, web, admin, superadmin, platform
 - **Type:** feature
 - **Supersedes:** none

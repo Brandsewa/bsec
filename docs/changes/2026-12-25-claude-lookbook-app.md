@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Agent:** claude
-- **Branch:** `feat/dec-25-round` (combined pull request, not merged yet); built on `feat/lookbook-app`
+- **Branch:** `feat/dec-25-round` (merged in #498, a3d83600); built on `feat/lookbook-app`
 - **Area:** db, domain, contracts, blocks, block-editor, web, admin
 - **Type:** feature
 - **Supersedes:** none. Its two blocks were replaced before release by `RunwayLookbook` and `RailSlider` (`2026-12-26-antigravity-runway-lookbook.md`, `2026-12-26-antigravity-rail-slider.md`); the table, admin pages and app stay

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Agent:** claude
-- **Branch:** `feat/dec-25-round` (combined pull request, not merged yet); built on `claude/reserved-stock-panel`
+- **Branch:** `feat/dec-25-round` (merged in #498, a3d83600); built on `claude/reserved-stock-panel`
 - **Area:** domain, contracts, web, admin
 - **Type:** feature
 - **Supersedes:** none

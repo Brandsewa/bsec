@@ -34,8 +34,13 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 
 ## In flight
 
-- Claude · `feat/dec-25-round` · one pull request for the 25 December round: cart recovery, reserved stock, connections, bookings, address and phone fields, store closing, changelog, GSTIN and FSSAI, supplier apps, lookbook, admin redesign fixes (ADR-072 to 079, migrations 0170 to 0177) · 2026-12-26 · pull request open, waiting for the owner to merge
 - Claude · `feat/shipping-and-integrations` · shipping and shipping integrations: updates and new features (scope from the owner to follow) · 2026-12-24 · map `docs/SHIPPING-MAP.md`
+
+## 25 December round: live (#498, 2026-12-26)
+
+Cart recovery, reserved stock, connections, bookings, address and phone fields, store closing, changelog, GSTIN and FSSAI, supplier apps, lookbook and admin redesign fixes (ADR-072 to 079, migrations 0170 to 0177). Records: `docs/changes/2026-12-25-*` and `2026-12-26-*`.
+
+Open: correct old stock counts on live stores (cash on delivery orders confirmed after the hold time took no stock out before this release); read and publish the 13 changelog drafts; set up `changelog.<PLATFORM_DOMAIN>`; test the supplier apps with a real account; recheck colours, focus lines and customer sign-in pages of the redesign audit.
 
 ## Saved forms and form builder: live (#454 to #458, 2026-12-19)
 

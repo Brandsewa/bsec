@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Agent:** claude
-- **Branch:** `feat/dec-25-round` (combined pull request, not merged yet); built on `feat/supplier-apps`
+- **Branch:** `feat/dec-25-round` (merged in #498, a3d83600); built on `feat/supplier-apps`
 - **Area:** db, domain, contracts, web (API), worker, admin
 - **Type:** feature
 - **Supersedes:** none

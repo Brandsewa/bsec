@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-26
 - **Agent:** claude
-- **Branch:** `feat/dec-25-round` (combined pull request, not merged yet)
+- **Branch:** `feat/dec-25-round` (merged in #498, a3d83600)
 - **Area:** contracts, domain, ui, web, admin, superadmin
 - **Type:** fix
 - **Supersedes:** none
