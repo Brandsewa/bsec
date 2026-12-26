@@ -207,7 +207,7 @@ export function SeoHealthPage() {
               {checks.map((c) => {
                 const s = STATUS[c.status];
                 return (
-                  <li key={c.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                  <li key={c.id} className="flex flex-wrap items-start gap-3 py-3 first:pt-0 last:pb-0">
                     <s.icon className={`mt-0.5 size-5 shrink-0 ${s.className}`} aria-hidden />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">

@@ -26,8 +26,8 @@ export interface DeletionDeps {
  * else in the public media bucket, so a deleted store's objects have to be removed from both. When no
  * private bucket is configured every key is deleted from the public bucket, as before.
  */
-/** Return photos and digital product files (ADR-060) live in the private bucket. */
-const isPrivateKey = (k: string) => k.includes("/returns/") || k.startsWith("digital/");
+/** Return photos, digital product files (ADR-060) and business certificates (ADR-077) live in the private bucket. */
+const isPrivateKey = (k: string) => k.includes("/returns/") || k.startsWith("digital/") || k.startsWith("compliance/");
 
 export function splitMediaKeysByBucket(keys: string[], privateBucketConfigured: boolean): { publicKeys: string[]; privateKeys: string[] } {
   if (!privateBucketConfigured) return { publicKeys: keys, privateKeys: [] };
@@ -127,7 +127,8 @@ export async function stepScheduleMedia(rt: Runtime, d: DeletionRow, deps: Delet
   const db = rt._db.db;
   const media = await db.select({ key: schema.media.storageKey }).from(schema.media).where(eq(schema.media.tenantId, d.tenantId));
   const digital = await db.select({ key: schema.digitalAssets.storageKey }).from(schema.digitalAssets).where(eq(schema.digitalAssets.tenantId, d.tenantId));
-  const keys = [...media.map((m) => m.key), ...digital.map((a) => a.key).filter((k): k is string => Boolean(k))];
+  const certificates = await db.select({ key: schema.complianceDocuments.certificateKey }).from(schema.complianceDocuments).where(eq(schema.complianceDocuments.tenantId, d.tenantId));
+  const keys = [...media.map((m) => m.key), ...digital.map((a) => a.key).filter((k): k is string => Boolean(k)), ...certificates.map((c) => c.key)];
   const cfg = getR2Config();
   const configured = Boolean(deps.deleteMediaObjects) || Boolean(cfg.accessKeyId && cfg.secretAccessKey);
   let deleted = 0;

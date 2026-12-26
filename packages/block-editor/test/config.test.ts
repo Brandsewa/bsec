@@ -37,7 +37,7 @@ describe("editor config", () => {
   it("builds a Puck config whose categories list each component exactly once, for every page kind", () => {
     const union = new Set<string>();
     for (const pageKind of ["home", "collection", "product", "cart", "blogArchive", "blogPost", "header", "footer", "custom", "marketing", "marketingHeader", "marketingFooter"] as const) {
-      const config = buildPuckConfig({ themeVars: {}, pageKind }) as unknown as {
+      const config = buildPuckConfig({ themeVars: {}, pageKind, apps: new Set(["lookbook"]) }) as unknown as {
         components: Record<string, unknown>;
         categories: Record<string, { components?: string[] }>;
       };
@@ -46,6 +46,19 @@ describe("editor config", () => {
       Object.keys(config.components).forEach((t) => union.add(t));
     }
     expect([...union].sort()).toEqual([...BLOCK_TYPES].sort());
+  });
+});
+
+describe("blocks an app brings", () => {
+  it("are in the picker only while the app is on, and stay editable either way", () => {
+    for (const [apps, listed] of [[undefined, false], [new Set(["lookbook"]), true]] as const) {
+      const config = buildPuckConfig({ themeVars: {}, pageKind: "home", ...(apps ? { apps } : {}) }) as unknown as {
+        components: Record<string, unknown>;
+        categories: Record<string, { components?: string[] }>;
+      };
+      expect(Object.values(config.categories).flatMap((c) => c.components ?? []).includes("RailSlider")).toBe(listed);
+      expect(Object.keys(config.components)).toContain("RailSlider");
+    }
   });
 });
 

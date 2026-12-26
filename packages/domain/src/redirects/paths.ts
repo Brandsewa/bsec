@@ -18,6 +18,7 @@ export const RESERVED_REDIRECT_PREFIXES = [
   "/privacy-request",
   "/privacy-verify",
   "/unsubscribe",
+  "/cart-reminders",
   "/.well-known",
   "/robots.txt",
   "/sitemap.xml",

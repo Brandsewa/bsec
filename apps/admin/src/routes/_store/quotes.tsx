@@ -604,24 +604,12 @@ export function QuotesPage({
             defaultSort="created_desc"
             onSort={(v) => update({ sort: v as QuoteSort, page: undefined })}
             trailing={
-              <div className="flex items-center gap-2">
-                <ColumnsMenu
-                  columns={columns as unknown as Column<unknown>[]}
-                  isVisible={visibility.isVisible}
-                  onToggle={visibility.toggle}
-                  onReset={visibility.reset}
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={exporting || total === 0}
-                  onClick={() => void handleExportCsv("all")}
-                  className="h-8 gap-1.5 text-xs font-medium"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  {exporting ? "Exporting..." : "Export CSV"}
-                </Button>
-              </div>
+              <ColumnsMenu
+                columns={columns as unknown as Column<unknown>[]}
+                isVisible={visibility.isVisible}
+                onToggle={visibility.toggle}
+                onReset={visibility.reset}
+              />
             }
           />
 

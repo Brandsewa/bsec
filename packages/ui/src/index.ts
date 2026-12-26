@@ -151,6 +151,18 @@ export { SectionCard, type SectionCardProps } from "./components/section-card.ts
 export { InfoTip, type InfoTipProps } from "./components/info-tip.tsx";
 export { ImageUploader, type ImageUploaderProps, type UploadAdapter } from "./components/image-uploader.tsx";
 export { Combobox, type ComboboxProps, type ComboboxOption } from "./components/combobox.tsx";
+export {
+  AddressFields,
+  CountrySelect,
+  PhoneInput,
+  PostalField,
+  RegionField,
+  addressValueProblem,
+  emptyAddress,
+  useRegions,
+  type AddressValue,
+  type PhoneInputProps,
+} from "./components/address-fields.tsx";
 export { MultiSelect, type MultiSelectProps, type MultiSelectOption } from "./components/multi-select.tsx";
 export { ResponsiveDialog, ResponsiveDialogTrigger, ResponsiveDialogContent, ResponsiveDialogHeader, ResponsiveDialogTitle, ResponsiveDialogDescription, ResponsiveDialogFooter, ResponsiveDialogClose, type ResponsiveDialogProps } from "./components/responsive-dialog.tsx";
 export { Spinner, Empty, type SpinnerProps, type EmptyProps } from "./components/spinner.tsx";

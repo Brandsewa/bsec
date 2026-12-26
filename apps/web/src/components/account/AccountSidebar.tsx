@@ -10,7 +10,7 @@ const KEY = "bs-account-collapsed";
  * The account area's frame: who is signed in, the menu and Sign out. On desktop it can be narrowed to icons, which gives
  * the page more room; the choice is kept for this browser. Phones keep the plain layout.
  */
-export function AccountSidebar({ initials, name, email, trade, children }: { initials: string; name: string; email: string | null; trade: boolean; children: React.ReactNode }) {
+export function AccountSidebar({ initials, name, email, trade, bookings = false, children }: { initials: string; name: string; email: string | null; trade: boolean; bookings?: boolean; children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -50,7 +50,7 @@ export function AccountSidebar({ initials, name, email, trade, children }: { ini
             <LogoutButton />
           </div>
         </div>
-        <AccountNav trade={trade} />
+        <AccountNav trade={trade} bookings={bookings} />
         <div className="mt-auto hidden items-center gap-1 border-t border-[var(--border)] pt-3 lg:flex lg:group-data-[collapsed=true]/acc:flex-col">
           <div className="min-w-0 flex-1">
             <LogoutButton fullWidth />

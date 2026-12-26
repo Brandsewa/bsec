@@ -8,6 +8,7 @@ import { ProductShowcaseClient } from "./ProductShowcaseClient.tsx";
 import { GalleryClient } from "./GalleryClient.tsx";
 import { ContactFormLazy } from "./ContactFormLazy.tsx";
 import { SavedFormLazy } from "./SavedFormLazy.tsx";
+import { RailSliderLazy, RunwayLookbookLazy } from "@/components/lookbook/lazy.tsx";
 import "@bs/blocks/blocks.css";
 
 export interface BlockRenderData {
@@ -53,6 +54,9 @@ export function BlockRenderer({ blocks, renderData, context }: BlockRendererProp
     renderForm: (options) => <SavedFormLazy options={options} />,
     // The gallery's click-to-open viewer.
     renderGallery: ({ images, children }) => <GalleryClient images={images}>{children}</GalleryClient>,
+    // Lookbook app (ADR-079): the runway lookbook and the rail slider.
+    renderRunwayLookbook: ({ model, fallback }) => <RunwayLookbookLazy model={model} fallback={fallback} />,
+    renderRailSlider: ({ model, fallback }) => <RailSliderLazy model={model} fallback={fallback} />,
     ...context,
     data: renderData?.data,
     mediaUrl: (id) => media[id] ?? null,

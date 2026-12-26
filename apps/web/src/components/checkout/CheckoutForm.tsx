@@ -11,48 +11,11 @@ import { priceOrder, toPricingDiscounts } from "@bs/domain/pricing";
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { StorefrontCart, StorefrontCheckoutConsent } from "@bs/domain";
-import { phoneProblem, postalCodeProblem, regionsFor } from "@bs/domain/addresses";
+import { hasSubdivisions, joinPhone, knownRegions, matchRegion, normalizePhone, phoneProblem, postalCodeProblem, postalLabel, postalRequired, regionLabel } from "@bs/domain/addresses";
+import { useRegions } from "@/lib/use-regions.ts";
+import { PhoneField } from "@/components/forms/PhoneField.tsx";
 import { countryName } from "@bs/contracts/countries";
 import { useMarket, useMoney } from "@/components/market/MarketProvider.tsx";
-
-export const INDIAN_STATES_AND_UTS = [
-  "Andaman and Nicobar Islands",
-  "Andhra Pradesh",
-  "Arunachal Pradesh",
-  "Assam",
-  "Bihar",
-  "Chandigarh",
-  "Chhattisgarh",
-  "Dadra and Nagar Haveli and Daman and Diu",
-  "Delhi",
-  "Goa",
-  "Gujarat",
-  "Haryana",
-  "Himachal Pradesh",
-  "Jammu and Kashmir",
-  "Jharkhand",
-  "Karnataka",
-  "Kerala",
-  "Ladakh",
-  "Lakshadweep",
-  "Madhya Pradesh",
-  "Maharashtra",
-  "Manipur",
-  "Meghalaya",
-  "Mizoram",
-  "Nagaland",
-  "Odisha",
-  "Puducherry",
-  "Punjab",
-  "Rajasthan",
-  "Sikkim",
-  "Tamil Nadu",
-  "Telangana",
-  "Tripura",
-  "Uttar Pradesh",
-  "Uttarakhand",
-  "West Bengal",
-];
 
 export interface CheckoutShippingRate {
   method: string;
@@ -97,7 +60,6 @@ export interface CheckoutCountryPicker {
 }
 
 const DEFAULT_DISPLAY: CheckoutDisplay = { shippingTitle: "Shipping Method", shippingFreeLabel: "Free", paymentTitle: "Payment Method", payment: {} };
-const PHONE_PREFIX: Record<string, string> = { IN: "+91", US: "+1", CA: "+1" };
 
 type PaymentChoice = "cod" | "online" | "stripe" | "paypal";
 
@@ -112,16 +74,21 @@ export interface SavedCheckoutAddress {
   city: string;
   stateCode: string;
   pincode: string;
+  /** ISO code; rows saved before addresses carried one read "IN". */
+  country?: string | undefined;
   type: string;
   isDefault: boolean;
 }
 
-/** The address-book entry as the form's fields. The state is matched to the list; null when it is not one of them. */
+/** The address-book entry as the form's fields. The state is matched to the country's list; null when it is not on it. */
 function addressFields(a: SavedCheckoutAddress) {
-  const state = INDIAN_STATES_AND_UTS.find((st) => st.toLowerCase() === a.stateCode.trim().toLowerCase()) ?? null;
+  const country = (a.country ?? "IN").toUpperCase();
+  const known = knownRegions(country);
+  const state = known ? matchRegion(country, known, a.stateCode) || null : a.stateCode;
   return {
+    country,
     fullName: a.name,
-    phone: a.phone.replace(/\D/g, "").slice(-10),
+    phone: joinPhone(country, normalizePhone(country, a.phone)),
     addressLine1: [a.line1, a.line2, a.landmark].filter(Boolean).join(", "),
     city: a.city,
     state,
@@ -191,7 +158,11 @@ export function CheckoutForm({
   const { currency } = useMarket();
 
   // A saved address (the default one, else the first that fits) is chosen up front when the shopper has any.
-  const initialSaved = savedAddresses.find((a) => addressFields(a).state) ?? null;
+  const usableSaved = (a: SavedCheckoutAddress) => {
+    const f = addressFields(a);
+    return f.state !== null && region.countries.includes(f.country);
+  };
+  const initialSaved = savedAddresses.find((a) => usableSaved(a) && addressFields(a).country === region.defaultCountry) ?? null;
   const initial = initialSaved ? addressFields(initialSaved) : null;
   const [selectedId, setSelectedId] = useState<string | null>(initialSaved?.id ?? null);
   const [addrMode, setAddrMode] = useState<"saved" | "form">(initialSaved ? "saved" : "form");
@@ -205,7 +176,20 @@ export function CheckoutForm({
 
   // Contact
   const [email, setEmail] = useState(customerEmail);
+  const lastSavedEmailRef = useRef(customerEmail.trim().toLowerCase());
   const [phone, setPhone] = useState(initial?.phone ?? "");
+
+  const saveContactEmail = (raw: string) => {
+    const next = raw.trim().toLowerCase();
+    if (!next || next === lastSavedEmailRef.current || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next)) return;
+    lastSavedEmailRef.current = next;
+    void fetch("/api/storefront/checkout/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: next, ...(phone.trim() ? { phone: phone.trim() } : {}) }),
+      keepalive: true,
+    }).catch(() => undefined);
+  };
 
   // A business buyer
   const [isBusiness, setIsBusiness] = useState(false);
@@ -229,7 +213,8 @@ export function CheckoutForm({
     setFullName(f.fullName);
     setAddressLine1(f.addressLine1);
     setCity(f.city);
-    if (f.state) setState(f.state);
+    if (region.countries.includes(f.country)) setCountry(f.country);
+    if (f.state !== null) setState(f.state);
     setPincode(f.pincode);
     if (f.phone && !phone) setPhone(f.phone);
     setAddrMode("saved");
@@ -355,7 +340,6 @@ export function CheckoutForm({
     }
 
     // Phone and postal code are checked for the country being shipped to (India keeps its exact rules).
-    const cleanPhone = phone.replace(/\D/g, "");
     const phoneIssue = digitalOnly && !phone.trim() ? null : phoneProblem(country, phone);
     if (phoneIssue) {
       setError(country === "IN" ? "Please enter a valid 10-digit Indian mobile number" : phoneIssue);
@@ -370,15 +354,15 @@ export function CheckoutForm({
     }
 
     if (hasDigital && !signedIn) {
-      setError("Please sign in to buy digital items. Your downloads are kept in your account.");
+      setError("Please sign in to buy this. It is kept in your account.");
       return;
     }
     if (digitalOnly) {
-      if (!fullName.trim() || !addressLine1.trim() || !city.trim() || !state.trim()) {
+      if (!fullName.trim() || !addressLine1.trim() || !city.trim() || (hasSubdivisions(country) && !state.trim())) {
         setError("Please fill in all required billing address fields");
         return;
       }
-    } else if (!fullName.trim() || !addressLine1.trim() || !city.trim() || !state.trim()) {
+    } else if (!fullName.trim() || !addressLine1.trim() || !city.trim() || (hasSubdivisions(country) && !state.trim())) {
       setError("Please fill in all required shipping address fields");
       return;
     }
@@ -399,9 +383,8 @@ export function CheckoutForm({
       }
     }
 
-    const cleanShipPhone = shipPhone.replace(/\D/g, "");
     if (shipDifferent && !digitalOnly) {
-      if (!shipName.trim() || !shipAddress1.trim() || !shipCity.trim() || !shipState.trim()) {
+      if (!shipName.trim() || !shipAddress1.trim() || !shipCity.trim() || (hasSubdivisions(shipCountry) && !shipState.trim())) {
         setError("Please fill in all required shipping address fields");
         return;
       }
@@ -446,7 +429,7 @@ export function CheckoutForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: email.trim(),
-          phone: cleanPhone,
+          phone,
           fullName: fullName.trim(),
           addressLine1: addressLine1.trim(),
           city: city.trim(),
@@ -462,7 +445,7 @@ export function CheckoutForm({
             ? {
                 fullName: shipName.trim(),
                 email: shipEmail.trim() || undefined,
-                phone: cleanShipPhone,
+                phone: shipPhone,
                 addressLine1: shipAddress1.trim(),
                 city: shipCity.trim(),
                 state: shipState.trim(),
@@ -549,8 +532,8 @@ export function CheckoutForm({
           <div className="sm:col-span-2">
             <TextField id="checkout-fullname" name="name" autoComplete="name" label="Full name *" required value={fullName} onChange={setFullName} />
           </div>
-          <TextField id="checkout-email" name="email" autoComplete="email" label="Email address *" type="email" required value={email} onChange={setEmail} />
-          <PhoneField id="checkout-phone" section={shipDifferent ? "billing" : "shipping"} label={digitalOnly ? "Phone number (optional)" : "Phone number *"} value={phone} onChange={setPhone} country={country} required={!digitalOnly} />
+          <TextField id="checkout-email" name="email" autoComplete="email" label="Email address *" type="email" required value={email} onChange={setEmail} onBlur={() => saveContactEmail(email)} />
+          <PhoneField id="checkout-phone" section={shipDifferent ? "billing" : "shipping"} label={digitalOnly ? "Phone number (optional)" : "Phone number *"} value={phone} onChange={setPhone} country={country} required={!digitalOnly} inputClassName={FIELD_CLASS} labelClassName={LABEL_TOP} />
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5">
@@ -676,7 +659,7 @@ export function CheckoutForm({
         ) : (
           <>
             {savedAddresses.length > 0 ? (
-              <button type="button" onClick={() => { const a = savedAddresses.find((x) => x.id === selectedId) ?? savedAddresses.find((x) => addressFields(x).state); if (a) pickSaved(a); }} className="mb-2.5 text-sm font-semibold text-foreground hover:opacity-70 transition-opacity">
+              <button type="button" onClick={() => { const a = savedAddresses.find((x) => x.id === selectedId) ?? savedAddresses.find(usableSaved); if (a) pickSaved(a); }} className="mb-2.5 text-sm font-semibold text-foreground hover:opacity-70 transition-opacity">
                 Use a saved address
               </button>
             ) : null}
@@ -709,7 +692,7 @@ export function CheckoutForm({
                 <TextField id="checkout-ship-name" name="shipping name" autoComplete="shipping name" label="Full name *" required value={shipName} onChange={setShipName} />
               </div>
               <TextField id="checkout-ship-email" name="shipping email" autoComplete="shipping email" label="Contact email (optional)" type="email" value={shipEmail} onChange={setShipEmail} />
-              <PhoneField id="checkout-ship-phone" section="shipping" label="Contact phone *" value={shipPhone} onChange={setShipPhone} required country={shipCountry} />
+              <PhoneField id="checkout-ship-phone" section="shipping" label="Contact phone *" value={shipPhone} onChange={setShipPhone} required country={shipCountry} forDelivery inputClassName={FIELD_CLASS} labelClassName={LABEL_TOP} />
             </div>
             <AddressFields
               section="shipping"
@@ -867,12 +850,17 @@ export function CheckoutForm({
         <section className={CARD} data-testid="digital-notice">
           <h2 className="mb-1.5 text-base font-semibold tracking-tight text-foreground sm:text-lg">{digitalOnly ? "Digital delivery" : "Digital items in your order"}</h2>
           <p className="text-sm text-muted-foreground">
-            {digitalOnly ? "Your files are available in your account right after payment, and we email you a link. " : "Your digital items are available in your account right after payment; the rest of your order ships. "}
+            {digitalOnly ? "Your purchase is in your account right after payment, and we email you the details. " : "Downloads and bookings are in your account right after payment; the rest of your order ships. "}
             Digital items are paid online only.
           </p>
           {signedIn ? null : (
             <p className="mt-2 text-sm text-foreground" role="status">
-              Please <a href="/account/login?next=/checkout" className="font-semibold underline">sign in or create an account</a> to continue. Your downloads are kept there.
+              Please <a href="/account/login?next=/checkout" className="font-semibold underline">sign in or create an account</a> to continue.{" "}
+              {digital?.hasBookings && !digital?.hasDigitalFiles
+                ? "Your bookings are kept there."
+                : !digital?.hasBookings && digital?.hasDigitalFiles
+                  ? "Your downloads are kept there."
+                  : "Your purchases are kept there."}
             </p>
           )}
           {digital?.consentText ? (
@@ -1005,6 +993,7 @@ function TextField({
   label,
   value,
   onChange,
+  onBlur,
   type = "text",
   required = false,
   maxLength,
@@ -1018,6 +1007,7 @@ function TextField({
   label: string;
   value: string;
   onChange: (v: string) => void;
+  onBlur?: (() => void) | undefined;
   type?: string;
   required?: boolean;
   placeholder?: string;
@@ -1034,32 +1024,13 @@ function TextField({
   const message = error ?? (type === "email" ? "Enter an email address, like name@example.com." : `Enter your ${label.replace(/\s*\*$/, "").replace(/,? optional$/i, "").toLowerCase()}.`);
   return (
     <div className="relative">
-      <input id={id} name={name} type={type} autoComplete={autoComplete} inputMode={inputMode} pattern={pattern} data-error={`${id}-error`} required={required} maxLength={maxLength} value={value} onChange={(e) => onChange(e.target.value)} placeholder=" " className={FIELD_CLASS} />
+      <input id={id} name={name} type={type} autoComplete={autoComplete} inputMode={inputMode} pattern={pattern} data-error={`${id}-error`} required={required} maxLength={maxLength} value={value} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} placeholder=" " className={FIELD_CLASS} />
       <label htmlFor={id} className={FLOAT_LABEL}>
         {label}
       </label>
       <p id={`${id}-error`} className="bs-field-error">
         <span aria-hidden="true">⚠ </span>
         {message}
-      </p>
-    </div>
-  );
-}
-
-function PhoneField({ id, label, value, onChange, required = true, country = "IN", section }: { id: string; label: string; value: string; onChange: (v: string) => void; required?: boolean; country?: string; section?: AutofillSection }) {
-  const prefix = PHONE_PREFIX[country];
-  // The country code is shown beside the field, so the shopper types the national number only.
-  const token = `${section ? `${section} ` : ""}${prefix ? "tel-national" : "tel"}`;
-  return (
-    <div className="relative">
-      {prefix ? <span className="pointer-events-none absolute bottom-[0.55rem] left-3 text-sm font-medium text-muted-foreground">{prefix}</span> : null}
-      <input id={id} name={token} type="tel" autoComplete={token} required={required} minLength={country === "IN" ? 10 : 6} maxLength={country === "IN" ? 10 : 15} data-error={`${id}-error`} value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))} placeholder=" " className={`${FIELD_CLASS} ${prefix ? (prefix.length > 2 ? "pl-11" : "pl-9") : ""}`} />
-      <label htmlFor={id} className={LABEL_TOP}>
-        {label}
-      </label>
-      <p id={`${id}-error`} className="bs-field-error">
-        <span aria-hidden="true">⚠ </span>
-        {country === "IN" ? "Enter your 10-digit mobile number." : "Enter your phone number."}
       </p>
     </div>
   );
@@ -1105,10 +1076,11 @@ function AddressFields({
   countries?: string[];
   onCountryChange?: (country: string) => void;
 }) {
-  const regions = regionsFor(country);
+  const regions = useRegions(country);
+  const listed = hasSubdivisions(country);
   const indian = country === "IN";
-  const postalLabel = indian ? "Pincode *" : country === "US" ? "ZIP code *" : country === "CA" ? "Postal code *" : "Postal code *";
-  const regionLabel = country === "CA" ? "Province *" : indian || country === "US" ? "State *" : "State / region *";
+  const stateName = listed ? `${regionLabel(country)} *` : `${regionLabel(country)} (optional)`;
+  const postalName = `${indian ? "Pincode" : postalLabel(country)}${postalRequired(country) ? " *" : " (optional)"}`;
   const ac = (token: string) => ({ name: `${section} ${token}`, autoComplete: `${section} ${token}` });
   return (
     <div className="space-y-3">
@@ -1125,37 +1097,42 @@ function AddressFields({
             Country *
           </label>
         </div>
-      ) : null}
+      ) : (
+        <p className="text-xs text-muted-foreground" data-testid="checkout-country-fixed">
+          Country: {countryName(country)}
+        </p>
+      )}
       {showName ? <TextField id={`${idPrefix}-fullname`} {...ac("name")} label="Full name *" required value={values.fullName} onChange={(v) => onChange("fullName", v)} /> : null}
       {regionOnly ? null : <TextField id={`${idPrefix}-address1`} {...ac("address-line1")} label={indian ? "Address (flat, building, street) *" : "Address (street, apartment) *"} required value={values.addressLine1} onChange={(v) => onChange("addressLine1", v)} />}
       <div className={`grid grid-cols-1 gap-3 ${regionOnly ? "" : "sm:grid-cols-3"}`}>
         {regionOnly ? null : <TextField id={`${idPrefix}-city`} {...ac("address-level2")} label="City *" required value={values.city} onChange={(v) => onChange("city", v)} />}
-        {indian || regions.length > 0 ? (
+        {listed ? (
           <div className="relative">
             <select id={`${idPrefix}-state`} {...ac("address-level1")} value={values.state} required onChange={(e) => onChange("state", e.target.value)} className={`${FIELD_CLASS} appearance-none pr-8`}>
-              {regions.length > 0 ? <option value="">Select</option> : null}
-              {(indian ? INDIAN_STATES_AND_UTS.map((st) => ({ code: st, name: st })) : regions).map((st) => (
+              {indian ? null : <option value="">{regions ? "Select" : "Loading"}</option>}
+              {/* The chosen value stays selectable while its list downloads. */}
+              {(regions ?? (values.state ? [{ code: values.state, name: values.state }] : [])).map((st) => (
                 <option key={st.code} value={st.code}>
                   {st.name}
                 </option>
               ))}
             </select>
             <label htmlFor={`${idPrefix}-state`} className={LABEL_TOP}>
-              {regionLabel}
+              {stateName}
             </label>
             <svg aria-hidden className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
             </svg>
           </div>
         ) : (
-          <TextField id={`${idPrefix}-state`} {...ac("address-level1")} label={regionLabel} required value={values.state} onChange={(v) => onChange("state", v)} />
+          <TextField id={`${idPrefix}-state`} {...ac("address-level1")} label={stateName} value={values.state} onChange={(v) => onChange("state", v)} />
         )}
         {regionOnly ? null : <TextField
           id={`${idPrefix}-pincode`}
           {...ac("postal-code")}
           inputMode={indian ? "numeric" : "text"}
-          label={postalLabel}
-          required
+          label={postalName}
+          required={postalRequired(country)}
           maxLength={indian ? 6 : 10}
           pattern={indian ? "[1-9][0-9]{5}" : undefined}
           error={indian ? "Enter a 6-digit pincode." : undefined}
@@ -1180,7 +1157,7 @@ function SavedAddressCard({ a, chosen, onPick, onEdit }: { a: SavedCheckoutAddre
         <p className="text-muted-foreground">
           {[a.line1, a.line2, a.landmark].filter(Boolean).join(", ")}, {a.city}, {a.stateCode} {a.pincode}
         </p>
-        <p className="text-muted-foreground">+91 {a.phone.replace(/\D/g, "").slice(-10)}</p>
+        <p className="text-muted-foreground">{addressFields(a).phone}</p>
         {!usable ? <p className="text-xs text-destructive">Choose the state again to use this address.</p> : null}
       </div>
       {onEdit ? (

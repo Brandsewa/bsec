@@ -95,33 +95,9 @@ export function ThemeProvider({
       return;
     }
 
-    const applyTheme = () => {
-      root.dataset.theme = resolved;
-      root.style.colorScheme = resolved;
-    };
-
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    // View Transitions API: native hardware-accelerated smooth cross-fade
-    const docWithTransitions = document as Document & {
-      startViewTransition?: (updateCallback: () => void | Promise<void>) => unknown;
-    };
-
-    if (typeof docWithTransitions.startViewTransition === "function" && !prefersReducedMotion) {
-      docWithTransitions.startViewTransition(() => {
-        applyTheme();
-      });
-    } else if (!prefersReducedMotion) {
-      // CSS-based smooth transition fallback
-      root.classList.add("theme-transitioning");
-      applyTheme();
-      const timer = window.setTimeout(() => {
-        root.classList.remove("theme-transitioning");
-      }, 300);
-      return () => window.clearTimeout(timer);
-    } else {
-      applyTheme();
-    }
+    // Apply directly so custom CSS variable sheets (e.g. merchant admin brand colours) never snapshot stale colours mid-transition.
+    root.dataset.theme = resolved;
+    root.style.colorScheme = resolved;
   }, [resolved, enabled]);
 
   const setPreference = (pref: ThemePreference) => {

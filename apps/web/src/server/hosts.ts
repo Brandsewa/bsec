@@ -17,3 +17,13 @@ export function hostnameOf(host: string | null | undefined): string {
 export function isPlatformMarketingHost(host: string | null | undefined, env?: Record<string, string | undefined>): boolean {
   return platformMarketingHostnames(env).includes(hostnameOf(host));
 }
+
+/** The public changelog's own host (ADR-076): CHANGELOG_HOST, else changelog.<platform domain>. */
+export function changelogHostname(env: Record<string, string | undefined> = process.env): string {
+  return hostnameOf(env.CHANGELOG_HOST || `changelog.${env.PLATFORM_DOMAIN || "bcom.si"}`);
+}
+
+export function isChangelogHost(host: string | null | undefined, env?: Record<string, string | undefined>): boolean {
+  const name = hostnameOf(host);
+  return name === changelogHostname(env) || name === "changelog.localhost";
+}

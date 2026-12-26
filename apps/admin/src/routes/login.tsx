@@ -286,9 +286,11 @@ function LoginPage() {
           </Field>
           <Field>
             <FloatingPassword id="password" label="Password" autoComplete="current-password" required value={password} onChange={setPassword} />
-            <Link to="/forgot-password" className="justify-self-end text-[13px] text-brand-ink hover:underline">
-              Forgot password?
-            </Link>
+            <div className="flex justify-end">
+              <Link to="/forgot-password" className="rounded-sm text-[13px] text-brand-ink hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                Forgot password?
+              </Link>
+            </div>
           </Field>
           {error ? <FieldError>{error}</FieldError> : null}
           <Button type="submit" size="lg" className="h-10 w-full" disabled={busy || !email || !password} loading={busy}>
@@ -301,7 +303,7 @@ function LoginPage() {
           ) : null}
           <p className="text-center text-[13px] text-muted-foreground">
             New here?{" "}
-            <a href={`${apiBase()}/signup`} className="font-medium text-foreground hover:underline">
+            <a href={`${apiBase()}/signup`} className="rounded-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
               Create an account
             </a>
           </p>

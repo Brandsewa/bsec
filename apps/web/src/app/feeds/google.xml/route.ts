@@ -2,6 +2,7 @@ import { evaluateStorefrontAccess, getStoreSettings, renderProductFeedXml } from
 import { isPlatformMarketingHost } from "@/server/hosts.ts";
 import { getCachedProductFeedItems } from "@/server/cached-storefront.ts";
 import { server } from "@/server/runtime.ts";
+import { feedDeniedResponse, isStorefrontFeedAllowed } from "@/server/storefront-feed-access.ts";
 
 const notFound = () => new Response("Not found", { status: 404 });
 
@@ -16,8 +17,7 @@ export async function GET(req: Request) {
 
     const { rt } = server();
     const access = await evaluateStorefrontAccess(rt, host, { headers: req.headers });
-    const blockedModes = ["coming_soon", "password", "maintenance", "suspended"];
-    if (!access.tenantId || access.noindex === true || (access.mode && blockedModes.includes(access.mode))) return notFound();
+    if (!isStorefrontFeedAllowed(access)) return feedDeniedResponse(access);
 
     const ctx = {
       tenantId: access.tenantId,

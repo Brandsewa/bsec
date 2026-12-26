@@ -145,7 +145,7 @@ describe("recording and sending add to cart / begin checkout (real database)", (
     const s = (await getPrivacySettings(web, ctx)).conversionStats;
     expect(s.sent).toBeGreaterThanOrEqual(2);
     expect(s.failed).toBeGreaterThanOrEqual(1);
-    expect((await getPrivacySettings(web, other)).conversionStats).toEqual({ sent: 0, failed: 0, pending: 0, skipped: 0 });
+    expect((await getPrivacySettings(web, other)).conversionStats).toMatchObject({ sent: 0, failed: 0, pending: 0, skipped: 0 });
     expect(await rows(other)).toHaveLength(0);
   });
 

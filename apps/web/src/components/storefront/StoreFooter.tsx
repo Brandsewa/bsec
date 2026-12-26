@@ -47,11 +47,13 @@ export function StoreFooter({ storeName = "Store", hidden = [] }: StoreFooterPro
               Quick Links
             </h4>
             <ul className="mt-3 space-y-2">
-              <li>
-                <Link href="/about" className="hover:opacity-70 transition-opacity">
-                  About
-                </Link>
-              </li>
+              {hidden.includes("/about") ? null : (
+                <li>
+                  <Link href="/pages/about" className="hover:opacity-70 transition-opacity">
+                    About
+                  </Link>
+                </li>
+              )}
               <li>
                 <Link href="/search" className="hover:opacity-70 transition-opacity">
                   Search

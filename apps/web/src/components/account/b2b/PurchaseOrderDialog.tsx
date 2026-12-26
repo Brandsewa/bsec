@@ -1,5 +1,11 @@
 "use client";
 
+import { hasSubdivisions, matchRegion, postalLabel, postalRequired, regionLabel } from "@bs/domain/addresses";
+import { countryName } from "@bs/contracts/countries";
+import { useMarket } from "@/components/market/MarketProvider.tsx";
+import { PhoneField } from "@/components/forms/PhoneField.tsx";
+import { useShopCountry } from "@/lib/shop-country.ts";
+import { useRegions } from "@/lib/use-regions.ts";
 import React, { useEffect, useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ModalDialog } from "@bs/blocks/native-dialog";
@@ -40,6 +46,7 @@ export interface Address {
   city?: string | undefined;
   state?: string | undefined;
   pincode?: string | undefined;
+  country?: string | undefined;
 }
 export interface SavedAddress {
   id: string;
@@ -55,6 +62,7 @@ interface Draft {
   items: Array<Omit<Line, "name" | "quantity"> & { productTitle: string; variantTitle: string; quantity: number }>;
 }
 
+const regionName = (regions: readonly { code: string; name: string }[], value: string | undefined) => regions.find((r) => r.code === value)?.name ?? value ?? "";
 const nameOf = (product: string, variant: string) => (/^Default( Title)?$/.test(variant) ? product : `${product} (${variant})`);
 const unitPrice = (l: { price: number; breaks: Variant["breaks"] }, quantity: number) => l.breaks.findLast((b) => quantity >= b.minQty)?.unitPrice ?? l.price;
 const addressText = (a: Address | null) => [a?.companyName, a?.fullName, a?.addressLine1, a?.addressLine2, a?.city, a?.state, a?.pincode, a?.phone].filter(Boolean).join(", ");
@@ -88,6 +96,7 @@ function Editor({ companyAddress, saved, draftId, onClose }: { companyAddress: A
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const shopCountry = useShopCountry();
   const [lines, setLines] = useState<Line[]>([]);
   const [poNumber, setPoNumber] = useState("");
   const [note, setNote] = useState("");
@@ -144,7 +153,7 @@ function Editor({ companyAddress, saved, draftId, onClose }: { companyAddress: A
         lines: lines.map((l) => ({ variantId: l.variantId, quantity: Number(l.quantity) })),
         ...(poNumber.trim() ? { poNumber } : {}),
         ...(note.trim() ? { note } : {}),
-        ...(shipTo?.addressLine1 ? { shippingAddress: { ...shipTo, country: "IN" } } : {}),
+        ...(shipTo?.addressLine1 ? { shippingAddress: { ...shipTo, country: shipTo.country ?? shopCountry } } : {}),
       });
       onClose();
       if (action === "submit") router.push(`/account/trade/orders/${id}`);
@@ -289,6 +298,13 @@ export function AddressDialog({ start, saved, companyAddress, onUse, onClose }: 
   ];
   const [view, setView] = useState<"saved" | "new">(choices.length > 0 ? "saved" : "new");
   const [picked, setPicked] = useState(choices[0]?.id ?? "");
+  const shopCountry = useShopCountry();
+  const [country, setCountry] = useState(start?.country?.length === 2 ? start.country : shopCountry);
+  const [phone, setPhone] = useState(start?.phone ?? "");
+  const regions = useRegions(country);
+  // The countries of the markets on offer; a store with one market has only its own.
+  const markets = useMarket().markets;
+  const countries = [...new Set([...(markets?.flatMap((m) => m.countries.map((c) => c.code)) ?? [shopCountry]), country])];
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     e.stopPropagation();
@@ -298,7 +314,9 @@ export function AddressDialog({ start, saved, companyAddress, onUse, onClose }: 
       return;
     }
     const data = new FormData(e.currentTarget);
-    onUse(Object.fromEntries(FIELDS.map((f) => [f.name, String(data.get(f.name) ?? "").trim() || undefined])) as Address);
+    const typed = Object.fromEntries(FIELDS.map((f) => [f.name, String(data.get(f.name) ?? "").trim() || undefined])) as Address;
+    // A state picked by name is stored as the list's own value (the two-letter code for the US and Canada).
+    onUse({ ...typed, ...(regions && typed.state ? { state: matchRegion(country, regions, typed.state) || typed.state } : {}), country });
   }
   return (
     <ModalDialog open onClose={onClose} labelledBy={`${base}-title`} className="m-auto max-h-[90dvh] w-[min(34rem,calc(100vw-1.5rem))] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4 text-[var(--foreground)] backdrop:bg-black/50">
@@ -334,10 +352,49 @@ export function AddressDialog({ start, saved, companyAddress, onUse, onClose }: 
           )
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
+            {countries.length > 1 ? (
+              <fieldset className="flex flex-wrap gap-x-4 gap-y-1 text-sm sm:col-span-2">
+                <legend className="mb-1 font-medium">Country</legend>
+                {countries.map((c) => (
+                  <label key={c} className="flex cursor-pointer items-center gap-1.5">
+                    <input type="radio" name={`${base}-country`} checked={country === c} onChange={() => setCountry(c)} />
+                    {countryName(c)}
+                  </label>
+                ))}
+              </fieldset>
+            ) : null}
             {FIELDS.map((f) => (
-              <div key={f.name} className={f.name === "companyName" ? "sm:col-span-2" : undefined}>
-                <label htmlFor={`${base}-${f.name}`} className="mb-1 block text-sm font-medium">{f.label}</label>
-                <input id={`${base}-${f.name}`} name={f.name} type={f.type} inputMode={f.inputMode} autoComplete={f.autoComplete} required={f.required} defaultValue={start?.[f.name] ?? ""} className={inputClass} />
+              <div key={f.name} className={f.name === "companyName" || f.name === "phone" ? "sm:col-span-2" : undefined}>
+                {f.name === "phone" ? (
+                  <PhoneField id={`${base}-phone`} name="phone" label={f.label} required section="shipping" forDelivery country={country} value={phone} onChange={setPhone} labelAbove labelClassName="text-sm font-medium" inputClassName={inputClass} />
+                ) : (
+                  <>
+                    <label htmlFor={`${base}-${f.name}`} className="mb-1 block text-sm font-medium">{f.name === "state" ? regionLabel(country) : f.name === "pincode" ? postalLabel(country) : f.label}</label>
+                    {f.name === "state" && hasSubdivisions(country) ? (
+                      // Type to search, pick from the list; the value must be one of them.
+                      <>
+                        <input
+                          key={regions ? country : "loading"}
+                          id={`${base}-state`}
+                          name="state"
+                          list={`${base}-states`}
+                          autoComplete={f.autoComplete}
+                          required
+                          defaultValue={regions ? regionName(regions, start?.state) : (start?.state ?? "")}
+                          onChange={(e) => e.target.setCustomValidity(!regions || matchRegion(country, regions, e.target.value) ? "" : `Choose a ${regionLabel(country).toLowerCase()} from the list`)}
+                          className={inputClass}
+                        />
+                        <datalist id={`${base}-states`}>
+                          {(regions ?? []).map((r) => (
+                            <option key={r.code} value={r.name} />
+                          ))}
+                        </datalist>
+                      </>
+                    ) : (
+                      <input id={`${base}-${f.name}`} name={f.name} type={f.type} inputMode={f.name === "pincode" && country !== "IN" ? undefined : f.inputMode} autoComplete={f.autoComplete} required={f.name === "state" ? false : f.name === "pincode" ? postalRequired(country) : f.required} defaultValue={start?.[f.name] ?? ""} className={inputClass} />
+                    )}
+                  </>
+                )}
               </div>
             ))}
           </div>

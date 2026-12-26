@@ -86,6 +86,7 @@ const CHROME = [
   "--faint-foreground:var(--muted-foreground)",
   `--background:${surface(8)}`,
   `--card:${surface(8)}`,
+  "--popover:var(--sidebar)",
   "--muted:var(--sidebar-border)",
   "--accent:var(--sidebar-accent)",
   "--accent-foreground:var(--sidebar-accent-foreground)",
@@ -114,8 +115,9 @@ function pageRule(selector: string, page: string, mode: ColorMode): string {
     const tone = (share: number) => mix(text, page, share);
     vars.push(
       `--foreground:${text}`, `--foreground-2:${text}`, `--muted-foreground:${tone(0.68)}`, `--faint-foreground:${tone(0.55)}`,
-      `--border:${tone(0.16)}`, `--border-soft:${tone(0.11)}`, `--input:${tone(0.18)}`, `--muted:${tone(0.07)}`, `--accent:${tone(0.07)}`,
-      `--surface-sunken:${tone(0.04)}`, `--popover:${page}`, `--secondary:${tone(0.07)}`, `--button-secondary-bg:${tone(0.07)}`,
+      `--canvas:${tone(0.04)}`, `--border:${tone(0.16)}`, `--border-soft:${tone(0.11)}`, `--input:${tone(0.18)}`, `--muted:${tone(0.07)}`, `--accent:${tone(0.07)}`,
+      `--surface-sunken:${tone(0.04)}`, `--popover:${page}`, `--popover-foreground:${text}`, `--card-foreground:${text}`,
+      `--secondary:${tone(0.07)}`, `--secondary-foreground:${text}`, `--accent-foreground:${text}`, `--button-secondary-bg:${tone(0.07)}`,
       `--button-secondary-hover:${tone(0.12)}`, `--primary:${text}`, `--primary-foreground:${page}`, `color-scheme:${light ? "light" : "dark"}`,
     );
   }

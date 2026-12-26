@@ -207,6 +207,17 @@ export function SuspendedScreen() {
   );
 }
 
+export function ClosedScreen() {
+  return (
+    <div className="flex min-h-svh flex-col items-center justify-center px-4 py-16 text-center">
+      <div className="mx-auto max-w-md space-y-4">
+        <h1 className="text-3xl font-bold tracking-tight text-gray-900">This store is closed.</h1>
+        <p className="text-sm text-gray-600">It is not taking orders.</p>
+      </div>
+    </div>
+  );
+}
+
 export function ProvisioningScreen() {
   return (
     <div className="flex min-h-svh flex-col items-center justify-center px-4 py-16 text-center">

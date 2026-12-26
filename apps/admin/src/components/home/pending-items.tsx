@@ -69,12 +69,15 @@ export function PendingItems() {
     }),
   );
 
+  // India: GSTIN and FSSAI still to be given (ADR-077). A reminder only; nothing is blocked.
+  const compliance = useQuery({ ...orpc.admin.compliance.get.queryOptions(), retry: false });
+  const needsCompliance = Boolean(compliance.data?.actionNeeded);
   const done = onboarding.data?.steps ?? {};
   const remaining = onboarding.data ? STEPS.filter((s) => !done[s.id]).length : 0;
   const dismissed = Boolean(onboarding.data?.dismissed);
   const notLive = storefront.data && storefront.data.mode !== "live" ? storefront.data.mode : null;
   const needsMfa = Boolean(account.data && !account.data.twoFactorEnabled && !mfaDismissed);
-  const count = (dismissed ? 0 : remaining) + (notLive ? 1 : 0) + (needsMfa ? 1 : 0);
+  const count = (dismissed ? 0 : remaining) + (notLive ? 1 : 0) + (needsMfa ? 1 : 0) + (needsCompliance ? 1 : 0);
 
   if (count === 0 && remaining === 0) return null;
 
@@ -113,6 +116,16 @@ export function PendingItems() {
             </p>
             <Button size="sm" className="justify-self-start" nativeButton={false} render={<Link to="/settings/storefront" onClick={close} />}>
               Go live
+            </Button>
+          </div>
+        ) : null}
+
+        {needsCompliance ? (
+          <div className="grid gap-2 rounded-(--radius-card) bg-muted p-4" data-testid="compliance-nudge">
+            <p className="text-sm font-medium text-foreground">Add your GSTIN and FSSAI details</p>
+            <p className="text-[13px] text-muted-foreground">Stores in India are asked for these. Your store keeps selling as usual.</p>
+            <Button size="sm" className="justify-self-start" nativeButton={false} render={<Link to="/settings/business-details" onClick={close} />}>
+              Add details
             </Button>
           </div>
         ) : null}

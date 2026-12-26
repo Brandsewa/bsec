@@ -5,6 +5,7 @@ import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
 import { publicMediaUrl } from "../media/storage.ts";
+import { ensureStoreSettings } from "./store-config.ts";
 
 /** What staff see about wishlists (ADR-059): settings, popular products and one customer's saved items. */
 
@@ -20,9 +21,8 @@ export async function updateWishlistSettings(rt: Runtime, ctx: TenantContext, in
   assertPermission(ctx, "settings.write");
   const next = parseWishlistSettings(input);
   await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    const [row] = await tx.select({ id: schema.storeSettings.id, s: schema.storeSettings.wishlistSettings }).from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, ctx.tenantId)).limit(1);
-    if (row) await tx.update(schema.storeSettings).set({ wishlistSettings: next, updatedAt: new Date() }).where(eq(schema.storeSettings.id, row.id));
-    else await tx.insert(schema.storeSettings).values({ tenantId: ctx.tenantId, storeName: "Store", wishlistSettings: next });
+    const row = await ensureStoreSettings(tx, ctx.tenantId);
+    await tx.update(schema.storeSettings).set({ wishlistSettings: next, updatedAt: new Date() }).where(eq(schema.storeSettings.id, row.id));
     await tx.insert(schema.auditLogs).values({
       tenantId: ctx.tenantId,
       actorType: ctx.actor.type,
@@ -30,7 +30,7 @@ export async function updateWishlistSettings(rt: Runtime, ctx: TenantContext, in
       action: "wishlist_settings.update",
       targetType: "wishlist_settings",
       targetId: ctx.tenantId,
-      diff: { before: parseWishlistSettings(row?.s), after: next },
+      diff: { before: parseWishlistSettings(row.wishlistSettings), after: next },
     });
   });
   await invalidateCache(rt, ctx, { type: "store_or_seo_updated" });

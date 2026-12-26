@@ -60,7 +60,7 @@ export default function ResetPasswordPage({ params }: { params: Promise<{ token:
         title="Reset password"
         description="Enter a new secure password for your account."
         footer={
-          <Link href="/account/forgot-password" className="text-xs text-[var(--brand-ink)] hover:opacity-70 transition-opacity">
+          <Link href="/account/forgot-password" className="rounded-sm text-xs text-[var(--brand-ink)] transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
             Request a new link
           </Link>
         }
@@ -97,7 +97,7 @@ export default function ResetPasswordPage({ params }: { params: Promise<{ token:
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] p-1 text-xs"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   {showPassword ? (
                     <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

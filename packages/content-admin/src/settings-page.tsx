@@ -27,7 +27,7 @@ export function SettingsPageFrame({
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <ActionsSlot.Provider value={slot}>
-      <div data-slot="settings-frame" className={cn("grid gap-5", width === "narrow" && "max-w-3xl")}>
+      <div data-slot="settings-frame" className={cn("grid min-w-0 grid-cols-1 gap-5", width === "narrow" && "max-w-3xl")}>
         <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <h1 className="text-xl font-semibold text-foreground">{title}</h1>
@@ -38,7 +38,7 @@ export function SettingsPageFrame({
         {layout === "single-card" ? (
           <div data-slot="card" className="rounded-(--radius-card) border border-border bg-background">{children}</div>
         ) : (
-          <div className="grid gap-4">{children}</div>
+          <div className="grid min-w-0 grid-cols-1 gap-4">{children}</div>
         )}
       </div>
     </ActionsSlot.Provider>
@@ -71,7 +71,7 @@ export function SettingsCard({
   className?: string | undefined;
 }) {
   return (
-    <div id={id} data-slot="card" className={cn("scroll-mt-20 rounded-(--radius-card) border border-border-soft bg-background p-4 sm:p-5 shadow-xs", className)}>
+    <div id={id} data-slot="card" className={cn("min-w-0 scroll-mt-20 rounded-(--radius-card) border border-border-soft bg-background p-4 sm:p-5 shadow-xs", className)}>
       {title || description || actions ? (
         <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           {title ? <h2 className="text-sm font-semibold text-foreground">{title}</h2> : null}
@@ -81,7 +81,7 @@ export function SettingsCard({
           </div>
         </div>
       ) : null}
-      <div className="space-y-4">{children}</div>
+      <div className="min-w-0 space-y-4">{children}</div>
     </div>
   );
 }

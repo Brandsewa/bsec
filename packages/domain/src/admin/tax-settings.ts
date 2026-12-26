@@ -10,6 +10,7 @@ import type {
 } from "@bs/contracts";
 import type { Runtime } from "../runtime.ts";
 import { assertAnyPermission, assertPermission, type TenantContext } from "../context.ts";
+import { ensureStoreSettings } from "./store-config.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
 import { validateGstin } from "../orders/gst-validation.ts";
 
@@ -465,15 +466,9 @@ export async function updateTaxSettings(
 
     const nextVersion = before.version + 1;
 
-    const [settingsRow] = await tx
-      .select({
-        checkout: schema.storeSettings.checkout,
-      })
-      .from(schema.storeSettings)
-      .where(eq(schema.storeSettings.tenantId, ctx.tenantId))
-      .limit(1);
+    const settingsRow = await ensureStoreSettings(tx, ctx.tenantId);
 
-    const checkoutObj = { ...((settingsRow?.checkout ?? {}) as Record<string, unknown>) };
+    const checkoutObj = { ...((settingsRow.checkout ?? {}) as Record<string, unknown>) };
     const currentTax = { ...((checkoutObj.tax ?? {}) as Record<string, unknown>) };
 
     const newTax: TaxConfigJson = {
@@ -499,7 +494,7 @@ export async function updateTaxSettings(
         checkout: checkoutObj,
         updatedAt: new Date(),
       })
-      .where(eq(schema.storeSettings.tenantId, ctx.tenantId));
+      .where(eq(schema.storeSettings.id, settingsRow.id));
 
     // Audit diff
     const diff: Record<string, { before: unknown; after: unknown }> = {};

@@ -362,7 +362,7 @@ export function PreordersPage() {
         description="Orders containing pre-order items held until dispatch date."
         aside={
           <Button variant="outline" size="sm" disabled={bulk.busy || total === 0} onClick={() => void exportPreorders("matching")}>
-            <Download className="mr-1.5 size-3.5" /> Export
+            <Download className="mr-1.5 size-3.5" /> Export CSV
           </Button>
         }
       />

@@ -12,6 +12,7 @@ export function Pagination({
   onPageChange,
   onPageSizeChange,
   disabled,
+  loading,
 }: {
   page: number;
   pageSize: number;
@@ -19,6 +20,7 @@ export function Pagination({
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
   disabled?: boolean;
+  loading?: boolean;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -26,7 +28,7 @@ export function Pagination({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
       <p aria-live="polite">
-        {total === 0 ? "No results" : (
+        {loading && total === 0 ? "Loading…" : total === 0 ? "No results" : (
           <>
             <span className="font-medium text-foreground">{from}–{to}</span> of {total.toLocaleString("en-IN")}
           </>

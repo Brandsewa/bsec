@@ -889,9 +889,15 @@ export function ReturnsWorkbenchPage() {
                     <StatusBadge status={r.status} refundState={r.refundState} />
                   </div>
                   <div className="text-xs text-muted-foreground truncate">{r.customerName || r.customerEmail || r.orderNumber}</div>
-                  <div className="flex items-center justify-between text-xs pt-1">
-                    <span className="capitalize text-muted-foreground">{r.resolution}</span>
-                    <span className="font-medium text-foreground">{r.refundAmount ? formatMoney(r.refundAmount, storeCurrency) : "—"}</span>
+                  <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+                    <span className="text-muted-foreground">
+                      <span className="capitalize">{r.resolution}</span>
+                      {" · "}
+                      {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                    </span>
+                    <span className="font-medium tabular-nums text-foreground">
+                      {formatMoney(r.refundAmount ?? r.computedRefundAmount, storeCurrency)}
+                    </span>
                   </div>
                 </div>
               </div>

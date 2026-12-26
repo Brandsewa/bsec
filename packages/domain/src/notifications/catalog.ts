@@ -229,6 +229,52 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventDef[] = [
     storeRoles: ["store_owner"],
   },
 
+  {
+    key: "store_closed",
+    audience: "store",
+    category: "Billing",
+    label: "Store closed",
+    description: "You closed your store: how long the data is kept.",
+    locked: true,
+    channels: { in_app: true, email: true },
+    tab: "system",
+    storeRoles: ["store_owner"],
+  },
+  {
+    key: "store_closure_reminder",
+    audience: "store",
+    category: "Billing",
+    label: "Closed store reminders",
+    description: "Reminders before the data of a closed store can be deleted.",
+    locked: true,
+    channels: { in_app: true, email: true },
+    tab: "system",
+    storeRoles: ["store_owner"],
+  },
+
+  {
+    key: "compliance_reviewed",
+    audience: "store",
+    category: "Billing",
+    label: "Business documents checked",
+    description: "Your GSTIN or FSSAI details were verified or need correcting.",
+    locked: true,
+    channels: { in_app: true, email: true },
+    tab: "system",
+    storeRoles: ["store_owner"],
+  },
+  {
+    key: "compliance_expiry",
+    audience: "store",
+    category: "Billing",
+    label: "FSSAI expiry reminders",
+    description: "Your FSSAI registration or licence is about to expire.",
+    locked: true,
+    channels: { in_app: true, email: true },
+    tab: "system",
+    storeRoles: ["store_owner"],
+  },
+
   // ---- platform (Super Admin) -------------------------------------------------------------------------------------
   {
     key: "platform_store_signup",

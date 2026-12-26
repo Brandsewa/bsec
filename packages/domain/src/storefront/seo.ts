@@ -80,6 +80,7 @@ export const PRIVATE_PATHS = [
   "/privacy-request",
   "/privacy-verify",
   "/unsubscribe/",
+  "/cart-reminders/",
   "/api/",
 ];
 

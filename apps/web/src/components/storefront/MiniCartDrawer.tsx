@@ -1,5 +1,6 @@
 "use client";
 
+import { BookedDates, isBookedLine } from "@/components/bookings/BookedDates.tsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -125,7 +126,8 @@ export function MiniCartDrawer({
         ) : null}
       </details>
     ) : null;
-  const threshold = freeShippingThresholdPaise && freeShippingThresholdPaise > 0 ? freeShippingThresholdPaise : null;
+  // Only classes in the cart: nothing is shipped, so free shipping means nothing.
+  const threshold = freeShippingThresholdPaise && freeShippingThresholdPaise > 0 && !items.every(isBookedLine) ? freeShippingThresholdPaise : null;
   const reached = threshold !== null && subtotal >= threshold;
   const percent = threshold ? Math.min(100, Math.round((subtotal / threshold) * 100)) : 0;
 
@@ -185,9 +187,10 @@ export function MiniCartDrawer({
                         {row.free ? <span className="shrink-0 rounded-full bg-emerald-600/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">Offer</span> : null}
                       </div>
                       <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p>
+                      <BookedDates properties={item.properties} />
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
-                      {row.free ? null : (
+                      {row.free || isBookedLine(item) ? null : (
                         <div className="inline-flex items-center rounded-md border border-border">
                           <button
                             type="button"

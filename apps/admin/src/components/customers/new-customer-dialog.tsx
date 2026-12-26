@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Alert, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input, SimpleSelect, Textarea, toast } from "@bs/ui";
+import { AddressFields, Alert, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input, PhoneInput, Textarea, emptyAddress, toast } from "@bs/ui";
+import { postalCodeProblem, hasSubdivisions } from "@bs/contracts/addresses";
 import { orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
-import { INDIAN_STATES } from "../../lib/india.ts";
+import { useStoreCountry } from "../../lib/store-country.ts";
 
 export interface NewCustomer {
   id: string;
@@ -22,17 +23,18 @@ export function NewCustomerDialog({
   onOpenChange: (open: boolean) => void;
   onCreated: (
     customer: NewCustomer,
-    address?: { fullName: string; line1: string; line2?: string | undefined; city: string; state: string; pincode: string } | undefined,
+    address?: { fullName: string; line1: string; line2?: string | undefined; city: string; state: string; pincode: string; country: string } | undefined,
   ) => void;
 }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [line1, setLine1] = useState("");
-  const [line2, setLine2] = useState("");
-  const [city, setCity] = useState("");
-  const [state, setState] = useState("");
-  const [pincode, setPincode] = useState("");
+  const storeCountry = useStoreCountry();
+  const [address, setAddress] = useState(() => emptyAddress(storeCountry));
+  const { line1, line2, city, state, country, postalCode: pincode } = address;
+  // The address is optional; it is saved once the street, city and whatever this country needs are filled in.
+  const hasAddr = Boolean(line1.trim() && city.trim() && (state.trim() || !hasSubdivisions(country)) && postalCodeProblem(country, pincode) === null);
+  const started = Boolean(line1.trim() || city.trim() || pincode.trim());
   const [tags, setTags] = useState("");
   const [note, setNote] = useState("");
 
@@ -40,7 +42,6 @@ export function NewCustomerDialog({
     orpc.admin.customers.create.mutationOptions({
       onSuccess: (res) => {
         toast.success(`Customer ${res.customer.name || res.customer.email} created`);
-        const hasAddr = line1.trim() && city.trim() && state.trim() && pincode.trim();
         onCreated(
           {
             id: res.customer.id,
@@ -56,6 +57,7 @@ export function NewCustomerDialog({
                 city: city.trim(),
                 state: state.trim(),
                 pincode: pincode.trim(),
+                country,
               }
             : undefined,
         );
@@ -64,7 +66,7 @@ export function NewCustomerDialog({
     }),
   );
 
-  const canSave = name.trim() && email.trim() && (!pincode || /^\d{6}$/.test(pincode));
+  const canSave = name.trim() && email.trim() && (!started || hasAddr);
 
   function handleSave() {
     if (!canSave) return;
@@ -72,8 +74,6 @@ export function NewCustomerDialog({
       .split(",")
       .map((t) => t.trim())
       .filter(Boolean);
-
-    const hasAddr = line1.trim() && city.trim() && state.trim() && pincode.trim();
 
     createCustomer.mutate({
       name: name.trim(),
@@ -90,6 +90,7 @@ export function NewCustomerDialog({
             city: city.trim(),
             stateCode: state.trim(),
             pincode: pincode.trim(),
+            country,
           }
         : undefined,
     });
@@ -117,44 +118,12 @@ export function NewCustomerDialog({
           </div>
           <Field>
             <FieldLabel htmlFor="dlg-cust-phone">Phone number</FieldLabel>
-            <Input id="dlg-cust-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98XXXXXXXX" />
+            <PhoneInput id="dlg-cust-phone" value={phone} onChange={setPhone} defaultCountry={storeCountry} />
           </Field>
 
           <p className="mt-2 text-xs font-semibold text-muted-foreground uppercase">Default address (optional)</p>
-          <Field>
-            <FieldLabel htmlFor="dlg-cust-addr1">Address line 1</FieldLabel>
-            <Input id="dlg-cust-addr1" value={line1} onChange={(e) => setLine1(e.target.value)} placeholder="Flat 402, Greenfield Apts" />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="dlg-cust-addr2">Address line 2</FieldLabel>
-            <Input id="dlg-cust-addr2" value={line2} onChange={(e) => setLine2(e.target.value)} placeholder="MG Road, Sector 14" />
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field>
-              <FieldLabel htmlFor="dlg-cust-city">City</FieldLabel>
-              <Input id="dlg-cust-city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Bengaluru" />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="dlg-cust-state">State</FieldLabel>
-              <SimpleSelect
-                id="dlg-cust-state"
-                value={state}
-                onChange={setState}
-                placeholder="Select state"
-                options={INDIAN_STATES.map((s) => ({ value: s, label: s }))}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="dlg-cust-pin">PIN code</FieldLabel>
-              <Input
-                id="dlg-cust-pin"
-                maxLength={6}
-                value={pincode}
-                onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
-                placeholder="560001"
-              />
-            </Field>
-          </div>
+          <AddressFields idPrefix="dlg-cust" value={address} onChange={setAddress} />
+          {started && !hasAddr ? <p className="text-xs text-muted-foreground">Finish the address, or clear it, to save.</p> : null}
 
           <Field>
             <FieldLabel htmlFor="dlg-cust-tags">Tags</FieldLabel>

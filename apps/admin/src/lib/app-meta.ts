@@ -1,12 +1,12 @@
-import { MapPin, Puzzle, Truck, type LucideIcon } from "lucide-react";
+import { CalendarDays, MapPin, Package, Puzzle, Shirt, Truck, type LucideIcon } from "lucide-react";
 import type { StoreAppRecord } from "@bs/contracts";
 
 /** Icons by the name stored in the app catalog (platform_apps.icon); unknown names fall back to a puzzle piece. */
-const ICONS: Record<string, LucideIcon> = { "map-pin": MapPin, puzzle: Puzzle, truck: Truck };
+const ICONS: Record<string, LucideIcon> = { "map-pin": MapPin, puzzle: Puzzle, truck: Truck, calendar: CalendarDays, package: Package, shirt: Shirt };
 export const appIcon = (name: string): LucideIcon => ICONS[name] ?? Puzzle;
 
 /** Where an app's own configuration page lives. Apps without a page are managed from Settings > Apps only. */
-const APP_HREFS: Record<string, string> = { "state-pricing": "/apps/state-pricing", delhivery: "/apps/delhivery" };
+const APP_HREFS: Record<string, string> = { "state-pricing": "/apps/state-pricing", delhivery: "/apps/delhivery", bookings: "/apps/bookings", supliful: "/apps/supliful", roastify: "/apps/roastify", lookbook: "/apps/lookbook" };
 export const appHref = (key: string): string | null => APP_HREFS[key] ?? null;
 
 /** Installed, switched on and not suspended by Super Admin. */

@@ -59,7 +59,7 @@ pair drops below 4.5:1.
 1. **No card inside a card.** A table gets its title on the page and one border. Boxes inside a card are soft fills.
 2. **One filled button per screen**; buttons are compact and fully rounded. Phones keep taller ones.
 3. **Trend lines only from real day-by-day data**: green up, red down. No decorative meters or dotted bars.
-4. **One table style**: 12px row text (titles medium, not larger), 11px uppercase headings, one border all round,
+4. **One table style**: 12px row text (titles medium, not larger), card-style normal-case headings, one border all round,
    as tall as the page size (the page scrolls, not the table).
 5. **Menus match**: main sidebar and Settings share pill rows, 12px text and thin muted icons.
 6. **No lines around the sidebar or top bar**; the page panel has rounded corners.

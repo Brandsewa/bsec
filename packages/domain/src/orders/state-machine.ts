@@ -1,6 +1,7 @@
 import { assertNoLiveCourierBooking } from "../shipping/guards.ts";
 import { eq, and, sql, inArray } from "drizzle-orm";
 import { revokeDigitalForOrder } from "../digital/revoke.ts";
+import { releaseOrderBookings } from "../bookings/places.ts";
 import {
   orders,
   orderEvents,
@@ -322,6 +323,7 @@ export async function transitionOrder(
         await releaseReservation(db, ctx.tenantId, { orderId, reason: "cancelled" });
         // Cancelling closes digital access too (ADR-060).
         await revokeDigitalForOrder(db as never, ctx.tenantId, orderId, "cancelled");
+        await releaseOrderBookings(db as never, ctx.tenantId, orderId, "order");
 
         // Stock that was already taken (COD confirmed, or paid) is still on the shelf: put it back, and let the
         // books return the cost of those goods (finance.post, plan section 3.4). Nothing shipped, by the guard above.

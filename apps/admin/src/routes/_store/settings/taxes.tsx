@@ -14,7 +14,7 @@ import { HeaderActions, SettingsCard, SettingsPageFrame, useUnsavedGuard } from 
 import { SimpleSelect } from "@bs/ui";
 import { orpc, type client } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
-import { INDIAN_STATES } from "../../../lib/india.ts";
+import { INDIAN_STATES } from "@bs/contracts/addresses";
 import { TaxClassesCard } from "../../../components/settings/tax-classes.tsx";
 import { TaxRegions } from "../../../components/settings/tax-regions.tsx";
 import { TaxTestCard } from "../../../components/settings/tax-test.tsx";

@@ -41,8 +41,9 @@ export const B2bAddressSchema = z.object({
   addressLine1: z.string().trim().min(1).max(200),
   addressLine2: z.string().trim().max(200).optional(),
   city: z.string().trim().min(1).max(100),
-  state: z.string().trim().min(1).max(100),
-  pincode: z.string().trim().min(3).max(12),
+  // Empty where the country has no states or no postal codes; the forms require them where they exist.
+  state: z.string().trim().max(100),
+  pincode: z.string().trim().max(12),
   country: z.string().trim().max(60).optional(),
 });
 export type B2bAddressData = z.infer<typeof B2bAddressSchema>;

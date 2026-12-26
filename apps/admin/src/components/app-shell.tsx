@@ -74,7 +74,7 @@ function SidebarFoot({ onSignOut }: { onSignOut?: (() => void) | undefined }) {
   const { state, toggleSidebar } = useSidebar();
   const Icon = state === "collapsed" ? ChevronsRight : ChevronsLeft;
   const label = state === "collapsed" ? "Expand sidebar" : "Collapse sidebar";
-  const button = "flex h-8 cursor-pointer items-center justify-center gap-2 rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
+  const button = "flex h-8 cursor-pointer items-center justify-center gap-2 rounded-md text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
   return (
     <div className="flex items-center justify-between gap-2 p-2 group-data-[collapsible=icon]:flex-col">
       {onSignOut ? (
@@ -95,11 +95,12 @@ function SidebarFoot({ onSignOut }: { onSignOut?: (() => void) | undefined }) {
 /** Pulls the search left by half the sidebar, so on wide screens it sits in the middle of the window, not of the page area. */
 function CentredInWindow({ children }: { children: ReactNode }) {
   const { state } = useSidebar();
-  return <div className={`ml-auto flex shrink-0 items-center md:ml-0 md:justify-center xl:relative ${state === "collapsed" ? "xl:right-6" : "xl:right-26"}`}>{children}</div>;
+  return <div className={`ml-auto flex min-w-0 shrink items-center md:ml-0 md:flex-1 md:justify-center xl:relative xl:flex-none xl:shrink-0 ${state === "collapsed" ? "xl:right-6" : "xl:right-26"}`}>{children}</div>;
 }
 
 export function AppShell({
   brand,
+  hideBrandOnMobile = false,
   storeUrl,
   groups,
   activeHref,
@@ -111,6 +112,8 @@ export function AppShell({
   children,
 }: {
   brand: ReactNode;
+  /** Hide the mobile top-bar store name when a store switcher is already shown beside it. */
+  hideBrandOnMobile?: boolean;
   /** The store's public address: an icon beside its name opens it. */
   storeUrl?: string | undefined;
   groups: NavGroup[];
@@ -189,7 +192,8 @@ export function AppShell({
                           <SidebarMenuButton
                             isActive={active}
                             tooltip={item.label}
-                            render={<Link to={item.href} aria-current={active ? "page" : undefined} />}
+                            aria-label={item.label}
+                            render={<Link to={item.href} aria-label={item.label} aria-current={active ? "page" : undefined} />}
                           >
                             {ItemIcon ? <ItemIcon /> : null}
                             <span>{item.label}</span>
@@ -241,6 +245,7 @@ export function AppShell({
                           previous group animated closed, so clicks landed on the wrong item. The collapsed icon rail
                           still shows its flyout through the tooltip. */}
                       <SidebarMenuButton
+                        aria-label={label}
                         aria-expanded={isOpen}
                         onClick={() => {
                           setOpenGroup((prev) => (prev === label ? null : label));
@@ -304,17 +309,17 @@ export function AppShell({
         {/* The frame around the page is the sidebar's colour (the canvas unless the store chose its own). */}
         <SidebarInset className="min-w-0 bg-sidebar">
           {banner}
-          <header data-chrome className="flex h-12 items-center justify-between gap-2 border-b border-border-soft bg-sidebar px-3 md:grid md:grid-cols-[1fr_auto_auto] xl:grid-cols-[1fr_auto_1fr] md:border-b-0 md:px-4">
-            <div className="flex min-w-0 items-center gap-2">
+          <header data-chrome className="flex h-12 items-center justify-between gap-2 border-b border-border-soft bg-sidebar px-3 md:gap-3 md:border-b-0 md:px-4 xl:grid xl:grid-cols-[1fr_auto_1fr]">
+            <div className="flex min-w-0 items-center gap-2 md:hidden xl:flex">
               {/* Phones only: the sidebar is a sheet there, so it needs a button outside it. */}
               <SidebarTrigger aria-label="Toggle sidebar" className="md:hidden" />
-              <span className="min-w-0 max-w-[7rem] truncate md:hidden">{brand}</span>
+              {hideBrandOnMobile ? null : <span className="min-w-0 max-w-[7rem] truncate md:hidden">{brand}</span>}
             </div>
             <CentredInWindow>{topCenter}</CentredInWindow>
             <div className="flex min-w-0 shrink-0 items-center gap-2 md:justify-self-end">{topRight}</div>
           </header>
           {/* The bottom padding keeps content clear of the phone tab bar (ADR-063). */}
-          <main className="min-w-0 flex-1 bg-background pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:mr-3 md:mb-3 md:ml-1 md:overflow-clip md:rounded-(--radius-panel) md:bg-background md:pb-0">{children}</main>
+          <div className="min-w-0 flex-1 bg-background pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:mr-3 md:mb-3 md:ml-1 md:overflow-clip md:rounded-(--radius-panel) md:bg-background md:pb-0">{children}</div>
         </SidebarInset>
         <MobileTabBar hrefs={groups.flatMap((g) => g.items.map((i) => i.href))} activeHref={activeHref} />
       </SidebarProvider>

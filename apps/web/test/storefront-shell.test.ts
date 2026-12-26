@@ -91,8 +91,8 @@ describe("Storefront Shell & Components", () => {
       expect(html).toContain('href="/"');
       expect(html).toContain('href="/search"');
       expect(html).toContain('href="/collections"');
-      expect(html).toContain('href="/about"');
-      expect(html).toContain('href="/contact"');
+      expect(html).toContain('href="/pages/about"');
+      expect(html).toContain('href="/pages/contact"');
       expect(html).toContain('href="/cart"');
       expect(html).toContain("3");
     });
@@ -124,7 +124,7 @@ describe("Storefront Shell & Components", () => {
       expect(html).toContain("/policies/terms");
       expect(html).toContain("/policies/refund");
       expect(html).toContain("/policies/shipping");
-      expect(html).toContain("/about");
+      expect(html).toContain("/pages/about");
       expect(html).toContain("/search");
       // no blog authoring exists yet, so the footer must not link to an empty blog
       expect(html).not.toContain("/blog");

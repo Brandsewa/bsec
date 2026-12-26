@@ -750,6 +750,8 @@ export async function resolveMediaUsageLabels(
         label: categoryMap.get(u.ownerId) || "Category",
         adminPath: `/categories/${u.ownerId}`,
       });
+    } else if (u.ownerType === "lookbook") {
+      list.push({ ownerType: "lookbook", ownerId: u.ownerId, field: u.field, label: "Lookbook", adminPath: "/apps/lookbook" });
     } else if (u.ownerType === "blog_post" || u.ownerType === "blog_category") {
       list.push({
         ownerType: u.ownerType,
@@ -1521,7 +1523,7 @@ export async function syncMediaUsages(
   tx: Parameters<Parameters<typeof withTenant>[2]>[0],
   ctx: TenantContext,
   params: {
-    ownerType: "product" | "variant" | "collection" | "category" | "brand" | "page" | "theme" | "store_branding" | "blog_post" | "blog_category";
+    ownerType: "product" | "variant" | "collection" | "category" | "brand" | "page" | "theme" | "store_branding" | "blog_post" | "blog_category" | "lookbook";
     ownerId: string;
     field: string;
     mediaIds: (string | null | undefined)[];

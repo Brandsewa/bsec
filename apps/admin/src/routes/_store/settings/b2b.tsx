@@ -119,7 +119,7 @@ function SettingsForm({ initial }: { initial: B2bSettingsData }) {
               </div>
             ))}
           </div>
-          <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+          <div className="mt-3 flex flex-wrap items-end justify-start gap-4">
             <Button type="button" variant="outline" size="sm" onClick={() => set({ paymentTerms: [...form.paymentTerms, { id: `term-${Date.now()}`, name: "New term", advancePercent: 0, balanceDue: "after_invoice", balanceDays: 15 }] })}>
               <Plus aria-hidden /> Add a term
             </Button>

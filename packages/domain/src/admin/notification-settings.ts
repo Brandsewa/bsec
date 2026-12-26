@@ -3,6 +3,7 @@ import { schema, withTenant, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
+import { ensureStoreSettings } from "./store-config.ts";
 import {
   parseNotificationPreferences,
   type NotificationPreferencesV1,
@@ -177,13 +178,14 @@ export async function updateNotificationSettings(
 
     const parsed = parseNotificationPreferences(merged);
 
+    const settings = await ensureStoreSettings(tx, ctx.tenantId);
     await tx
       .update(schema.storeSettings)
       .set({
         notifications: parsed as unknown as Record<string, unknown>,
         updatedAt: new Date(),
       })
-      .where(eq(schema.storeSettings.tenantId, ctx.tenantId));
+      .where(eq(schema.storeSettings.id, settings.id));
 
     // Audit log (Rule 6)
     if (ctx.actor?.type === "staff") {

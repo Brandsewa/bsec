@@ -56,7 +56,7 @@ function SegmentNewPage() {
   return (
     <PageContainer size="full">
       <div className="sticky top-0 z-10 -mx-4 mb-4 flex flex-wrap items-center gap-3 border-b border-border bg-background px-4 py-3">
-        <Button variant="ghost" size="icon" aria-label="Back to segments" render={<Link to="/segments" />}>
+        <Button variant="ghost" size="icon" aria-label="Back to segments" nativeButton={false} render={<Link to="/segments" />}>
           <ArrowLeft />
         </Button>
         <div className="min-w-0 flex-1">

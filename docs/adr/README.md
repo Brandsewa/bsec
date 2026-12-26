@@ -78,5 +78,13 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [069](069-auth-management.md) | One auth management surface in Super Admin, sign-in code by email, suspension | Accepted |
 | [070](070-courier-neutral-shipping.md) | Delhivery is one courier; shipping stays courier-neutral | Accepted |
 | [071](071-merchant-admin-theme.md) | The merchant admin has its own theme file | Accepted |
+| [074](074-abandoned-cart-recovery.md) | Abandoned cart recovery emails and links | Accepted |
+| [072](072-shared-address-and-phone-fields.md) | One source for addresses and phone numbers; numbers carry a country code | Accepted |
+| [073](073-bookings-app.md) | Bookings app: classes on products, places taken inside the order transaction | Accepted |
+| [075](075-merchant-store-closing.md) | A merchant closes their own store | Accepted |
+| [076](076-merchant-changelog.md) | The product changelog for merchants | Accepted |
+| [077](077-business-compliance.md) | GSTIN and FSSAI for stores in India | Accepted |
+| [078](078-supplier-apps.md) | Supplier apps (Supliful, Roastify) on one shared base | Accepted |
+| [079](079-lookbook-app.md) | Lookbook app: looks and a wardrobe rail shown by two blocks | Accepted |
 
-**Next number: 072.**
+**Next number: 080.**

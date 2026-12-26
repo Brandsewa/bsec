@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import type * as BookingPlaces from "../src/bookings/places.ts";
+import { vi, describe, expect, it } from "vitest";
 import type { Db } from "@bs/db";
 import type { Runtime, TenantContext } from "../src/index.ts";
 import {
@@ -9,6 +10,11 @@ import {
   getSearchSuggestions,
 } from "../src/index.ts";
 
+// Classes (ADR-073) have their own real-database tests; this store has none.
+vi.mock("../src/bookings/places.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof BookingPlaces>()),
+  isClassProduct: async () => false,
+}));
 describe("Storefront Catalog & Search Services", () => {
   const tenantId = "0199a000-0000-7000-8000-000000000001";
 

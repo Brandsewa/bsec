@@ -1,5 +1,7 @@
 "use client";
 
+import { PhoneField } from "@/components/forms/PhoneField.tsx";
+import { useShopCountry } from "@/lib/shop-country.ts";
 import React, { useState } from "react";
 import type { StorefrontProductDetail, StorefrontVariant } from "@bs/domain";
 import { ModalDialog } from "@bs/blocks/native-dialog";
@@ -19,6 +21,7 @@ export function RequestQuoteDialog({
 }: RequestQuoteDialogProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const shopCountry = useShopCountry();
   const [phone, setPhone] = useState("");
   const [company, setCompany] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -172,19 +175,7 @@ export function RequestQuoteDialog({
                   />
                 </div>
 
-                <div className="grid gap-1.5">
-                  <label htmlFor="quote-phone" className="text-xs font-semibold text-foreground">
-                    Phone Number
-                  </label>
-                  <input
-                    id="quote-phone"
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98765 43210"
-                    className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
+                <PhoneField id="quote-phone" label="Phone Number" value={phone} onChange={setPhone} country={shopCountry} labelAbove labelClassName="text-xs font-semibold text-foreground" inputClassName="bs-field w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary" />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

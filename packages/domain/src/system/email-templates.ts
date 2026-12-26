@@ -57,6 +57,11 @@ export interface EmailOrder {
 
 export interface EmailData {
   order?: EmailOrder | undefined;
+  /** Booked classes (ADR-073). */
+  bookingLines?: Array<{ title: string; when: string; joinUrl: string | null }> | undefined;
+  bookingCancelled?: boolean | undefined;
+  accountUrl?: string | undefined;
+  productUrl?: string | undefined;
   awb?: string | undefined;
   carrier?: string | undefined;
   returnNumber?: string | undefined;
@@ -71,6 +76,10 @@ export interface EmailData {
   refundAmount?: number | undefined;
   /** Link back to the cart, for the abandoned-cart reminder. */
   cartUrl?: string | undefined;
+  /** Cart recovery (ADR-074): the merchant's own words, their code, and the link that stops further reminders. */
+  message?: string | null | undefined;
+  discountCode?: string | null | undefined;
+  cartUnsubscribeUrl?: string | undefined;
   /** Digital delivery (ADR-060): what the buyer can now download and where to find it. */
   digitalItems?: Array<{ title: string; variant?: string | null | undefined }> | undefined;
   libraryUrl?: string | undefined;
@@ -315,7 +324,44 @@ function digitalItemsBlock(d: EmailData): { html: string; text: string } | null 
   return { html, text };
 }
 
+/** The booked dates, in the shopper's own time zone, each with its joining link. */
+function bookingBlock(d: EmailData): { html: string; text: string } | null {
+  const lines = d.bookingLines ?? [];
+  if (lines.length === 0) return null;
+  const safe = (u: string | null | undefined) => (u && /^https:\/\/\S+$/i.test(u) ? u : null);
+  const account = d.accountUrl && /^https?:\/\/\S+$/i.test(d.accountUrl) ? d.accountUrl : null;
+  const html =
+    `<ul style="margin:0 0 14px;padding-left:18px;font-size:%%fs%%;line-height:1.6;color:%%text%%">${lines
+      .map((l) => {
+        const url = safe(l.joinUrl);
+        return `<li>${escapeHtml(l.title)}<br>${escapeHtml(l.when)}${url ? `<br><a href="${escapeHtml(url)}" style="color:%%text%%;text-decoration:underline">Join the class</a>` : ""}</li>`;
+      })
+      .join("")}</ul>` + (account ? button("My bookings", account) : "");
+  const text = [lines.map((l) => `- ${l.title}: ${l.when}${safe(l.joinUrl) ? `\n  Join: ${safe(l.joinUrl)}` : ""}`).join("\n"), account ? `My bookings: ${account}` : ""].filter(Boolean).join("\n\n");
+  return { html, text };
+}
+
 const TEMPLATES: Record<string, Builder> = {
+  booking_confirmed: orderEmail({
+    title: "Your booking is confirmed",
+    intro: () => "Your place is booked. The joining link is below, and the attached invite adds it to your calendar.",
+    after: bookingBlock,
+  }),
+  booking_reminder: orderEmail({
+    title: "Your class is coming up",
+    intro: () => "This is a reminder of your booked class.",
+    after: bookingBlock,
+  }),
+  booking_changed: orderEmail({
+    title: "Your booking changed",
+    intro: (d) => (d.bookingCancelled ? "This booking is cancelled. If a refund is due, the store will confirm it." : "Your booking has a new date. The attached invite updates your calendar."),
+    after: bookingBlock,
+  }),
+  booking_pass_renewal: orderEmail({
+    title: "Your monthly pass is ending",
+    intro: () => "Your pass ends in a few days. It does not renew by itself: buy next month's pass to keep your place.",
+    after: (d) => (d.productUrl ? { html: button("Renew my pass", d.productUrl), text: `Renew: ${d.productUrl}` } : null),
+  }),
   digital_delivery: orderEmail({
     title: "Your download is ready",
     intro: (d) => `Thank you! Your digital purchase${d.order ? ` from order ${d.order.number}` : ""} is ready. Sign in to your account to download it.`,
@@ -387,8 +433,14 @@ const TEMPLATES: Record<string, Builder> = {
   },
   abandoned_cart_recovery: (brand, data, subject) => {
     const cta = data.cartUrl ?? `${brand.baseUrl}/cart`;
-    const html = layout(brand, subject, `${heading("Did you leave something behind?")}${para("You added items to your cart but didn't finish checking out. They are still waiting for you.")}${button("Return to your cart", cta)}`);
-    const text = `Did you leave something behind?\n\nYou added items to your cart but didn't finish checking out. They are still waiting for you.\n\nReturn to your cart: ${cta}${footerText(brand)}`;
+    // Plain text from the merchant: each line is escaped into its own paragraph, never treated as HTML.
+    const own = typeof data.message === "string" ? data.message.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [];
+    const lines = own.length ? own : ["You added items to your cart but didn't finish checking out. They are still waiting for you."];
+    if (data.discountCode) lines.push(`Use the code ${data.discountCode} at checkout. Terms of the offer apply.`);
+    const stop = data.cartUnsubscribeUrl;
+    const stopHtml = stop ? `<p style="margin:22px 0 0;font-size:12px"><a href="${escapeHtml(stop)}" style="color:%%muted%%;text-decoration:underline">Stop cart reminders from this store</a></p>` : "";
+    const html = layout(brand, subject, `${heading("Did you leave something behind?")}${lines.map((l) => para(l)).join("")}${button("Return to your cart", cta)}${stopHtml}`);
+    const text = `Did you leave something behind?\n\n${lines.join("\n")}\n\nReturn to your cart: ${cta}${stop ? `\nStop cart reminders: ${stop}` : ""}${footerText(brand)}`;
     return { html, text };
   },
   password_reset: (brand, data, subject) => {

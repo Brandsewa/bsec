@@ -54,7 +54,7 @@ export function AuthShell({
         "w-full flex text-[var(--foreground)] relative",
         // A store's sign-in sits inside the store's header and bottom bar: it fills what is left, centred, and does not scroll.
         // It paints no background of its own, so the merchant's page colour (set on the body) shows through.
-        variant === "store" ? "min-h-[calc(100dvh-10.5rem)] md:min-h-[calc(100dvh-8rem)]" : "min-h-screen bg-[var(--background)]",
+        variant === "store" ? "min-h-[calc(100dvh-10.5rem)] md:min-h-[calc(100dvh-8rem)] bg-[var(--muted)]/50" : "min-h-screen bg-[var(--background)]",
         className,
       )}
     >

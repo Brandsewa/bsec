@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
+import { getProductFeedSummary, type ProductFeedSummary } from "../storefront/product-feed.ts";
 import { eq, and, desc } from "drizzle-orm";
 import { encryptSecret } from "@bs/payments";
-import { conversionCredentialStatus, conversionStats, GA4_SECRET, META_SECRET } from "../analytics/conversions.ts";
+import { conversionCredentialStatus, conversionStats, GA4_SECRET, META_SECRET, type ConversionStats } from "../analytics/conversions.ts";
 import { schema, withTenant, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
@@ -23,7 +24,8 @@ export interface PrivacySettingsView {
   requestSlaDays: number;
   consent: ConsentSettings;
   conversionCredentials: { metaAccessTokenSet: boolean; ga4ApiSecretSet: boolean };
-  conversionStats: { sent: number; failed: number; pending: number; skipped: number };
+  conversionStats: ConversionStats;
+  feedSummary?: ProductFeedSummary | undefined;
   version: number;
 }
 
@@ -149,6 +151,7 @@ export async function getPrivacySettings(
     ...view,
     conversionCredentials: await conversionCredentialStatus(db, ctx.tenantId),
     conversionStats: await conversionStats(db, ctx.tenantId),
+    feedSummary: await getProductFeedSummary(rt, ctx.tenantId),
   }));
 }
 
@@ -186,6 +189,14 @@ export async function getStorefrontConsentConfig(rt: Runtime, tenantId: string):
   };
 }
 
+/** The Search Console code for the store's pages, or null. Public by design: it is printed in the page head. */
+export async function getStorefrontSiteVerification(rt: Runtime, tenantId: string): Promise<string | null> {
+  const [row] = await withTenant(rt._db.db, tenantId, (tx) =>
+    tx.select({ consentSettings: schema.privacySettings.consentSettings }).from(schema.privacySettings).where(eq(schema.privacySettings.tenantId, tenantId)).limit(1),
+  );
+  return normalizeConsentSettings(row?.consentSettings).integrations.googleSiteVerification ?? null;
+}
+
 /**
  * Update privacy settings. Requires privacy.manage. Stale-write guarded.
  */
@@ -218,7 +229,10 @@ export async function updatePrivacySettings(
     if (input.consent !== undefined) {
       const parsed = ConsentSettings.safeParse(input.consent);
       if (!parsed.success) throw new Error(`Bad Request: ${parsed.error.issues[0]?.message ?? "Invalid cookie banner settings"}`);
-      consent = parsed.data;
+      const verification = parsed.data.integrations.googleSiteVerification;
+      // A screen that does not show this field leaves the saved code as it is.
+      const kept = consent.integrations.googleSiteVerification;
+      consent = verification === undefined && kept ? { ...parsed.data, integrations: { ...parsed.data.integrations, googleSiteVerification: kept } } : parsed.data;
     }
     // Tracking ids may only exist while the banner is on, so nothing can load without the visitor being asked first.
     if (hasConsentIntegrations(consent) && !consent.enabled) {

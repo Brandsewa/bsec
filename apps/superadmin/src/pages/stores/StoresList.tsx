@@ -19,6 +19,7 @@ const TABS = [
   { id: "trial", label: "Trial" },
   { id: "attention", label: "Needs attention" },
   { id: "suspended", label: "Suspended" },
+  { id: "closed", label: "Closed by owner" },
   { id: "deletion", label: "Deletion queued" },
 ] as const;
 

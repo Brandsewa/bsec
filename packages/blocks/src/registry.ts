@@ -27,6 +27,7 @@ import * as VT from "./views-trust-strip.tsx";
 import * as VM from "./views-multi-card.tsx";
 import * as VIC from "./views-image-carousel.tsx";
 import * as VTB from "./views-tabs.tsx";
+import * as VL from "./views-lookbook.tsx";
 import { MARKETING_BLOCK_DEFINITIONS } from "./marketing-blocks.ts";
 
 /* ------------------------------------------------------------------ */
@@ -1501,6 +1502,72 @@ export const MultiCardBlock: BlockDefinition<MultiCardProps> = {
   render: VM.MultiCardView,
 };
 
+/** Lookbook app (ADR-079). A block only names which lookbook to show; its content lives in the admin. */
+const LookbookHandle = z.string().max(60).default("");
+
+/**
+ * Runway lookbook (ADR-079): full-bleed depth-of-field look carousel with drag/spring physics,
+ * numbered interactive hotspot pins, a sliding side panel with live catalog prices & inline option picking,
+ * and a segmented index scrubber bar. Reuses the same `lookbooks` table (`kind: "looks"`).
+ */
+export const RunwayLookbookSchema = z.object({
+  lookbookHandle: LookbookHandle,
+  heading: z.string().max(120).default("Try the Look."),
+  subtitle: z.string().max(240).default("Styled head to toe. Tap a pin to see the piece."),
+  collectionLinkLabel: z.string().max(60).default("Shop the Collection"),
+  collectionLinkHref: hrefSchema.default("/collections"),
+  panelTitle: z.string().max(80).default("In this look"),
+  ctaLabel: z.string().max(80).default("Add full look to cart"),
+  pinHint: z.string().max(120).default("Tap a dot to shop the piece"),
+  displayStyle: z.enum(["ring", "queue"]).default("ring"),
+  background: z.enum(["studio", "white", "warm", "surface", "dark"]).default("studio"),
+  imageBlend: z.enum(["multiply", "natural"]).default("multiply"),
+  showPins: z.boolean().default(true),
+  autoplay: z.boolean().default(true),
+  interval: z.number().int().min(2).max(15).default(5),
+  depthBlur: z.boolean().default(true),
+  floorShadow: z.boolean().default(true),
+  heightMode: z.enum(["viewport", "tall", "compact"]).default("viewport"),
+  showPrices: z.boolean().default(true),
+});
+export type RunwayLookbookProps = z.infer<typeof RunwayLookbookSchema>;
+export const RunwayLookbookBlock: BlockDefinition<RunwayLookbookProps> = {
+  type: "RunwayLookbook",
+  version: 1,
+  schema: RunwayLookbookSchema,
+  defaultProps: RunwayLookbookSchema.parse({}),
+  render: VL.RunwayLookbookView,
+};
+
+/**
+ * Rail slider (ADR-079): curved or straight brushed-steel clothing rail with gentle
+ * pendulum swing physics, hover-to-turn front view, and a side drawer (desktop) / bottom peek
+ * sheet (mobile) with 3D front/back flip and cart quick-add. Reuses `lookbooks` (`kind: "rail"`).
+ */
+export const RailSliderSchema = z.object({
+  lookbookHandle: LookbookHandle,
+  eyebrow: z.string().max(80).default("NEW COLLECTION  |  PREMIUM STREETWEAR"),
+  heading: z.string().max(80).default("Layers that"),
+  headingAccent: z.string().max(80).default("hang right."),
+  caption: z.string().max(180).default("Crafted in heavyweight fleece. Cut oversized. Made to last."),
+  ctaLabel: z.string().max(60).default("Shop the Collection"),
+  ctaHref: hrefSchema.default("/collections"),
+  hintText: z.string().max(80).default("Hover a piece - click to look closer"),
+  background: z.enum(["white", "studio", "warm", "surface", "dark"]).default("white"),
+  imageBlend: z.enum(["multiply", "natural"]).default("multiply"),
+  showPrices: z.boolean().default(true),
+  railStyle: z.enum(["curved", "straight"]).default("curved"),
+  curveDepth: z.enum(["gentle", "deep", "flat"]).default("gentle"),
+});
+export type RailSliderProps = z.infer<typeof RailSliderSchema>;
+export const RailSliderBlock: BlockDefinition<RailSliderProps> = {
+  type: "RailSlider",
+  version: 1,
+  schema: RailSliderSchema,
+  defaultProps: RailSliderSchema.parse({}),
+  render: VL.RailSliderView,
+};
+
 /**
  * Coupon cards for the product page: the first few coupons the store chose to show (Discount > "Show on the storefront"), each with a
  * copy button, and a "View all" button that opens a side drawer with every one. Product pages only; draws nothing when no coupon is shown.
@@ -1727,6 +1794,8 @@ export const BLOCK_DEFINITIONS: Record<BlockType, AnyBlockDefinition> = {
   TabsSection: TabsSectionBlock,
   CollectionShowcase: CollectionShowcaseBlock,
   MultiCard: MultiCardBlock,
+  RunwayLookbook: RunwayLookbookBlock,
+  RailSlider: RailSliderBlock,
   CollectionProducts: CollectionProductsBlock,
   BlogShowcase: BlogShowcaseBlock,
   ...MARKETING_BLOCK_DEFINITIONS,

@@ -32,6 +32,10 @@ BEGIN
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${APP_SAAS_WRITABLE_TABLES.map((t) => `"${t}"`).join(", ")} TO app_saas;
     -- The platform's billing credentials (ADR-036): read-only, for the billing webhook and subscribe paths.
     GRANT SELECT ON TABLE "platform_billing_settings", "platform_razorpay_plans" TO app_saas;
+    -- Added in 0170: an owner closes and reactivates their own store (ADR-075). Never deleted by this role.
+    IF to_regclass('public.tenant_closures') IS NOT NULL THEN
+      GRANT SELECT, INSERT, UPDATE ON TABLE "tenant_closures" TO app_saas;
+    END IF;
     -- Added in 0165: stores see their own refunds and credit notes.
     IF to_regclass('public.platform_refunds') IS NOT NULL THEN
       GRANT SELECT ON TABLE "platform_refunds" TO app_saas;

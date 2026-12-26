@@ -3,6 +3,7 @@ import { type Db, QUEUE_NAMES, schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { setMarketingConsent } from "./consent.ts";
+import { cleanPhoneValue, phoneVariants } from "../markets/addresses.ts";
 
 /**
  * CSV customer import (Customers Phase 1, step 1C).
@@ -48,11 +49,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const importConsentAsked = (raw: string | undefined): boolean =>
   ["yes", "subscribed", "true"].includes((raw ?? "").trim().toLowerCase());
 
-/** Phones are stored as digits only, the same normalisation checkout uses. */
-export const normaliseImportPhone = (raw: string | undefined): string | null => {
-  const digits = (raw ?? "").replace(/\D/g, "");
-  return digits ? digits : null;
-};
+/** The same normalisation checkout uses: `+digits` when the file gives a country code, else the digits. */
+export const normaliseImportPhone = (raw: string | undefined): string | null => cleanPhoneValue(raw) || null;
 
 interface NormalisedImportRow {
   name: string;
@@ -175,6 +173,7 @@ export async function commitImportRows(
     // opens its own pool; the Runtime cast is for its signature only.
     const rtShim = { _db: { db } } as unknown as Runtime;
     const consentCtx = { tenantId, actor: { type: actor.type, ...(actor.userId ? { userId: actor.userId } : {}) } };
+    const [store] = await tx.select({ country: schema.tenants.country }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
 
     for (const [index, r] of rows.entries()) {
       const rowNo = index + 2;
@@ -215,7 +214,7 @@ export async function commitImportRows(
             const [phoneTaken] = await tx
               .select({ id: schema.customers.id })
               .from(schema.customers)
-              .where(and(eq(schema.customers.tenantId, tenantId), eq(schema.customers.phone, r.phone)))
+              .where(and(eq(schema.customers.tenantId, tenantId), inArray(schema.customers.phone, phoneVariants(r.phone, store?.country ?? "IN"))))
               .limit(1);
             if (phoneTaken) {
               errors.push({ row: rowNo, email: r.email, error: `phone ${r.phone} already belongs to another customer` });

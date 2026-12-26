@@ -222,4 +222,27 @@ describe("Order Settings: Minimum Order & Stock Hold Enforcement", () => {
 
     expect(draft.orderId).toBeDefined();
   });
+
+  it("creates store_settings with the tenant's own name when missing (2-F1)", async () => {
+    const missing = await mkStore("missing-settings");
+    const ctx = ctxFor(missing);
+    await withTenant(rtWeb._db.db, missing.tenantId, (tx) =>
+      tx.delete(schema.storeSettings).where(eq(schema.storeSettings.tenantId, missing.tenantId)),
+    );
+    const [tenant] = await rtPlatform._db.db
+      .select({ name: schema.tenants.name })
+      .from(schema.tenants)
+      .where(eq(schema.tenants.id, missing.tenantId))
+      .limit(1);
+
+    const saved = await updateCheckoutSettings(rtWeb, ctx, { addressLine2: "optional" });
+    expect(saved.addressLine2).toBe("optional");
+    const readBack = await getCheckoutSettings(rtWeb, ctx);
+    expect(readBack.addressLine2).toBe("optional");
+
+    const [row] = await withTenant(rtWeb._db.db, missing.tenantId, (tx) =>
+      tx.select({ storeName: schema.storeSettings.storeName }).from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, missing.tenantId)).limit(1),
+    );
+    expect(row?.storeName).toBe(tenant?.name);
+  });
 });

@@ -60,6 +60,7 @@ const EXPECTED: Record<TenantLifecycleState, { storefront: number; checkout: boo
   past_due: { storefront: 200, checkout: true, admin: "full", domains: true, marketing: true },
   suspended: { storefront: 503, checkout: false, admin: "read_only", domains: false, marketing: false },
   archived: { storefront: 404, checkout: false, admin: "none", domains: false, marketing: false },
+  closed: { storefront: 503, checkout: false, admin: "read_only", domains: false, marketing: false },
   deletion_requested: { storefront: 404, checkout: false, admin: "none", domains: false, marketing: false },
   deleted: { storefront: 404, checkout: false, admin: "none", domains: false, marketing: false },
 };

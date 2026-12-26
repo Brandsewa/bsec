@@ -29,6 +29,29 @@ export const delhiverySettingsSchema = z.object({
 });
 export type DelhiverySettings = z.infer<typeof delhiverySettingsSchema>;
 
+export const BOOKINGS_APP = "bookings";
+
+/** How late a shopper may cancel or move a class, and when the reminder goes out (ADR-073). */
+export const bookingsSettingsSchema = z.object({
+  cancelLimitHours: z.number().int().min(0).max(720).default(24),
+  reminderHours: z.number().int().min(1).max(168).default(24),
+});
+export type BookingsSettings = z.infer<typeof bookingsSettingsSchema>;
+
+export const SUPLIFUL_APP = "supliful";
+export const ROASTIFY_APP = "roastify";
+
+/** Supplier apps (ADR-078). The API key is not here: it is encrypted in tenant_secrets. */
+export const supplierSettingsSchema = z.object({
+  /** "manual": a paid order also waits for a person before it is sent. */
+  approval: z.enum(["auto", "manual"]).default("auto"),
+  /** Test orders are never charged or shipped. */
+  mode: z.enum(["test", "live"]).default("test"),
+});
+
+/** Lookbook app (ADR-079): no settings; its content is in the `lookbooks` table. */
+export const LOOKBOOK_APP = "lookbook";
+
 export interface AppManifest {
   key: string;
   settingsSchema: z.ZodType<Record<string, unknown>>;
@@ -36,6 +59,11 @@ export interface AppManifest {
 }
 
 export const APP_MANIFESTS: Readonly<Record<string, AppManifest>> = {
+  [LOOKBOOK_APP]: {
+    key: LOOKBOOK_APP,
+    settingsSchema: z.object({}) as unknown as z.ZodType<Record<string, unknown>>,
+    defaultSettings: {},
+  },
   [STATE_PRICING_APP]: {
     key: STATE_PRICING_APP,
     settingsSchema: statePricingSettingsSchema as unknown as z.ZodType<Record<string, unknown>>,
@@ -45,6 +73,21 @@ export const APP_MANIFESTS: Readonly<Record<string, AppManifest>> = {
     key: DELHIVERY_APP,
     settingsSchema: delhiverySettingsSchema as unknown as z.ZodType<Record<string, unknown>>,
     defaultSettings: delhiverySettingsSchema.parse({}),
+  },
+  [BOOKINGS_APP]: {
+    key: BOOKINGS_APP,
+    settingsSchema: bookingsSettingsSchema as unknown as z.ZodType<Record<string, unknown>>,
+    defaultSettings: bookingsSettingsSchema.parse({}),
+  },
+  [SUPLIFUL_APP]: {
+    key: SUPLIFUL_APP,
+    settingsSchema: supplierSettingsSchema as unknown as z.ZodType<Record<string, unknown>>,
+    defaultSettings: { approval: "auto", mode: "test" },
+  },
+  [ROASTIFY_APP]: {
+    key: ROASTIFY_APP,
+    settingsSchema: supplierSettingsSchema as unknown as z.ZodType<Record<string, unknown>>,
+    defaultSettings: { approval: "auto", mode: "test" },
   },
 };
 

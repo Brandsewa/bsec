@@ -19,6 +19,8 @@ export interface MarketContext {
   marketId: string | null;
   currency: string;
   locale: string;
+  /** Where address and phone fields start: the visitor's country when the market sells there, else its first one. */
+  country?: string | undefined;
   /** "/us" for a prefixed market, "" otherwise: prepend to internal storefront links. */
   prefix: string;
   /** State Pricing app (ADR-044): the state this request is priced for, or null. Only ever set in the base market. */
@@ -67,6 +69,8 @@ export const getMarketContext = cache(async (tenantId: string, fallbackCurrency 
     return { markets, market: null, suggestion: null, marketId: null, currency: fallbackCurrency, locale: defaultLocaleForCurrency(fallbackCurrency), prefix: "", region, trade, scope, regionState };
   }
   const m = picked.market;
+  const visitor = visitorCountry(h);
+  const country = visitor && m.countries.includes(visitor) ? visitor : m.countries[0];
   const marketId = markets.length > 1 ? m.id : null;
   // A state price replaces the price in the base market only; another market keeps its own currency and prices.
   // Trade prices likewise belong to the base market, and take the place of state prices.
@@ -81,6 +85,7 @@ export const getMarketContext = cache(async (tenantId: string, fallbackCurrency 
     marketId,
     currency: m.currency,
     locale: m.locale ?? defaultLocaleForCurrency(m.currency),
+    country,
     prefix: m.pathPrefix ?? "",
     region,
     trade: buyer,

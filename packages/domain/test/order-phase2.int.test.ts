@@ -136,7 +136,7 @@ describe("Orders Phase 2 (Create Order Parity: D1 to D7)", () => {
         name: "Vikram Duplicate",
         email: "vikram@malhotra.in",
       }),
-    ).rejects.toThrow(/already exists/i);
+    ).rejects.toThrow(/Another customer already has this/);
 
     // Duplicate phone in same tenant fails
     await expect(
@@ -145,7 +145,7 @@ describe("Orders Phase 2 (Create Order Parity: D1 to D7)", () => {
         email: "other@malhotra.in",
         phone: "9876543210",
       }),
-    ).rejects.toThrow(/already exists/i);
+    ).rejects.toThrow(/Another customer already has this/);
 
     // Same email in different tenant succeeds (tenant isolation)
     const custB = await createAdminCustomer(rtWeb, ctxB, {
@@ -181,6 +181,25 @@ describe("Orders Phase 2 (Create Order Parity: D1 to D7)", () => {
     expect(estIntra.tax.cgst).toBeGreaterThan(0);
     expect(estIntra.tax.sgst).toBeGreaterThan(0);
     expect(estIntra.tax.cgst + estIntra.tax.sgst).toBe(estIntra.tax.totalTax);
+  });
+
+  it("the preview's GST for cash on delivery is the saved order's: the fee is taxed with shipping", async () => {
+    const setCheckout = (checkout: unknown) => withTenant(rt._db.db, ctxA.tenantId, (tx) => tx.update(schema.storeSettings).set({ checkout: checkout as never }).where(eq(schema.storeSettings.tenantId, ctxA.tenantId)));
+    const [before] = await withTenant(rt._db.db, ctxA.tenantId, (tx) => tx.select({ checkout: schema.storeSettings.checkout }).from(schema.storeSettings).where(eq(schema.storeSettings.tenantId, ctxA.tenantId)));
+    await setCheckout({ ...((before?.checkout ?? {}) as object), cod: { enabled: true, feePaise: 5000 } });
+    const input = {
+      items: [{ variantId: variantA1Id, quantity: 1 }],
+      shippingAddress: { fullName: "Cod Preview", line1: "1 Road", city: "Kolkata", state: "West Bengal", pincode: "700016", country: "IN" },
+    };
+    const prepaid = await estimateAdminDraftOrder(rtWeb, ctxA, input);
+    const cod = await estimateAdminDraftOrder(rtWeb, ctxA, { ...input, cod: true });
+    const saved = await createAdminDraftOrder(rtWeb, ctxA, { ...input, email: "cod-preview@example.com", phone: "9876501234", paymentOutcome: "cod" });
+    const { order } = await getAdminOrderDetail(rtWeb, ctxA, { id: saved.orderId });
+    expect(order.codFee).toBeGreaterThan(0);
+    expect(cod.tax.totalTax).toBeGreaterThan(prepaid.tax.totalTax);
+    expect(cod.tax.totalTax).toBe(order.taxTotal);
+    expect(cod.grandTotal + order.codFee).toBe(order.grandTotal);
+    await setCheckout(before?.checkout ?? {});
   });
 
   it("D2: Shipping override requires reason and enforces ₹10,000 cap", async () => {

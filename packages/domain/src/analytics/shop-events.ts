@@ -15,10 +15,15 @@ export interface ShopItem {
   variant?: string | undefined;
   price: number;
   quantity: number;
+  /** The cart line, so the browser can tell what was removed from it. Cart view only; never sent to a provider. */
+  line?: string | undefined;
 }
 
 export type ShopEvent =
   | { t: "view_item"; currency: string; value: number; items: ShopItem[] }
+  | { t: "view_item_list"; currency: string; value: number; listName: string; items: ShopItem[] }
+  | { t: "view_cart"; currency: string; value: number; items: ShopItem[] }
+  | { t: "search"; term: string }
   | { t: "begin_checkout"; currency: string; value: number; items: ShopItem[]; eventId?: string | undefined }
   | { t: "purchase"; currency: string; value: number; orderId: string; shipping: number; items: ShopItem[] };
 
@@ -46,23 +51,54 @@ export function buildViewItemEvent(
   return { t: "view_item", currency, value: price, items: [{ id: itemId(v), name: product.title.slice(0, 150), variant: variantName(v.title), price, quantity: 1 }] };
 }
 
-interface CartLike {
-  currency: string;
-  items: Array<{ quantity: number; unitPriceSnapshot: number; product: { title: string }; variant: VariantLike }>;
+/** A collection or search listing. Listings carry no SKU, so the product id stands for the item. */
+export function buildViewItemListEvent(
+  listName: string,
+  products: Array<{ id: string; title: string; priceMin: number; priceOnRequest?: boolean | undefined }>,
+  currency: string,
+): ShopEvent | null {
+  const items = products
+    .filter((p) => !p.priceOnRequest)
+    .slice(0, 24)
+    .map((p) => ({ id: p.id, name: p.title.slice(0, 150), price: money(p.priceMin, currency), quantity: 1 }));
+  if (items.length === 0) return null;
+  return { t: "view_item_list", currency, value: 0, listName: listName.slice(0, 100), items };
 }
 
-/** Checkout started: the cart as it stands. */
-export function buildBeginCheckoutEvent(cart: CartLike): ShopEvent | null {
-  if (cart.items.length === 0) return null;
+/** A search. Terms that look like an email address or a phone number are not sent anywhere. */
+export function buildSearchEvent(term: string): ShopEvent | null {
+  const q = term.trim().slice(0, 100);
+  if (!q || q.includes("@") || /(\d[\s()-]*){7,}/.test(q)) return null;
+  return { t: "search", term: q };
+}
+
+interface CartLike {
+  currency: string;
+  items: Array<{ id?: string | undefined; quantity: number; unitPriceSnapshot: number; product: { title: string }; variant: VariantLike }>;
+}
+
+function cartItems(cart: CartLike, withLine: boolean): { items: ShopItem[]; value: number } {
   const items = cart.items.map((i) => ({
     id: itemId(i.variant),
     name: i.product.title.slice(0, 150),
     variant: variantName(i.variant.title),
     price: money(i.unitPriceSnapshot, cart.currency),
     quantity: i.quantity,
+    ...(withLine && i.id ? { line: i.id } : {}),
   }));
-  const value = Math.round(items.reduce((s, i) => s + i.price * i.quantity, 0) * 100) / 100;
-  return { t: "begin_checkout", currency: cart.currency, value, items };
+  return { items, value: Math.round(items.reduce((s, i) => s + i.price * i.quantity, 0) * 100) / 100 };
+}
+
+/** Checkout started: the cart as it stands. */
+export function buildBeginCheckoutEvent(cart: CartLike): Extract<ShopEvent, { t: "begin_checkout" }> | null {
+  if (cart.items.length === 0) return null;
+  return { t: "begin_checkout", currency: cart.currency, ...cartItems(cart, false) };
+}
+
+/** The cart page. */
+export function buildViewCartEvent(cart: CartLike): ShopEvent | null {
+  if (cart.items.length === 0) return null;
+  return { t: "view_cart", currency: cart.currency, ...cartItems(cart, true) };
 }
 
 interface OrderLike {

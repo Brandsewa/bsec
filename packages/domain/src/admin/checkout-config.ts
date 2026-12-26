@@ -6,6 +6,22 @@
 
 export interface AbandonedCheckoutStepConfig {
   delayHours: number;
+  subject?: string | undefined;
+  message?: string | undefined;
+  discountCode?: string | undefined;
+}
+
+/** Cleans a stored or submitted reminder step. Empty text fields are dropped. */
+export function cleanAbandonedStep(raw: unknown): AbandonedCheckoutStepConfig | null {
+  if (!raw || typeof raw !== "object") return null;
+  const s = raw as Record<string, unknown>;
+  const delay = s.delayHours;
+  if (typeof delay !== "number" || !Number.isFinite(delay) || delay < 1 || delay > 720) return null;
+  const text = (v: unknown, max: number): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
+  const subject = text(s.subject, 150);
+  const message = text(s.message, 1000);
+  const discountCode = text(s.discountCode, 60);
+  return { delayHours: Math.round(delay), ...(subject ? { subject } : {}), ...(message ? { message } : {}), ...(discountCode ? { discountCode } : {}) };
 }
 
 /** A payment card logo (Visa, UPI...) the merchant uploaded, shown on the right of the payment option. */
@@ -52,6 +68,8 @@ export interface CheckoutSettingsConfig {
     detectAfterMinutes: number;
     recoveryEnabled: boolean;
     steps: AbandonedCheckoutStepConfig[];
+    /** When recovery was last switched on: carts left before this are never emailed automatically. */
+    enabledAt?: string | undefined;
   };
   display: CheckoutDisplayConfig;
   updatedAt?: string | undefined;
@@ -174,12 +192,8 @@ export function parseCheckoutSettings(raw: unknown, updatedAt?: Date | null): Ch
   const rawSteps = Array.isArray(rawAbandoned.steps) ? rawAbandoned.steps : [];
   const steps: AbandonedCheckoutStepConfig[] = [];
   for (const s of rawSteps) {
-    if (s && typeof s === "object") {
-      const delay = (s as Record<string, unknown>).delayHours;
-      if (typeof delay === "number" && Number.isFinite(delay) && delay >= 1 && delay <= 720) {
-        steps.push({ delayHours: Math.round(delay) });
-      }
-    }
+    const step = cleanAbandonedStep(s);
+    if (step) steps.push(step);
   }
   // Sort ascending, capped at 3 steps
   steps.sort((a, b) => a.delayHours - b.delayHours);
@@ -203,6 +217,7 @@ export function parseCheckoutSettings(raw: unknown, updatedAt?: Date | null): Ch
       detectAfterMinutes,
       recoveryEnabled,
       steps: cappedSteps,
+      ...(typeof rawAbandoned.enabledAt === "string" && !Number.isNaN(Date.parse(rawAbandoned.enabledAt)) ? { enabledAt: rawAbandoned.enabledAt } : {}),
     },
     display: parseCheckoutDisplay(c.display),
     updatedAt: updatedAt ? updatedAt.toISOString() : undefined,

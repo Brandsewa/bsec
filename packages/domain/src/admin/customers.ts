@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { formatMoney } from "@bs/contracts/money";
-import { schema, withTenant } from "@bs/db";
+import { schema, withTenant, type Db } from "@bs/db";
+import { cleanPhoneValue, phoneVariants } from "../markets/addresses.ts";
+import { phoneValueProblem } from "@bs/contracts/phone";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { customerMetricsSql } from "../customers/metrics.ts";
@@ -400,7 +402,8 @@ export async function getAdminCustomerDetail(
         city: a.city,
         stateCode: a.stateCode,
         pincode: a.pincode,
-        type: a.type,
+        country: a.country,
+        type: a.type === "home" || a.type === "work" || a.type === "other" ? a.type : "other",
         isDefault: a.isDefault,
       })),
       consentHistory: consentHistory.map((e) => ({
@@ -479,7 +482,7 @@ export async function updateAdminCustomer(rt: Runtime, ctx: TenantContext, input
           .from(schema.customers)
           .where(and(eq(schema.customers.tenantId, ctx.tenantId), eq(schema.customers.email, email), ne(schema.customers.id, input.id)))
           .limit(1);
-        if (taken) throw new Error(`A customer with email ${email} already exists`);
+        if (taken) throw new Error("Conflict: Another customer already has this email address.");
         updates.email = email;
         updates.emailVerified = false;
         emailVerified = false;
@@ -488,15 +491,18 @@ export async function updateAdminCustomer(rt: Runtime, ctx: TenantContext, input
     }
 
     if (input.phone !== undefined) {
-      const phone = input.phone === null || input.phone.trim() === "" ? null : input.phone.trim();
+      const phone = cleanPhoneValue(input.phone) || null;
       if (phone !== existing.phone) {
         if (phone) {
+          const country = await storeCountry(tx, ctx.tenantId);
+          const problem = phoneValueProblem(phone, country);
+          if (problem) throw new Error(`Bad Request: ${problem}`);
           const [taken] = await tx
             .select({ id: schema.customers.id })
             .from(schema.customers)
-            .where(and(eq(schema.customers.tenantId, ctx.tenantId), eq(schema.customers.phone, phone), ne(schema.customers.id, input.id)))
+            .where(and(eq(schema.customers.tenantId, ctx.tenantId), inArray(schema.customers.phone, phoneVariants(phone, country)), ne(schema.customers.id, input.id)))
             .limit(1);
-          if (taken) throw new Error(`A customer with phone number ${phone} already exists`);
+          if (taken) throw new Error("Conflict: Another customer already has this phone number.");
         }
         updates.phone = phone;
         diff.phone = { from: existing.phone, to: phone };
@@ -543,6 +549,11 @@ export async function setAdminCustomerConsent(rt: Runtime, ctx: TenantContext, i
   return { id: result.customerId, marketingState: result.marketingState, acceptsMarketing: result.acceptsMarketing };
 }
 
+async function storeCountry(tx: Db, tenantId: string): Promise<string> {
+  const [store] = await tx.select({ country: schema.tenants.country }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
+  return store?.country ?? "IN";
+}
+
 export interface AdminAddressInput {
   name: string;
   phone: string;
@@ -551,6 +562,8 @@ export interface AdminAddressInput {
   city: string;
   stateCode: string;
   pincode: string;
+  /** ISO code; a new address without one is in the store's country. */
+  country?: string | undefined;
   type?: string | undefined;
   isDefault?: boolean | undefined;
 }
@@ -574,6 +587,12 @@ export async function addAdminCustomerAddress(rt: Runtime, ctx: TenantContext, i
         .where(and(eq(schema.customerAddresses.tenantId, ctx.tenantId), eq(schema.customerAddresses.customerId, input.customerId)));
     }
 
+    const addrCountry = (input.address.country ?? (await storeCountry(tx, ctx.tenantId))).toUpperCase();
+    if (input.address.phone.trim()) {
+      const problem = phoneValueProblem(input.address.phone, addrCountry);
+      if (problem) throw new Error(`Bad Request: ${problem}`);
+    }
+
     const [row] = await tx
       .insert(schema.customerAddresses)
       .values({
@@ -586,7 +605,8 @@ export async function addAdminCustomerAddress(rt: Runtime, ctx: TenantContext, i
         city: input.address.city,
         stateCode: input.address.stateCode,
         pincode: input.address.pincode,
-        type: input.address.type ?? "home",
+        country: addrCountry,
+        type: input.address.type === "home" || input.address.type === "work" || input.address.type === "other" ? input.address.type : "other",
         isDefault: input.address.isDefault ?? false,
       })
       .returning({ id: schema.customerAddresses.id });
@@ -616,8 +636,18 @@ export async function updateAdminCustomerAddress(rt: Runtime, ctx: TenantContext
       eq(schema.customerAddresses.customerId, input.customerId),
       eq(schema.customerAddresses.id, input.addressId),
     );
-    const [existing] = await tx.select({ id: schema.customerAddresses.id }).from(schema.customerAddresses).where(owned).limit(1);
+    const [existing] = await tx
+      .select({ id: schema.customerAddresses.id, phone: schema.customerAddresses.phone, country: schema.customerAddresses.country })
+      .from(schema.customerAddresses)
+      .where(owned)
+      .limit(1);
     if (!existing) throw new Error(`Address not found: ${input.addressId}`);
+
+    const nextCountry = (input.address.country ?? existing.country ?? (await storeCountry(tx, ctx.tenantId))).toUpperCase();
+    if (input.address.phone.trim() && input.address.phone !== existing.phone) {
+      const problem = phoneValueProblem(input.address.phone, nextCountry);
+      if (problem) throw new Error(`Bad Request: ${problem}`);
+    }
 
     if (input.address.isDefault) {
       await tx
@@ -636,7 +666,8 @@ export async function updateAdminCustomerAddress(rt: Runtime, ctx: TenantContext
         city: input.address.city,
         stateCode: input.address.stateCode,
         pincode: input.address.pincode,
-        type: input.address.type ?? "home",
+        ...(input.address.country ? { country: input.address.country.toUpperCase() } : {}),
+        type: input.address.type === "home" || input.address.type === "work" || input.address.type === "other" ? input.address.type : "other",
         ...(input.address.isDefault !== undefined ? { isDefault: input.address.isDefault } : {}),
         updatedAt: new Date(),
       })
@@ -829,6 +860,7 @@ export interface CreateCustomerInput {
     city: string;
     stateCode: string;
     pincode: string;
+    country?: string | undefined;
     phone?: string | undefined;
     name?: string | undefined;
   } | undefined;
@@ -843,7 +875,7 @@ export async function createAdminCustomer(
   const db = rt._db.db;
 
   const email = input.email.trim().toLowerCase();
-  const phone = input.phone?.trim() || null;
+  const phone = cleanPhoneValue(input.phone) || null;
   const name = input.name.trim();
 
   return await withTenant(db, ctx.tenantId, async (tx) => {
@@ -855,18 +887,21 @@ export async function createAdminCustomer(
       .limit(1);
 
     if (existingEmail) {
-      throw new Error(`A customer with email ${email} already exists`);
+      throw new Error("Conflict: Another customer already has this email address.");
     }
 
     if (phone) {
+      const country = await storeCountry(tx, ctx.tenantId);
+      const problem = phoneValueProblem(phone, country);
+      if (problem) throw new Error(`Bad Request: ${problem}`);
       const [existingPhone] = await tx
         .select({ id: schema.customers.id })
         .from(schema.customers)
-        .where(and(eq(schema.customers.tenantId, ctx.tenantId), eq(schema.customers.phone, phone)))
+        .where(and(eq(schema.customers.tenantId, ctx.tenantId), inArray(schema.customers.phone, phoneVariants(phone, country))))
         .limit(1);
 
       if (existingPhone) {
-        throw new Error(`A customer with phone number ${phone} already exists`);
+        throw new Error("Conflict: Another customer already has this phone number.");
       }
     }
 
@@ -888,20 +923,27 @@ export async function createAdminCustomer(
 
     let addressId: string | undefined;
     if (input.address) {
+      const addrCountry = (input.address.country ?? (await storeCountry(tx, ctx.tenantId))).toUpperCase();
+      const addrPhone = input.address.phone || phone || "";
+      if (addrPhone.trim()) {
+        const problem = phoneValueProblem(addrPhone, addrCountry);
+        if (problem) throw new Error(`Bad Request: ${problem}`);
+      }
       const [addr] = await tx
         .insert(schema.customerAddresses)
         .values({
           tenantId: ctx.tenantId,
           customerId: customer.id,
           name: input.address.name || name,
-          phone: input.address.phone || phone || "",
+          phone: addrPhone,
           line1: input.address.line1,
           line2: input.address.line2 || null,
           city: input.address.city,
           stateCode: input.address.stateCode,
           pincode: input.address.pincode,
+          country: addrCountry,
           isDefault: true,
-          type: "shipping",
+          type: "home",
         })
         .returning({ id: schema.customerAddresses.id });
       addressId = addr?.id;
@@ -963,7 +1005,7 @@ export async function deleteAdminCustomer(rt: Runtime, ctx: TenantContext, input
 
     // Sign-in codes are keyed by phone, so they would outlive the customer (audit A12-01).
     if (existing.phone) {
-      await tx.delete(schema.customerOtps).where(and(eq(schema.customerOtps.tenantId, ctx.tenantId), eq(schema.customerOtps.phone, existing.phone.replace(/\D/g, ""))));
+      await tx.delete(schema.customerOtps).where(and(eq(schema.customerOtps.tenantId, ctx.tenantId), eq(schema.customerOtps.phone, cleanPhoneValue(existing.phone))));
     }
 
     const [orderCount] = await tx

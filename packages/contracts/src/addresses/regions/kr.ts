@@ -1,0 +1,2 @@
+// Generated from country-region-data 4.1.0 (MIT, see ../LICENCES.md). Do not edit by hand.
+export default "Chungcheongbuk-do;Chungcheongnam-do;Jeju-teukbyeoljachido;Jeollabuk-do;Jeollanam-do;Incheon-gwangyeoksi;Gangwon-do;Gwangju-gwangyeoksi;Gyeonggi-do;Gyeongsangbuk-do;Gyeongsangnam-do;Busan-gwangyeoksi;Seoul-teukbyeolsi;Sejong-teukbyeoljachisi;Daegu-gwangyeoksi;Daejeon-gwangyeoksi;Ulsan-gwangyeoksi";

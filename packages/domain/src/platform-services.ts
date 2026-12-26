@@ -4,6 +4,7 @@ import { schema, withTenant, type Db } from "@bs/db";
 import { hashPassword, verifyPassword } from "@bs/auth";
 import type { Runtime } from "./runtime.ts";
 import { assertCanTransitionTenant } from "./system/tenant-lifecycle.ts";
+import { assertNotClosedByOwner } from "./saas/store-closure.ts";
 import { assertStoreTenants } from "./platform/platform-site.ts";
 import { tierForPlan } from "./saas/plan-tiers.ts";
 import { purgeAvailableFrom } from "./platform/purge-retention.ts";
@@ -504,6 +505,15 @@ export async function getPlatformTenantDetail(
     .where(and(eq(schema.tenantDeletions.tenantId, tenantId), isNull(schema.tenantDeletions.cancelledAt), isNull(schema.tenantDeletions.completedAt)))
     .limit(1);
 
+  // The store's open closure, when its owner closed it (ADR-075).
+  const [closure] = await db
+    .select()
+    .from(schema.tenantClosures)
+    .where(and(eq(schema.tenantClosures.tenantId, tenantId), isNull(schema.tenantClosures.reactivatedAt)))
+    .limit(1);
+  // Data of an owner-closed store is never purged before its retention date, however it was queued.
+  const purgeFrom = openDeletion ? new Date(Math.max(purgeAvailableFrom(openDeletion).getTime(), closure?.retainUntil.getTime() ?? 0)) : null;
+
   // Size tier & quota overrides
   const [tier] = await db
     .select()
@@ -613,7 +623,16 @@ export async function getPlatformTenantDetail(
       authorName: n.authorName,
       createdAt: n.createdAt.toISOString(),
     })),
-    deletion: openDeletion
+    closure: closure
+      ? {
+          closedAt: closure.closedAt.toISOString(),
+          retainUntil: closure.retainUntil.toISOString(),
+          reasonCode: closure.reasonCode,
+          reason: closure.reason,
+          readyForDeletion: closure.retainUntil.getTime() <= Date.now(),
+        }
+      : null,
+    deletion: openDeletion && purgeFrom
       ? {
           id: openDeletion.id,
           step: openDeletion.step,
@@ -623,8 +642,8 @@ export async function getPlatformTenantDetail(
           canCancel: openDeletion.step === "requested" || openDeletion.step === "exported",
           manualPurge: Boolean((openDeletion.metadata as { manualPurge?: boolean } | null)?.manualPurge),
           purgeApprovedAt: (openDeletion.metadata as { purgeApprovedAt?: string } | null)?.purgeApprovedAt ?? null,
-          purgeAvailableFrom: purgeAvailableFrom(openDeletion).toISOString(),
-          purgeAvailable: purgeAvailableFrom(openDeletion).getTime() <= Date.now(),
+          purgeAvailableFrom: purgeFrom.toISOString(),
+          purgeAvailable: purgeFrom.getTime() <= Date.now(),
         }
       : null,
   };
@@ -756,6 +775,7 @@ export async function suspendPlatformTenant(
   return db.transaction(async (tx) => {
     const [t] = await tx.select().from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
     if (!t) throw new Error(`Tenant not found: ${tenantId}`);
+    assertNotClosedByOwner(t.status);
     assertCanTransitionTenant(t.status, "suspended");
 
     await tx
@@ -793,6 +813,7 @@ export async function restorePlatformTenant(
   return db.transaction(async (tx) => {
     const [t] = await tx.select().from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
     if (!t) throw new Error(`Tenant not found: ${tenantId}`);
+    assertNotClosedByOwner(t.status);
     assertCanTransitionTenant(t.status, "active");
 
     await tx
@@ -830,6 +851,7 @@ export async function archivePlatformTenant(
   return db.transaction(async (tx) => {
     const [t] = await tx.select().from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
     if (!t) throw new Error(`Tenant not found: ${tenantId}`);
+    assertNotClosedByOwner(t.status);
     assertCanTransitionTenant(t.status, "archived");
 
     const now = new Date();
@@ -1159,7 +1181,10 @@ export async function bulkSuspendPlatformTenants(
   return db.transaction(async (tx) => {
     const rows = await tx.select().from(schema.tenants).where(inArray(schema.tenants.id, ids)).for("update");
     if (rows.length !== ids.length) throw new Error("Not Found: one or more selected stores do not exist");
-    for (const t of rows) assertCanTransitionTenant(t.status, "suspended");
+    for (const t of rows) {
+      assertNotClosedByOwner(t.status);
+      assertCanTransitionTenant(t.status, "suspended");
+    }
 
     for (const t of rows) {
       await tx

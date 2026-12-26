@@ -5,6 +5,7 @@ import type { Runtime } from "../runtime.ts";
 import { assertPermission, isStoreAdmin, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
 import { parseOrderProcessingConfig, parseRefundApprovalLimit, parseTrackingConfig, type TrackingConfig } from "./order-settings-config.ts";
+import { ensureStoreSettings } from "./store-config.ts";
 
 export interface OrderSettingsRecord {
   prefix: string;
@@ -137,11 +138,7 @@ export async function updateOrderSettings(
     }
 
     // 2. Keep store_settings.order_prefix and order_settings in sync
-    const [existingStoreSettings] = await tx
-      .select({ id: schema.storeSettings.id })
-      .from(schema.storeSettings)
-      .where(eq(schema.storeSettings.tenantId, ctx.tenantId))
-      .limit(1);
+    const existingStoreSettings = await ensureStoreSettings(tx, ctx.tenantId);
 
     const newTracking = input.tracking !== undefined ? parseTrackingConfig({ tracking: input.tracking }) : before.tracking;
     const orderSettingsPayload = {
@@ -152,16 +149,14 @@ export async function updateOrderSettings(
       ...(storedLimit === undefined ? {} : { refundApprovalAbovePaise: storedLimit }),
     };
 
-    if (existingStoreSettings) {
-      await tx
-        .update(schema.storeSettings)
-        .set({
-          orderPrefix: newPrefix,
-          orderSettings: orderSettingsPayload,
-          updatedAt: new Date(),
-        })
-        .where(eq(schema.storeSettings.id, existingStoreSettings.id));
-    }
+    await tx
+      .update(schema.storeSettings)
+      .set({
+        orderPrefix: newPrefix,
+        orderSettings: orderSettingsPayload,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.storeSettings.id, existingStoreSettings.id));
 
     // 3. Audit log (Rule 6: every store mutation writes audit_logs)
     const diffBefore: Record<string, unknown> = {};

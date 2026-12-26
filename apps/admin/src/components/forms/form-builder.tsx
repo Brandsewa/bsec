@@ -394,6 +394,7 @@ function RecipientPills({ emails, onChange }: { emails: string[]; onChange: (nex
             setError("");
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             if (e.key === "Enter" || e.key === ",") {
               e.preventDefault();
               add();

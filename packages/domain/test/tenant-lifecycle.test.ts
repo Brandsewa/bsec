@@ -12,7 +12,7 @@ import {
 } from "../src/system/tenant-lifecycle.ts";
 
 describe("Tenant Lifecycle State Machine (PLAN §6.4)", () => {
-  it("defines all 8 canonical lifecycle states", () => {
+  it("defines all 9 canonical lifecycle states", () => {
     expect(TENANT_LIFECYCLE_STATES).toEqual([
       "provisioning",
       "trial",
@@ -20,6 +20,7 @@ describe("Tenant Lifecycle State Machine (PLAN §6.4)", () => {
       "past_due",
       "suspended",
       "archived",
+      "closed",
       "deletion_requested",
       "deleted",
     ]);

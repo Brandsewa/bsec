@@ -1,6 +1,12 @@
+import type * as BookingPlaces from "../src/bookings/places.ts";
 import { describe, expect, it, vi } from "vitest";
 
 // These tests hand-build the transaction; the market lookups have their own real-database tests (markets-checkout.int.test.ts).
+// Classes (ADR-073) have their own real-database tests; this store has none.
+vi.mock("../src/bookings/places.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof BookingPlaces>()),
+  classesForVariants: async () => new Map(),
+}));
 vi.mock("../src/markets/lookup.ts", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   loadCheckoutMarket: async () => ({ id: null, legacy: true, merchantCountry: "IN", handle: "in", name: "IN", isBase: true, currency: "INR", baseCurrency: "INR", fxRate: null, adjustBps: 0, rounding: "none", countries: [], taxCollect: false, taxShippingToo: false, pricesIncludeTax: true, taxRules: [], paymentProviders: null, policy: null }),

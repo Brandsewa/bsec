@@ -15,6 +15,7 @@ export const TENANT_LIFECYCLE_STATES = [
   "past_due",
   "suspended",
   "archived",
+  "closed",
   "deletion_requested",
   "deleted",
 ] as const;
@@ -22,9 +23,10 @@ export const TENANT_LIFECYCLE_STATES = [
 export type TenantLifecycleState = (typeof TENANT_LIFECYCLE_STATES)[number];
 
 export interface LifecycleBehavior {
-  storefront: "not_served" | "per_store_status" | "served" | "temporarily_unavailable" | "not_found";
+  storefront: "not_served" | "per_store_status" | "served" | "temporarily_unavailable" | "closed" | "not_found";
   checkout: boolean;
-  admin: "no" | "full" | "full_with_banner" | "read_only";
+  /** "closed": the owner closed the store; staff see only the closed screen and billing, read-only otherwise (ADR-075). */
+  admin: "no" | "full" | "full_with_banner" | "read_only" | "closed";
   domainsAndJobs: "setup_only" | "all" | "marketing_paused" | "released" | "deletion_workflow" | "purged";
   billingAndData: string;
 }
@@ -72,6 +74,14 @@ export const LIFECYCLE_MATRIX: Record<TenantLifecycleState, LifecycleBehavior> =
     domainsAndJobs: "released",
     billingAndData: "kept_90_days",
   },
+  // Closed by its owner (ADR-075): data kept 90 days, deletion is only ever manual.
+  closed: {
+    storefront: "closed",
+    checkout: false,
+    admin: "closed",
+    domainsAndJobs: "marketing_paused",
+    billingAndData: "kept_90_days_manual_deletion",
+  },
   deletion_requested: {
     storefront: "not_found",
     checkout: false,
@@ -90,13 +100,15 @@ export const LIFECYCLE_MATRIX: Record<TenantLifecycleState, LifecycleBehavior> =
 
 export const ALLOWED_TRANSITIONS: Record<TenantLifecycleState, readonly TenantLifecycleState[]> = {
   provisioning: ["trial", "active", "deletion_requested"],
-  trial: ["active", "past_due", "suspended", "archived", "deletion_requested"],
-  active: ["past_due", "suspended", "archived", "deletion_requested"],
-  past_due: ["active", "suspended", "archived", "deletion_requested"],
-  suspended: ["active", "archived", "deletion_requested"],
+  trial: ["active", "past_due", "suspended", "archived", "closed", "deletion_requested"],
+  active: ["past_due", "suspended", "archived", "closed", "deletion_requested"],
+  past_due: ["active", "suspended", "archived", "closed", "deletion_requested"],
+  suspended: ["active", "archived", "closed", "deletion_requested"],
   archived: ["active", "deletion_requested"],
   // Cancelling a deletion puts the store back into whatever state it was in before the request.
-  deletion_requested: ["trial", "active", "past_due", "suspended", "archived", "deleted"],
+  // Only the owner's reactivation leaves "closed" (back to where it was); staff actions on closed stores refuse (ADR-075).
+  closed: ["trial", "active", "past_due", "suspended", "deletion_requested"],
+  deletion_requested: ["trial", "active", "past_due", "suspended", "archived", "closed", "deleted"],
   // The workflow never leaves "deleted" on its own. Only the staff "restore deleted store" action (restoreDeletedTenant)
   // moves it, and always into "suspended" so the store stays offline until staff review and reactivate it.
   deleted: ["suspended"],
@@ -135,12 +147,12 @@ export function isAdminAccessAllowed(status: string): boolean {
 
 export function isAdminReadOnly(status: string): boolean {
   const behavior = LIFECYCLE_MATRIX[status as TenantLifecycleState];
-  return behavior?.admin === "read_only";
+  return behavior?.admin === "read_only" || behavior?.admin === "closed";
 }
 
 export type StorefrontLifecycleDecision =
   | { served: true }
-  | { served: false; httpStatus: 404 | 503; reason: "provisioning" | "suspended" | "not_found" };
+  | { served: false; httpStatus: 404 | 503; reason: "provisioning" | "suspended" | "closed" | "not_found" };
 
 /**
  * What the public storefront does for a store in a given lifecycle state (PLAN §6.4). The single decision used by the
@@ -156,6 +168,9 @@ export function storefrontLifecycleDecision(status: string): StorefrontLifecycle
       return { served: false, httpStatus: 503, reason: "provisioning" };
     case "temporarily_unavailable":
       return { served: false, httpStatus: 503, reason: "suspended" };
+    case "closed":
+      // 503 because the owner can reopen it; noindex keeps the page out of search (ADR-075).
+      return { served: false, httpStatus: 503, reason: "closed" };
     default:
       return { served: false, httpStatus: 404, reason: "not_found" };
   }

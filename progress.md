@@ -34,7 +34,7 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 
 ## In flight
 
-- Claude · `fix/home-light-headers` · white light theme defaults and Home/Analytics loading placeholders · 2026-12-25 · PR open, waiting for the owner to merge
+- Claude · `feat/dec-25-round` · one pull request for the 25 December round: cart recovery, reserved stock, connections, bookings, address and phone fields, store closing, changelog, GSTIN and FSSAI, supplier apps, lookbook, admin redesign fixes (ADR-072 to 079, migrations 0170 to 0177) · 2026-12-26 · pull request open, waiting for the owner to merge
 - Claude · `feat/shipping-and-integrations` · shipping and shipping integrations: updates and new features (scope from the owner to follow) · 2026-12-24 · map `docs/SHIPPING-MAP.md`
 
 ## Saved forms and form builder: live (#454 to #458, 2026-12-19)

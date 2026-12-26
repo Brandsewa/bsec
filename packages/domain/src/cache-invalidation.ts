@@ -52,6 +52,10 @@ export type CacheChange =
       type: "forms_changed";
     }
   | {
+      // A lookbook changed (ADR-079): pages that show one must re-render.
+      type: "lookbooks_changed";
+    }
+  | {
       type: "collection_updated";
       collectionId: string;
       isHomeFeatured?: boolean | undefined;
@@ -186,6 +190,7 @@ export function computeInvalidationTags(
       tags.push(tenantTag(tenantId, "nav"));
       break;
     }
+    case "lookbooks_changed":
     case "forms_changed": {
       tags.push(tenantTag(tenantId, "theme"));
       tags.push(tenantTag(tenantId, "store-shell"));

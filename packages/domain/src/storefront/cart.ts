@@ -9,6 +9,7 @@ import { publicMediaUrl } from "../media/storage.ts";
 import { evaluateCartDiscounts, hasAutoAddWork, planAutoAdds, type GiftTarget } from "../orders/discounts.ts";
 import { MAX_CODES_PER_CART } from "../discounts/engine.ts";
 import { postalCodeProblem } from "../markets/addresses.ts";
+import { classesForVariants, prepareBookingLine, readBookingProps } from "../bookings/places.ts";
 import { isNonBaseMarket, isProductVisibleInMarket, loadCheckoutMarket, loadMarketPriceMap } from "../markets/lookup.ts";
 import { loadStatePriceMap } from "../apps/state-pricing.ts";
 
@@ -516,6 +517,21 @@ export async function addToCart(
     // 2. Verify the variant can be sold in this cart, and what it costs here
     const { unitPriceSnapshot } = await resolveVariantForCart(tx, ctx, cartRecord, input.variantId);
 
+    // A class (ADR-073): the line holds the chosen dates, and its quantity is the places on them.
+    const cls = (await classesForVariants(tx, ctx.tenantId, [input.variantId])).get(input.variantId);
+    if (cls) {
+      const where = and(eq(schema.cartItems.tenantId, ctx.tenantId), eq(schema.cartItems.cartId, cartRecord.id), eq(schema.cartItems.variantId, input.variantId));
+      const [line] = await tx.select().from(schema.cartItems).where(where);
+      const next = await prepareBookingLine(tx, ctx.tenantId, cls, input.properties, line?.properties);
+      await tx
+        .insert(schema.cartItems)
+        .values({ cartId: cartRecord.id, variantId: input.variantId, unitPriceSnapshot, tenantId: ctx.tenantId, ...next })
+        .onConflictDoUpdate({ target: [schema.cartItems.tenantId, schema.cartItems.cartId, schema.cartItems.variantId], set: { ...next, unitPriceSnapshot, updatedAt: sql`now()` } });
+      await tx.update(schema.carts).set({ lastActivityAt: sql`now()` }).where(eq(schema.carts.id, cartRecord.id));
+      await syncAutoFreeLines(tx, ctx, cartRecord);
+      return loadCartWithItems(tx, cartRecord);
+    }
+
     // 3. Upsert into cartItems: increment quantity if already exists
     await tx
       .insert(schema.cartItems)
@@ -730,6 +746,11 @@ export async function updateCartItemQuantity(
           ),
         );
     } else {
+      // A class line's quantity is the places on its chosen dates (ADR-073); it can be removed, not re-counted.
+      const [held] = await tx.select({ quantity: schema.cartItems.quantity, properties: schema.cartItems.properties }).from(schema.cartItems).where(and(eq(schema.cartItems.id, input.itemId), eq(schema.cartItems.cartId, cartRecord.id))).limit(1);
+      if (held && readBookingProps(held.properties) && held.quantity !== input.quantity) {
+        throw new Error("Bad Request: To change a class booking, remove it and choose your dates again.");
+      }
       // The quantity shown includes the free items the store added. A number above them is read as the shopper's own plus the
       // free ones; a number at or below them is read as the shopper's own, and the free ones are worked out again afterwards.
       const [current] = await tx

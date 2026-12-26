@@ -34,7 +34,7 @@ const PlaceOrderSchema = z.object({
   addressLine1: z.string().default(""),
   addressLine2: z.string().optional(),
   city: z.string().default(""),
-  state: z.string().min(1, "State is required"),
+  state: z.string().trim().max(80).default(""),
   pincode: z.string().trim().max(12).default(""),
   // The method id of one of the store's own shipping rates (as listed on the checkout page).
   // A cart of only digital items has no shipping rates, so the form sends an empty id: treat it as "none".
@@ -64,7 +64,7 @@ const PlaceOrderSchema = z.object({
       country: z.string().trim().length(2).optional(),
       addressLine1: z.string().trim().min(1, "Shipping address is required").max(200),
       city: z.string().trim().min(1).max(80),
-      state: z.string().trim().min(1).max(80),
+      state: z.string().trim().max(80).default(""),
       pincode: z.string().trim().min(2, "Shipping postal code required").max(12),
     })
     .optional(),

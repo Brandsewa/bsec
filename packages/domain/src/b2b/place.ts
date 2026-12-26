@@ -85,6 +85,7 @@ export async function placeB2bOrder(rt: Runtime, tenantId: string, id: string): 
       },
       {
         source: "b2b",
+        contactOnFile: true,
         unlimitedStockVariantIds: await withTenant(db, tenantId, (tx) => unlimitedStockVariants(tx, tenantId, company?.priceListId ?? null)),
         extraCharges: [
           { label: "Packaging", amount: order.packagingAmount },

@@ -22,12 +22,12 @@ const links: { href: string; label: string; icon: keyof typeof ICONS }[] = [
 ];
 
 /** Sidebar on desktop, a scrolling row of pills on phones. */
-export function AccountNav({ trade = false }: { trade?: boolean }) {
+export function AccountNav({ trade = false, bookings = false }: { trade?: boolean; bookings?: boolean }) {
   const pathname = usePathname();
   const active = (href: string) => (href === "/account" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
   return (
     <nav aria-label="Account" className="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0 lg:pb-0 [&::-webkit-scrollbar]:hidden">
-      {(trade ? [...links.slice(0, 1), { href: "/account/trade", label: "B2B orders", icon: "orders" as const }, ...links.slice(1)] : links).map((l) => (
+      {[...links.slice(0, 1), ...(trade ? [{ href: "/account/trade", label: "B2B orders", icon: "orders" as const }] : []), ...(bookings ? [{ href: "/account/bookings", label: "Bookings", icon: "orders" as const }] : []), ...links.slice(1)].map((l) => (
         <Link
           key={l.href}
           href={l.href}

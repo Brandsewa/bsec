@@ -12,6 +12,9 @@ import { allocateOrderNumber } from "./order-settings.ts";
 import { readStoreConfig } from "./store-config.ts";
 import { cartWeightGrams, getTenantShippingRates } from "../orders/shipping-rates.ts";
 import { toCountryCode } from "../orders/shipping-rules.ts";
+import { cleanPhoneValue } from "../markets/addresses.ts";
+import { phoneValueProblem } from "@bs/contracts/phone";
+import { assertNoClassVariants } from "../bookings/places.ts";
 import { allocateDiscount } from "../orders/pricing.ts";
 import { calculateGstLineItem, normalizeState } from "../orders/invoices.ts";
 import { calculateTax } from "../orders/tax-engine.ts";
@@ -506,6 +509,8 @@ export interface EstimateDraftOrderInput {
   } | undefined;
   shippingMethod?: string | undefined;
   courierQuoteId?: string | undefined;
+  /** Cash on delivery: the store's fee is taxed with shipping, as on the saved order. */
+  cod?: boolean | undefined;
 }
 
 /** The rate tax applies to shipping: the highest line rate, as the tax engine does it. */
@@ -688,6 +693,8 @@ export async function estimateAdminDraftOrder(
 
     const pricesIncludeTax = storeCfg.tax.pricesIncludeTax;
     const isInterState = normalizeState(originState) !== normalizeState(destinationState);
+    // The fee itself is not in the totals returned here; the order page shows it on its own line.
+    const taxedCharges = shippingTotal + (input.cod ? storeCfg.cod.feePaise : 0);
 
     const lineTotals = itemCalculations.map((it) => it.lineTotal);
     const allocatedDiscounts = allocateDiscount(lineTotals, discountTotal);
@@ -715,7 +722,7 @@ export async function estimateAdminDraftOrder(
 
       const taxCalc = calculateTax({
         lines: itemTaxLines,
-        shippingTotal,
+        shippingTotal: taxedCharges,
         shippingTaxMode: rawTaxConfig?.shippingTax === "none" ? "none" : "highest_line_rate",
         taxCollectionEnabled: typeof rawTaxConfig?.taxCollection === "boolean" ? rawTaxConfig.taxCollection : true,
         pricesIncludeTax,
@@ -753,10 +760,10 @@ export async function estimateAdminDraftOrder(
       let shippingSgst = 0;
       let shippingIgst = 0;
 
-      if (shippingTotal > 0) {
+      if (taxedCharges > 0) {
         const shippingTax = pricesIncludeTax
-          ? shippingTotal - Math.round((shippingTotal * 10000) / (10000 + shippingTaxRate))
-          : Math.round((shippingTotal * shippingTaxRate) / 10000);
+          ? taxedCharges - Math.round((taxedCharges * 10000) / (10000 + shippingTaxRate))
+          : Math.round((taxedCharges * shippingTaxRate) / 10000);
         if (isInterState) {
           shippingIgst = shippingTax;
         } else {
@@ -855,6 +862,8 @@ export interface OrderServiceOptions {
   /** B2B freight and packing can far exceed the retail shipping cap (ADR-062). */
   maxShippingPaise?: number | undefined;
   source?: string | undefined;
+  /** The phone number is the customer's saved one, not typed now: an old, odd number must not block an agreed order. */
+  contactOnFile?: boolean | undefined;
   /** Variants that are never reserved or checked for stock on this order (a B2B price list's quantity override). */
   unlimitedStockVariantIds?: ReadonlySet<string> | undefined;
   /** Named charges that are part of the shipping amount (packaging, handling...), kept as their own lines on the order. */
@@ -873,6 +882,13 @@ export async function createAdminDraftOrder(
 
   if (input.items.length === 0) {
     throw new Error("Order must contain at least one item");
+  }
+  if (input.phone?.trim() && !opts.contactOnFile) {
+    const rawCountry = input.shippingAddress?.country;
+    const [store] = await rt._db.db.select({ country: schema.tenants.country }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId)).limit(1);
+    const destCountry = (typeof rawCountry === "string" ? toCountryCode(rawCountry) : null) ?? store?.country ?? "IN";
+    const problem = phoneValueProblem(input.phone, destCountry.toUpperCase());
+    if (problem) throw new Error(`Bad Request: ${problem}`);
   }
   if (input.shippingOverride) {
     if (input.shippingOverride.amount > (opts.maxShippingPaise ?? 1_000_000)) {
@@ -899,6 +915,7 @@ export async function createAdminDraftOrder(
   const takesStock = !orderDate || Boolean(input.deductStock);
 
   return await withTenant(db, ctx.tenantId, async (tx) => {
+    await assertNoClassVariants(tx as never, ctx.tenantId, input.items.map((i) => i.variantId));
     const storeCfg = await readStoreConfig(tx);
     const paymentOutcome = input.paymentOutcome ?? "pending";
     if (paymentOutcome === "cod" && !storeCfg.cod.enabled) {
@@ -1253,7 +1270,7 @@ export async function createAdminDraftOrder(
         number: orderNumber,
         customerId: input.customerId ?? null,
         email: input.email,
-        phone: input.phone || "",
+        phone: cleanPhoneValue(input.phone),
         currency: mkt.currency,
         marketId: mkt.id,
         taxBreakdown: regime === "market" ? (marketTax?.lines ?? []) : null,

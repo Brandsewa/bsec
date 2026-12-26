@@ -9,9 +9,9 @@ import { cacheTag } from "next/cache";
 import { withoutLinksTo, evaluateStorefrontAccess, brandLogoPair, getPublicPlatformBrand, platformSiteHeaderLinks, tenantTag, type getBrandSettings } from "@bs/domain";
 import { server } from "@/server/runtime.ts";
 import { SiteNavProvider } from "@/components/marketing/home/site-nav.tsx";
-import { isPlatformMarketingHost } from "@/server/hosts.ts";
+import { isChangelogHost, isPlatformMarketingHost } from "@/server/hosts.ts";
 import { siteChrome, siteStatus } from "@/server/site-settings.ts";
-import { getCachedBrandAssets, getCachedBrandSettings, getCachedConsentConfig, getCachedDefaultPages, getCachedWishlistSettings,
+import { getCachedBrandAssets, getCachedBrandSettings, getCachedConsentConfig, getCachedDefaultPages, getCachedSiteVerification, getCachedFssaiNumber, getCachedWishlistSettings,
   getCachedStoreName, getCachedThemePage, getCachedThemeTokens, getCachedUnpublishedPolicyPaths } from "@/server/cached-storefront.ts";
 import { MiniCartConfigProvider, type MiniCartCopy } from "@/components/storefront/MiniCartConfig.tsx";
 import { StoreHeader } from "@/components/storefront/StoreHeader.tsx";
@@ -28,6 +28,7 @@ import {
   MaintenanceScreen,
   PasswordScreen,
   SuspendedScreen,
+  ClosedScreen,
   ProvisioningScreen,
 } from "@/components/storefront/StoreStatusScreens.tsx";
 import { computeThemeTokens } from "@/components/storefront/theme-tokens.ts";
@@ -40,7 +41,7 @@ import { WebThemeProvider } from "@/components/theme/WebThemeProvider.tsx";
 import { countryName } from "@bs/contracts/countries";
 import { MarketProvider } from "@/components/market/MarketProvider.tsx";
 import { getMarketContext, type MarketContext } from "@/server/market.ts";
-import { PATH_HEADER, PIN_ERROR_COOKIE } from "@/lib/market-constants.ts";
+import { CHANGELOG_HEADER, PATH_HEADER, PIN_ERROR_COOKIE } from "@/lib/market-constants.ts";
 import { PincodeGate } from "@/components/market/pincode-gate.tsx";
 import { THEMED_PATH_SOURCE } from "@/lib/themed-paths.ts";
 import "./globals.css";
@@ -64,7 +65,7 @@ export async function generateMetadata(): Promise<Metadata> {
     const h = await headers();
     const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
     // The platform's own public site is meant to be found: the page sets its title and description.
-    if (isPlatformMarketingHost(host)) {
+    if (isPlatformMarketingHost(host) || isChangelogHost(host)) {
       // Website visibility and "hide from search engines" in Super Admin > Storefront > Settings (ADR-042).
       const site = await siteStatus();
       const indexable = site.mode === "live" && !site.hideFromSearchEngines;
@@ -89,9 +90,10 @@ export async function generateMetadata(): Promise<Metadata> {
     const access = await evaluateStorefrontAccess(rt, host, { headers: h });
     const isNoIndex = access.noindex ?? true;
     if (access.tenantId) {
-      const [name, assets] = await Promise.all([
+      const [name, assets, verification] = await Promise.all([
         getCachedStoreName(access.tenantId).catch(() => "Store"),
         getCachedBrandAssets(access.tenantId).catch(() => null),
+        getCachedSiteVerification(access.tenantId).catch(() => null),
       ]);
       const share = assets?.shareImage;
       const icons = assets?.faviconUrl || assets?.appleTouchIconUrl ? { icons: { ...(assets.faviconUrl ? { icon: assets.faviconUrl } : {}), ...(assets.appleTouchIconUrl ? { apple: assets.appleTouchIconUrl } : {}) } } : {};
@@ -101,6 +103,7 @@ export async function generateMetadata(): Promise<Metadata> {
         robots: isNoIndex ? { index: false, follow: false } : { index: true, follow: true },
         ...icons,
         manifest: "/manifest.webmanifest",
+        ...(verification ? { verification: { google: verification } } : {}),
         // Pages that set their own openGraph replace this object: they add the share image back with withShareImage.
         openGraph: { type: "website", siteName: name, ...(share ? { images: [{ url: share.url, ...(share.width ? { width: share.width } : {}), ...(share.height ? { height: share.height } : {}) }] } : {}) },
         twitter: { card: share ? "summary_large_image" : "summary", ...(share ? { images: [share.url] } : {}) },
@@ -130,7 +133,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   try {
     const h = await headers();
     marketingHost = h.get("x-forwarded-host") ?? h.get("host") ?? "";
-    isMarketing = isPlatformMarketingHost(marketingHost);
+    // The changelog host (ADR-076) is the platform's own too: no store gate or store chrome.
+    isMarketing = isPlatformMarketingHost(marketingHost) || isChangelogHost(marketingHost) || h.get(CHANGELOG_HEADER) === "1";
   } catch {
     // no request context (static build): treat as a store host, as before
   }
@@ -258,6 +262,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       screenContent = <MaintenanceScreen message={access.message} />;
     } else if (access.reason === "password_required" || access.mode === "password") {
       screenContent = <PasswordScreen />;
+    } else if (access.reason === "closed" || access.tenantStatus === "closed") {
+      screenContent = <ClosedScreen />;
     } else if (access.reason === "suspended" || access.tenantStatus === "suspended") {
       screenContent = <SuspendedScreen />;
     } else if (access.reason === "provisioning" || access.tenantStatus === "provisioning") {
@@ -283,6 +289,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const brandLogoUrl = access.tenantId ? await getCachedBrandAssets(access.tenantId).then((a) => a.logoUrl, () => null) : null;
 
   // Hearts are always in the markup and shown by this attribute (ADR-059); "member" tells the one listener to use the account.
+  // India: a verified FSSAI number is shown under every footer, the store's own theme footer included (ADR-077).
+  const fssaiNumber = access.tenantId ? await getCachedFssaiNumber(access.tenantId).catch(() => null) : null;
+
   const wishlist = access.tenantId ? await getCachedWishlistSettings(access.tenantId).catch(() => null) : null;
   const wishlistState = wishlist?.enabled ? ((await cookies()).has(CUSTOMER_COOKIE_NAME) ? "member" : "guest") : undefined;
 
@@ -320,14 +329,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       </head>
       <body className="flex min-h-dvh flex-col antialiased" data-wishlist={wishlistState}>
         <WebThemeProvider>
-          <MarketProvider value={{ currency: marketCtx?.currency ?? "INR", locale: marketCtx?.locale ?? "en-IN", prefix: marketCtx?.prefix ?? "", ...(marketCtx && marketCtx.markets.length > 1 && marketCtx.market ? { markets: marketCtx.markets.map((m) => ({ handle: m.handle, name: m.name, currency: m.currency, countries: m.countries.map((code) => ({ code, name: countryName(code) })) })), currentHandle: marketCtx.market.handle, path: requestPath } : {}) }}>
+          <MarketProvider value={{ currency: marketCtx?.currency ?? "INR", locale: marketCtx?.locale ?? "en-IN", country: marketCtx?.country, prefix: marketCtx?.prefix ?? "", ...(marketCtx && marketCtx.markets.length > 1 && marketCtx.market ? { markets: marketCtx.markets.map((m) => ({ handle: m.handle, name: m.name, currency: m.currency, countries: m.countries.map((code) => ({ code, name: countryName(code) })) })), currentHandle: marketCtx.market.handle, path: requestPath } : {}) }}>
           <MiniCartConfigProvider copy={miniCartCopy}>
           {marketCtx?.regionState.needsPincode ? <PincodeGate error={pinError} /> : null}
           <StoreStatusBanner isBypass={access.isBypass} mode={access.mode} />
           {themeHeader ? (
             <ThemeChrome blocks={themeHeader.blocks} renderData={themeHeader.renderData} storeName={storeName} logoUrl={brandLogoUrl} currency={marketCtx?.currency ?? "INR"} locale={marketCtx?.locale ?? "en-IN"} />
           ) : (
-            <StoreHeader storeName={storeName} logoWidth={logoWidth} />
+            <StoreHeader storeName={storeName} logoWidth={logoWidth} hidden={deadPolicyLinks} />
           )}
           <main className="flex-1">{children}</main>
           {themeFooter ? (
@@ -335,6 +344,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           ) : (
             <StoreFooter storeName={storeName} hidden={deadPolicyLinks} />
           )}
+          {fssaiNumber ? <p className="border-t border-border px-4 py-3 text-center text-xs text-muted-foreground">FSSAI Lic. No. {fssaiNumber}</p> : null}
           <SearchModal />
           <CartBadge dock />
           {wishlistState ? <WishlistHost /> : null}

@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { LogOut, Monitor, Moon, ExternalLink, Sun, UserRound } from "lucide-react";
 import { useTheme } from "@bs/ui";
 import { SearchTrigger, SequenceHint, pushRecent, useShortcuts } from "@bs/ui/command";
+import { useStoreCountry } from "../lib/store-country.ts";
 import { buildCommands, type Command, type PinnedApp } from "../lib/commands.ts";
 
 const Palette = lazy(() => import("./global-search-palette.tsx"));
@@ -21,6 +22,7 @@ export interface GlobalSearchProps {
 export function GlobalSearch({ storeId, permissions, support, pinned, storefrontUrl, onSignOut }: GlobalSearchProps) {
   const router = useRouter();
   const { setPreference } = useTheme();
+  const country = useStoreCountry();
 
   const commands = useMemo<Command[]>(() => {
     const account: Command[] = [
@@ -31,8 +33,8 @@ export function GlobalSearch({ storeId, permissions, support, pinned, storefront
       { id: "theme:system", title: "System theme", group: "Account", icon: Monitor, run: () => setPreference("system") },
       { id: "sign-out", title: support ? "Leave support session" : "Sign out", group: "Account", icon: LogOut, run: onSignOut, keywords: "log out" },
     ];
-    return [...buildCommands(permissions, pinned), ...account];
-  }, [permissions, pinned, storefrontUrl, support, onSignOut, setPreference]);
+    return [...buildCommands(permissions, pinned, country), ...account];
+  }, [permissions, pinned, country, storefrontUrl, support, onSignOut, setPreference]);
 
   /** Open a route, here or in a new tab. */
   const open = (to: string, search: Record<string, string> | undefined, newTab: boolean) => {

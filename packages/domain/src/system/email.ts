@@ -2,6 +2,7 @@ import { eq, sql, and } from "drizzle-orm";
 import { type Db, withTenant, schema } from "@bs/db";
 import { renderEmail, type EmailData } from "./email-templates.ts";
 import { loadEmailBrand, loadEmailOrder, mintOrderViewUrl } from "./email-context.ts";
+import { recoveryLinks } from "./cart-recovery-links.ts";
 import { isFeatureEnabled } from "../features.ts";
 import { sendPlatformEmail } from "./platform-mailer.ts";
 import { isEmailEventEnabled } from "../notifications/rules.ts";
@@ -21,6 +22,7 @@ export interface SendEmailInput {
   data?: Record<string, unknown>;
   eventRef?: string;
   eventKey?: string;
+  attachments?: Array<{ filename: string; content: string; contentType: string }>;
 }
 
 export interface SendEmailResult {
@@ -234,8 +236,20 @@ export async function sendTransactionalEmail(
       }
 
       const emailData: EmailData = { ...data, cartUrl: `${brand.baseUrl}/cart` };
+      // Cart recovery links are signed here from the cart id (ADR-074), never taken from the job data.
+      let oneClickUrl: string | undefined;
+      if (template === "abandoned_cart_recovery" && typeof data.cartId === "string") {
+        const links = recoveryLinks(brand.baseUrl, tenantId, data.cartId, typeof data.discountCode === "string" ? data.discountCode : null);
+        emailData.cartUrl = links.recoveryUrl;
+        emailData.cartUnsubscribeUrl = links.unsubscribeUrl;
+        oneClickUrl = links.oneClickUrl;
+      }
       // Digital delivery emails point at the signed-in library; the address is built here, never taken from the job data.
       if (template.startsWith("digital_")) emailData.libraryUrl = `${brand.baseUrl}/account/downloads`;
+      if (template.startsWith("booking_")) {
+        emailData.accountUrl = `${brand.baseUrl}/account/bookings`;
+        if (typeof data.productPath === "string" && data.productPath.startsWith("/")) emailData.productUrl = `${brand.baseUrl}${data.productPath}`;
+      }
       const orderId = typeof data.orderId === "string" ? data.orderId : undefined;
       if (orderId) {
         const order = await loadEmailOrder(tx, tenantId, orderId);
@@ -265,6 +279,11 @@ export async function sendTransactionalEmail(
         headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
       }
 
+      if (oneClickUrl) {
+        headers["List-Unsubscribe"] = `<${oneClickUrl}>`;
+        headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
+      }
+
       // 6. Dispatch via platform mailer
       const platformResult = await sendPlatformEmail(db, {
         tenantId,
@@ -276,6 +295,7 @@ export async function sendTransactionalEmail(
         replyTo,
         template,
         headers: Object.keys(headers).length > 0 ? headers : undefined,
+        attachments: input.attachments,
       });
 
       if (platformResult.status === "skipped") {

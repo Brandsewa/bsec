@@ -22,6 +22,7 @@
     "@aws-sdk/s3-request-presigner": "3.1182.0",
     "@bs/auth": "workspace:*",
     "@bs/blocks": "workspace:*",
+    "@bs/contracts": "workspace:*",
     "@bs/db": "workspace:*",
     "@bs/payments": "workspace:*",
     "@bs/shipping": "workspace:*",
@@ -36,7 +37,6 @@
   },
   "devDependencies": {
     "@bs/config": "workspace:*",
-    "@bs/contracts": "workspace:*",
     "@testcontainers/postgresql": "12.2.2",
     "@types/node": "26.6.12",
     "@types/nodemailer": "8.0.2",

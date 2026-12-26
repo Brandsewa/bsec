@@ -1,3 +1,4 @@
+import { isClassProduct } from "../bookings/places.ts";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { DIRECT_PRODUCT_STATUSES, LISTED_PRODUCT_STATUSES } from "./product-status.ts";
 import { schema, type Db, type withTenant } from "@bs/db";
@@ -302,6 +303,8 @@ export interface StorefrontProductDetail {
   requiresShipping: boolean;
   /** 'digital' products are delivered from the buyer's account (ADR-060). */
   kind?: "physical" | "digital";
+  /** A class that is booked for a date (Bookings app, ADR-073). */
+  isClass?: boolean;
   isFeatured: boolean;
   priceOnRequest: boolean;
   ratingAvg: string;
@@ -662,6 +665,7 @@ export async function getStorefrontProduct(
       seo: p.seo,
       requiresShipping: p.requiresShipping,
       kind: p.kind === "digital" ? "digital" : "physical",
+      ...((await isClassProduct(tx, ctx.tenantId, p.id)) ? { isClass: true } : {}),
       isFeatured: p.isFeatured,
       priceOnRequest: Boolean(p.priceOnRequest),
       ratingAvg: p.ratingAvg,

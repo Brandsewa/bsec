@@ -10,3 +10,6 @@ export const MARKET_COOKIE = "bs_market";
 export const MARKET_PREFIX_HEADER = "x-bs-market-prefix";
 /** The request path without any market prefix, set by middleware for hreflang links and the market switcher. */
 export const PATH_HEADER = "x-bs-path";
+
+/** Set only by the middleware on a changelog request (ADR-076): render it outside any store. A visitor's value is removed. */
+export const CHANGELOG_HEADER = "x-bs-changelog";

@@ -276,7 +276,7 @@ export function ReviewsPage() {
       </div>
 
       <PageSection>
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
           <ScrollTabs
             tabs={STATUS_TABS}
             value={status}
@@ -289,8 +289,8 @@ export function ReviewsPage() {
             searchText={search.q ?? ""}
             onSearchText={(v) => updateSearch({ q: v.trim() || undefined, page: 1 })}
             filters={
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1">
                   <Button
                     variant={search.rating === undefined ? "secondary" : "outline"}
                     size="sm"

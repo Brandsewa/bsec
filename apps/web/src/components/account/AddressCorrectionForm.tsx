@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { Button, Field, FieldLabel, Input, Alert, AlertDescription } from "@bs/ui";
+import { Button, Field, FieldLabel, Input, Alert, AlertDescription, SimpleSelect } from "@bs/ui";
+import { hasSubdivisions, matchRegion, postalLabel, postalRequired, regionLabel } from "@bs/domain/addresses";
+import { useRegions } from "@/lib/use-regions.ts";
 
 export interface AddressFields {
   fullName: string;
@@ -10,6 +12,7 @@ export interface AddressFields {
   city: string;
   state: string;
   pincode: string;
+  country?: string | undefined;
 }
 
 /** Lets a shopper correct the delivery address of an order that has not shipped yet. */
@@ -18,6 +21,8 @@ export function AddressCorrectionForm({ token, initial }: { token: string; initi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const country = (initial.country ?? "IN").toUpperCase();
+  const regions = useRegions(country);
 
   const set = (key: keyof AddressFields) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setSaved(false);
@@ -100,26 +105,22 @@ export function AddressCorrectionForm({ token, initial }: { token: string; initi
         </Field>
 
         <Field className="space-y-1.5">
-          <FieldLabel htmlFor="corr-state">State</FieldLabel>
-          <Input
-            id="corr-state"
-            required
-            maxLength={80}
-            value={form.state}
-            onChange={set("state")}
-            autoComplete="address-level1"
-            className="h-10 sm:h-9"
-          />
+          <FieldLabel htmlFor="corr-state">{regionLabel(country)}</FieldLabel>
+          {hasSubdivisions(country) ? (
+            <SimpleSelect id="corr-state" value={regions ? matchRegion(country, regions, form.state) : ""} onChange={(state) => { setSaved(false); setForm((f) => ({ ...f, state })); }} placeholder={regions ? "Select" : "Loading"} options={(regions ?? []).map((r) => ({ value: r.code, label: r.name }))} />
+          ) : (
+            <Input id="corr-state" maxLength={80} value={form.state} onChange={set("state")} autoComplete="address-level1" className="h-10 sm:h-9" />
+          )}
         </Field>
 
         <Field className="space-y-1.5">
-          <FieldLabel htmlFor="corr-pincode">Pincode</FieldLabel>
+          <FieldLabel htmlFor="corr-pincode">{postalLabel(country)}</FieldLabel>
           <Input
             id="corr-pincode"
-            required
-            inputMode="numeric"
-            pattern="[1-9][0-9]{5}"
-            maxLength={6}
+            required={postalRequired(country)}
+            inputMode={country === "IN" ? "numeric" : "text"}
+            pattern={country === "IN" ? "[1-9][0-9]{5}" : undefined}
+            maxLength={country === "IN" ? 6 : 10}
             value={form.pincode}
             onChange={set("pincode")}
             autoComplete="postal-code"

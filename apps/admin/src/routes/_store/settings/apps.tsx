@@ -170,7 +170,7 @@ function AppsSettingsPage() {
           if (!open) setUninstallTarget(null);
         }}
         title={`Uninstall ${uninstallTarget?.name ?? "app"}?`}
-        description="The app stops working on your store. The data it saved, such as state prices, is kept and used again if you install it later."
+        description="The app stops working on your store. What you set up in it is kept and used again if you install it later."
         confirmLabel="Uninstall"
         onConfirm={async () => {
           if (!uninstallTarget) return;

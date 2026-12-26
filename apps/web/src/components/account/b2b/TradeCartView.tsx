@@ -1,5 +1,6 @@
 "use client";
 
+import { useShopCountry } from "@/lib/shop-country.ts";
 import React, { useId, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -87,6 +88,7 @@ const sameAddress = (a: Address, b: Address) =>
 export function TradeCartView({ lines, digital, subtotal, business, billTo, companyAddress, saved, minOrderValue }: { minOrderValue: number; lines: TradeCartLine[]; digital: DigitalCartLine[]; subtotal: number; business: TradeBusiness; billTo: Address | null; companyAddress: Address | null; saved: SavedAddress[] }) {
   const router = useRouter();
   const base = useId();
+  const shopCountry = useShopCountry();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [another, setAnother] = useState<Address | null>(null);
@@ -137,7 +139,7 @@ export function TradeCartView({ lines, digital, subtotal, business, billTo, comp
         lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
         ...(poNumber.trim() ? { poNumber } : {}),
         ...(note.trim() ? { note } : {}),
-        ...(shipTo?.addressLine1 ? { shippingAddress: { ...shipTo, country: "IN" } } : {}),
+        ...(shipTo?.addressLine1 ? { shippingAddress: { ...shipTo, country: shipTo.country ?? shopCountry } } : {}),
       });
       window.dispatchEvent(new Event("cart-updated"));
       router.push(`/account/trade/orders/${id}`);

@@ -73,11 +73,11 @@ export function PoliciesScreen({ website = false }: { website?: boolean }) {
             >
               <span>{p.label}</span>
               {item?.publishedVersion ? (
-                <span className={`rounded-full px-1.5 py-0.2 text-[10px] ${isSelected ? "bg-primary-foreground/20 text-primary-foreground" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"}`}>
+                <span className={`rounded-full px-1.5 py-0.2 text-[10px] ${isSelected ? "bg-primary-foreground/20 text-primary-foreground" : "bg-success-soft text-success"}`}>
                   v{item.publishedVersion}
                 </span>
               ) : (
-                <span className={`rounded-full px-1.5 py-0.2 text-[10px] ${isSelected ? "bg-primary-foreground/20 text-primary-foreground" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"}`}>
+                <span className={`rounded-full px-1.5 py-0.2 text-[10px] ${isSelected ? "bg-primary-foreground/20 text-primary-foreground" : "bg-warning-soft text-warning"}`}>
                   Draft
                 </span>
               )}
@@ -192,17 +192,17 @@ function PolicyForm({ policy, website, onSaved }: { policy: PolicyDetail; websit
   );
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold text-foreground">{policy.title}</h2>
             {policy.publishedVersion ? (
-              <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
+              <span className="inline-flex items-center rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success">
                 Published v{policy.publishedVersion.version}
               </span>
             ) : (
-              <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
+              <span className="inline-flex items-center rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">
                 Draft (Not published to shoppers)
               </span>
             )}
@@ -216,7 +216,7 @@ function PolicyForm({ policy, website, onSaved }: { policy: PolicyDetail; websit
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"

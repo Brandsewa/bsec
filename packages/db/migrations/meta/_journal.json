@@ -1149,6 +1149,62 @@
       "when": 1799937600000,
       "tag": "0169_courier_boxes",
       "breakpoints": true
+    },
+    {
+      "idx": 164,
+      "version": "7",
+      "when": 1800024000000,
+      "tag": "0170_cart_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1800110400000,
+      "tag": "0171_bookings_app",
+      "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "7",
+      "when": 1800196800000,
+      "tag": "0172_tenant_closures",
+      "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1800283200000,
+      "tag": "0173_changelog",
+      "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "7",
+      "when": 1800369600000,
+      "tag": "0174_business_compliance",
+      "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "7",
+      "when": 1800456000000,
+      "tag": "0175_supplier_apps",
+      "breakpoints": true
+    },
+    {
+      "idx": 170,
+      "version": "7",
+      "when": 1800542400000,
+      "tag": "0176_lookbook",
+      "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1800628800000,
+      "tag": "0177_changelog_draft_fixes",
+      "breakpoints": true
     }
   ]
 }

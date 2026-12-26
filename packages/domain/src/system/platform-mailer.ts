@@ -14,6 +14,7 @@ export interface SendPlatformEmailInput {
   replyTo?: string | null | undefined;
   template: string;
   headers?: Record<string, string> | undefined;
+  attachments?: Array<{ filename: string; content: string; contentType: string }> | undefined;
 }
 
 export type PlatformEmailStatus = "sent" | "failed" | "skipped";
@@ -260,6 +261,7 @@ export async function sendPlatformEmail(
         replyTo: resolvedReplyTo,
         reply_to: resolvedReplyTo,
         ...(headers ? { headers } : {}),
+        ...(input.attachments ? { attachments: input.attachments } : {}),
       };
       const info = (await transport.sendMail(mailOptions as unknown as Parameters<typeof transport.sendMail>[0])) as { messageId?: string } | undefined;
       providerMessageId = info?.messageId;

@@ -70,10 +70,13 @@ export async function resolveHostToTenant(
     tenantStatus: row.tenantStatus,
   };
 
-  hostCache.set(host, {
-    resolution,
-    expiresAt: now + CACHE_TTL_MS,
-  });
+  // A closed store is never remembered (ADR-075): the owner reactivating it must show at once in every process.
+  if (resolution.tenantStatus !== "closed") {
+    hostCache.set(host, {
+      resolution,
+      expiresAt: now + CACHE_TTL_MS,
+    });
+  }
 
   return resolution;
 }

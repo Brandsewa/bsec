@@ -2,7 +2,7 @@ import { createFileRoute, Link, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
-import { EmptyState, FormSkeleton, PageSkeleton, toast } from "@bs/ui";
+import { EmptyState, FormSkeleton, PageSkeleton, toast, PhoneInput } from "@bs/ui";
 import { Badge } from "@bs/ui";
 import { Button } from "@bs/ui";
 import { Input } from "@bs/ui";
@@ -371,15 +371,8 @@ export function PlanAndBillingPage() {
                   </div>
                   {isCashfree && !billing.phoneOnFile ? (
                     <div className="min-w-48 space-y-1.5">
-                      <p className="text-xs font-medium text-muted-foreground">Mobile number</p>
-                      <Input
-                        value={payPhone}
-                        onChange={(e) => setPayPhone(e.target.value)}
-                        inputMode="tel"
-                        autoComplete="tel"
-                        placeholder="10-digit mobile"
-                        aria-label="Mobile number for the payment mandate"
-                      />
+                      <label htmlFor="pay-phone" className="text-xs font-medium text-muted-foreground">Mobile number for the payment mandate</label>
+                      <PhoneInput id="pay-phone" value={payPhone} onChange={setPayPhone} defaultCountry="IN" />
                     </div>
                   ) : null}
                   <Button

@@ -45,6 +45,7 @@ export interface PlatformCreateTenantInput {
   clientPhone?: string | undefined;
   planCode?: "starter" | "growth" | "pro" | string | undefined;
   themeTemplate?: "starter-minimal" | "fashion-editorial" | "gourmet-artisan" | string | undefined;
+  country?: string | undefined;
   currency?: string | undefined;
   timezone?: string | undefined;
   state?: "trial" | "active" | "comped" | undefined;
@@ -276,8 +277,9 @@ export async function platformCreateTenantForClient(
     },
     planCode: input.planCode || "growth",
     themeTemplate: input.themeTemplate || "starter-minimal",
-    currency: input.currency || "INR",
-    timezone: input.timezone || "Asia/Kolkata",
+    ...(input.country ? { country: input.country } : {}),
+    ...(input.currency ? { currency: input.currency } : {}),
+    ...(input.timezone ? { timezone: input.timezone } : {}),
     source: "platform_admin",
     actorUserId: platformStaffUserId,
     issueOwnerInvite: true,

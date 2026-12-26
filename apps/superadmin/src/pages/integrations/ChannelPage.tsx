@@ -52,8 +52,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  toast,
-} from "@bs/ui";
+  toast, PhoneInput } from "@bs/ui";
 import { client } from "../../lib/orpc.ts";
 import { messageOf } from "../../lib/errors.ts";
 import { useStaff, useHasRole } from "../../lib/user-context.tsx";
@@ -1373,12 +1372,11 @@ export function ChannelPage({ channel }: ChannelPageProps) {
               Sends a diagnostic probe message to verify Zoho CPaaS API credentials and routing.
             </p>
             <div className="flex gap-2">
-              <Input
-                type="tel"
+              <PhoneInput
+                id="test-message-phone"
                 value={testMessagingPhone}
-                onChange={(e) => setTestMessagingPhone(e.target.value)}
-                placeholder="+91 98765 43210"
-                className="text-xs h-9"
+                onChange={setTestMessagingPhone}
+                defaultCountry="IN"
                 disabled={!activeChannelProvider?.hasSecret}
               />
               <Button

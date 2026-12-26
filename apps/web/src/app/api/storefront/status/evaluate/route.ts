@@ -20,6 +20,17 @@ async function marketPrefixes(tenantId: string): Promise<PrefixEntry[]> {
 }
 
 export async function GET(request: NextRequest) {
+  const changelogSlug = request.nextUrl.searchParams.get("changelog_slug");
+  if (changelogSlug !== null) {
+    try {
+      const { getPublicChangelogEntry } = await import("@bs/domain");
+      const entry = await getPublicChangelogEntry(server().rt, changelogSlug);
+      return NextResponse.json({ missing: !entry });
+    } catch {
+      return NextResponse.json({ missing: false });
+    }
+  }
+
   const host =
     request.nextUrl.searchParams.get("host") ??
     request.headers.get("x-forwarded-host") ??
@@ -68,6 +79,11 @@ export async function GET(request: NextRequest) {
       const path = market ? requested.slice(first.length) || "/" : requested;
       const hit = await findStoreRedirect(rt, access.tenantId, path).catch(() => null);
       if (hit) redirect = { ...hit, prefix: market?.prefix ?? "" };
+      // `/about` and `/contact` belong to the platform's website; a store's own pages live under /pages.
+      else if (path === "/about" || path === "/contact") {
+        missing = await isStorefrontPathMissing(rt, access.tenantId, `/pages${path}`).catch(() => false);
+        if (!missing) redirect = { to: `/pages${path}`, status: 307, prefix: market?.prefix ?? "" };
+      }
       // A signed preview link shows a post that is not public yet; the page checks the signature itself.
       else if (!request.nextUrl.searchParams.has("preview")) missing = await isStorefrontPathMissing(rt, access.tenantId, path).catch(() => false);
     }

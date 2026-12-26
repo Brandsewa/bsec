@@ -24,6 +24,10 @@ describe("admin sidebar colours", () => {
     expect(same).not.toContain("--foreground:#");
     expect(same).not.toContain("--sidebar:");
     expect(adminColorRule("html:root", { page: "#101820" }, "light")).toContain("--foreground:#fafafa");
+    const lightInDark = adminColorRule('html:root[data-theme="dark"]', { page: "#f5f5f5" }, "dark");
+    expect(lightInDark).toContain("--canvas:");
+    expect(lightInDark).toContain("--card-foreground:#18181b");
+    expect(lightInDark).toContain("--popover:var(--sidebar)");
   });
 
   it("keeps the other half readable when only one of sidebar and text is chosen", () => {

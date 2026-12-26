@@ -175,7 +175,26 @@ function PuckBridge({ onReady }: { onReady: (get: PuckGetter) => void }) {
 /** The long-running step the toolbar is showing. */
 type Working = "save" | "publish" | "preview";
 
-export function BlockEditor({ title, initialBlocks: initialFromProps, host, themeVars, onSaveDraft, onPublish, onExit, previewHref, onPreview, publishLabel, pageKind, fontsHref, onBlocksChange, externalDirty, height, storeName, themeTokens, onThemeTokensChange, themeSettingsDisabled, themeSettingsNote, exitLabel, pages, frame: frameFromProps, onFrameChange, history }: BlockEditorProps) {
+/**
+ * The editor builds its block picker once, when it mounts, so it waits to hear which apps add blocks. A host without any
+ * app (the Super Admin editors) mounts at once.
+ */
+export function BlockEditor(props: BlockEditorProps) {
+  const { host } = props;
+  const [apps, setApps] = useState<ReadonlySet<string> | null>(() => (host.listLookbooks ? null : new Set()));
+  useEffect(() => {
+    let mounted = true;
+    host.listLookbooks?.()
+      .then((list) => mounted && setApps(new Set(list ? ["lookbook"] : [])))
+      .catch(() => mounted && setApps(new Set()));
+    return () => {
+      mounted = false;
+    };
+  }, [host]);
+  return apps ? <Editor {...props} apps={apps} /> : <p role="status" style={{ padding: 24 }}>Loading the editor…</p>;
+}
+
+function Editor({ apps, title, initialBlocks: initialFromProps, host, themeVars, onSaveDraft, onPublish, onExit, previewHref, onPreview, publishLabel, pageKind, fontsHref, onBlocksChange, externalDirty, height, storeName, themeTokens, onThemeTokensChange, themeSettingsDisabled, themeSettingsNote, exitLabel, pages, frame: frameFromProps, onFrameChange, history }: BlockEditorProps & { apps: ReadonlySet<string> }) {
   useFontLink(fontsHref);
   // The canvas owns the document once mounted: a refetch after saving must not reset it.
   const [initialBlocks] = useState(initialFromProps);
@@ -240,7 +259,7 @@ export function BlockEditor({ title, initialBlocks: initialFromProps, host, them
   const frameSig = useMemo(() => dataSignature(frameBlocks), [frameBlocks]);
   const [sig, setSig] = useState(() => dataSignature(initialBlocks));
 
-  const config = useMemo(() => buildPuckConfig({ themeVars: themeVars ?? {}, ...(pageKind ? { pageKind } : {}) }), [themeVars, pageKind]);
+  const config = useMemo(() => buildPuckConfig({ themeVars: themeVars ?? {}, apps, ...(pageKind ? { pageKind } : {}) }), [themeVars, pageKind, apps]);
   // The theme tab is a Puck sidebar plugin in the same rail as Blocks and Outline, listed first (on top).
   const themeEnabled = Boolean(themeTokens && onThemeTokensChange);
   const frameEditable = Boolean(onFrameChange);

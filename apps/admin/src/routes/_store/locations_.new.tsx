@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Save } from "lucide-react";
 import { useState } from "react";
-import { PageContainer, PageHeader, PageSkeleton, toast } from "@bs/ui";
+import { PageContainer, PageHeader, PageSkeleton, toast, AddressFields, addressValueProblem } from "@bs/ui";
+import { useStoreCountry } from "../../lib/store-country.ts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@bs/ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@bs/ui";
@@ -26,6 +27,8 @@ export function CreateLocationPage() {
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
   const [pincode, setPincode] = useState("");
+  const storeCountry = useStoreCountry();
+  const [country, setCountry] = useState(storeCountry);
   const [isActive, setIsActive] = useState(true);
   const [isDefault, setIsDefault] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -47,11 +50,8 @@ export function CreateLocationPage() {
   const handleSave = () => {
     const errs: Record<string, string> = {};
     if (!name.trim()) errs.name = "Location name is required";
-    if (!line1.trim()) errs.line1 = "Address line 1 is required";
-    if (!city.trim()) errs.city = "City is required";
-    if (!state.trim()) errs.state = "State is required";
-    if (!pincode.trim()) errs.pincode = "PIN code is required";
-    else if (!/^\d{6}$/.test(pincode.trim())) errs.pincode = "Indian PIN code must be 6 digits";
+    const problem = addressValueProblem({ country, line1, line2, city, state, postalCode: pincode });
+    if (problem) errs.address = problem;
 
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
@@ -65,7 +65,7 @@ export function CreateLocationPage() {
         line2: line2.trim() || undefined,
         city: city.trim(),
         stateCode: state.trim(),
-        countryCode: "IN",
+        countryCode: country,
       },
       pincode: pincode.trim(),
       isActive,
@@ -116,62 +116,19 @@ export function CreateLocationPage() {
                 {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
               </Field>
 
-              <Field>
-                <FieldLabel htmlFor="loc-line1">Address Line 1</FieldLabel>
-                <Input
-                  id="loc-line1"
-                  placeholder="Plot/Building, Street name"
-                  value={line1}
-                  onChange={(e) => setLine1(e.target.value)}
-                />
-                {errors.line1 && <p className="text-xs text-destructive">{errors.line1}</p>}
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="loc-line2">Address Line 2 (Optional)</FieldLabel>
-                <Input
-                  id="loc-line2"
-                  placeholder="Landmark, Area, Industrial Estate"
-                  value={line2}
-                  onChange={(e) => setLine2(e.target.value)}
-                />
-              </Field>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <Field>
-                  <FieldLabel htmlFor="loc-city">City</FieldLabel>
-                  <Input
-                    id="loc-city"
-                    placeholder="e.g. Mumbai"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                  />
-                  {errors.city && <p className="text-xs text-destructive">{errors.city}</p>}
-                </Field>
-
-                <Field>
-                  <FieldLabel htmlFor="loc-state">State</FieldLabel>
-                  <Input
-                    id="loc-state"
-                    placeholder="e.g. Maharashtra"
-                    value={state}
-                    onChange={(e) => setState(e.target.value)}
-                  />
-                  {errors.state && <p className="text-xs text-destructive">{errors.state}</p>}
-                </Field>
-
-                <Field>
-                  <FieldLabel htmlFor="loc-pincode">PIN Code (6 digits)</FieldLabel>
-                  <Input
-                    id="loc-pincode"
-                    placeholder="400001"
-                    maxLength={6}
-                    value={pincode}
-                    onChange={(e) => setPincode(e.target.value)}
-                  />
-                  {errors.pincode && <p className="text-xs text-destructive">{errors.pincode}</p>}
-                </Field>
-              </div>
+              <AddressFields
+                idPrefix="loc"
+                value={{ country, line1, line2, city, state, postalCode: pincode }}
+                onChange={(v) => {
+                  setCountry(v.country);
+                  setLine1(v.line1);
+                  setLine2(v.line2);
+                  setCity(v.city);
+                  setState(v.state);
+                  setPincode(v.postalCode);
+                }}
+              />
+              {errors.address && <p className="text-xs text-destructive" role="alert">{errors.address}</p>}
             </CardContent>
           </Card>
         </div>

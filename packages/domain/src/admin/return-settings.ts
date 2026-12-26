@@ -3,6 +3,7 @@ import { schema, withTenant, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
+import { ensureStoreSettings } from "./store-config.ts";
 
 export interface ReturnReasonConfig {
   id: string;
@@ -213,23 +214,14 @@ export async function updateReturnSettings(
       ...merged,
     };
 
-    const [existing] = await tx.select({ id: schema.storeSettings.id }).from(schema.storeSettings).limit(1);
-
-    if (!existing) {
-      await tx.insert(schema.storeSettings).values({
-        tenantId: ctx.tenantId,
-        storeName: "Store",
+    const existing = await ensureStoreSettings(tx, ctx.tenantId);
+    await tx
+      .update(schema.storeSettings)
+      .set({
         returnSettings: payload,
-      });
-    } else {
-      await tx
-        .update(schema.storeSettings)
-        .set({
-          returnSettings: payload,
-          updatedAt: new Date(),
-        })
-        .where(eq(schema.storeSettings.id, existing.id));
-    }
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.storeSettings.id, existing.id));
 
     // Rule 6: audit log
     await tx.insert(schema.auditLogs).values({

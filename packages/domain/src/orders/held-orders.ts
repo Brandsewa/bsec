@@ -1,5 +1,8 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { schema, type withTenant } from "@bs/db";
+import { releaseReservation } from "../catalog/inventory-reservations.ts";
+
+import { releaseOrderBookings } from "../bookings/places.ts";
 
 type Tx = Parameters<Parameters<typeof withTenant>[2]>[0];
 
@@ -15,6 +18,9 @@ export async function deleteHeldOrder(tx: Tx, tenantId: string, id: string) {
     await tx.delete(schema.paymentIntents).where(and(eq(schema.paymentIntents.tenantId, tenantId), eq(schema.paymentIntents.orderId, id)));
   }
   await tx.delete(schema.discountRedemptions).where(and(eq(schema.discountRedemptions.tenantId, tenantId), eq(schema.discountRedemptions.orderId, id)));
+  // Free the stock first: deleting an active hold alone would leave its units reserved for good.
+  await releaseReservation(tx, tenantId, { orderId: id, reason: "cancelled" });
+  const bookingChoices = await releaseOrderBookings(tx, tenantId, id, "expired");
   await tx.delete(schema.inventoryReservations).where(and(eq(schema.inventoryReservations.tenantId, tenantId), eq(schema.inventoryReservations.orderId, id)));
   await tx.delete(schema.orderNotes).where(and(eq(schema.orderNotes.tenantId, tenantId), eq(schema.orderNotes.orderId, id)));
   await tx.delete(schema.orderEvents).where(and(eq(schema.orderEvents.tenantId, tenantId), eq(schema.orderEvents.orderId, id)));
@@ -23,5 +29,6 @@ export async function deleteHeldOrder(tx: Tx, tenantId: string, id: string) {
   const items = await tx.select().from(schema.orderItems).where(and(eq(schema.orderItems.tenantId, tenantId), eq(schema.orderItems.orderId, id)));
   await tx.delete(schema.orderItems).where(and(eq(schema.orderItems.tenantId, tenantId), eq(schema.orderItems.orderId, id)));
   await tx.delete(schema.orders).where(and(eq(schema.orders.tenantId, tenantId), eq(schema.orders.id, id)));
-  return items;
+  // A class line goes back with its dates, so the shopper does not have to choose again.
+  return items.map((i) => ({ ...i, properties: bookingChoices.get(i.id) ?? null }));
 }

@@ -3,6 +3,7 @@ import { schema, withTenant, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
+import { phoneValueProblem } from "@bs/contracts/phone";
 
 /** Fee charged for Cash on Delivery when a store has not set its own. */
 export const DEFAULT_COD_FEE_PAISE = 5000;
@@ -133,6 +134,37 @@ async function tenantDefaults(tx: Db, tenantId: string) {
   };
 }
 
+/** Ensures a `store_settings` row exists for the store, seeded with the tenant's own name, currency and timezone. */
+export async function ensureStoreSettings(tx: Db, tenantId: string): Promise<typeof schema.storeSettings.$inferSelect> {
+  const [existing] = await tx
+    .select()
+    .from(schema.storeSettings)
+    .where(eq(schema.storeSettings.tenantId, tenantId))
+    .limit(1);
+  if (existing) return existing;
+
+  const d = await tenantDefaults(tx, tenantId);
+  await tx
+    .insert(schema.storeSettings)
+    .values({
+      tenantId,
+      storeName: d.storeName,
+      currency: d.currency,
+      timezone: d.timezone,
+      unitSystem: d.country === "US" ? "imperial" : "metric",
+      weightUnit: d.country === "US" ? "lb" : "kg",
+    })
+    .onConflictDoNothing({ target: schema.storeSettings.tenantId });
+
+  const [row] = await tx
+    .select()
+    .from(schema.storeSettings)
+    .where(eq(schema.storeSettings.tenantId, tenantId))
+    .limit(1);
+  if (!row) throw new Error("Store settings could not be created for this tenant");
+  return row;
+}
+
 /** Gets store settings for the current tenant (PLAN §5.4). Runs inside withTenant(). */
 export async function getStoreSettings(rt: Runtime, ctx: TenantContext): Promise<StoreSettingsRecord> {
   assertPermission(ctx, "settings.write");
@@ -206,6 +238,10 @@ export async function updateStoreSettings(
     const [existing] = await tx.select().from(schema.storeSettings).limit(1);
     const d = await tenantDefaults(tx, ctx.tenantId);
     const before = existing ? toRecord(existing, ctx.tenantId, d.country) : null;
+    if (input.supportPhone !== undefined && input.supportPhone?.trim() && input.supportPhone !== before?.supportPhone) {
+      const problem = phoneValueProblem(input.supportPhone, d.country);
+      if (problem) throw new Error(`Bad Request: ${problem}`);
+    }
     const current = parseStoreConfig(existing?.checkout);
     const rawCheckout = (existing?.checkout && typeof existing.checkout === "object" ? existing.checkout : {}) as Record<string, unknown>;
     const checkout = {

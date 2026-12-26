@@ -586,6 +586,19 @@ describe("B2B charges on the placed order", () => {
   });
 });
 
+describe("B2B with an old phone number on file", () => {
+  it("still places the paid order: only a number typed now is checked", async () => {
+    const who = and(eq(schema.customers.tenantId, a.ctx.tenantId), eq(schema.customers.id, a.buyer.customerId));
+    const [before] = await withTenant(web._db.db, a.ctx.tenantId, (tx) => tx.select({ phone: schema.customers.phone }).from(schema.customers).where(who));
+    await withTenant(web._db.db, a.ctx.tenantId, (tx) => tx.update(schema.customers).set({ phone: "12345" }).where(who));
+    const created = await po(a);
+    const sent = await send(a, created.id);
+    await reportBankPayment(web, a.ctx.tenantId, a.buyer, { id: created.id, amount: sent.money.advanceAmount, reference: "UTR-OLDPHONE" });
+    expect((await getB2bOrder(web, a.ctx, { id: created.id })).stage).toBe("confirmed");
+    await withTenant(web._db.db, a.ctx.tenantId, (tx) => tx.update(schema.customers).set({ phone: before?.phone ?? null }).where(who));
+  });
+});
+
 describe("B2B order journeys", () => {
   it("60/40 with a damage claim: advance by bank, dispatch only after checking, credit note, closed", async () => {
     const created = await po(a);

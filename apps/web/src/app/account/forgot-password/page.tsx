@@ -46,7 +46,7 @@ export default function ForgotPasswordPage() {
         footer={
           <span>
             Remember your password?{" "}
-            <Link href="/account/login" className="font-semibold text-[var(--brand-ink)] hover:opacity-70 transition-opacity">
+            <Link href="/account/login" className="rounded-sm font-semibold text-[var(--brand-ink)] transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
               Sign in
             </Link>
           </span>

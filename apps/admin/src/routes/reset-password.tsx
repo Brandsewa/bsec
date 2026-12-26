@@ -29,8 +29,8 @@ function ResetPasswordPage() {
           <Link to="/forgot-password" className={buttonVariants({ size: "lg", className: "h-10 w-full text-center" })}>
             Request a new link
           </Link>
-          <div className="text-sm">
-            <Link to="/login" className="text-muted-foreground hover:text-foreground hover:underline">
+          <div className="flex justify-center text-sm">
+            <Link to="/login" className="rounded-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
               Back to sign in
             </Link>
           </div>
@@ -100,8 +100,8 @@ function ResetPasswordPage() {
                 {busy ? "Resetting password…" : "Reset password"}
               </Button>
             )}
-            <div className="text-sm">
-              <Link to="/login" className="text-muted-foreground hover:text-foreground hover:underline">
+            <div className="flex justify-center text-sm">
+              <Link to="/login" className="rounded-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
                 Back to sign in
               </Link>
             </div>

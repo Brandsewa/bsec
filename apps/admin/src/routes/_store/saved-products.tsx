@@ -46,7 +46,7 @@ export function SavedProductsPage() {
         isLoading={list.isLoading}
         isFetching={list.isFetching}
         error={list.isError ? { message: errorMessage(list.error), onRetry: () => void list.refetch() } : null}
-        empty={<EmptyState icon={Heart} title="Nothing saved yet" description="Turn on the wishlist and saved products will appear here." action={<Button render={<Link to="/settings/wishlist" />}>Wishlist settings</Button>} />}
+        empty={<EmptyState icon={Heart} title="Nothing saved yet" description="Turn on the wishlist and saved products will appear here." action={<Button nativeButton={false} render={<Link to="/settings/wishlist" />}>Wishlist settings</Button>} />}
       />
       {(list.data?.total ?? 0) > 0 ? (
         <Pagination

@@ -537,7 +537,7 @@ export function CustomersPage() {
     },
     { id: "phone", header: "Phone", optional: true, defaultHidden: true, className: "text-muted-foreground", cell: (c) => c.phone },
     { id: "orders", header: "Orders", sort: { asc: "orders_asc", desc: "orders_desc" }, className: "font-medium text-foreground", cell: (c) => `${c.ordersCount} orders` },
-    { id: "saved", header: "Saved", optional: true, className: "tabular-nums text-muted-foreground", cell: (c) => savedCounts.data?.[c.id] ?? 0 },
+    { id: "saved", header: "Saved", optional: true, className: "hidden xl:table-cell tabular-nums text-muted-foreground", cell: (c) => savedCounts.data?.[c.id] ?? 0 },
     { id: "spent", header: "Total spent", sort: { asc: "spent_asc", desc: "spent_desc" }, className: "text-right font-medium text-foreground", cell: (c) => money(c.totalSpent, storeCurrency) },
     {
       id: "lastOrder",
@@ -557,6 +557,7 @@ export function CustomersPage() {
       id: "tags",
       header: "Tags",
       optional: true,
+      className: "hidden xl:table-cell",
       cell: (c) => (
         <div className="flex flex-wrap items-center gap-1">
           {c.tags.slice(0, 2).map((t) => (
@@ -683,7 +684,7 @@ export function CustomersPage() {
         title="Customers"
         description="Profiles, order history, addresses, tags and marketing consent for everyone who bought or signed up."
         aside={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
               <Upload className="mr-1.5 size-3.5" aria-hidden />
               Import CSV

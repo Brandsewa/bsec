@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { evaluateStorefrontAccess, verifyCustomerOtp, getClientIp } from "@bs/domain";
+import { phoneValueProblem } from "@bs/domain/addresses";
 import { server } from "@/server/runtime.ts";
 import { customerCookie, sameOrigin } from "@/server/customer-session.ts";
 import { getRequestHeaders } from "../../../cart/route.ts";
 
 const VerifyOtpSchema = z.object({
-  phone: z.string().regex(/^[6-9][0-9]{9}$/, "Valid 10-digit Indian phone number required"),
+  phone: z.string().trim().max(20).refine((v) => phoneValueProblem(v, "IN") === null, "Valid phone number required"),
   otp: z.string().length(6, "6-digit OTP required"),
 });
 

@@ -18,7 +18,9 @@ import { useTableSelection } from "../../../components/data-table/use-table-sele
 import { compactSearch, oneOf, parsePaging, text, useColumnVisibility, useDebouncedValue, useUrlTableState } from "../../../components/data-table/use-table-state.ts";
 import { ScrollTabs } from "@bs/ui";
 import { SimpleSelect } from "@bs/ui";
+import { ReservedSheet } from "../../../components/inventory/reserved-sheet.tsx";
 import { downloadCsv, toCsv } from "../../../lib/csv.ts";
+import { useAccess } from "../../../lib/use-can.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 import { client, orpc } from "../../../lib/orpc.ts";
 
@@ -137,6 +139,19 @@ export function InventoryPage() {
 
   const sel = useTableSelection({ rows, getId: (r: Row) => r.id, total, resetKey: JSON.stringify([s.stock, s.locationId, s.q]) });
 
+  // ----- what holds reserved stock -----
+  const { can } = useAccess();
+  const [reservedItem, setReservedItem] = useState<Row | null>(null);
+  const nameOf = (r: Row) => [r.productTitle ?? r.variantTitle ?? "Variant", r.locationName].filter(Boolean).join(" · ");
+  const reservedValue = (r: Row, label: string) =>
+    r.reserved !== 0 && can("orders.read") ? (
+      <button type="button" className="cursor-pointer underline underline-offset-2 hover:text-foreground" aria-label={`Show what holds ${r.reserved} reserved of ${nameOf(r)}`} onClick={() => setReservedItem(r)}>
+        {label}
+      </button>
+    ) : (
+      label
+    );
+
   // ----- adjust stock -----
   const [adjustItem, setAdjustItem] = useState<Row | null>(null);
   const [delta, setDelta] = useState("");
@@ -221,25 +236,26 @@ export function InventoryPage() {
         </div>
       ),
     },
-    {
-      id: "location",
-      header: "Location",
-      optional: true,
-      cell: (r) => (
-        <span className="flex items-center gap-1.5 text-muted-foreground">
-          <Warehouse className="size-3.5" aria-hidden />
-          {r.locationName ?? "—"}
-        </span>
-      ),
-    },
     { id: "onHand", header: "On hand", sort: { asc: "on_hand_asc", desc: "on_hand_desc" }, className: "text-right font-mono text-foreground", cell: (r) => r.onHand },
-    { id: "reserved", header: "Reserved", optional: true, className: "text-right font-mono text-muted-foreground", cell: (r) => r.reserved },
+    { id: "reserved", header: "Reserved", optional: true, className: "text-right font-mono text-muted-foreground", cell: (r) => reservedValue(r, String(r.reserved)) },
     {
       id: "available",
       header: "Available",
       sort: { asc: "available_asc", desc: "available_desc" },
       className: "text-right font-mono font-medium",
       cell: (r) => <span className={r.available <= 0 ? "text-destructive" : r.available <= 5 ? "text-warning" : "text-success"}>{r.available}</span>,
+    },
+    {
+      id: "location",
+      header: "Location",
+      optional: true,
+      className: "hidden lg:table-cell",
+      cell: (r) => (
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <Warehouse className="size-3.5" aria-hidden />
+          {r.locationName ?? "—"}
+        </span>
+      ),
     },
   ];
   const visibility = useColumnVisibility("inventory", columns);
@@ -382,7 +398,7 @@ export function InventoryPage() {
                   <p className="truncate font-medium text-foreground">{r.productTitle ?? r.variantTitle ?? "Variant"}</p>
                   <p className="truncate text-muted-foreground">{[r.variantTitle, r.variantSku].filter(Boolean).join(" · ")}</p>
                   <p className="text-muted-foreground text-xs">
-                    {r.locationName ?? "—"} · {r.onHand} on hand · {r.reserved} reserved ·{" "}
+                    {r.locationName ?? "—"} · {r.onHand} on hand · {reservedValue(r, `${r.reserved} reserved`)} ·{" "}
                     <span className={r.available <= 0 ? "text-destructive font-medium" : r.available <= 5 ? "text-warning font-medium" : "text-success font-medium"}>
                       {r.available} available
                     </span>
@@ -403,6 +419,10 @@ export function InventoryPage() {
           />
         </div>
       </PageSection>
+
+      {reservedItem ? (
+        <ReservedSheet variantId={reservedItem.variantId} locationId={reservedItem.locationId} itemName={nameOf(reservedItem)} onClose={() => setReservedItem(null)} />
+      ) : null}
 
       {adjustItem ? (
         <Dialog open onOpenChange={(open) => !open && closeDialog()}>

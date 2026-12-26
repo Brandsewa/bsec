@@ -71,7 +71,12 @@
   // Server-rendered blobs and the cart request are turned into GA4 and Pixel events, only for the tools the visitor accepted.
   var state = null; // the visitor's decision, once there is one
   var queue = [];
-  var META = { view_item: "ViewContent", add_to_cart: "AddToCart", begin_checkout: "InitiateCheckout", purchase: "Purchase" };
+  // GA4 gets every event; the Pixel only those with a standard Meta name.
+  var META = { view_item: "ViewContent", add_to_cart: "AddToCart", begin_checkout: "InitiateCheckout", purchase: "Purchase", search: "Search", add_payment_info: "AddPaymentInfo" };
+  var KNOWN = { view_item: 1, add_to_cart: 1, begin_checkout: 1, purchase: 1, search: 1, view_item_list: 1, view_cart: 1 };
+  var lines = {}; // cart lines seen on this page, to report what is removed
+  var checkout = null; // the begin_checkout event, for the shipping and payment steps
+  var paid = false;
 
   function send(ev) {
     if (!state) { if (queue.length < 20) queue.push(ev); return; }
@@ -85,11 +90,15 @@
     }
     var items = ev.items || [];
     if (useGa) {
-      var g = { currency: ev.currency, value: ev.value, items: items.map(function (i) { return { item_id: i.id, item_name: i.name, item_variant: i.variant, price: i.price, quantity: i.quantity }; }) };
+      var g = ev.t === "search" ? { search_term: ev.term } : { currency: ev.currency, value: ev.value, items: items.map(function (i) { return { item_id: i.id, item_name: i.name, item_variant: i.variant, price: i.price, quantity: i.quantity }; }) };
       if (ev.t === "purchase") { g.transaction_id = ev.orderId; g.shipping = ev.shipping; }
+      if (ev.t === "view_item_list") { g.item_list_name = ev.listName; delete g.value; }
+      if (ev.shippingTier) g.shipping_tier = ev.shippingTier;
+      if (ev.paymentType) g.payment_type = ev.paymentType;
       window.gtag("event", ev.t, g);
     }
-    if (usePx) {
+    if (usePx && ev.t === "search") window.fbq("track", "Search", { search_string: ev.term });
+    else if (usePx && META[ev.t]) {
       var px = {
         currency: ev.currency, value: ev.value, content_type: "product",
         content_ids: items.map(function (i) { return i.id; }),
@@ -106,7 +115,10 @@
     n.__bs = 1;
     var ev;
     try { ev = JSON.parse(n.textContent || ""); } catch { return; }
-    if (ev && META[ev.t]) send(ev);
+    if (!ev || !KNOWN[ev.t]) return;
+    if (ev.t === "begin_checkout") checkout = ev;
+    if (ev.t === "view_cart") (ev.items || []).forEach(function (i) { if (i.line) lines[i.line] = { item: i, currency: ev.currency }; });
+    send(ev);
   }
   function scan(root) {
     var list = root.querySelectorAll ? root.querySelectorAll("script[data-bs-ev]") : [];
@@ -114,6 +126,33 @@
   }
   function decimals(cur) {
     try { return new Intl.NumberFormat("en", { style: "currency", currency: cur }).resolvedOptions().maximumFractionDigits; } catch { return 2; }
+  }
+  function itemOf(line, currency, quantity) {
+    var d = Math.pow(10, decimals(currency));
+    var vt = line.variant && line.variant.title;
+    return { id: (line.variant && line.variant.sku) || line.variantId, name: line.product.title, variant: vt && vt.toLowerCase() !== "default title" && vt.toLowerCase() !== "default" ? vt : undefined, price: line.unitPriceSnapshot / d, quantity: quantity };
+  }
+  function remember(cart) {
+    if (!cart || !cart.items) return;
+    cart.items.forEach(function (l) { lines[l.id] = { item: itemOf(l, cart.currency, l.quantity), currency: cart.currency }; });
+  }
+  // A line removed, or its quantity turned down.
+  function cartReduced(body) {
+    var was = body && lines[body.itemId];
+    if (!was) return;
+    var left = body.quantity > 0 ? body.quantity : 0;
+    var gone = was.item.quantity - left;
+    if (gone <= 0) return;
+    var i = was.item;
+    send({ t: "remove_from_cart", currency: was.currency, value: Math.round(i.price * gone * 100) / 100, items: [{ id: i.id, name: i.name, variant: i.variant, price: i.price, quantity: gone }] });
+  }
+  // The order was accepted: which delivery and payment the shopper chose.
+  function checkoutSubmitted(body) {
+    if (paid || !checkout || !body) return;
+    paid = true;
+    var base = { currency: checkout.currency, value: checkout.value, items: checkout.items };
+    if (body.shippingMethod) send(Object.assign({ t: "add_shipping_info", shippingTier: String(body.shippingMethod).slice(0, 100) }, base));
+    send(Object.assign({ t: "add_payment_info", paymentType: String(body.paymentMethod || "cod") }, base));
   }
   function cartAdded(cart, body, eventId) {
     if (!cart || !cart.items || !body) return;
@@ -137,11 +176,22 @@
         try {
           var url = typeof input === "string" ? input : (input && input.url) || "";
           var method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
-          if (method === "POST" && /\/api\/storefront\/cart\/items\/?(\?|$)/.test(url) && init && typeof init.body === "string") {
-            var body = JSON.parse(init.body);
-            p.then(function (r) {
-              if (r.ok) r.clone().json().then(function (d) { cartAdded(d && d.cart, body, d && d.analyticsEventId); }).catch(function () {});
-            }).catch(function () {});
+          var sent = init && typeof init.body === "string" ? init.body : "";
+          var read = function (fn) {
+            p.then(function (r) { if (r.ok) r.clone().json().then(fn).catch(function () {}); }).catch(function () {});
+          };
+          if (/\/api\/storefront\/cart\/items\/?(\?|$)/.test(url) && sent) {
+            var body = JSON.parse(sent);
+            read(function (d) {
+              if (method === "POST") cartAdded(d && d.cart, body, d && d.analyticsEventId);
+              else cartReduced(body);
+              remember(d && d.cart);
+            });
+          } else if (method === "GET" && /\/api\/storefront\/cart\/?(\?|$)/.test(url)) {
+            read(function (d) { remember(d && d.cart); });
+          } else if (method === "POST" && /\/api\/storefront\/checkout\/place-order\/?(\?|$)/.test(url) && sent) {
+            var order = JSON.parse(sent);
+            read(function () { checkoutSubmitted(order); });
           }
         } catch { /* never interfere with the shop's own request */ }
         return p;
@@ -231,18 +281,20 @@
     if (first) first.focus({ preventScroll: true });
   }
 
-  // Footer or menu link: <a href="#cookie-settings">Cookie settings</a>
+  // Footer or menu link: <a href="#cookie-settings">Cookie settings</a>, or opening the page with #cookie-settings.
+  function openFromHash() { if (location.hash === "#cookie-settings") open(); }
   document.addEventListener("click", function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[href="#cookie-settings"]') : null;
     if (a) { e.preventDefault(); open(); }
   });
+  window.addEventListener("hashchange", openFromHash);
   window.bsConsent = { open: open };
 
   function start() {
     var c = read();
-    if (c) { apply(c); scan(document); return; }
+    if (c) { apply(c); scan(document); openFromHash(); return; }
     // Global Privacy Control is a standing "no": record it as a rejection and do not interrupt the visitor.
-    if (navigator.globalPrivacyControl) { write(false, false); apply({ a: false, m: false }); return; }
+    if (navigator.globalPrivacyControl) { write(false, false); apply({ a: false, m: false }); openFromHash(); return; }
     scan(document);
     open();
   }

@@ -12,6 +12,7 @@ import { createPlatformAuth, googleConfigFingerprint, PLATFORM_COOKIE_PREFIX, wi
 import {
   acceptPlatformStaffInvitation,
   listPlatformDomains,
+  listPlatformCountries,
   listStores,
   listDomains,
   listSubscriptions,
@@ -44,6 +45,15 @@ import {
   updatePlatformFeatureFlag,
   retirePlatformFeatureFlag,
   listPromotions,
+  listChangelogForStaff,
+  createChangelogEntry,
+  updateChangelogEntry,
+  publishChangelogEntry,
+  unpublishChangelogEntry,
+  deleteChangelogEntry,
+  listComplianceForReview,
+  getCertificateForReview,
+  reviewCompliance,
   listPlatformApps,
   updatePlatformApp,
   getPincodeDirectoryStatus,
@@ -721,6 +731,7 @@ export const platformRouter = os.router({
     }),
     updateNote: os.tenants.updateNote.use(requirePlatformStaff).handler(({ context, input: { id, ...rest } }) => updateStoreNote(context.rt, actor(context), { tenantId: id, ...rest }, context.meta)),
     checkAddress: os.tenants.checkAddress.use(requirePlatformStaff).handler(({ context, input }) => checkStoreAddress(context.rt, actor(context), input.slug)),
+    countries: os.tenants.countries.use(requirePlatformStaff).handler(({ context }) => listPlatformCountries(context.rt._db.db)),
     controls: os.tenants.controls.use(requirePlatformStaff).handler(({ context, input }) => getStoreControls(context.rt, actor(context), input.id)),
     setLimit: os.tenants.setLimit.use(requireStaff("platform_admin")).handler(({ context, input: { id, ...rest } }) => setStoreLimit(context.rt, actor(context), { tenantId: id, ...rest }, context.meta)),
     setFeature: os.tenants.setFeature.use(requireStaff("platform_admin")).handler(({ context, input: { id, ...rest } }) => setStoreFeature(context.rt, actor(context), { tenantId: id, ...rest }, context.meta)),
@@ -940,6 +951,23 @@ export const platformRouter = os.router({
   billingReset: {
     preview: os.billingReset.preview.use(requireStaff("platform_owner")).handler(({ context }) => previewBillingReset(context.rt, actor(context))),
     run: os.billingReset.run.use(requireStaff("platform_owner")).handler(({ context, input }) => runBillingReset(context.rt, actor(context), input, context.meta)),
+  },
+  changelog: {
+    list: os.changelog.list.use(requireStaff("platform_admin")).handler(({ context }) => listChangelogForStaff(context.rt, actor(context))),
+    create: os.changelog.create.use(requireStaff("platform_admin")).handler(({ context, input }) => createChangelogEntry(context.rt, actor(context), input, context.meta)),
+    update: os.changelog.update.use(requireStaff("platform_admin")).handler(({ context, input }) => updateChangelogEntry(context.rt, actor(context), input, context.meta)),
+    publish: os.changelog.publish.use(requireStaff("platform_admin")).handler(({ context, input }) => publishChangelogEntry(context.rt, actor(context), input, context.meta)),
+    unpublish: os.changelog.unpublish.use(requireStaff("platform_admin")).handler(({ context, input }) => unpublishChangelogEntry(context.rt, actor(context), input.id, context.meta)),
+    delete: os.changelog.delete.use(requireStaff("platform_admin")).handler(({ context, input }) => deleteChangelogEntry(context.rt, actor(context), input.id, context.meta)),
+  },
+  compliance: {
+    list: os.compliance.list.use(requirePlatformStaff).handler(({ context, input }) => listComplianceForReview(context.rt, actor(context), input?.status)),
+    certificate: os.compliance.certificate.use(requireStaff("platform_admin")).handler(({ context, input }) => getCertificateForReview(context.rt, actor(context), input.id, undefined, context.meta).catch((e) => {
+      throw mapPlatformError(e);
+    })),
+    review: os.compliance.review.use(requireStaff("platform_admin")).handler(({ context, input }) => reviewCompliance(context.rt, actor(context), input, context.meta).catch((e) => {
+      throw mapPlatformError(e);
+    })),
   },
   promotions: {
     list: os.promotions.list.use(requirePlatformStaff).handler(({ context }) => listPromotions(context.rt, actor(context))),

@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { PageSkeleton } from "@bs/ui";
 import { Button } from "@bs/ui";
@@ -36,7 +36,16 @@ export function AcceptInvitePage() {
   if (!token) {
     return (
       <Shell title="Invitation link incomplete">
-        <FieldDescription>This link is missing an invitation token. Please check your invitation link or ask for a new invite.</FieldDescription>
+        <div className="space-y-5 text-center">
+          <FieldDescription className="text-center">
+            This link is missing an invitation token. Please check your invitation link or ask for a new invite.
+          </FieldDescription>
+          <div className="flex justify-center text-sm">
+            <Link to="/login" className="rounded-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+              Back to sign in
+            </Link>
+          </div>
+        </div>
       </Shell>
     );
   }
@@ -105,7 +114,7 @@ export function AcceptInvitePage() {
           ) : (
             <>
               <Field>
-                <FloatingInput id="name" label="Your name" required value={name} onChange={setName} />
+                <FloatingInput id="name" label="Your name" autoComplete="name" required value={name} onChange={setName} />
               </Field>
               <Field>
                 <FloatingPassword id="password" label="Choose a password" autoComplete="new-password" required value={password} onChange={setPassword} />
@@ -117,7 +126,7 @@ export function AcceptInvitePage() {
             </>
           )}
           {error ? <FieldError>{error}</FieldError> : null}
-          <Button type="submit" size="lg" className="h-10 w-full" disabled={busy}>
+          <Button type="submit" size="lg" className="h-10 w-full focus-visible:ring-1 focus-visible:ring-ring" disabled={busy || (showPassword && (!name.trim() || !password || !confirm))}>
             {busy ? "Working…" : !showPassword ? "Accept invitation" : "Create account and join"}
           </Button>
           {store ? (

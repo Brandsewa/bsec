@@ -35,7 +35,7 @@ const payment = { id, amount, shortReason: z.enum(SHORT_REASONS).optional(), sho
 
 const lines = z.array(z.object({ variantId: id, quantity: z.number().int().min(1).max(100_000) })).min(1).max(200);
 const shippingAddress = z
-  .object({ companyName: text(160).optional(), fullName: text(120), phone: text(20), addressLine1: text(200), addressLine2: text(200).optional(), city: text(100), state: text(100), pincode: text(12), country: text(60).optional() })
+  .object({ companyName: text(160).optional(), fullName: text(120), phone: text(20), addressLine1: text(200), addressLine2: text(200).optional(), city: text(100), state: z.string().trim().max(100), pincode: z.string().trim().max(12), country: text(60).optional() })
   .optional();
 // What a buyer may set on a purchase order. The seller's charges are deliberately not here.
 const order = { id: id.optional(), lines, poNumber: text(60).optional(), note: text(2000).optional(), shippingAddress };

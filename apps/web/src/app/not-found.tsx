@@ -9,6 +9,8 @@ import { evaluateStorefrontAccess } from "@bs/domain";
 import { buttonVariants } from "@bs/ui/server";
 import { server } from "@/server/runtime.ts";
 import { getCachedDefaultPages } from "@/server/cached-storefront.ts";
+import { CHANGELOG_HEADER } from "@/lib/market-constants.ts";
+import ChangelogNotFound from "./changelog/not-found.tsx";
 
 export const metadata: Metadata = {
   title: "Page not found",
@@ -26,14 +28,19 @@ export default function NotFound() {
 
 async function ThemedNotFound() {
   let copy = DEFAULT_PAGES.notFound;
+  let isChangelog = false;
   try {
     const h = await headers();
-    const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
-    const access = await evaluateStorefrontAccess(server().rt, host, { headers: h });
-    if (access.tenantId) copy = (await getCachedDefaultPages(access.tenantId)).notFound;
+    if (h.get(CHANGELOG_HEADER) === "1") isChangelog = true;
+    else {
+      const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
+      const access = await evaluateStorefrontAccess(server().rt, host, { headers: h });
+      if (access.tenantId) copy = (await getCachedDefaultPages(access.tenantId)).notFound;
+    }
   } catch {
     // Not found must never fail: fall back to the built-in wording.
   }
+  if (isChangelog) return <ChangelogNotFound />;
   return <NotFoundView copy={copy} />;
 }
 

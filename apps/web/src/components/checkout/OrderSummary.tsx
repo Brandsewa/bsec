@@ -1,3 +1,4 @@
+import { BookedDates } from "@/components/bookings/BookedDates.tsx";
 import { PLACEHOLDER_IMAGE_URL } from "@/lib/placeholder.ts";
 import React from "react";
 import type { StorefrontCart } from "@bs/domain";
@@ -63,6 +64,7 @@ export function OrderSummary({ cart, shippingPaise = 0, codFeePaise = 0, tax, on
                   {weight ? `${weight} × ${qty}` : `× ${qty}`}
                   {row.free ? "" : ` · ${money(item.unitPriceSnapshot)} each`}
                 </p>
+                <BookedDates properties={item.properties} />
                 {item.variant.preorderEnabled && !row.free && (
                   <span className="inline-flex items-center rounded bg-amber-500/10 px-1 py-0.25 text-[9px] font-medium text-amber-700 dark:text-amber-400">
                     Pre-order

@@ -44,8 +44,8 @@ function ForgotPasswordPage() {
       }
     >
       {submitted ? (
-        <div className="text-center text-sm">
-          <Link to="/login" className="text-muted-foreground hover:text-foreground hover:underline">
+        <div className="flex justify-center text-sm">
+          <Link to="/login" className="rounded-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
             Back to sign in
           </Link>
         </div>
@@ -59,9 +59,11 @@ function ForgotPasswordPage() {
             <Button type="submit" size="lg" className="h-10 w-full" disabled={busy || !email} loading={busy}>
               {busy ? "Sending link…" : "Send reset link"}
             </Button>
-            <Link to="/login" className="text-center text-[13px] text-muted-foreground hover:text-foreground hover:underline">
-              Back to sign in
-            </Link>
+            <div className="flex justify-center">
+              <Link to="/login" className="rounded-sm text-[13px] text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                Back to sign in
+              </Link>
+            </div>
           </FieldGroup>
         </form>
       )}

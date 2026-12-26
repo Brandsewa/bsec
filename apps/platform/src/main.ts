@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/node";
 import { serve } from "@hono/node-server";
-import { warnIfEncryptionKeyMissing, createLogger, createRuntime, endDuePromotions, syncPendingRefunds, runBillingDunningSweep, endDueCashfreeCancellations, markOverdueSubscriptionsPastDue, issueTrialStatements, runTrialLapseSweep, runDueTenantDeletions } from "@bs/domain";
+import { warnIfEncryptionKeyMissing, createLogger, createRuntime, endDuePromotions, syncPendingRefunds, runBillingDunningSweep, endDueCashfreeCancellations, markOverdueSubscriptionsPastDue, issueTrialStatements, runTrialLapseSweep, runStoreClosureNoticeSweep, runFssaiExpirySweep, runDueTenantDeletions } from "@bs/domain";
 import { createApp } from "./app.ts";
 
 warnIfEncryptionKeyMissing();
@@ -72,6 +72,12 @@ const dunningSweep = async () => {
     // Trials that ended with no plan: notices, then the storefront pauses after the grace period until a plan is paid.
     const lapse = await runTrialLapseSweep(rt);
     if (lapse.noticed > 0 || lapse.reminded > 0 || lapse.paused > 0) log.info(lapse, "trial lapse sweep");
+    // Confirmation and reminders for stores their owners closed (ADR-075). E-mail only; never deletes.
+    const closures = await runStoreClosureNoticeSweep(rt);
+    if (closures.sent > 0) log.info(closures, "store closure notices");
+    // FSSAI expiry reminders at 60, 30 and 7 days (ADR-077).
+    const fssai = await runFssaiExpirySweep(rt);
+    if (fssai.sent > 0) log.info(fssai, "FSSAI expiry reminders");
     // No-charge monthly statements for trials longer than 7 days.
     const statements = await issueTrialStatements(rt);
     if (statements.issued > 0) log.info(statements, "trial statements issued");

@@ -59,7 +59,7 @@ describe("Checkout Settings Page (/settings/checkout)", () => {
     expect(html).toContain("Require agreement to Terms");
     expect(html).toContain("Checkout wording");
     expect(html).toContain("Abandoned checkouts");
-    expect(html).toContain("Enable abandoned checkout recovery emails");
-    expect(html).toContain("Email delivery notice");
+    expect(html).toContain("Send automatic recovery emails");
+    expect(html).not.toContain("Email delivery notice");
   });
 });

@@ -25,6 +25,15 @@ export const storeHost: BlockEditorHost = {
     }
   },
 
+  async listLookbooks() {
+    try {
+      const res = await client.admin.lookbooks.list();
+      return res.active ? res.lookbooks.map((l) => ({ handle: l.handle, title: l.name, kind: l.kind })) : null;
+    } catch {
+      return null;
+    }
+  },
+
   async listCollections() {
     try {
       const res = await client.admin.collections.list();

@@ -259,20 +259,35 @@ export async function conversionCredentialStatus(db: Db, tenantId: string): Prom
   return { metaAccessTokenSet: rows.some((r) => r.provider === META_PROVIDER), ga4ApiSecretSet: rows.some((r) => r.provider === GA4_PROVIDER) };
 }
 
-export async function conversionStats(db: Db, tenantId: string): Promise<{ sent: number; failed: number; pending: number; skipped: number }> {
+export async function conversionStats(db: Db, tenantId: string): Promise<ConversionStats> {
   const res = await withTenant(db, tenantId, (tx) =>
-    tx.execute<{ status: string; n: number }>(sql`
-      SELECT s AS status, count(*)::int AS n FROM (
-        SELECT meta_status AS s FROM order_tracking WHERE tenant_id = ${tenantId} AND created_at > now() - interval '7 days' AND meta_status <> 'skipped'
+    tx.execute<{ provider: "meta" | "ga4"; status: string; n: number }>(sql`
+      SELECT p AS provider, s AS status, count(*)::int AS n FROM (
+        SELECT 'meta' AS p, meta_status AS s FROM order_tracking WHERE tenant_id = ${tenantId} AND created_at > now() - interval '7 days' AND meta_status <> 'skipped'
         UNION ALL
-        SELECT ga4_status FROM order_tracking WHERE tenant_id = ${tenantId} AND created_at > now() - interval '7 days' AND ga4_status <> 'skipped'
+        SELECT 'ga4', ga4_status FROM order_tracking WHERE tenant_id = ${tenantId} AND created_at > now() - interval '7 days' AND ga4_status <> 'skipped'
         UNION ALL
-        SELECT meta_status FROM conversion_events WHERE tenant_id = ${tenantId} AND created_at > now() - interval '7 days' AND meta_status <> 'skipped'
-      ) x GROUP BY s`),
+        SELECT 'meta', meta_status FROM conversion_events WHERE tenant_id = ${tenantId} AND created_at > now() - interval '7 days' AND meta_status <> 'skipped'
+      ) x GROUP BY p, s`),
   );
-  const out = { sent: 0, failed: 0, pending: 0, skipped: 0 };
-  for (const r of res.rows) if (r.status in out) out[r.status as keyof typeof out] = Number(r.n);
+  const out: ConversionStats = { sent: 0, failed: 0, pending: 0, skipped: 0, byProvider: { meta: { sent: 0, failed: 0, pending: 0 }, ga4: { sent: 0, failed: 0, pending: 0 } } };
+  for (const r of res.rows) {
+    if (r.status === "sent" || r.status === "failed" || r.status === "pending") {
+      out[r.status] += Number(r.n);
+      out.byProvider[r.provider][r.status] += Number(r.n);
+    }
+  }
   return out;
+}
+
+export interface ProviderStats {
+  sent: number;
+  failed: number;
+  pending: number;
+}
+export interface ConversionStats extends ProviderStats {
+  skipped: number;
+  byProvider: { meta: ProviderStats; ga4: ProviderStats };
 }
 
 // ---------------------------------------------------------------------------------------------

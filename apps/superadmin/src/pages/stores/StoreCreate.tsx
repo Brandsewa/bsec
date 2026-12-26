@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2, RefreshCw } from "lucide-react";
-import { Button, CopyableId, Input, Label, PageBreadcrumbs, PageContainer, PageHeader, SimpleSelect, buttonVariants, toast } from "@bs/ui";
+import { Button, CopyableId, Input, Label, PageBreadcrumbs, PageContainer, PageHeader, SimpleSelect, buttonVariants, toast, PhoneInput } from "@bs/ui";
 import { client, orpc } from "../../lib/orpc.ts";
 import { messageOf } from "../../lib/errors.ts";
 import { money } from "../../lib/format.ts";
@@ -33,12 +33,15 @@ export function StoreCreate() {
   const [f, setF] = useState(EMPTY);
   const [slugEdited, setSlugEdited] = useState(false);
   const [plan, setPlan] = useState<PlanCode>("growth");
+  const [country, setCountry] = useState("IN");
   const [theme, setTheme] = useState("starter-minimal");
   const [start, setStart] = useState<Start>("trial");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [made, setMade] = useState<{ id: string; slug: string; name: string; email: string; inviteUrl: string; domainError: string | null } | null>(null);
   const plans = useQuery({ queryKey: ["platform", "plans"], queryFn: () => client.plans.list() });
+  const countries = useQuery({ queryKey: ["platform", "countries"], queryFn: () => client.tenants.countries() });
+  const selectedCountry = countries.data?.find((c) => c.iso2 === country);
   const themes = useQuery(orpc.templates.list.queryOptions());
   // The address is checked once typing stops; the create call checks it again.
   const slug = f.slug.replace(/^-+|-+$/g, "");
@@ -63,6 +66,7 @@ export function StoreCreate() {
         clientEmail: email,
         clientName: f.ownerName.trim() || undefined,
         clientPhone: f.phone.trim() || undefined,
+        country,
         planCode: plan,
         themeTemplate: theme,
         state: start,
@@ -172,10 +176,30 @@ export function StoreCreate() {
                 {addressState ? (addressState.available ? "This address is free." : (addressState.reason ?? "This address is taken.")) : ""}
               </p>
             </div>
-            <div className="grid content-start gap-1.5 sm:col-span-2">
+            <div className="grid content-start gap-1.5">
               <Label htmlFor="store-domain">Custom domain (optional)</Label>
               <Input id="store-domain" autoComplete="off" autoCapitalize="none" spellCheck={false} inputMode="url" value={f.domain} onChange={(e) => set({ domain: e.target.value })} placeholder="shop.example.in" />
               <p className="text-xs text-muted-foreground">The owner can also connect one later.</p>
+            </div>
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="store-country">Country</Label>
+              <SimpleSelect
+                id="store-country"
+                ariaLabel="Country"
+                value={country}
+                onChange={setCountry}
+                options={(countries.data?.length
+                  ? countries.data
+                  : [
+                      { iso2: "IN", name: "India", defaultCurrency: "INR", defaultTimezone: "Asia/Kolkata" },
+                      { iso2: "US", name: "United States", defaultCurrency: "USD", defaultTimezone: "America/New_York" },
+                      { iso2: "CA", name: "Canada", defaultCurrency: "CAD", defaultTimezone: "America/Toronto" },
+                    ]
+                ).map((c) => ({ value: c.iso2, label: `${c.name} (${c.defaultCurrency})` }))}
+              />
+              <p className="text-xs text-muted-foreground">
+                Currency: {selectedCountry?.defaultCurrency ?? (country === "US" ? "USD" : country === "CA" ? "CAD" : "INR")}. This cannot be changed later.
+              </p>
             </div>
           </fieldset>
           <fieldset className="grid gap-4 sm:grid-cols-2">
@@ -190,7 +214,7 @@ export function StoreCreate() {
             </div>
             <div className="grid content-start gap-1.5">
               <Label htmlFor="owner-phone">Phone (optional)</Label>
-              <Input id="owner-phone" type="tel" autoComplete="off" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
+              <PhoneInput id="owner-phone" autoComplete="off" value={f.phone} onChange={(phone) => set({ phone })} defaultCountry={country} />
             </div>
           </fieldset>
           <fieldset className="grid gap-4 sm:grid-cols-2">
@@ -223,7 +247,7 @@ export function StoreCreate() {
             </p>
           ) : null}
           <div>
-            <Button size="sm" type="submit" disabled={busy}>
+            <Button size="sm" type="submit" disabled={busy || Boolean(addressState && !addressState.available)}>
               {busy ? "Creating…" : "Create store"}
             </Button>
           </div>

@@ -11,12 +11,15 @@ import {
   getStorefrontSeoSettings,
   generateItemListJsonLd,
   formatTitle,
+  buildSearchEvent,
+  buildViewItemListEvent,
 } from "@bs/domain";
 import { DEFAULT_PAGES } from "@bs/blocks";
 import { getCachedDefaultPages } from "@/server/cached-storefront.ts";
 import { server } from "@/server/runtime.ts";
 import { ProductCard } from "@/components/catalog/ProductCard.tsx";
 import { SearchInput } from "@/components/catalog/SearchInput.tsx";
+import { ShopEvent } from "@/components/analytics/ShopEvent.tsx";
 import { Pagination } from "@/components/catalog/Pagination.tsx";
 
 interface SearchPageProps {
@@ -89,6 +92,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   let emptyMessage = DEFAULT_PAGES.search.emptyMessage;
   let marketCurrency = "INR";
   let marketLocale = "en-IN";
+  let shopTenantId: string | null = null;
 
   if (q) {
     try {
@@ -98,6 +102,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       const access = await evaluateStorefrontAccess(rt, host, { headers: h });
 
       if (access.tenantId) {
+        shopTenantId = access.tenantId;
         const marketCtx = await getMarketContext(access.tenantId);
         marketCurrency = marketCtx.currency;
         marketLocale = marketCtx.locale;
@@ -143,6 +148,13 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       {itemListJsonLd && (
         <JsonLd data={itemListJsonLd} />
       )}
+
+      {shopTenantId && page === 1 ? (
+        <>
+          <ShopEvent tenantId={shopTenantId} build={() => buildSearchEvent(q)} />
+          <ShopEvent tenantId={shopTenantId} build={() => buildViewItemListEvent("Search results", results.items, marketCurrency)} />
+        </>
+      ) : null}
 
       {/* Breadcrumbs Navigation */}
       <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-sm text-muted-foreground">

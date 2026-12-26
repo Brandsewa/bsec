@@ -3,6 +3,7 @@ import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { supportSessionStatus, type SupportSessionStatus } from "../platform/support-sessions.ts";
+import { ensureStoreSettings } from "./store-config.ts";
 
 /** How long a support session lasts once the owner approves it. */
 const APPROVED_SESSION_MS = 60 * 60 * 1000;
@@ -158,12 +159,11 @@ export async function getStandingSupportConsent(rt: Runtime, ctx: TenantContext)
 export async function setStandingSupportConsent(rt: Runtime, ctx: TenantContext, enabled: boolean): Promise<{ enabled: boolean }> {
   const ownerId = assertStoreOwner(ctx);
   return withTenant(rt._db.db, ctx.tenantId, async (tx) => {
-    const updated = await tx
+    const existing = await ensureStoreSettings(tx, ctx.tenantId);
+    await tx
       .update(schema.storeSettings)
       .set({ standingConsentForSupport: enabled, updatedAt: sql`now()` })
-      .where(eq(schema.storeSettings.tenantId, ctx.tenantId))
-      .returning({ tenantId: schema.storeSettings.tenantId });
-    if (updated.length === 0) throw new Error("Not Found: store settings not found");
+      .where(eq(schema.storeSettings.id, existing.id));
 
     await tx.insert(schema.platformAuditLogs).values({
       actorUserId: ownerId,

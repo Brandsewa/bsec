@@ -278,8 +278,8 @@ export function FinanceReportsPage() {
           <p className="text-xs text-muted-foreground">
             Download RFC 4180 compliant CSV sheets with UTF-8 BOM encoding for your CA or audit.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-            <div className="rounded-md border border-border p-4 flex items-center justify-between">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            <div className="rounded-md bg-muted/40 p-4 flex items-center justify-between gap-3">
               <div>
                 <span className="font-medium text-sm">General Ledger Entries</span>
                 <p className="text-xs text-muted-foreground">Double-entry spine with debit/credit pairs</p>
@@ -297,7 +297,7 @@ export function FinanceReportsPage() {
               </Button>
             </div>
 
-            <div className="rounded-md border border-border p-4 flex items-center justify-between">
+            <div className="rounded-md bg-muted/40 p-4 flex items-center justify-between gap-3">
               <div>
                 <span className="font-medium text-sm">Expenses & Overhead</span>
                 <p className="text-xs text-muted-foreground">Operating costs, categories, and bills</p>
@@ -342,7 +342,7 @@ export function FinanceReportsPage() {
 
           <div className="overflow-x-auto rounded-md border border-border">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted/60 text-xs font-medium text-muted-foreground">
+              <thead>
                 <tr>
                   <th className="p-3">Account</th>
                   <th className="p-3 text-right">Total Debits</th>
