@@ -9,6 +9,8 @@ onlyBuiltDependencies:
 # parent package ships it. Not overridden on purpose: deepmerge (no patched release exists;
 # it only arrives through the shadcn CLI, a dev dependency of apps/admin, see docs/PLATFORM-AUDIT-PLAN.md section 7).
 overrides:
+  "axios@<1.22.0": "1.22.0"
+  "domutils@<4.1.0": "4.1.2"
   "fast-uri@<3.1.9": "3.1.9"
   "seroval@<1.6.11": "1.6.11"
   "systeminformation@<5.33.16": "5.33.16"

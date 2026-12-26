@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-26
 - **Agent:** antigravity
-- **Branch:** `feat/dec-25-round` (combined pull request, not merged yet); built on `lookbook_slider_animation`
+- **Branch:** `feat/dec-25-round` (merged in #498, a3d83600); built on `lookbook_slider_animation`
 - **Area:** blocks, block-editor, domain, web, admin
 - **Type:** feature
 - **Supersedes:** the first `WardrobeRail` block of `2026-12-25-claude-lookbook-app.md`. The owner asked for it to replace the old one, so Claude removed that block, its code and styles when combining the branches; notes below about the two living side by side describe the state before that

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Agent:** claude
-- **Branch:** `feat/dec-25-round` (combined pull request, not merged yet); built on `claude/address-phone-fields-06ddb1`
+- **Branch:** `feat/dec-25-round` (merged in #498, a3d83600); built on `claude/address-phone-fields-06ddb1`
 - **Area:** contracts, domain, ui, admin, superadmin, web, worker
 - **Type:** feature, fix
 - **Supersedes:** none

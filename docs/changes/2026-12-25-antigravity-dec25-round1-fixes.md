@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Agent:** antigravity
-- **Branch:** `feat/dec-25-round` (combined pull request, not merged yet); built on `fix/dec-25-round-1`
+- **Branch:** `feat/dec-25-round` (merged in #498, a3d83600); built on `fix/dec-25-round-1`
 - **Area:** db, contracts, domain, ui, blocks, web, admin, superadmin
 - **Type:** fix
 - **Supersedes:** none
