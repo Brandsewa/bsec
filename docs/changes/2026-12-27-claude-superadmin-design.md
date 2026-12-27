@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-27
 - **Agent:** claude
-- **Branch:** `feat/superadmin-merchant-style` (pull request open, not merged)
+- **Branch:** `feat/superadmin-merchant-style` (merged in #502, 003b4c84; deployed 2026-12-27)
 - **Area:** superadmin
 - **Type:** feat
 - **Supersedes:** none

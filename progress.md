@@ -34,7 +34,6 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 
 ## In flight
 
-- Claude · `feat/superadmin-merchant-style` · Super Admin moves to the merchant design (`docs/SUPERADMIN-DESIGN-PLAN.md`), compact controls in both admins, customer account redesign; `apps/superadmin`, `apps/web` account, `@bs/ui` · 2026-12-27
 - Claude · `feat/shipping-and-integrations` · shipping and shipping integrations: updates and new features (scope from the owner to follow) · 2026-12-24 · map `docs/SHIPPING-MAP.md`
 
 ## 25 December round: live (#498, 2026-12-26)
