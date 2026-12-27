@@ -426,7 +426,7 @@ export function ChannelPage({ channel }: ChannelPageProps) {
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           <Card className="p-4">
             <div className="text-xs font-medium text-muted-foreground">Sent</div>
-            <div className="text-2xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">
+            <div className="text-2xl font-bold mt-1 text-success">
               {stats?.sent.toLocaleString() ?? 0}
             </div>
           </Card>
@@ -463,7 +463,7 @@ export function ChannelPage({ channel }: ChannelPageProps) {
               <span>Daily Message Volume ({stats.daily.length} days)</span>
               <div className="flex items-center gap-3 text-[11px]">
                 <span className="flex items-center gap-1">
-                  <span className="size-2 rounded-full bg-emerald-500 inline-block" /> Sent
+                  <span className="size-2 rounded-full bg-success inline-block" /> Sent
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="size-2 rounded-full bg-destructive inline-block" /> Failed
@@ -483,7 +483,7 @@ export function ChannelPage({ channel }: ChannelPageProps) {
                     <div
                       style={{ height: `${heightPct}%` }}
                       className={`w-full rounded-xs transition-all ${
-                        d.failed > 0 ? "bg-amber-500 hover:bg-amber-600" : totalDay > 0 ? "bg-emerald-500 hover:bg-emerald-600" : "bg-muted"
+                        d.failed > 0 ? "bg-warning hover:bg-warning/90" : totalDay > 0 ? "bg-success hover:bg-success/90" : "bg-muted"
                       }`}
                     />
                     <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full mb-1 z-20 pointer-events-none bg-popover text-popover-foreground text-[10px] rounded border border-border px-1.5 py-0.5 whitespace-nowrap shadow-sm">
@@ -787,7 +787,7 @@ export function ChannelPage({ channel }: ChannelPageProps) {
                 <Card className="hover:border-primary/40 transition-colors">
                   <CardHeader>
                     <div className="flex items-center justify-between mb-1">
-                      <div className="p-2 rounded-lg bg-blue-500/10 text-blue-500">
+                      <div className="p-2 rounded-lg bg-info-soft text-info">
                         <Server className="h-5 w-5" />
                       </div>
                       <div className="flex items-center gap-2">
@@ -851,7 +851,7 @@ export function ChannelPage({ channel }: ChannelPageProps) {
               <Card className="hover:border-primary/40 transition-colors col-span-2 max-w-xl">
                 <CardHeader>
                   <div className="flex items-center justify-between mb-1">
-                    <div className="p-2 rounded-lg bg-amber-500/10 text-amber-500">
+                    <div className="p-2 rounded-lg bg-warning-soft text-warning">
                       <Phone className="h-5 w-5" />
                     </div>
                     <Badge
@@ -864,7 +864,7 @@ export function ChannelPage({ channel }: ChannelPageProps) {
                       }
                       className={
                         !activeChannelProvider?.hasSecret
-                          ? "text-amber-600 border-amber-500/30"
+                          ? "text-warning border-warning/30"
                           : ""
                       }
                     >
@@ -930,7 +930,7 @@ export function ChannelPage({ channel }: ChannelPageProps) {
               <Card className="hover:border-primary/40 transition-colors col-span-2 max-w-xl">
                 <CardHeader>
                   <div className="flex items-center justify-between mb-1">
-                    <div className="p-2 rounded-lg bg-green-500/10 text-green-500">
+                    <div className="p-2 rounded-lg bg-success-soft text-success">
                       <MessageSquare className="h-5 w-5" />
                     </div>
                     <Badge
@@ -943,7 +943,7 @@ export function ChannelPage({ channel }: ChannelPageProps) {
                       }
                       className={
                         !activeChannelProvider?.hasSecret
-                          ? "text-amber-600 border-amber-500/30"
+                          ? "text-warning border-warning/30"
                           : ""
                       }
                     >
@@ -1391,7 +1391,7 @@ export function ChannelPage({ channel }: ChannelPageProps) {
               </Button>
             </div>
             {!activeChannelProvider?.hasSecret && (
-              <p className="text-[11px] text-amber-600">
+              <p className="text-[11px] text-warning">
                 Enrolment required: save valid credentials above to enable test sends.
               </p>
             )}

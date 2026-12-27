@@ -64,7 +64,7 @@ export function StatementTable({ entries, outstanding, overdue, creditLimit }: {
 
   return (
     <div className="space-y-4">
-      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {card("You owe", inr(outstanding))}
         {card("Overdue", inr(overdue), overdue > 0)}
         {card("Credit limit", creditLimit === null ? "No limit" : inr(creditLimit))}
@@ -77,7 +77,23 @@ export function StatementTable({ entries, outstanding, overdue, creditLimit }: {
         <button type="button" className={`${quietButtonClass} ${smallControlClass} ml-auto`} disabled={shown.length === 0} onClick={download}>Download CSV</button>
       </div>
       <div className={tableBoxClass}>
-        <div role="region" aria-label="Statement entries" tabIndex={0} className="overflow-x-auto">
+        {/* phones: one card per entry, so nothing needs swiping sideways */}
+        <ul className="divide-y divide-[var(--border)] text-[12.5px] md:hidden">
+          {rows.map((e) => (
+            <li key={e.entryNo} className="space-y-0.5 px-3.5 py-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <span className="font-medium">{KIND[e.kind]} · <a href={`/account/trade/orders/${e.orderId}`} className="font-mono underline">{e.reference}</a></span>
+                <span className="shrink-0 font-medium tabular-nums">{e.debit > 0 ? inr(e.debit) : e.credit > 0 ? `−${inr(e.credit)}` : ""}</span>
+              </div>
+              <div className="flex items-start justify-between gap-3 text-[var(--muted-foreground)]">
+                <span className="min-w-0"><time dateTime={e.date}>{day(e.date)}</time> · {e.entryNo}</span>
+                <span className="shrink-0 tabular-nums">Balance {inr(e.balance)}</span>
+              </div>
+            </li>
+          ))}
+          {shown.length === 0 ? <li className="px-3.5 py-6 text-center text-[var(--muted-foreground)]">{entries.length === 0 ? "No orders placed yet." : "No entries match."}</li> : null}
+        </ul>
+        <div role="region" aria-label="Statement entries" tabIndex={0} className="hidden overflow-x-auto md:block">
           <table className={tableClass}>
             <thead>
               <tr>

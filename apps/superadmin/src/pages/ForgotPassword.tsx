@@ -33,7 +33,7 @@ export function ForgotPassword() {
       }}
       title="Reset Platform Password"
       description="Bs Commerce Super Admin Portal"
-      variant="platform"
+      variant="centered"
     >
       <div>
         {error && (

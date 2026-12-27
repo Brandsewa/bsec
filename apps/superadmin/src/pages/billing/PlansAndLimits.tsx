@@ -24,7 +24,7 @@ function PlanCard({ plan, counts, onEdit }: { plan: PlanEditorPlan; counts: Coun
   const lines = plan.cardBullets.map((b) => renderPlanBullet(b, plan.limits)).filter((t): t is string => Boolean(t));
   const on = counts ? [counts.paid && `${counts.paid} paid`, counts.trial && `${counts.trial} on trial`, counts.pastDue && `${counts.pastDue} past due`, counts.free && `${counts.free} free`].filter(Boolean) : [];
   return (
-    <article className="flex flex-col rounded-lg border border-border bg-card p-4">
+    <article className="flex flex-col rounded-(--radius-card) border border-border-soft bg-card p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold text-foreground">

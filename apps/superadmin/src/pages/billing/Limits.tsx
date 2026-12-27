@@ -69,7 +69,7 @@ export function LimitsTab({ plansBySize }: { plansBySize: Record<string, string[
           Limits
           <InfoTip>A store gets the limits of its size, and the size comes from its plan. To give one store its own limit, open the store and choose Limits & features.</InfoTip>
         </h2>
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+        <div className="overflow-x-auto rounded-(--radius-card) border border-border-soft bg-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -126,7 +126,7 @@ export function LimitsTab({ plansBySize }: { plansBySize: Record<string, string[
           </Table>
         </div>
         {changes.length > 0 ? (
-          <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 shadow-md">
+          <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-(--radius-card) border border-border-soft bg-card p-3 shadow-md">
             <span className="text-sm text-foreground">
               {plural(changes.length, "unsaved change")}
               {invalid ? ". Limits must be whole numbers, zero or more." : ""}

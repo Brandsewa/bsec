@@ -22,7 +22,7 @@ export function ResetPassword({ token }: { token?: string }) {
         }}
         title="Invalid or Missing Token"
         description="This password reset link is invalid or has expired. Please request a new link."
-        variant="platform"
+        variant="centered"
       >
         <div className="space-y-4">
           <Button render={<Link to="/forgot-password" />} className="w-full">
@@ -75,7 +75,7 @@ export function ResetPassword({ token }: { token?: string }) {
       }}
       title="Set New Platform Password"
       description="Bs Commerce Super Admin Portal"
-      variant="platform"
+      variant="centered"
     >
       <div>
         {error && (
@@ -86,7 +86,7 @@ export function ResetPassword({ token }: { token?: string }) {
 
         {success ? (
           <div className="space-y-4">
-            <div className="rounded-md bg-emerald-500/10 p-4 text-sm text-emerald-700 border border-emerald-500/20 font-medium">
+            <div className="rounded-md bg-success-soft p-4 text-sm text-success border border-success/30 font-medium">
               Your password has been reset successfully. Please sign in with your new password and your second factor (TOTP / authenticator code).
             </div>
             <Button onClick={() => void navigate({ to: "/login" })} className="w-full">

@@ -1,3 +1,4 @@
+import { AccountPageHead } from "@/components/account/AccountPageHead.tsx";
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -33,7 +34,7 @@ export default async function AccountDownloadsPage({ searchParams }: { searchPar
 
   return (
     <div className="space-y-4" data-testid="downloads">
-      <h2 className="text-lg font-semibold">My downloads</h2>
+      <AccountPageHead title="Downloads" description="Files from your digital orders." />
       {notice && NOTICES[notice] ? (
         <p role="alert" className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-3 text-sm">
           {NOTICES[notice]}

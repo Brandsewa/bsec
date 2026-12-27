@@ -1,3 +1,4 @@
+import { AccountPageHead } from "@/components/account/AccountPageHead.tsx";
 import React from "react";
 import Link from "next/link";
 import { getChannelConsent, getCustomerProfile } from "@bs/domain";
@@ -16,6 +17,7 @@ export default async function AccountProfilePage() {
   );
   return (
     <div className="space-y-6">
+      <AccountPageHead title="Profile" description="Your name, contact details and messages from this store." />
       <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4 sm:p-5">
         <h2 className="mb-3 text-base font-bold text-foreground">Your details</h2>
         <ProfileForm

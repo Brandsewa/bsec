@@ -1,3 +1,4 @@
+import { MetricCardSkeleton } from "../components/skeleton.tsx";
 import * as React from "react";
 import { cn } from "../lib/cn.ts";
 import { Skeleton } from "../components/ui/skeleton.tsx";
@@ -25,16 +26,9 @@ export function PageHeaderSkeleton({ className }: { className?: string }) {
 
 export function MetricCardsSkeleton({ count = 4, className }: { count?: number; className?: string }) {
   return (
-    <div aria-hidden className={cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-4", className)}>
+    <div aria-hidden className={cn("grid gap-3 sm:grid-cols-2 xl:grid-cols-4", className)}>
       {Array.from({ length: count }, (_, i) => (
-        <Card key={i} className="p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-4 w-4 rounded-full" />
-          </div>
-          <Skeleton className="h-8 w-32" />
-          <Skeleton className="h-3 w-40" />
-        </Card>
+        <MetricCardSkeleton key={i} />
       ))}
     </div>
   );
@@ -51,50 +45,32 @@ export function DataTableSkeleton({
   columnWidths?: string[];
   className?: string;
 }) {
+  const cell = (c: number) => ({ width: columnWidths?.[c], flex: columnWidths?.[c] ? "none" : undefined });
+  // The filter row, then the table as the list pages draw it: a head strip and the rows on a rounded sheet under it.
   return (
-    <div aria-hidden className={cn("rounded-md border border-[var(--border)] bg-[var(--background)] overflow-hidden", className)}>
-      {/* Table toolbar skeleton */}
-      <div className="flex items-center justify-between p-4 border-b border-[var(--border)] gap-4">
-        <Skeleton className="h-9 w-64 max-w-full" />
-        <div className="flex items-center gap-2">
-          <Skeleton className="h-9 w-24" />
-          <Skeleton className="h-9 w-9" />
+    <div aria-hidden className={cn("grid gap-3", className)}>
+      <div className="flex items-center justify-between gap-2">
+        <Skeleton className="h-8 w-64 max-w-full rounded-full" />
+        <Skeleton className="h-8 w-28 rounded-full" />
+      </div>
+      <div className="overflow-hidden rounded-(--radius-card) border border-border-soft bg-surface-sunken">
+        <div className="flex items-center gap-4 px-4 py-3">
+          {Array.from({ length: columns }, (_, c) => (
+            <div key={c} className="flex-1" style={cell(c)}>
+              <Skeleton className="h-4 w-1/2" />
+            </div>
+          ))}
         </div>
-      </div>
-      {/* Table header */}
-      <div className="flex items-center gap-4 bg-[var(--muted)]/50 px-4 py-3 border-b border-[var(--border)]">
-        {Array.from({ length: columns }, (_, c) => (
-          <div
-            key={c}
-            className="flex-1"
-            style={{ width: columnWidths?.[c], flex: columnWidths?.[c] ? "none" : undefined }}
-          >
-            <Skeleton className="h-4 w-3/4" />
-          </div>
-        ))}
-      </div>
-      {/* Table rows */}
-      <div className="divide-y divide-[var(--border)]">
-        {Array.from({ length: rows }, (_, r) => (
-          <div key={r} className="flex items-center gap-4 px-4 py-3.5">
-            {Array.from({ length: columns }, (_, c) => (
-              <div
-                key={c}
-                className="flex-1"
-                style={{ width: columnWidths?.[c], flex: columnWidths?.[c] ? "none" : undefined }}
-              >
-                <Skeleton className={cn("h-4", c === 0 ? "w-4/5" : "w-1/2")} />
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-      {/* Pagination skeleton */}
-      <div className="flex items-center justify-between p-4 border-t border-[var(--border)]">
-        <Skeleton className="h-4 w-40" />
-        <div className="flex items-center gap-2">
-          <Skeleton className="h-8 w-16" />
-          <Skeleton className="h-8 w-20" />
+        <div className="divide-y divide-border-soft rounded-t-xl border-t border-border-soft bg-card">
+          {Array.from({ length: rows }, (_, r) => (
+            <div key={r} className="flex items-center gap-4 px-4 py-3.5">
+              {Array.from({ length: columns }, (_, c) => (
+                <div key={c} className="flex-1" style={cell(c)}>
+                  <Skeleton className="h-4 w-3/4" />
+                </div>
+              ))}
+            </div>
+          ))}
         </div>
       </div>
     </div>

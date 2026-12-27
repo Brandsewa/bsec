@@ -40,14 +40,9 @@ export default async function B2bPage({ searchParams }: { searchParams: Promise<
         </div>
         <PurchaseOrderDialog {...addresses} />
       </div>
-      <nav aria-label="B2B sections" className="flex flex-wrap gap-1 border-b border-[var(--border)]">
+      <nav aria-label="B2B sections" className="bs-account-tabs">
         {TABS.map((t) => (
-          <Link
-            key={t.id}
-            href={`/account/trade?tab=${t.id}`}
-            aria-current={tab === t.id ? "page" : undefined}
-            className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium ${tab === t.id ? "border-[var(--foreground)]" : "border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]"}`}
-          >
+          <Link key={t.id} href={`/account/trade?tab=${t.id}`} aria-current={tab === t.id ? "page" : undefined}>
             {t.label}
           </Link>
         ))}
@@ -57,7 +52,28 @@ export default async function B2bPage({ searchParams }: { searchParams: Promise<
         <StatementTable entries={account.entries} outstanding={account.outstanding} overdue={account.overdue} creditLimit={account.creditLimit} />
       ) : (
         <div className={tableBoxClass}>
-          <div role="region" aria-label={title} tabIndex={0} className="overflow-x-auto">
+          <ul className="divide-y divide-[var(--border)] text-[12.5px] md:hidden">
+            {(list?.items ?? []).map((o) => (
+              <li key={o.id}>
+                <Link href={`/account/trade/orders/${o.id}`} className="block space-y-0.5 px-3.5 py-2.5">
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="font-mono font-semibold">{o.number}</span>
+                    <span className="shrink-0 font-medium tabular-nums">{inr(o.grandTotal)}</span>
+                  </span>
+                  <span className="flex items-start justify-between gap-3 text-[var(--muted-foreground)]">
+                    <span className="min-w-0">{date(o.createdAt)} · {STAGE_TEXT[o.stage]} · {o.items} items</span>
+                    <span className="shrink-0 tabular-nums">{o.dueNow > 0 ? `${inr(o.dueNow)} due` : tab === "orders" && o.owed > 0 ? `Owed ${inr(o.owed)}` : ""}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+            {list && list.items.length === 0 ? (
+              <li className="px-3.5 py-8 text-center text-[var(--muted-foreground)]">
+                {tab === "orders" ? "No orders yet. Orders appear here once a sales order is accepted." : "No purchase orders yet. Create one to get started."}
+              </li>
+            ) : null}
+          </ul>
+          <div role="region" aria-label={title} tabIndex={0} className="hidden overflow-x-auto md:block">
             <table className={tableClass}>
               <thead>
                 <tr>

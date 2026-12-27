@@ -6,6 +6,7 @@ import { server } from "@/server/runtime.ts";
 import { getCachedBrandSettings, getCachedThemeTokens } from "@/server/cached-storefront.ts";
 import { computeThemeTokens } from "@/components/storefront/theme-tokens.ts";
 import { deriveAccent } from "@bs/ui/server";
+import "./account.css";
 
 export const metadata: Metadata = {
   title: "My Account",

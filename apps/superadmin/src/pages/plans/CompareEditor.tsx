@@ -107,7 +107,7 @@ export function CompareEditor({ view, onSaved }: { view: PlanEditorView; onSaved
         ))}
       </datalist>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      <div className="overflow-x-auto rounded-(--radius-card) border border-border-soft bg-card">
         <table className="w-full min-w-[60rem] text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">

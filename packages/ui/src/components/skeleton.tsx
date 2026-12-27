@@ -42,11 +42,16 @@ export function FormSkeleton({ fields = 4 }: { fields?: number }) {
 }
 
 export function MetricCardSkeleton() {
+  // The same parts as MetricCard, so a theme that styles the head and body apart draws the placeholder the same way.
   return (
-    <div aria-hidden className="grid gap-3 rounded-md border border-border bg-card p-4">
-      <Skeleton className="h-3.5 w-24" />
-      <Skeleton className="h-7 w-32" />
-      <Skeleton className="h-3 w-20" />
+    <div aria-hidden data-slot="metric-card" className="flex min-w-0 flex-col rounded-(--radius-card) border border-border-soft bg-card p-4">
+      <div data-slot="metric-head" className="flex items-center">
+        <Skeleton className="h-4 w-28" />
+      </div>
+      <div data-slot="metric-body" className="mt-1 grid gap-2">
+        <Skeleton className="h-6 w-20" />
+        <Skeleton className="h-3 w-24" />
+      </div>
     </div>
   );
 }

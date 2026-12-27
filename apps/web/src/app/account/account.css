@@ -1,0 +1,187 @@
+/*
+ * The signed-in customer account in the store admin's design (docs/MERCHANT-DESIGN-SYSTEM.md): a white menu, a rounded grey
+ * page panel, white cards, card-style table heads and compact controls. Scoped to .bs-account so the storefront keeps its
+ * own look. Light only: stores have no dark theme. The store's brand colour still comes from the account layout.
+ */
+.bs-account {
+  --acc-page: #fafafa;
+  --acc-line: #ececec;
+  --radius-button: 6px;
+  --radius-field: 6px;
+  --radius-card: 14px;
+  --button-pad-extra: 0px;
+  font-size: 13px;
+}
+
+.bs-account-page {
+  min-height: 30rem;
+  border: 1px solid var(--acc-line);
+  border-radius: 22px;
+  background: var(--acc-page);
+  padding: 1.25rem;
+}
+
+@media (max-width: 1023px) {
+  .bs-account-page {
+    border: 0;
+    border-radius: 14px;
+    padding: 0.875rem;
+  }
+}
+
+/* cards: every bordered box on the page is a white card */
+.bs-account-page .border.bg-\[var\(--muted\)\],
+.bs-account-page [data-slot="card"],
+.bs-account-page .bs-acc-card {
+  border: 1px solid var(--acc-line);
+  border-radius: var(--radius-card);
+  background: #fff;
+}
+
+/* tables: one frame, a head written like a card label, rows on a rounded sheet under it */
+.bs-account-page :is(div, section).border:has(> table, > div > table, > [data-slot="table-container"]) {
+  overflow: hidden;
+  border-color: var(--acc-line);
+  border-radius: var(--radius-card);
+  background: #fff;
+}
+
+.bs-account-page table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.bs-account-page thead,
+.bs-account-page thead th {
+  border: 0;
+  background: #fff;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.bs-account-page tbody td {
+  border-bottom: 1px solid var(--acc-line);
+  font-size: 12px;
+}
+
+.bs-account-page tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.bs-account-page tbody tr:first-child td {
+  border-top: 1px solid var(--acc-line);
+}
+
+.bs-account-page tbody tr:first-child td:first-child {
+  border-top-left-radius: 12px;
+}
+
+.bs-account-page tbody tr:first-child td:last-child {
+  border-top-right-radius: 12px;
+}
+
+.bs-account-page tbody tr:hover td {
+  background: var(--acc-page);
+}
+
+/* section switches: a tinted track with the open one raised */
+.bs-account-tabs {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  gap: 2px;
+  border: 1px solid #e1e1e1;
+  border-radius: 8px;
+  background: #f1f1f2;
+  padding: 2px;
+}
+
+.bs-account-tabs a {
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0.25rem 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.bs-account-tabs a:hover {
+  color: var(--foreground);
+}
+
+.bs-account-tabs a[aria-current="page"] {
+  border-color: #e1e1e1;
+  background: #fff;
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+/* compact controls on a mouse; phones keep finger-sized ones */
+@media (min-width: 768px) {
+  .bs-account [data-slot="button"]:not([class~="p-0"], [data-variant="link"]),
+  .bs-account :is([data-slot="input"], [data-slot="select-trigger"]) {
+    height: 1.875rem;
+    min-height: 1.875rem;
+    padding-inline: 0.625rem;
+    font-size: 12.5px;
+  }
+}
+
+/* section titles and collapsibles inside an account page read like card labels */
+.bs-account-page section h2 {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.bs-account-page details > summary {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+@media (max-width: 767px) {
+  /* section switches look like the menu row above them: separate buttons that swipe edge to edge, with no scroll bar */
+  .bs-account-tabs {
+    width: auto;
+    max-width: none;
+    gap: 0.5rem;
+    margin-inline: -0.875rem;
+    border: 0;
+    background: transparent;
+    padding: 0 0.875rem;
+    scrollbar-width: none;
+  }
+
+  .bs-account-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .bs-account-tabs a {
+    display: flex;
+    height: 2rem;
+    align-items: center;
+    border-color: var(--border);
+    background: #fff;
+    padding-block: 0;
+  }
+
+  .bs-account-tabs a[aria-current="page"] {
+    background: var(--muted);
+    box-shadow: none;
+  }
+
+  /* nothing may push the page sideways on a phone */
+  .bs-account-page {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .bs-account-page table {
+    overflow-wrap: normal;
+  }
+}

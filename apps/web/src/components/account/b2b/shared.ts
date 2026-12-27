@@ -26,15 +26,16 @@ export async function b2bPost<T = { ok: boolean }>(body: Record<string, unknown>
   return data as T;
 }
 
-export const inputClass = "w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm text-[var(--foreground)]";
-export const buttonClass = "rounded-md bg-[var(--foreground)] px-4 py-2 text-sm font-semibold text-[var(--background)] disabled:opacity-50";
-export const quietButtonClass = "rounded-md border border-[var(--border)] bg-white px-4 py-2 text-sm font-medium text-[var(--foreground)] disabled:opacity-50";
+// 16px on phones: a smaller field makes iOS zoom the page on focus
+export const inputClass = "w-full rounded-md border border-[var(--border)] bg-white px-2.5 py-1.5 text-base text-[var(--foreground)] sm:text-[13px]";
+export const buttonClass = "min-h-10 rounded-md bg-[var(--foreground)] px-3 py-1.5 text-[12.5px] font-medium sm:min-h-8 text-[var(--background)] disabled:opacity-50";
+export const quietButtonClass = "min-h-10 rounded-md border border-[var(--border)] bg-white px-3 py-1.5 text-[12.5px] font-medium sm:min-h-8 text-[var(--foreground)] disabled:opacity-50";
 // The account area's off-white (its --muted), the same surface as the sidebar.
 export const cardClass = "rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4";
 export const PAGE_SIZES = [10, 25, 50];
 /** One height for every filter and pager control. */
 export const smallControlClass = "h-8! rounded-md text-xs! py-0!";
-export const smallButtonClass = "rounded-md border border-[var(--border)] bg-white px-2.5 py-1 text-xs font-medium text-[var(--foreground)] disabled:opacity-50";
+export const smallButtonClass = "min-h-9 rounded-md border border-[var(--border)] bg-white px-2.5 py-1 leading-7 text-xs sm:min-h-8 sm:leading-6 font-medium text-[var(--foreground)] disabled:opacity-50";
 export const tableBoxClass = "overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--muted)]";
 export const tableClass = "w-full border-collapse text-sm";
 export const thClass = "border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--foreground)_4%,var(--muted))] px-3 py-2 text-left text-xs font-semibold whitespace-nowrap";

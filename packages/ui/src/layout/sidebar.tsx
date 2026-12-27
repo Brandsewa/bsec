@@ -1,5 +1,5 @@
 import { useState, type ComponentType, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronsLeft, ChevronsRight, LogOut } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -13,9 +13,9 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarProvider,
-  SidebarRail,
   SidebarTrigger,
   TooltipProvider,
+  useSidebar,
 } from "../index.ts";
 import { cn } from "../lib/cn.ts";
 import { UiLink } from "../lib/link.tsx";
@@ -54,16 +54,48 @@ function savedOpen(): boolean {
   }
 }
 
+/** The foot of the menu: Sign out on the left, collapse or expand on the right (stacked on the collapsed rail). */
+function SidebarFoot({ onSignOut }: { onSignOut?: (() => void) | undefined }) {
+  const { state, toggleSidebar } = useSidebar();
+  const Icon = state === "collapsed" ? ChevronsRight : ChevronsLeft;
+  const label = state === "collapsed" ? "Expand sidebar" : "Collapse sidebar";
+  const button = "flex h-8 cursor-pointer items-center justify-center gap-2 rounded-md text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+  return (
+    <div className="flex items-center justify-between gap-2 p-2 group-data-[collapsible=icon]:flex-col">
+      {onSignOut ? (
+        <button type="button" onClick={onSignOut} aria-label="Sign out" title="Sign out" className={`${button} min-w-8 px-2 text-xs group-data-[collapsible=icon]:px-0`}>
+          <LogOut aria-hidden className="size-4 shrink-0" />
+          <span className="group-data-[collapsible=icon]:hidden">Sign out</span>
+        </button>
+      ) : (
+        <span />
+      )}
+      <button type="button" onClick={toggleSidebar} aria-label={label} title={label} className={`${button} size-8 max-md:hidden`}>
+        <Icon aria-hidden className="size-4" />
+      </button>
+    </div>
+  );
+}
+
+/** Pulls the search left by half the menu, so on wide screens it sits in the middle of the window. */
+function CentredInWindow({ children }: { children: ReactNode }) {
+  const { state } = useSidebar();
+  return <div className={cn("ml-auto flex min-w-0 shrink items-center md:ml-0 md:flex-1 md:justify-center xl:relative xl:flex-none xl:shrink-0", state === "collapsed" ? "xl:right-6" : "xl:right-26")}>{children}</div>;
+}
+
 /**
  * Universal AppShell with collapsible grouped navigation.
- * Desktop: left rail that collapses to icons (Ctrl/Cmd+B, rail edge, or top trigger).
+ * The frame of the merchant design (docs/MERCHANT-DESIGN-SYSTEM.md): menu and top bar share one colour, the page is a rounded
+ * panel. Desktop: the menu collapses to icons (its foot button or Ctrl/Cmd+B).
  * Mobile: drawer opened from the header trigger.
  */
 export function AppShell({
   brand,
   groups,
   activeHref,
+  topCenter,
   topRight,
+  onSignOut,
   banner,
   sidebarWidth = "16rem",
   children,
@@ -71,7 +103,11 @@ export function AppShell({
   brand: ReactNode;
   groups: NavGroup[];
   activeHref: string;
+  /** Sits in the middle of the top bar (the search). */
+  topCenter?: ReactNode;
   topRight?: ReactNode;
+  /** Sign out, at the foot of the menu. */
+  onSignOut?: (() => void) | undefined;
   banner?: ReactNode;
   /** Width of the open menu. It must fit the longest label. */
   sidebarWidth?: string;
@@ -99,9 +135,9 @@ export function AppShell({
   return (
     <TooltipProvider>
       <SidebarProvider defaultOpen={savedOpen()} style={{ "--sidebar-width": sidebarWidth } as React.CSSProperties}>
-        <Sidebar collapsible="icon">
-          <SidebarHeader>
-            <div className="flex h-8 items-center px-2 group-data-[collapsible=icon]:hidden">{brand}</div>
+        <Sidebar collapsible="icon" className="group-data-[side=left]:border-r-0">
+          <SidebarHeader className="h-12 justify-center">
+            <div className="flex items-center px-2 group-data-[collapsible=icon]:hidden">{brand}</div>
           </SidebarHeader>
           <SidebarContent className="flex flex-col justify-between">
             <SidebarGroup className="py-1">
@@ -170,17 +206,18 @@ export function AppShell({
                   return (
                     <SidebarMenuItem key={label}>
                       <SidebarMenuButton
-                        isActive={hasActiveChild}
+                        aria-expanded={isOpen}
                         tooltip={flyoutTooltip}
                         onClick={() => setOpenGroup(isOpen ? null : label)}
-                        className="group/btn"
+                        className={cn("group/btn", hasActiveChild && !isOpen && "bg-sidebar-accent/50 font-medium")}
                       >
                         {Icon ? <Icon /> : null}
                         <span>{label}</span>
-                        <ChevronRight
+                        <ChevronDown
+                          aria-hidden
                           className={cn(
-                            "ml-auto size-4 transition-transform duration-200 group-data-[collapsible=icon]:hidden",
-                            isOpen && "rotate-90"
+                            "ml-auto size-4 shrink-0 text-faint-foreground/70 transition-transform duration-200 motion-reduce:transition-none group-data-[collapsible=icon]:hidden",
+                            isOpen && "rotate-180"
                           )}
                         />
                       </SidebarMenuButton>
@@ -218,18 +255,20 @@ export function AppShell({
               </SidebarMenu>
             </SidebarGroup>
           </SidebarContent>
-          <SidebarRail />
+          <SidebarFoot onSignOut={onSignOut} />
         </Sidebar>
-        <SidebarInset className="min-w-0 bg-canvas">
+        <SidebarInset className="min-w-0 bg-sidebar">
           {banner}
-          <header className="flex h-12 items-center justify-between gap-2 border-b border-border-soft bg-background px-3 md:px-4">
+          <header className="flex h-12 items-center justify-between gap-2 border-b border-border-soft bg-sidebar px-3 md:grid md:grid-cols-[1fr_auto_auto] md:border-b-0 md:px-4 xl:grid-cols-[1fr_auto_1fr]">
             <div className="flex min-w-0 items-center gap-2">
-              <SidebarTrigger aria-label="Toggle sidebar" />
+              {/* Phones only: the menu is a sheet there, so it needs a button outside it. */}
+              <SidebarTrigger aria-label="Toggle sidebar" className="md:hidden" />
               <span className="min-w-0 max-w-[7rem] truncate md:hidden">{brand}</span>
             </div>
-            <div className="ml-auto flex min-w-0 shrink-0 items-center gap-2">{topRight}</div>
+            <CentredInWindow>{topCenter}</CentredInWindow>
+            <div className="flex min-w-0 shrink-0 items-center gap-2 md:justify-self-end">{topRight}</div>
           </header>
-          <main className="min-w-0 flex-1 bg-canvas">{children}</main>
+          <main className="min-w-0 flex-1 bg-background md:mr-3 md:mb-3 md:ml-1 md:overflow-clip md:rounded-(--radius-panel)">{children}</main>
         </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>

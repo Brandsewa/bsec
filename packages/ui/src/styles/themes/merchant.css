@@ -10,19 +10,20 @@
 html:root {
   /* ---- shape ---- */
   --radius: 10px;
-  --radius-button: 999px;
-  --radius-field: 10px;
+  /* small squarer controls (owner, 2026-12-27) */
+  --radius-button: 6px;
+  --radius-field: 6px;
   --radius-card: 14px;
   --radius-panel: 22px;
   /* added to the left and right padding of every text button */
-  --button-pad-extra: 3px;
+  --button-pad-extra: 0px;
   /* compact buttons everywhere (owner, 2026-12-25) */
-  --button-height-md: 2rem;
-  --button-height-lg: 2.25rem;
-  --button-px-md: 0.75rem;
-  --button-px-lg: 1rem;
-  --button-font: 13px;
-  --button-font-lg: 13px;
+  --button-height-md: 1.875rem;
+  --button-height-lg: 2rem;
+  --button-px-md: 0.625rem;
+  --button-px-lg: 0.75rem;
+  --button-font: 12.5px;
+  --button-font-lg: 12.5px;
   --button-gap: 0.375rem;
   /* outline buttons carry a light grey fill, so they read as buttons on a white card */
   --button-secondary-bg: #ffffff;
@@ -230,8 +231,9 @@ main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> tabl
 }
 
 /* what shows behind the sheet's rounded corners */
+/* only the two corners: a whole dark row showed through as hairlines between cells on scaled screens */
 html:root main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) tbody tr:first-child {
-  background: var(--surface-sunken);
+  background: linear-gradient(90deg, var(--surface-sunken) 16px, var(--card) 16px calc(100% - 16px), var(--surface-sunken) calc(100% - 16px));
 }
 
 main :is([data-slot="data-table"], div.border:not([data-slot="card"]):has(> table:not(.border-collapse), > [data-slot="table-container"], > div > [data-slot="table-container"], > div > table:not(.border-collapse)), [data-slot="card"] [data-slot="table-container"]) tbody tr:first-child td {
@@ -297,11 +299,11 @@ input[type="color"]::-moz-color-swatch {
 
 /* ---- report filters: date, comparison and channel share one shape and size (owner, 2026-12-25) ---- */
 html:root [data-slot="report-filters"] :is([data-slot="select-trigger"], [data-slot="button"], [data-slot="popover-trigger"]) {
-  height: 2rem;
-  min-height: 2rem;
+  height: 1.875rem;
+  min-height: 1.875rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-button);
-  padding-inline: 0.875rem;
+  padding-inline: 0.625rem;
   font-size: 0.75rem;
   font-weight: 500;
 }
@@ -520,4 +522,87 @@ nav[aria-label="Settings"] a > svg {
 /* ---- a list is as tall as its page size: the page scrolls, never the table (owner, 2026-12-25) ---- */
 [data-slot="table-container"] {
   max-height: none;
+}
+
+/* ---- compact controls and tabs that look like tabs, in both admins (owner, 2026-12-27) ---- */
+/* phones keep finger-sized targets */
+@media (min-width: 768px) {
+  html:root {
+    --button-height-md: 1.875rem;
+    --button-height-lg: 2rem;
+  }
+
+  /* text buttons of every size; icon buttons (p-0) and text links keep their own */
+  html:root [data-slot="button"]:not([class~="p-0"], [data-variant="link"]),
+  html:root :is([data-slot="popover-trigger"][data-variant], [data-slot="search-trigger"]),
+  html:root :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="input-group"]) {
+    height: 1.875rem;
+    min-height: 1.875rem;
+    font-size: 12.5px;
+  }
+
+  html:root [data-slot="button"]:not([class~="p-0"], [data-variant="link"]) {
+    padding-inline: 0.625rem;
+  }
+
+  /* the button inside a password or search field must fit in it */
+  html:root [data-slot="input-group"] :is([data-slot="button"], [data-slot="input"]) {
+    height: 100%;
+    min-height: 0;
+  }
+
+  html:root [data-slot="tabs-trigger"] {
+    height: 1.625rem;
+    min-height: 1.625rem;
+    font-size: 12.5px;
+  }
+}
+
+/* tabs: a tinted track with a line round it, the chosen one raised on it */
+html:root [data-slot="tabs-list"] {
+  width: fit-content;
+  max-width: 100%;
+  height: auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground) 6%, var(--card));
+}
+
+html:root [data-slot="tabs-trigger"] {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+
+html:root [data-slot="tabs-trigger"]:hover {
+  color: var(--foreground);
+}
+
+html:root [data-slot="tabs-trigger"][data-active] {
+  border-color: var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+/* no underline: the raised tab says which one is open */
+html:root [data-slot="tabs-trigger"]::after {
+  display: none;
+}
+
+html:root[data-theme="dark"] [data-slot="tabs-list"] {
+  background: var(--canvas);
+}
+
+html:root[data-theme="dark"] [data-slot="tabs-trigger"][data-active] {
+  border-color: #3f3f46;
+  background: #2b2b30;
+}
+
+/* an empty table says so plainly, without a second dashed box inside the frame */
+main tbody td > div.border-dashed {
+  border: 0;
+  background: transparent;
 }

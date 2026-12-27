@@ -51,7 +51,7 @@ export function BillingTest() {
     <section className="grid grid-cols-1 gap-4">
       <ToolHeading title="Billing test" description="Two hidden plans for testing real subscription charges. Only the ticked stores see them; your real plans are not touched." />
 
-      <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card p-4">
+      <div className="flex items-center justify-between gap-4 rounded-(--radius-card) border border-border-soft bg-card p-4">
         <div className="text-sm">
           <p className="text-sm font-semibold text-foreground">Limit live payments to test stores</p>
           <p className="text-muted-foreground">While the keys are live, no other store can start a payment. Payments are in {data.mode} mode now.</p>
@@ -90,7 +90,7 @@ function PlanCard({ plan, stores, onSaved }: { plan: Plan; stores: BillingTestVi
   }
 
   return (
-    <div className="grid content-start gap-4 rounded-lg border border-border bg-card p-4 text-sm">
+    <div className="grid content-start gap-4 rounded-(--radius-card) border border-border-soft bg-card p-4 text-sm">
       <div>
         <p className="text-sm font-semibold text-foreground">{plan.name}</p>
         <p className="text-muted-foreground">

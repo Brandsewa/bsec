@@ -56,7 +56,7 @@ export function BrandPreview({ tokens, defaults, fontStack }: { tokens: PreviewT
         </div>
       </CardHeader>
       <CardContent className="grid gap-4" style={{ fontFamily: fontStack }}>
-        <div className={`overflow-hidden rounded-lg border border-border ${surface}`}>
+        <div data-slot="brand-surface" className={`overflow-hidden rounded-lg border border-border ${surface}`}>
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
             {mark}
             <div className="flex items-center gap-2 text-xs">
@@ -71,7 +71,7 @@ export function BrandPreview({ tokens, defaults, fontStack }: { tokens: PreviewT
           </div>
         </div>
 
-        <div className={`grid grid-cols-[7rem_1fr] overflow-hidden rounded-lg border border-border ${surface}`}>
+        <div data-slot="brand-surface" className={`grid grid-cols-[7rem_1fr] overflow-hidden rounded-lg border border-border ${surface}`}>
           <div className="grid content-start gap-1 p-2 text-xs text-white" style={{ background: secondary }}>
             {mark}
             <span className="rounded px-1.5 py-1" style={{ background: primary }}>
@@ -85,7 +85,7 @@ export function BrandPreview({ tokens, defaults, fontStack }: { tokens: PreviewT
           </div>
         </div>
 
-        <div className={`rounded-lg border border-border p-4 ${surface}`}>
+        <div data-slot="brand-surface" className={`rounded-lg border border-border p-4 ${surface}`}>
           <div className="mx-auto grid max-w-48 gap-2 text-center">
             <div className="flex justify-center">{mark}</div>
             <p className="text-xs">Sign in to continue</p>
@@ -94,7 +94,7 @@ export function BrandPreview({ tokens, defaults, fontStack }: { tokens: PreviewT
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-lg border border-border bg-white text-neutral-900">
+        <div data-slot="brand-surface" className="overflow-hidden rounded-lg border border-border bg-white text-neutral-900">
           <div className="px-3 py-2" style={{ borderBottom: `3px solid ${primary}` }}>
             {emailLogo ? <img src={emailLogo.url} alt="" className="h-5 max-w-24 object-contain" /> : <span className="text-sm font-semibold">{tokens.identity.name || "Your brand"}</span>}
           </div>

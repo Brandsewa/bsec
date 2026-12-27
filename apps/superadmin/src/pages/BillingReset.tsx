@@ -94,7 +94,7 @@ export function BillingReset() {
       {stores.length === 0 ? (
         <EmptyState title="No stores" description="There are no stores to reset." />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-xs">
+        <div className="overflow-x-auto rounded-(--radius-card) border border-border-soft bg-card shadow-xs">
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">

@@ -1,3 +1,4 @@
+import { AccountPageHead } from "@/components/account/AccountPageHead.tsx";
 import React from "react";
 import Link from "next/link";
 import { getCustomerReturnableOrders, getCustomerReturns } from "@bs/domain";
@@ -18,6 +19,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-8" data-testid="returns-page">
+      <AccountPageHead title="Returns" description="Send something back and follow what you have sent." />
       <section>
         <h2 className="mb-1 text-lg font-bold">Eligible for return</h2>
         <p className="mb-3 text-sm text-[var(--muted-foreground)]">Delivered orders with items you can still send back.</p>

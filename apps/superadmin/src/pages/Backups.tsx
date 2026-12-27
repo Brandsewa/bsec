@@ -79,7 +79,7 @@ function StatusCard({ kind, latest, walExpected }: { kind: Latest["kind"]; lates
   }
   if (kind === "drill" && latest && typeof d.ageDays === "number") facts.push(["Last passing drill", `${d.ageDays} days ago`]);
   return (
-    <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+    <div className="rounded-(--radius-card) border border-border-soft bg-card p-4 shadow-xs">
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-sm font-semibold text-foreground">{KIND_TITLE[kind]}</h3>
         <StatusBadge tone={tone} withDot>
@@ -138,7 +138,7 @@ function AlertPolicy({ settings, canEdit }: { settings: Overview["settings"]; ca
   };
 
   return (
-        <section className="rounded-xl border border-border bg-card p-5 shadow-xs">
+        <section className="rounded-(--radius-card) border border-border-soft bg-card p-5 shadow-xs">
           <div className="mb-4 flex items-center gap-2">
             <DatabaseBackup className="h-4 w-4 text-primary" />
             <h2 className="text-sm font-semibold text-foreground">Alert policy</h2>
@@ -257,7 +257,7 @@ export function Backups() {
             <h2 className="text-sm font-semibold text-foreground">Best-practice check</h2>
             <InfoTip>Read from the live database and the alert policy. To change archive_mode, archive_timeout or the dump schedule, follow the pgBackRest steps in infra/backups/README.md and the Coolify steps in infra/coolify/RUNBOOK.md section 8. Those settings are not editable from here on purpose: they need a restart or a Coolify credential this app does not hold.</InfoTip>
           </div>
-          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+          <div className="overflow-hidden rounded-(--radius-card) border border-border-soft bg-card shadow-xs">
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/40 hover:bg-muted/40">
@@ -302,7 +302,7 @@ export function Backups() {
               </Button>
             )}
           </div>
-          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+          <div className="overflow-hidden rounded-(--radius-card) border border-border-soft bg-card shadow-xs">
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/40 hover:bg-muted/40">

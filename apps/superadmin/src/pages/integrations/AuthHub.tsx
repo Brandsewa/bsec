@@ -216,10 +216,10 @@ export function AuthHub() {
             <Card>
               <CardHeader>
                 <div className="mb-2 flex items-center justify-between">
-                  <div className="rounded-lg bg-blue-500/10 p-2.5 text-blue-500">
+                  <div className="rounded-lg bg-info-soft p-2.5 text-info">
                     <Phone className="h-6 w-6" />
                   </div>
-                  <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
+                  <Badge variant="outline" className="text-warning">
                     SMS not enrolled
                   </Badge>
                 </div>
@@ -245,7 +245,7 @@ export function AuthHub() {
           <Card>
             <CardHeader>
               <div className="mb-2 flex items-center justify-between">
-                <div className="rounded-lg bg-emerald-500/10 p-2.5 text-emerald-500">
+                <div className="rounded-lg bg-success-soft p-2.5 text-success">
                   <KeyRound className="h-6 w-6" />
                 </div>
                 <Badge variant={g.enabled ? "default" : "secondary"}>{g.enabled ? "Enabled" : "Disabled"}</Badge>

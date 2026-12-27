@@ -4,7 +4,7 @@
 
 Owner-approved look (2026-12-25), based on the free Loopo kit by Ingot UI ([ingotui.com/systems/loopo](https://ingotui.com/systems/loopo)).
 It applies to `apps/admin`, its sign-in screens, and the layout of the store customer's account pages.
-Super Admin is next; the storefront follows each store's theme.
+Super Admin uses the same theme file and frame (2026-12-27); the storefront follows each store's theme.
 
 The reference for all of `@bs/ui` is [`design-system.md`](design-system.md); this file covers the merchant theme on top of it.
 Coding rules for screens stay in [`admin-ui-standards.md`](admin-ui-standards.md); where the two differ for `apps/admin`, this file wins.
@@ -57,7 +57,8 @@ pair drops below 4.5:1.
 ## Rules
 
 1. **No card inside a card.** A table gets its title on the page and one border. Boxes inside a card are soft fills.
-2. **One filled button per screen**; buttons are compact and fully rounded. Phones keep taller ones.
+2. **One filled button per screen**; buttons, fields, search and tabs are small (30px) with 6px corners (owner, 2026-12-27).
+   Tabs sit on a tinted track with the open one raised. Phones keep taller controls.
 3. **Trend lines only from real day-by-day data**: green up, red down. No decorative meters or dotted bars.
 4. **One table style**: 12px row text (titles medium, not larger), card-style normal-case headings, one border all round,
    as tall as the page size (the page scrolls, not the table).
@@ -76,6 +77,5 @@ pair drops below 4.5:1.
 
 ## Not converted
 
-- Super Admin (next).
 - Storefront pages other than the account sign-in cards.
 - Spreadsheet-style bulk editors keep their own scrolling.

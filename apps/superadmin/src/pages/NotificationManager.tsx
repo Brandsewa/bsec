@@ -89,7 +89,7 @@ function EventsMatrix() {
         const events = data.events.filter((e) => e.audience === aud.id);
         if (events.length === 0) return null;
         return (
-          <section key={aud.id} aria-labelledby={`aud-${aud.id}`} className="rounded-lg border border-border bg-card">
+          <section key={aud.id} aria-labelledby={`aud-${aud.id}`} className="rounded-(--radius-card) border border-border-soft bg-card">
             <div className="border-b border-border p-4">
               <h2 id={`aud-${aud.id}`} className="text-sm font-semibold">{aud.label}</h2>
               <p className="text-xs text-muted-foreground">{aud.note}</p>

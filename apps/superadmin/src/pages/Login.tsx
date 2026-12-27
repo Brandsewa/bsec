@@ -186,7 +186,7 @@ export function Login({ onSuccess }: LoginProps) {
           </div>
         )}
         {notice && (
-          <div role="status" className="mb-4 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-700 border border-emerald-500/20">
+          <div role="status" className="mb-4 rounded-md bg-success-soft p-3 text-sm text-success border border-success/30">
             {notice}
           </div>
         )}
@@ -227,7 +227,7 @@ export function Login({ onSuccess }: LoginProps) {
 
         {step === "twoFactor" && (
           <form onSubmit={handleTwoFactorSubmit} className="space-y-4">
-            <div className="rounded-lg bg-blue-500/10 p-3 text-xs text-blue-700 dark:text-blue-400 border border-blue-500/20 flex items-start gap-2">
+            <div className="rounded-lg bg-info-soft p-3 text-xs text-info border border-info/30 flex items-start gap-2">
               <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" />
               <span>Two-factor authentication is required. Enter the 6-digit code from your authenticator app, or a backup code.</span>
             </div>
@@ -258,7 +258,7 @@ export function Login({ onSuccess }: LoginProps) {
 
         {step === "setupIntro" && (
           <div className="space-y-4">
-            <div className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-800 border border-amber-500/30 flex items-start gap-2">
+            <div className="rounded-lg bg-warning-soft p-3 text-xs text-warning border border-warning/30 flex items-start gap-2">
               <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" />
               <span>
                 Platform accounts need two-factor authentication. Set up an authenticator app (Google Authenticator, 1Password, Authy…) now.

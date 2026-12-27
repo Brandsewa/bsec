@@ -40,7 +40,7 @@ export function Facts({ rows, className }: { rows: ReadonlyArray<readonly [label
 /** A titled white panel, with an optional control on the right. */
 export function Panel({ title, action, children, className }: { title: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-lg border border-border bg-card p-4", className)}>
+    <section className={cn("rounded-(--radius-card) border border-border-soft bg-card p-4", className)}>
       <div className="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">{title}</h2>
         {action}

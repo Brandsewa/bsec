@@ -1,3 +1,4 @@
+import { AccountPageHead } from "@/components/account/AccountPageHead.tsx";
 import React from "react";
 import { getCustomerAddresses, listStorefrontMarkets } from "@bs/domain";
 import { AddressBook } from "@/components/account/AddressBook.tsx";
@@ -11,6 +12,8 @@ export default async function AccountAddressesPage() {
   const markets = await listStorefrontMarkets(ctx.store.rt, ctx.store.tenantId).catch(() => []);
   const countries = [...new Set(markets.flatMap((m) => m.countries))];
   return (
+    <div className="space-y-4">
+      <AccountPageHead title="Address" description="Where your orders are delivered." />
     <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4 sm:p-5">
       <h2 className="mb-3 text-base font-bold text-foreground">Saved addresses</h2>
       <AddressBook
@@ -31,6 +34,7 @@ export default async function AccountAddressesPage() {
           isDefault: a.isDefault,
         }))}
       />
+    </div>
     </div>
   );
 }

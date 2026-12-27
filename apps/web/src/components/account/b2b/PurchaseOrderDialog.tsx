@@ -82,7 +82,7 @@ export function PurchaseOrderDialog({ companyAddress, saved, draftId, label = "C
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className={quiet ? quietButtonClass : buttonClass} onClick={() => setOpen(true)}>{label}</button>
+      <button type="button" className={`${quiet ? quietButtonClass : buttonClass} min-h-8! px-2.5!`} onClick={() => setOpen(true)}>{label}</button>
       {open ? <Editor companyAddress={companyAddress} saved={saved} draftId={draftId} onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -173,8 +173,9 @@ function Editor({ companyAddress, saved, draftId, onClose }: { companyAddress: A
           <button type="button" className={quietButtonClass} onClick={onClose}>Close</button>
         </div>
 
-        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:overflow-hidden">
-          <section aria-label="Products" className="flex min-h-0 flex-col gap-3">
+        {/* phones stack the two parts in one scrolling column: as a shrinking grid they overlapped and ran off the side */}
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:overflow-hidden">
+          <section aria-label="Products" className="flex min-w-0 shrink-0 flex-col gap-3 lg:min-h-0 lg:shrink">
             <input type="search" autoFocus aria-label="Search products" placeholder="Search by product or SKU" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputClass} />
             <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               {(catalog?.products ?? []).map((product) => (
@@ -217,7 +218,7 @@ function Editor({ companyAddress, saved, draftId, onClose }: { companyAddress: A
             ) : null}
           </section>
 
-          <section aria-label="Your order" className="flex min-h-0 flex-col gap-3 rounded-lg border border-[var(--border)] bg-white p-3 lg:overflow-y-auto">
+          <section aria-label="Your order" className="flex min-w-0 shrink-0 flex-col gap-3 rounded-lg border border-[var(--border)] bg-white p-3 lg:min-h-0 lg:shrink lg:overflow-y-auto">
             <h3 className="text-sm font-semibold">Your order</h3>
             {lines.length === 0 ? <p className="text-sm text-[var(--muted-foreground)]">Add products from the list.</p> : null}
             <ul className="divide-y divide-[var(--border)]">
@@ -226,13 +227,13 @@ function Editor({ companyAddress, saved, draftId, onClose }: { companyAddress: A
                 const issue = problem(l);
                 return (
                   <li key={l.variantId} className="py-2 text-sm">
-                    <div className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate" title={l.name}>{l.name}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 flex-1 basis-full sm:basis-0">
+                        <span className="block break-words sm:truncate" title={l.name}>{l.name}</span>
                         <span className="block text-xs text-[var(--muted-foreground)] tabular-nums">{inr(unitPrice(l, quantity))} each</span>
                       </span>
                       <input type="number" inputMode="numeric" min={l.minQty} step={l.step} aria-label={`Quantity of ${l.name}`} value={l.quantity} onChange={(e) => setLines((all) => all.map((x) => (x.variantId === l.variantId ? { ...x, quantity: e.target.value } : x)))} className="w-20 rounded-md border border-[var(--border)] bg-white px-2 py-1.5 text-sm" />
-                      <span className="w-24 shrink-0 text-right tabular-nums">{inr(unitPrice(l, quantity) * quantity)}</span>
+                      <span className="ml-auto w-24 shrink-0 text-right tabular-nums sm:ml-0">{inr(unitPrice(l, quantity) * quantity)}</span>
                       <button type="button" className="shrink-0 underline" aria-label={`Remove ${l.name}`} onClick={() => setLines((all) => all.filter((x) => x.variantId !== l.variantId))}>Remove</button>
                     </div>
                     {issue ? <p className="text-xs text-destructive">{issue}</p> : null}

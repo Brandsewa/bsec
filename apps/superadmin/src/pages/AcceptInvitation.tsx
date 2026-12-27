@@ -31,14 +31,14 @@ export function AcceptInvitation() {
       }}
       title="Join the platform team"
       description="Accept your Super Admin invitation"
-      variant="platform"
+      variant="centered"
     >
       <div>
         {!token ? (
           <p role="alert" className="text-sm text-destructive">This invitation link is incomplete. Ask a platform owner to send it again.</p>
         ) : doneEmail ? (
           <div className="space-y-3 text-sm">
-            <p role="status" className="rounded-md bg-emerald-500/10 p-3 text-emerald-700 border border-emerald-500/20">
+            <p role="status" className="rounded-md bg-success-soft p-3 text-success border border-success/30">
               Invitation accepted for <strong>{doneEmail}</strong>. Sign in with your password; you will set up your authenticator app on the first sign-in.
             </p>
             <a className="text-primary underline" href="/login">Go to sign in</a>

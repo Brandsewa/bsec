@@ -4,6 +4,7 @@ import { MetricCard, PageContainer, PageHeader, Skeleton } from "@bs/ui";
 import type { PlatformInsights } from "@bs/contracts";
 import { AttentionList } from "../components/attention.tsx";
 import { LoadError, PageState } from "../components/page-state.tsx";
+import { OverviewSkeleton } from "../components/overview-skeleton.tsx";
 import { Panel } from "../components/parts.tsx";
 import { client } from "../lib/orpc.ts";
 import { count, fmtBytes, money } from "../lib/format.ts";
@@ -35,7 +36,7 @@ export function Overview() {
   const firstName = me.name?.trim().split(/\s+/)[0];
 
   return (
-    <PageState query={metrics} what="the overview">
+    <PageState query={metrics} what="the overview" skeleton={<OverviewSkeleton />}>
       {(m) => {
         const i = insights.data;
         const orders = i ? weekChange(i.days, "orders") : null;

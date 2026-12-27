@@ -101,7 +101,7 @@ export function StoreCreate() {
       <PageBreadcrumbs items={[{ label: "Stores", href: "/stores" }, { label: "Create store" }]} />
       <PageHeader title="Create store" description="Sets up a store with a theme and gives you a link for its owner to sign in." />
       {made ? (
-        <section className="grid gap-5 rounded-lg border border-border bg-card p-5">
+        <section className="grid gap-5 rounded-(--radius-card) border border-border-soft bg-card p-5">
           <div className="flex items-start gap-3">
             <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
             <div>
@@ -146,7 +146,7 @@ export function StoreCreate() {
           </div>
         </section>
       ) : (
-        <form onSubmit={(e) => void submit(e)} className="grid gap-6 rounded-lg border border-border bg-card p-5">
+        <form onSubmit={(e) => void submit(e)} className="grid gap-6 rounded-(--radius-card) border border-border-soft bg-card p-5">
           <fieldset className="grid gap-4 sm:grid-cols-2">
             <legend className="mb-3 text-sm font-semibold text-foreground">Store</legend>
             <div className="grid content-start gap-1.5">
