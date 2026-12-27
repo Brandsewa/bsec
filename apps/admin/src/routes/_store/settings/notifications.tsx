@@ -174,7 +174,7 @@ function NotificationForm({ data }: { data: NotificationSettings }) {
         </div>
       )}
 
-      <form id="settings-notifications" onSubmit={handleSubmit} className="space-y-6">
+      <form id="settings-notifications" onSubmit={handleSubmit} className="space-y-4">
         <SettingsCard
           title="Sender details"
           description="Display name and reply address shown on customer emails"

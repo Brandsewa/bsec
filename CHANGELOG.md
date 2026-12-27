@@ -10,6 +10,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 
 ## 2026-12
 
+- **Changed:** tidier dashboard: new page and menu colours, more compact Settings pages (SEO health in tabs) and a smaller notification panel.
 - Customer accounts: a new, tidier design with an overview of orders and anything waiting for the shopper.
 - Merchant dashboard: smaller buttons and fields, and tabs that are easier to see.
 - **Added:** store owners can close their store from Settings, Close store, and reactivate it while the data is kept (at least 90 days).

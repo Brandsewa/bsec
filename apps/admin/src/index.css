@@ -73,6 +73,104 @@
   color-scheme: var(--sidebar-scheme);
 }
 
+/*
+ * The page's scroll bar and the Settings menu's are short (owner, 2026-12-28). A thumb's length follows the
+ * content, so the track is shortened instead, which only the pseudo-elements can do. The standard scrollbar-color would
+ * override them, so these two opt out of it; body keeps it for every other scroller. Other engines keep the standard bar.
+ */
+@supports selector(::-webkit-scrollbar) {
+  html:root,
+  html:root .bs-short-scroll {
+    scrollbar-color: auto;
+  }
+
+  body {
+    scrollbar-color: var(--border) transparent;
+  }
+
+  html:root::-webkit-scrollbar,
+  .bs-short-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  html:root::-webkit-scrollbar-track,
+  .bs-short-scroll::-webkit-scrollbar-track {
+    margin-block: 38dvh;
+  }
+
+  html:root::-webkit-scrollbar-thumb,
+  .bs-short-scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: var(--border);
+  }
+}
+
+/* Settings menu: the hovered and the open row are white, so they show on the page colour (owner, 2026-12-28) */
+html:root:not([data-theme="dark"]) nav[aria-label="Settings"] a:is(:hover, [aria-current="page"]) {
+  background-color: #ffffff;
+}
+
+/* Dark: the hovered and open Settings rows take the card colour (owner, 2026-12-28). */
+html:root[data-theme="dark"] nav[aria-label="Settings"] a:is(:hover, [aria-current="page"]) {
+  background-color: var(--card);
+}
+
+/*
+ * ---- Settings: one compact type scale on every page (owner, 2026-12-28) ----
+ * Title 18px, card title 13px, labels and helper text 12px, body and fields 12.5-13px.
+ */
+html:root [data-slot="settings-frame"] h1 {
+  font-size: 1.125rem;
+}
+
+html:root [data-slot="settings-frame"] h2 {
+  font-size: 0.8125rem;
+}
+
+html:root [data-slot="settings-frame"] .text-base {
+  font-size: 0.875rem;
+}
+
+html:root [data-slot="settings-frame"] .text-sm {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+html:root [data-slot="settings-frame"] :is(label, legend, [data-slot="label"], [data-slot="field-label"]) {
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+}
+
+html:root [data-slot="settings-frame"] input:is([type="radio"], [type="checkbox"]) {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+@media (min-width: 768px) {
+  html:root [data-slot="settings-frame"] :is(input:not([type="radio"], [type="checkbox"], [type="color"], [type="range"]), textarea, select, [role="combobox"], [data-slot="popover-trigger"][aria-haspopup="dialog"]) {
+    font-size: 12.5px;
+  }
+}
+
+/* a file field reads like the others: one line, its button inside */
+html:root [data-slot="settings-frame"] input[type="file"] {
+  height: auto;
+  padding-block: 0.25rem;
+  color: var(--muted-foreground);
+}
+
+html:root [data-slot="settings-frame"] input[type="file"]::file-selector-button {
+  margin-inline-end: 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  background: var(--card);
+  padding: 0.125rem 0.5rem;
+  font: inherit;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
 /* On the sign-in screens outline buttons sit on the grey frame, so they are white there. */
 html:root [data-auth] [data-slot="button"][data-variant="outline"] {
   background-color: var(--card);

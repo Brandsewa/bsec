@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { Button, Field, Input, Label, PageSkeleton, SimpleSelect, Textarea, toast } from "@bs/ui";
 import { formatMoney } from "@bs/contracts/money";
-import { SettingsCard, SettingsPageFrame } from "../../../components/settings/settings-page.tsx";
+import { SettingsCard, SettingsNote, SettingsPageFrame } from "../../../components/settings/settings-page.tsx";
 import { fetchAllPages } from "../../../components/data-table/fetch-all.ts";
 import { downloadCsv, toCsv } from "../../../lib/csv.ts";
 import { client, orpc } from "../../../lib/orpc.ts";
@@ -177,14 +177,14 @@ function CloseStorePage() {
       ) : (
         <SettingsCard title="Close your store">
           {warnings.length > 0 ? (
-            <div role="status" className="mb-4 rounded-md bg-warning/10 p-3 text-sm text-foreground">
+            <SettingsNote tone="warning">
               <p className="font-medium">Finish these first if you can:</p>
               <ul className="list-disc ps-5">
                 {warnings.map((w) => (
                   <li key={w}>{w}</li>
                 ))}
               </ul>
-            </div>
+            </SettingsNote>
           ) : null}
           {!data.hasPassword ? (
             <div className="space-y-3 text-sm">
@@ -195,13 +195,15 @@ function CloseStorePage() {
               <Button size="sm" nativeButton={false} render={<Link to="/forgot-password" />}>Set a password</Button>
             </div>
           ) : (
-            <form onSubmit={submit} className="max-w-md space-y-4">
+            <form onSubmit={submit} className="grid items-start gap-4 md:grid-cols-2">
               <Field id="close-reason-code" label="Why are you closing?">
                 <SimpleSelect id="close-reason-code" value={reasonCode} placeholder="Choose a reason" onChange={(v) => setReasonCode(v as ReasonCode)} options={REASONS.map((r) => ({ value: r.value, label: r.label }))} />
               </Field>
+              <div className="md:col-span-2">
               <Field id="close-reason" label="Anything we should know (optional)">
                 <Textarea id="close-reason" name="reason" maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
               </Field>
+              </div>
               <div className="space-y-1.5">
                 <Label htmlFor="close-name">Type your store name, {data.storeName}, to confirm</Label>
                 <Input id="close-name" name="confirmName" required autoComplete="off" autoCorrect="off" spellCheck={false} value={confirmName} onChange={(e) => setConfirmName(e.target.value)} />
@@ -210,7 +212,7 @@ function CloseStorePage() {
                 <Label htmlFor="close-password">Your password</Label>
                 <Input id="close-password" name="password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               </div>
-              <Button type="submit" variant="destructive" disabled={close.isPending}>
+              <Button type="submit" variant="destructive" disabled={close.isPending} className="justify-self-start md:col-span-2">
                 {close.isPending ? "Closing…" : "Close store"}
               </Button>
             </form>

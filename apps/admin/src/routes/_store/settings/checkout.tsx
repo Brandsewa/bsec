@@ -10,7 +10,7 @@ import { InfoTip } from "@bs/ui";
 import { RECOVERY_PRESETS, RecoverySteps, recoveryStepOrderErrors } from "../../../components/abandoned/recovery-steps.tsx";
 import { SimpleSelect } from "@bs/ui";
 import { Field } from "@bs/ui";
-import { HeaderActions, SettingsCard, SettingsPageFrame, useUnsavedGuard } from "../../../components/settings/settings-page.tsx";
+import { HeaderActions, SettingsCard, SettingsNote, SettingsPageFrame, useUnsavedGuard } from "../../../components/settings/settings-page.tsx";
 import { orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 import type { AbandonedCheckoutStep, CheckoutSettings } from "@bs/contracts";
@@ -182,13 +182,13 @@ function CheckoutSettingsForm({
         </Button>
       </HeaderActions>
 
-      <form id="settings-checkout" onSubmit={onSubmit} className="space-y-6">
+      <form id="settings-checkout" onSubmit={onSubmit} className="space-y-4">
         <SettingsCard
           title="Customer accounts & contact"
           description="Account requirements, phone verification, and form field display"
         >
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+          <div className="grid gap-3 xl:grid-cols-2">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="space-y-0.5">
                 <label htmlFor="guest-checkout" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <UserCheck className="h-4 w-4 text-muted-foreground" />
@@ -205,7 +205,7 @@ function CheckoutSettingsForm({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="space-y-0.5">
                 <label htmlFor="phone-required" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <Phone className="h-4 w-4 text-muted-foreground" />
@@ -222,7 +222,7 @@ function CheckoutSettingsForm({
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3 pt-2">
+            <div className="grid gap-4 pt-1 sm:grid-cols-3 xl:col-span-2">
               <Field
                 id="accountCreation"
                 label="Account creation prompt"
@@ -273,8 +273,9 @@ function CheckoutSettingsForm({
 
         <SettingsCard
           title="Checkout wording"
-          description="The headings shoppers read in the shipping and payment steps. Each shipping option's own name and description are edited under Settings, Shipping; payment option text and card logos are edited on the gateway under Settings, Payments."
+          description="The headings shoppers read in the shipping and payment steps."
         >
+          <SettingsNote>Each shipping option's name and description are edited under Settings, Shipping. Payment option text and card logos are edited on the gateway, under Settings, Payments.</SettingsNote>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field id="shippingTitle" label="Shipping section heading" hint="Shown above the shipping options.">
               <Input id="shippingTitle" value={form.shippingTitle} maxLength={80} onChange={(e) => setForm((prev) => ({ ...prev, shippingTitle: e.target.value }))} />
@@ -292,8 +293,8 @@ function CheckoutSettingsForm({
           title="Consent at checkout"
           description="Terms agreement and promotional marketing opt-in options"
         >
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+          <div className="grid items-start gap-3 xl:grid-cols-2">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="space-y-0.5">
                 <label htmlFor="terms-consent" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <FileText className="h-4 w-4 text-muted-foreground" />
@@ -310,7 +311,7 @@ function CheckoutSettingsForm({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="space-y-0.5">
                 <label htmlFor="marketing-enabled" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <Mail className="h-4 w-4 text-muted-foreground" />
@@ -328,7 +329,7 @@ function CheckoutSettingsForm({
             </div>
 
             {form.marketingEmailEnabled && (
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-4">
+              <div className="rounded-lg border border-border/60 bg-muted/20 p-3 xl:col-span-2">
                 <Field
                   id="marketing-label"
                   label="Opt-in checkbox label"
@@ -351,7 +352,7 @@ function CheckoutSettingsForm({
           description="Email shoppers who leave with items in their cart"
         >
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="space-y-0.5">
                 <label htmlFor="recovery-enabled" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <Mail className="h-4 w-4 text-muted-foreground" />

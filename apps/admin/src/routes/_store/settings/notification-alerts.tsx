@@ -41,9 +41,11 @@ function NotificationAlertsPage() {
   const events = query.data.events.filter((e) => e.audience === "store");
   return (
     <SettingsPageFrame title={TITLE} description={DESCRIPTION}>
-      {events.map((e) => (
-        <AlertRow key={e.key} event={e} />
-      ))}
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        {events.map((e) => (
+          <AlertRow key={e.key} event={e} />
+        ))}
+      </div>
       <p className="text-xs text-muted-foreground">Emails to your customers (order updates, shipping) are in Notifications. Wording is set by the platform; you control the logo, colours and footer in Email branding.</p>
     </SettingsPageFrame>
   );

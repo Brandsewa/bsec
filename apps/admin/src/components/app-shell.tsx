@@ -157,7 +157,7 @@ export function AppShell({
         {/* No lines around or across the sidebar: it shares the frame colour with the top bar (owner, 2026-12-25). */}
         <Sidebar collapsible="icon" className="group-data-[side=left]:border-r-0">
           {/* As tall as the top bar, so the store name lines up with it. */}
-          <SidebarHeader className="h-12 flex-row items-center justify-between gap-1">
+          <SidebarHeader className="h-12 md:h-[59px] flex-row items-center justify-between gap-1">
             <div className="min-w-0 flex-1">
               <SidebarBrand fallback={brand} />
             </div>
@@ -309,7 +309,7 @@ export function AppShell({
         {/* The frame around the page is the sidebar's colour (the canvas unless the store chose its own). */}
         <SidebarInset className="min-w-0 bg-sidebar">
           {banner}
-          <header data-chrome className="flex h-12 items-center justify-between gap-2 border-b border-border-soft bg-sidebar px-3 md:gap-3 md:border-b-0 md:px-4 xl:grid xl:grid-cols-[1fr_auto_1fr]">
+          <header data-chrome className="flex h-12 md:h-[59px] items-center justify-between gap-2 border-b border-border-soft bg-sidebar px-3 md:gap-3 md:border-b-0 md:px-4 xl:grid xl:grid-cols-[1fr_auto_1fr]">
             <div className="flex min-w-0 items-center gap-2 md:hidden xl:flex">
               {/* Phones only: the sidebar is a sheet there, so it needs a button outside it. */}
               <SidebarTrigger aria-label="Toggle sidebar" className="md:hidden" />
@@ -319,7 +319,7 @@ export function AppShell({
             <div className="flex min-w-0 shrink-0 items-center gap-2 md:justify-self-end">{topRight}</div>
           </header>
           {/* The bottom padding keeps content clear of the phone tab bar (ADR-063). */}
-          <div className="min-w-0 flex-1 bg-background pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:mr-3 md:mb-3 md:ml-1 md:overflow-clip md:rounded-(--radius-panel) md:bg-background md:pb-0">{children}</div>
+          <div className="min-w-0 flex-1 bg-background pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:ml-6 md:overflow-clip md:rounded-tl-(--radius-panel) md:bg-background md:pb-0">{children}</div>
         </SidebarInset>
         <MobileTabBar hrefs={groups.flatMap((g) => g.items.map((i) => i.href))} activeHref={activeHref} />
       </SidebarProvider>

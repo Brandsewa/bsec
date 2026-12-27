@@ -100,9 +100,13 @@ function ConnectionsForm({ data }: { data: PrivacySettings }) {
             }
           >
             <p className="text-sm text-muted-foreground">{p.summary}</p>
-            {p.fields.map((f) => (
-              <ConnectionInput key={f.key} field={f} value={values[f.key]} onChange={(v) => setValues((prev) => ({ ...prev, [f.key]: v }))} />
-            ))}
+            {p.fields.length > 0 ? (
+              <div className="grid items-start gap-3 md:grid-cols-2">
+                {p.fields.map((f) => (
+                  <ConnectionInput key={f.key} field={f} value={values[f.key]} onChange={(v) => setValues((prev) => ({ ...prev, [f.key]: v }))} />
+                ))}
+              </div>
+            ) : null}
             {p.id === "merchant-center" ? (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">

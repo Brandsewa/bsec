@@ -15,8 +15,8 @@ export interface AdminModeColors {
 
 /** The theme's sidebar, repeated here for the settings preview. Keep in step with merchant.css. */
 export const DEFAULT_SIDEBARS = {
-  light: { sidebar: "#ffffff", text: "#2d2d2d", hover: "#f4f4f5" },
-  dark: { sidebar: "#0a0a0a", text: "#d6d6d6", hover: "#18181b" },
+  light: { sidebar: "#ffffff", text: "#1a1919", hover: "#f1f4f8" },
+  dark: { sidebar: "#0a0a0a", text: "#f2f2f2", hover: "#18181b" },
 } as const;
 export type ColorMode = keyof typeof DEFAULT_SIDEBARS;
 const DARK_TEXT = "#18181b";
@@ -100,7 +100,7 @@ const CHROME = [
 ].join(";");
 
 /** The theme's page panel, repeated here for the settings preview. Keep in step with merchant.css. */
-export const DEFAULT_PAGES = { light: "#fafafa", dark: "#18181b" } as const;
+export const DEFAULT_PAGES = { light: "#f1f4f8", dark: "#18181b" } as const;
 
 /**
  * A chosen page colour. When it is light in dark mode (or dark in light mode) the theme's text and lines would vanish on

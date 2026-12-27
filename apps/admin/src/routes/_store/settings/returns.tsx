@@ -166,13 +166,13 @@ function ReturnSettingsForm({
         </Button>
       </HeaderActions>
 
-      <form id="settings-returns" onSubmit={onSubmit} className="space-y-6">
+      <form id="settings-returns" onSubmit={onSubmit} className="space-y-4">
         <SettingsCard
           title="Policy & rules"
           description="Enable customer self-service requests and set eligibility timeframes"
         >
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+          <div className="grid items-start gap-3 xl:grid-cols-2">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="space-y-0.5">
                 <label htmlFor="accept-returns" className="text-sm font-medium text-foreground cursor-pointer">
                   Accept return requests
@@ -188,7 +188,7 @@ function ReturnSettingsForm({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="space-y-0.5">
                 <label htmlFor="allow-exchanges" className="text-sm font-medium text-foreground cursor-pointer">
                   Allow product exchanges

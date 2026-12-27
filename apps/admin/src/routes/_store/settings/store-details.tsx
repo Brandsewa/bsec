@@ -162,15 +162,17 @@ function StoreDetailsForm({ data }: { data: SettingsData }) {
 
       <form id="settings-store-details" onSubmit={onSubmit} className="flex flex-col gap-4">
         <SettingsCard title="Business details">
-          <Field id="storeName" label="Store name">
-            <Input id="storeName" required maxLength={120} value={form.storeName} onChange={set("storeName")} />
-          </Field>
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="legalName" className="text-xs font-medium text-foreground">Legal business name</Label>
-              <span className="text-[11px] text-muted-foreground">Printed on tax invoices.</span>
+          <div className="grid items-end gap-3 sm:grid-cols-2">
+            <Field id="storeName" label="Store name">
+              <Input id="storeName" required maxLength={120} value={form.storeName} onChange={set("storeName")} />
+            </Field>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="legalName" className="text-xs font-medium text-foreground">Legal business name</Label>
+                <span className="text-[11px] text-muted-foreground">Printed on tax invoices.</span>
+              </div>
+              <Input id="legalName" maxLength={200} value={form.legalName} onChange={set("legalName")} />
             </div>
-            <Input id="legalName" maxLength={200} value={form.legalName} onChange={set("legalName")} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field id="supportEmail" label="Support email">

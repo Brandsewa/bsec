@@ -32,7 +32,7 @@ A store's own sidebar colours (Settings > Branding) win over the theme.
 | Token | Light | Dark | Use for |
 |---|---|---|---|
 | `canvas` | `#ffffff` | `#0a0a0a` | frame: sidebar, top bar, sign-in background |
-| `card` / `background` | `#ffffff` / `#fafafa` | `#18181b` | the page panel, cards, popups |
+| `card` / `background` | `#ffffff` / `#f1f4f8` | `#202022` / `#18181b` | the page panel, cards, popups |
 | `brand` | `#ea461d` | `#dc4922` | accent: charts, focus ring, progress |
 | `primary` | `#242424` | `#efefef` | the one main action |
 | `border-soft` / `border` | `#ececec` / `#e1e1e1` | `#27272a` / `#303033` | dividers / field lines |
@@ -62,7 +62,7 @@ pair drops below 4.5:1.
 3. **Trend lines only from real day-by-day data**: green up, red down. No decorative meters or dotted bars.
 4. **One table style**: 12px row text (titles medium, not larger), card-style normal-case headings, one border all round,
    as tall as the page size (the page scrolls, not the table).
-5. **Menus match**: main sidebar and Settings share pill rows, 12px text and thin muted icons.
+5. **Menus match**: main sidebar and Settings share 6px-corner rows, 12px dark text and thin icons.
 6. **No lines around the sidebar or top bar**; the page panel has rounded corners.
 7. **Every screen works in light and dark.**
 
@@ -79,3 +79,10 @@ pair drops below 4.5:1.
 
 - Storefront pages other than the account sign-in cards.
 - Spreadsheet-style bulk editors keep their own scrolling.
+
+## Settings pages and frame (owner, 2026-12-28)
+
+- Form fields are `#f9f9f9` in light mode and `#18181b` in dark; search and filters above lists stay white.
+- Settings type: title 18px, card title 13px, labels and helper text 12px. The description sits under the card title.
+- Long explanations and warnings go in `SettingsNote`. Short fields sit two to a row; separate topics become tabs.
+- The page panel runs to the right and bottom edges; only its top-left corner is rounded. Tab bars have no fill.

@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, CheckCircle2, CircleAlert, Copy, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Badge, Button, EmptyState, PageSkeleton, TableSkeleton, toast } from "@bs/ui";
+import { Badge, Button, EmptyState, PageSkeleton, TableSkeleton, Tabs, TabsContent, TabsList, TabsTrigger, toast } from "@bs/ui";
 import { SettingsCard, SettingsPageFrame } from "../../../components/settings/settings-page.tsx";
 import { orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
@@ -202,6 +202,16 @@ export function SeoHealthPage() {
               <span className="text-2xl font-semibold text-foreground">{health.data?.indexablePageCount ?? 0}</span> pages are listed in your sitemap for search engines.
             </p>
           </SettingsCard>
+          <Tabs defaultValue="checks">
+            <div className="max-w-full overflow-x-auto [scrollbar-width:none]">
+              <TabsList>
+                <TabsTrigger value="checks">Checks{attention ? ` (${attention})` : ""}</TabsTrigger>
+                <TabsTrigger value="feed">Google feed</TabsTrigger>
+                <TabsTrigger value="hidden">Kept out of search</TabsTrigger>
+                <TabsTrigger value="links">Broken links</TabsTrigger>
+              </TabsList>
+            </div>
+            <TabsContent value="checks">
           <SettingsCard title="Checks">
             <ul className="divide-y divide-border">
               {checks.map((c) => {
@@ -227,9 +237,13 @@ export function SeoHealthPage() {
               })}
             </ul>
           </SettingsCard>
-          {health.data ? <ProductFeedCard url={health.data.productFeed.url} /> : null}
-          {health.data?.noindexed ? <KeptOutCard data={health.data.noindexed} /> : null}
-          <BrokenLinksCard />
+            </TabsContent>
+            <TabsContent value="feed">{health.data ? <ProductFeedCard url={health.data.productFeed.url} /> : null}</TabsContent>
+            <TabsContent value="hidden">{health.data?.noindexed ? <KeptOutCard data={health.data.noindexed} /> : null}</TabsContent>
+            <TabsContent value="links">
+              <BrokenLinksCard />
+            </TabsContent>
+          </Tabs>
         </>
       )}
     </SettingsPageFrame>
