@@ -35,7 +35,7 @@ export function SettingsLayout({ permissions }: { permissions: readonly string[]
   const active = activeSettingsItem(items, pathname);
 
   return (
-    <div className="flex min-h-[calc(100svh-3.75rem-2px)] w-full flex-col lg:flex-row">
+    <div className="flex min-h-[calc(100svh-59px-2px)] w-full flex-col lg:flex-row">
       {/* Tablet / phone: one grouped section chooser above the content */}
       <div className="border-b border-border bg-background p-4 lg:hidden">
         <SettingsUpdateBanner />
@@ -56,14 +56,14 @@ export function SettingsLayout({ permissions }: { permissions: readonly string[]
         aria-label="Settings navigation"
         className="hidden lg:flex lg:w-56 lg:shrink-0 lg:flex-col lg:border-r lg:border-border-soft"
       >
-        <div className="sticky top-0 flex max-h-[calc(100dvh-3.75rem-2px)] flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-5 [scrollbar-width:thin]">
+        <div className="sticky top-0 flex max-h-[calc(100dvh-59px-2px)] flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-5 bs-short-scroll">
           <div className="mb-2 px-2.5">
             <h1 className="text-base font-semibold tracking-tight text-foreground">Settings</h1>
           </div>
           <nav aria-label="Settings" className="flex flex-col gap-4">
             {groups.map((group) => (
               <div key={group.id} className="flex flex-col gap-0.5">
-                <h2 className="px-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <h2 className="px-2.5 text-[11px] font-medium uppercase tracking-wider text-foreground/70">
                   {group.label}
                 </h2>
                 <ul className="flex flex-col gap-0.5">
@@ -77,16 +77,16 @@ export function SettingsLayout({ permissions }: { permissions: readonly string[]
                           activeOptions={{ exact: item.href === "/settings" }}
                           aria-current={isActive ? "page" : undefined}
                           className={cn(
-                            "group flex min-h-8 items-center gap-2 rounded-full px-3 text-xs transition-colors",
+                            "group flex min-h-8 items-center gap-2 rounded-(--radius-button) px-3 text-xs transition-colors",
                             isActive
                               ? "bg-accent font-medium text-accent-foreground"
-                              : "font-normal text-muted-foreground hover:bg-muted hover:text-foreground",
+                              : "font-normal text-foreground hover:bg-muted",
                           )}
                         >
                           <Icon
                             className={cn(
                               "size-3.5 shrink-0 transition-colors",
-                              isActive ? "text-foreground" : "text-muted-foreground group-hover:text-foreground",
+                              "text-foreground",
                             )}
                           />
                           <span className="truncate">{item.label}</span>

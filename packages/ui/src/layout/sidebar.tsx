@@ -136,7 +136,7 @@ export function AppShell({
     <TooltipProvider>
       <SidebarProvider defaultOpen={savedOpen()} style={{ "--sidebar-width": sidebarWidth } as React.CSSProperties}>
         <Sidebar collapsible="icon" className="group-data-[side=left]:border-r-0">
-          <SidebarHeader className="h-12 justify-center">
+          <SidebarHeader className="h-12 md:h-[59px] justify-center">
             <div className="flex items-center px-2 group-data-[collapsible=icon]:hidden">{brand}</div>
           </SidebarHeader>
           <SidebarContent className="flex flex-col justify-between">
@@ -259,7 +259,7 @@ export function AppShell({
         </Sidebar>
         <SidebarInset className="min-w-0 bg-sidebar">
           {banner}
-          <header className="flex h-12 items-center justify-between gap-2 border-b border-border-soft bg-sidebar px-3 md:grid md:grid-cols-[1fr_auto_auto] md:border-b-0 md:px-4 xl:grid-cols-[1fr_auto_1fr]">
+          <header className="flex h-12 md:h-[59px] items-center justify-between gap-2 border-b border-border-soft bg-sidebar px-3 md:grid md:grid-cols-[1fr_auto_auto] md:border-b-0 md:px-4 xl:grid-cols-[1fr_auto_1fr]">
             <div className="flex min-w-0 items-center gap-2">
               {/* Phones only: the menu is a sheet there, so it needs a button outside it. */}
               <SidebarTrigger aria-label="Toggle sidebar" className="md:hidden" />
@@ -268,7 +268,7 @@ export function AppShell({
             <CentredInWindow>{topCenter}</CentredInWindow>
             <div className="flex min-w-0 shrink-0 items-center gap-2 md:justify-self-end">{topRight}</div>
           </header>
-          <main className="min-w-0 flex-1 bg-background md:mr-3 md:mb-3 md:ml-1 md:overflow-clip md:rounded-(--radius-panel)">{children}</main>
+          <main className="min-w-0 flex-1 bg-background md:ml-6 md:overflow-clip md:rounded-tl-(--radius-panel)">{children}</main>
         </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>

@@ -130,12 +130,12 @@ function CustomerAccountSettingsForm({
         </Button>
       </HeaderActions>
 
-      <form id="settings-customer-accounts" onSubmit={onSubmit} className="space-y-6">
+      <form id="settings-customer-accounts" onSubmit={onSubmit} className="space-y-4">
         <SettingsCard
           title="Storefront links"
           description="Control login and account links visibility in header and navigation"
         >
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
             <div className="space-y-0.5">
               <label htmlFor="show-signin" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                 <UserCheck className="h-4 w-4 text-muted-foreground" />
@@ -157,15 +157,15 @@ function CustomerAccountSettingsForm({
           title="Sign-in methods"
           description="Authentication options available for shoppers to create accounts and sign in"
         >
-          <div className="space-y-4">
+          <div className="grid items-start gap-3 xl:grid-cols-2">
             {noLoginMethodSelected && (
-              <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
+              <div className="xl:col-span-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
                 <ShieldAlert className="h-4 w-4 shrink-0" />
                 <span>At least one sign-in method must remain enabled to prevent customer lockout.</span>
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="space-y-0.5">
                 <label htmlFor="email-password" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <KeyRound className="h-4 w-4 text-muted-foreground" />
@@ -182,7 +182,7 @@ function CustomerAccountSettingsForm({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="space-y-0.5">
                 <label htmlFor="phone-otp" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <Phone className="h-4 w-4 text-muted-foreground" />
@@ -205,8 +205,8 @@ function CustomerAccountSettingsForm({
           title="Customer self-service"
           description="Allow customers to manage orders and returns directly from their account portal"
         >
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+          <div className="grid items-start gap-3 xl:grid-cols-2">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="space-y-0.5">
                 <label htmlFor="self-serve-returns" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <RotateCcw className="h-4 w-4 text-muted-foreground" />
@@ -223,7 +223,7 @@ function CustomerAccountSettingsForm({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="space-y-0.5">
                 <label htmlFor="self-serve-cancellation" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <XCircle className="h-4 w-4 text-muted-foreground" />
@@ -240,7 +240,7 @@ function CustomerAccountSettingsForm({
               />
             </div>
 
-            <div className="rounded-md border bg-muted/40 p-3 flex items-center justify-between">
+            <div className="xl:col-span-2 rounded-md border bg-muted/40 p-3 flex items-center justify-between">
               <div className="text-xs text-muted-foreground">
                 Return window and reasons are configured in Returns settings.
               </div>

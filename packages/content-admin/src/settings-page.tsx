@@ -71,17 +71,30 @@ export function SettingsCard({
   className?: string | undefined;
 }) {
   return (
-    <div id={id} data-slot="card" className={cn("min-w-0 scroll-mt-20 rounded-(--radius-card) border border-border-soft bg-background p-4 sm:p-5 shadow-xs", className)}>
+    <div id={id} data-slot="card" className={cn("min-w-0 scroll-mt-20 rounded-(--radius-card) border border-border-soft bg-background p-4 shadow-xs", className)}>
       {title || description || actions ? (
-        <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          {title ? <h2 className="text-sm font-semibold text-foreground">{title}</h2> : null}
-          <div className="flex items-center gap-3">
-            {description ? <span className="text-xs text-muted-foreground">{description}</span> : null}
-            {actions}
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0 flex-1 basis-60">
+            {title ? <h2 className="text-sm font-semibold text-foreground">{title}</h2> : null}
+            {description ? <p className="mt-0.5 text-xs/relaxed text-muted-foreground">{description}</p> : null}
           </div>
+          {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
         </div>
       ) : null}
       <div className="min-w-0 space-y-4">{children}</div>
+    </div>
+  );
+}
+
+/** Explanatory or cautionary text, set apart from the fields in a tinted box. */
+export function SettingsNote({ tone = "info", children }: { tone?: "info" | "warning"; children: ReactNode }) {
+  return (
+    <div role={tone === "warning" ? "status" : "note"} className={cn("flex gap-2 rounded-md p-3 text-xs/relaxed text-foreground", tone === "warning" ? "bg-warning-soft" : "bg-info-soft")}>
+      <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={cn("mt-0.5 size-3.5 shrink-0", tone === "warning" ? "text-warning" : "text-info")}>
+        <circle cx="8" cy="8" r="6.3" />
+        <path d="M8 7.3v3.4M8 5.2v.1" strokeLinecap="round" />
+      </svg>
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }

@@ -30,7 +30,7 @@ html:root {
   --button-secondary-hover: #f2f2f2;
 
   /* ---- surfaces: white menu and cards on a light grey page (owner, 2026-12-25) ---- */
-  --background: #fafafa;
+  --background: #f1f4f8;
   --canvas: #ffffff;
   --card: #ffffff;
   --popover: #ffffff;
@@ -84,9 +84,9 @@ html:root {
 
   /* ---- sidebar when the store has not chosen its own colours ---- */
   --sidebar: var(--canvas);
-  --sidebar-foreground: #2d2d2d;
-  --sidebar-accent: #f4f4f5;
-  --sidebar-accent-foreground: #202020;
+  --sidebar-foreground: #1a1919;
+  --sidebar-accent: #f1f4f8;
+  --sidebar-accent-foreground: #1a1919;
   --sidebar-border: #ececec;
   --sidebar-destructive: #b42318;
   --sidebar-scheme: light;
@@ -99,7 +99,7 @@ html:root[data-theme="dark"] {
   --ring: #74747c;
   --background: #18181b;
   --canvas: #0a0a0a;
-  --card: #18181b;
+  --card: #202022;
   --popover: #222222;
   --muted: #272727;
   --surface-sunken: var(--canvas);
@@ -143,7 +143,7 @@ html:root[data-theme="dark"] {
   --chart-5: #1ec47e;
 
   --sidebar: var(--canvas);
-  --sidebar-foreground: #d6d6d6;
+  --sidebar-foreground: #f2f2f2;
   --sidebar-accent: #18181b;
   --sidebar-accent-foreground: #ededed;
   --sidebar-border: #262626;
@@ -151,10 +151,14 @@ html:root[data-theme="dark"] {
   --sidebar-scheme: dark;
 }
 
-/* ---- dark mode: table headers and fields are as dark as the menu and top bar (owner, 2026-12-25) ---- */
-html:root[data-theme="dark"] :is([data-slot="table-head"], main table th),
-html:root[data-theme="dark"] main :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="input-group"], input[type="search"]) {
+/* ---- dark mode: table headers are as dark as the menu and top bar (owner, 2026-12-25) ---- */
+html:root[data-theme="dark"] :is([data-slot="table-head"], main table th) {
   background-color: var(--surface-sunken);
+}
+
+/* ---- dark mode: form fields are a shade darker than the cards (owner, 2026-12-28) ---- */
+html:root[data-theme="dark"] :is(main, [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"]) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, select, [role="combobox"], [data-slot="popover-trigger"][aria-haspopup="dialog"]:not([data-variant]), [data-slot="select-trigger"], [data-slot="input-group"]):not([data-slot="input-group"] *) {
+  background-color: var(--background);
 }
 
 /* ---- dark mode: empty checkboxes and image tiles sit on the same near-black (owner, 2026-12-25) ---- */
@@ -334,8 +338,23 @@ html:root [data-testid="trial-card"] {
 /* ---- light mode: filters above lists and reports are white, as are pop-up panels and sticky table cells ---- */
 html:root:not([data-theme="dark"]) :is([data-slot="report-filters"], [data-slot="table-toolbar"]) :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="input-group"], [data-slot="popover-trigger"], [data-slot="button"][data-variant="outline"]),
 html:root:not([data-theme="dark"]) :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"], tbody td.sticky),
-html:root:not([data-theme="dark"]) main :is(div, li).border.bg-background {
+html:root:not([data-theme="dark"]) main :is(div, li).border.bg-background:not(:has([data-slot="table"], [data-slot="data-table"])) {
   background-color: var(--card);
+}
+
+/* dark: section boxes drawn with the page's colour are cards too (owner, 2026-12-28) */
+html:root[data-theme="dark"] main :is(div, li).border.bg-background:not(:has([data-slot="table"], [data-slot="data-table"])) {
+  background-color: var(--card);
+}
+
+/* form fields are a soft off-white; filters above lists and reports stay white (owner, 2026-12-28) */
+html:root:not([data-theme="dark"]) :is(main, [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"]) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, select, [role="combobox"], [data-slot="popover-trigger"][aria-haspopup="dialog"]:not([data-variant]), [data-slot="select-trigger"], [data-slot="input-group"]):not([data-slot="table-toolbar"] *, [data-slot="report-filters"] *, [data-slot="input-group"] *) {
+  background-color: #f9f9f9;
+}
+
+/* unread notifications (owner, 2026-12-28) */
+html:root:not([data-theme="dark"]) [data-slot="sheet-content"] button[data-unread] {
+  background-color: #f2f4f8;
 }
 
 /* the sign-in screens keep their grey frame around white panels */
@@ -485,11 +504,11 @@ nav[aria-label="Settings"] a > svg {
 [data-slot="sidebar-menu-button"] > svg:not(.lucide-chevron-down),
 [data-slot="sidebar-menu-button"] > div > svg,
 [data-slot="sidebar-menu-sub-button"] > svg {
-  color: var(--muted-foreground);
+  color: var(--sidebar-foreground);
 }
 
 nav[aria-label="Settings"] a > svg {
-  color: var(--muted-foreground);
+  color: var(--foreground);
 }
 
 /* ---- one text size in every table: a row's title is the same size as the rest of the row, only medium weight ---- */
@@ -558,7 +577,7 @@ nav[aria-label="Settings"] a > svg {
   }
 }
 
-/* tabs: a tinted track with a line round it, the chosen one raised on it */
+/* tabs: a clear bar with a line round it, the chosen one raised on it (owner, 2026-12-27) */
 html:root [data-slot="tabs-list"] {
   width: fit-content;
   max-width: 100%;
@@ -567,7 +586,7 @@ html:root [data-slot="tabs-list"] {
   padding: 2px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--foreground) 6%, var(--card));
+  background: transparent;
 }
 
 html:root [data-slot="tabs-trigger"] {
@@ -590,10 +609,6 @@ html:root [data-slot="tabs-trigger"][data-active] {
 /* no underline: the raised tab says which one is open */
 html:root [data-slot="tabs-trigger"]::after {
   display: none;
-}
-
-html:root[data-theme="dark"] [data-slot="tabs-list"] {
-  background: var(--canvas);
 }
 
 html:root[data-theme="dark"] [data-slot="tabs-trigger"][data-active] {

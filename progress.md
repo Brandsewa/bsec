@@ -34,6 +34,7 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 
 ## In flight
 
+- Claude · `feat/admin-nav-tweaks` · dashboard polish: spacing, colours, Settings pages, notification drawer; `apps/admin`, `@bs/ui` · 2026-12-28
 - Claude · `feat/shipping-and-integrations` · shipping and shipping integrations: updates and new features (scope from the owner to follow) · 2026-12-24 · map `docs/SHIPPING-MAP.md`
 
 ## 25 December round: live (#498, 2026-12-26)

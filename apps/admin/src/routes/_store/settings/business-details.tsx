@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Button, Field, Input, Label, PageSkeleton, SimpleSelect, toast } from "@bs/ui";
 import { validateFssai, type ComplianceKind, type ComplianceView } from "@bs/contracts";
 import { validateGstin } from "@bs/contracts/gst-validation";
-import { SettingsCard, SettingsPageFrame } from "../../../components/settings/settings-page.tsx";
+import { SettingsCard, SettingsNote, SettingsPageFrame } from "../../../components/settings/settings-page.tsx";
 import { client, orpc } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 import { INDIAN_STATES } from "@bs/contracts/addresses";
@@ -61,9 +61,7 @@ function BusinessDetailsPage() {
   return (
     <SettingsPageFrame title={TITLE}>
       {data.actionNeeded ? (
-        <div role="status" className="rounded-md bg-warning/10 p-3 text-sm text-foreground">
-          Please complete these details by {longDate(data.submitBy)}. Your store keeps selling as usual.
-        </div>
+        <SettingsNote tone="warning">Please complete these details by {longDate(data.submitBy)}. Your store keeps selling as usual.</SettingsNote>
       ) : null}
       <SettingsCard title="Do you sell food?" description="Food sellers in India need an FSSAI registration or licence.">
         <fieldset className="flex gap-6 text-sm text-foreground">
@@ -185,7 +183,7 @@ function DocumentCard({ kind, data, onSaved }: { kind: ComplianceKind; data: Com
           <Button type="button" variant="outline" size="sm" onClick={() => void view()}>View certificate</Button>
         </div>
       ) : null}
-      <form onSubmit={(e) => void submit(e)} noValidate className="max-w-md space-y-4">
+      <form onSubmit={(e) => void submit(e)} noValidate className="grid items-start gap-4 md:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor={id("number")}>{kind === "gst" ? "GSTIN (15 characters)" : "FSSAI number (14 digits)"}</Label>
           <Input id={id("number")} required autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} inputMode={kind === "gst" ? "text" : "numeric"} maxLength={kind === "gst" ? 15 : 14} value={number} aria-invalid={Boolean(errors.number) || undefined} onChange={(e) => { setNumber(e.target.value); setErrors((prev) => ({ ...prev, number: "" })); }} />
@@ -221,7 +219,7 @@ function DocumentCard({ kind, data, onSaved }: { kind: ComplianceKind; data: Com
           <Input id={id("file")} type="file" required accept="application/pdf,image/jpeg,image/png" aria-invalid={Boolean(errors.file) || undefined} onChange={handleFileChange} />
           {errors.file ? <p role="alert" className="text-xs text-destructive">{errors.file}</p> : null}
         </div>
-        <Button type="submit" disabled={busy}>{busy ? "Sending…" : current ? "Submit again" : "Submit for review"}</Button>
+        <Button type="submit" disabled={busy} className="justify-self-start md:col-span-2">{busy ? "Sending…" : current ? "Submit again" : "Submit for review"}</Button>
       </form>
     </SettingsCard>
   );

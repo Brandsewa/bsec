@@ -4,13 +4,12 @@ import { useState, type FormEvent } from "react";
 import { AlertTriangle } from "lucide-react";
 import { GSTIN_PATTERN, type GstStatus, type TaxClassItem } from "@bs/contracts";
 import { EmptyState, FormSkeleton, PageSkeleton, toast } from "@bs/ui";
-import { Alert } from "@bs/ui";
 import { Button } from "@bs/ui";
 import { Checkbox } from "@bs/ui";
 import { FieldError } from "@bs/ui";
 import { Input } from "@bs/ui";
 import { Field } from "@bs/ui";
-import { HeaderActions, SettingsCard, SettingsPageFrame, useUnsavedGuard } from "../../../components/settings/settings-page.tsx";
+import { HeaderActions, SettingsCard, SettingsNote, SettingsPageFrame, useUnsavedGuard } from "../../../components/settings/settings-page.tsx";
 import { SimpleSelect } from "@bs/ui";
 import { orpc, type client } from "../../../lib/orpc.ts";
 import { errorMessage } from "../../../lib/errors.ts";
@@ -156,15 +155,15 @@ function TaxForm({ initial, places }: { initial: TaxData; places: Awaited<Return
 
       <form id="settings-taxes" onSubmit={onSubmit} className="min-w-0 space-y-6">
         {india && !initial.sellerState && taxCollection && !exempt ? (
-          <Alert role="alert">
+          <SettingsNote tone="warning">
             Your state is not set. Choose your state below so CGST/SGST and IGST are calculated accurately.
-          </Alert>
+          </SettingsNote>
         ) : null}
 
         {india ? (
           <>
         {!initial.gstStatus ? (
-          <Alert role="status">Tell us your GST status below. Until you do, your store keeps charging tax as it does now.</Alert>
+          <SettingsNote>Tell us your GST status below. Until you do, your store keeps charging tax as it does now.</SettingsNote>
         ) : null}
         <SettingsCard title="GST status" description="Decides whether you charge GST and where you can deliver">
           <fieldset className="space-y-3">
