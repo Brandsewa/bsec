@@ -144,7 +144,7 @@ export function Features() {
                   {s.title}
                   <InfoTip>{s.hint}</InfoTip>
                 </h2>
-                <ul className="divide-y divide-border-soft rounded-lg border border-border bg-card">{s.flags.map(row)}</ul>
+                <ul className="divide-y divide-border-soft rounded-(--radius-card) border border-border-soft bg-card">{s.flags.map(row)}</ul>
               </section>
             ))}
 

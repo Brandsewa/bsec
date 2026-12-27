@@ -12,16 +12,22 @@ export function AccountSkeleton({ variant = "list" }: { variant?: "list" | "card
     return <AuthCardSkeleton />;
   }
   return (
-    <div aria-hidden className="space-y-5">
-      <div className="grid grid-cols-2 gap-3">
-        <Bar className="h-24 rounded-lg" />
-        <Bar className="h-24 rounded-lg" />
+    <div aria-hidden className="space-y-4">
+      <Bar className="h-6 w-48" />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="bs-acc-card space-y-3 p-3.5">
+            <Bar className="h-3.5 w-20" />
+            <Bar className="h-6 w-16" />
+          </div>
+        ))}
       </div>
-      <Bar className="h-6 w-40" />
-      <div className="space-y-2">
-        <Bar className="h-14 w-full rounded-lg" />
-        <Bar className="h-14 w-full rounded-lg" />
-        <Bar className="h-14 w-full rounded-lg" />
+      <div className="bs-acc-card divide-y divide-[var(--border-soft)]">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="p-3">
+            <Bar className="h-4 w-full" />
+          </div>
+        ))}
       </div>
     </div>
   );

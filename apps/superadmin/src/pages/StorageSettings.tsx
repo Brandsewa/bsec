@@ -379,7 +379,7 @@ export function StorageSettings() {
               Upload Resilience & CORS
             </CardDescription>
             <CardTitle className="text-lg flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-emerald-600" />
+              <ShieldCheck className="h-5 w-5 text-success" />
               Zero Upload Failure
             </CardTitle>
           </CardHeader>
@@ -416,7 +416,7 @@ export function StorageSettings() {
       {testResult && (
         <Alert variant={testResult.ok && testResult.corsOk !== false ? "default" : "destructive"}>
           {testResult.ok && testResult.corsOk !== false ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <CheckCircle2 className="h-4 w-4 text-success" />
           ) : (
             <AlertTriangle className="h-4 w-4" />
           )}
@@ -424,9 +424,9 @@ export function StorageSettings() {
             Diagnostic Test Result: {testResult.ok ? "Storage Accessible" : "Storage Test Failed"}
           </AlertTitle>
           <AlertDescription className="space-y-1 text-xs">
-            {testResult.error && <p className="font-semibold text-rose-600 dark:text-rose-400">{testResult.error}</p>}
+            {testResult.error && <p className="font-semibold text-destructive">{testResult.error}</p>}
             {testResult.corsDetails && (
-              <p className="mt-1 bg-amber-500/10 text-amber-700 dark:text-amber-400 p-2 rounded">
+              <p className="mt-1 bg-warning-soft text-warning p-2 rounded">
                 <strong>CORS Notice:</strong> {testResult.corsDetails}
               </p>
             )}
@@ -481,7 +481,7 @@ export function StorageSettings() {
                         <div className="flex items-center gap-2">
                           <CardTitle className="text-base font-semibold">{conn.name}</CardTitle>
                           {conn.isActive && (
-                            <Badge variant="default" className="bg-emerald-600 text-white hover:bg-emerald-600 text-[10px] uppercase">
+                            <Badge variant="default" className="bg-success-soft text-success text-[10px] uppercase">
                               Active
                             </Badge>
                           )}
@@ -502,18 +502,18 @@ export function StorageSettings() {
                       {/* Status indicator */}
                       <div>
                         {conn.status === "ok" ? (
-                          <div className="flex items-center gap-1 text-emerald-600 text-xs font-medium" title="Connection tested and healthy">
+                          <div className="flex items-center gap-1 text-success text-xs font-medium" title="Connection tested and healthy">
                             <CheckCircle2 className="h-4 w-4 shrink-0" />
                             <span>OK</span>
                           </div>
                         ) : conn.status === "failed" ? (
-                          <div className="flex items-center gap-1 text-rose-600 text-xs font-medium" title={conn.lastTestError || "Test failed"}>
+                          <div className="flex items-center gap-1 text-destructive text-xs font-medium" title={conn.lastTestError || "Test failed"}>
                             <XCircle className="h-4 w-4 shrink-0" />
                             <span>Failed</span>
                           </div>
                         ) : (
                           <div className="flex items-center gap-1 text-muted-foreground text-xs font-medium">
-                            <span className="h-2 w-2 rounded-full bg-amber-500" />
+                            <span className="h-2 w-2 rounded-full bg-warning" />
                             <span>Untested</span>
                           </div>
                         )}
@@ -563,13 +563,13 @@ export function StorageSettings() {
                         Credentials:
                       </span>
                       {conn.hasAccessKey ? (
-                        <span className="text-emerald-700 dark:text-emerald-400">
+                        <span className="text-success">
                           Configured {conn.accessKeyIdLast4 ? `(ending ...${conn.accessKeyIdLast4})` : ""}
                         </span>
                       ) : conn.driver === "local" ? (
                         <span>Not required (local)</span>
                       ) : (
-                        <span className="text-amber-600 dark:text-amber-400">Not configured</span>
+                        <span className="text-warning">Not configured</span>
                       )}
                     </div>
 
@@ -577,7 +577,7 @@ export function StorageSettings() {
                       <div className="text-[11px] text-muted-foreground/80 pt-1">
                         Last tested: {new Date(conn.lastTestAt).toLocaleString()}
                         {conn.lastTestError && (
-                          <p className="text-rose-600 dark:text-rose-400 mt-0.5 truncate">{conn.lastTestError}</p>
+                          <p className="text-destructive mt-0.5 truncate">{conn.lastTestError}</p>
                         )}
                       </div>
                     )}
@@ -618,7 +618,7 @@ export function StorageSettings() {
                             size="sm"
                             variant="ghost"
                             onClick={() => setDeleteTarget(conn)}
-                            className="text-xs h-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                            className="text-xs h-8 text-destructive hover:text-destructive/90 hover:bg-destructive-soft"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>

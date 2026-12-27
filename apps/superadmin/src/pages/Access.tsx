@@ -75,7 +75,7 @@ export function Access() {
       <PageHeader title="Access" description="Who can sign in, on which devices, which AI apps are connected, and what changed. Shopper accounts stay with each store." />
       <dl className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {stats.map(([label, value]) => (
-          <div key={label} className="rounded-lg border border-border bg-card p-3">
+          <div key={label} className="rounded-(--radius-card) border border-border-soft bg-card p-3">
             <dt className="text-xs text-muted-foreground">{label}</dt>
             <dd className="text-xl font-semibold text-foreground">{value ?? "–"}</dd>
           </div>
@@ -391,7 +391,7 @@ function PersonSheet({ userId, onClose }: { userId: string | null; onClose: () =
 
 function Card({ title, lines, onClick }: { title: string; lines: string[]; onClick: () => void }) {
   return (
-    <button type="button" className="w-full rounded-lg border border-border bg-card p-3 text-left" onClick={onClick}>
+    <button type="button" className="w-full rounded-(--radius-card) border border-border-soft bg-card p-3 text-left" onClick={onClick}>
       <span className="block font-medium text-foreground">{title}</span>
       {lines.filter(Boolean).map((line) => <span key={line} className="block text-xs break-words text-muted-foreground">{line}</span>)}
     </button>

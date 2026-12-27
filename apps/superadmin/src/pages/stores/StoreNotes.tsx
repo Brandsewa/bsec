@@ -35,7 +35,7 @@ export function StoreNotes({ storeId, notes, onChanged }: { storeId: string; not
 
   return (
     <div className="grid max-w-3xl grid-cols-1 gap-4">
-      <form onSubmit={(e) => void add(e)} className="grid gap-2 rounded-lg border border-border bg-card p-4">
+      <form onSubmit={(e) => void add(e)} className="grid gap-2 rounded-(--radius-card) border border-border-soft bg-card p-4">
         <Label htmlFor="new-note">Add a note (only staff see notes)</Label>
         <Textarea id="new-note" rows={3} maxLength={5000} value={draft} onChange={(e) => setDraft(e.target.value)} />
         <div>
@@ -47,7 +47,7 @@ export function StoreNotes({ storeId, notes, onChanged }: { storeId: string; not
       {notes.length === 0 ? <p className="text-sm text-muted-foreground">No notes yet.</p> : null}
       <ul className="grid gap-3">
         {notes.map((n) => (
-          <li key={n.id} className="grid gap-2 rounded-lg border border-border bg-card p-4 text-sm">
+          <li key={n.id} className="grid gap-2 rounded-(--radius-card) border border-border-soft bg-card p-4 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">{n.authorName || n.authorEmail || "Staff"}</span>

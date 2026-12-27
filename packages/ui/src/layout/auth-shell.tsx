@@ -50,11 +50,12 @@ export function AuthShell({
 
   return (
     <div
+      {...(variant === "store" ? {} : { "data-auth": true })}
       className={cn(
         "w-full flex text-[var(--foreground)] relative",
         // A store's sign-in sits inside the store's header and bottom bar: it fills what is left, centred, and does not scroll.
         // It paints no background of its own, so the merchant's page colour (set on the body) shows through.
-        variant === "store" ? "min-h-[calc(100dvh-10.5rem)] md:min-h-[calc(100dvh-8rem)] bg-[var(--muted)]/50" : "min-h-screen bg-[var(--background)]",
+        variant === "store" ? "min-h-[calc(100dvh-10.5rem)] md:min-h-[calc(100dvh-8rem)] bg-[var(--muted)]/50" : "min-h-screen bg-[var(--canvas)]",
         className,
       )}
     >
@@ -86,12 +87,12 @@ export function AuthShell({
               <div className="flex flex-col items-center text-center space-y-2">
                 {brandLogo ? <div className="h-10 w-10 flex items-center justify-center">{brandLogo}</div> : <PlatformLogo />}
                 {brandName && !platformLogo ? <div className="text-xs font-semibold tracking-wider uppercase text-[var(--muted-foreground)]">{brandName}</div> : null}
-                <h1 className={cn("text-xl font-bold tracking-tight text-[var(--foreground)]", titleIsBrand && platformLogo && "sr-only")}>{title}</h1>
+                <h1 className={cn("text-2xl font-semibold tracking-tight text-[var(--foreground)]", titleIsBrand && platformLogo && "sr-only")}>{title}</h1>
                 {desc && !(titleIsBrand && platformLogo) && <p className="text-xs text-[var(--muted-foreground)] text-balance">{desc}</p>}
               </div>
 
-              {/* Form container */}
-              <Card className="p-6 border border-[var(--border)] shadow-xs rounded-[var(--radius)] bg-[var(--card)]">{children}</Card>
+              {/* The sign-in form sits on the page; the short recovery forms get one small card. */}
+              {variant === "centered" ? <Card className="rounded-(--radius-panel) border border-border-soft bg-[var(--card)] p-7 shadow-sm">{children}</Card> : <div>{children}</div>}
             </>
           )}
 

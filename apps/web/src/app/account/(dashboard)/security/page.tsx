@@ -1,3 +1,4 @@
+import { AccountPageHead } from "@/components/account/AccountPageHead.tsx";
 import React from "react";
 import { cookies } from "next/headers";
 import { listCustomerSecurityEvents, listCustomerSessions } from "@bs/domain";
@@ -25,6 +26,7 @@ export default async function AccountSecurityPage() {
   ]);
   return (
     <div className="space-y-6" data-testid="account-security">
+      <AccountPageHead title="Security" description="Your password and where you are signed in." />
       <section className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4 sm:p-5">
         <h2 className="mb-1 text-base font-bold text-foreground">Where you are signed in</h2>
         <p className="mb-3 text-xs text-[var(--muted-foreground)]">Sign out any device you do not recognise.</p>

@@ -1,3 +1,4 @@
+import { AccountPageHead } from "@/components/account/AccountPageHead.tsx";
 import React from "react";
 import Link from "next/link";
 import { getCustomerProfile } from "@bs/domain";
@@ -10,6 +11,7 @@ export default async function AccountNotificationsPage() {
   if (!profile) return null;
   return (
     <div className="space-y-3" data-testid="account-notifications">
+      <AccountPageHead title="Notifications" description="The messages this store sends you." />
       <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4">
         <p className="text-sm font-semibold">Order updates</p>
         <p className="text-xs text-[var(--muted-foreground)]">We message you about order confirmation and delivery. These are always on.</p>

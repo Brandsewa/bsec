@@ -73,6 +73,7 @@ import { AuthHub } from "./pages/integrations/AuthHub.tsx";
 import { ForgotPassword } from "./pages/ForgotPassword.tsx";
 import { ResetPassword } from "./pages/ResetPassword.tsx";
 import { Kit } from "./pages/Kit.tsx";
+import { OverviewSkeleton } from "./components/overview-skeleton.tsx";
 import { useCreateIntent, useParam } from "./lib/url-intents.ts";
 import { useHasRole } from "./lib/user-context.tsx";
 
@@ -198,13 +199,7 @@ const overviewRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
   path: "/",
   component: Overview,
-  pendingComponent: () => (
-    <PageContainer>
-      <PageHeaderSkeleton />
-      <MetricCardsSkeleton count={4} className="mb-6" />
-      <MetricCardsSkeleton count={4} className="mb-8" />
-    </PageContainer>
-  ),
+  pendingComponent: () => <OverviewSkeleton />,
 });
 
 const listPending = (columns: number) =>

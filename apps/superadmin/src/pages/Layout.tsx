@@ -1,6 +1,6 @@
 import React, { useCallback, useState, type FormEvent } from "react";
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
-import { Database, KeyRound, LogOut, Sliders, UserRound } from "lucide-react";
+import { Database, KeyRound, UserRound } from "lucide-react";
 import {
   AppShell,
   Avatar,
@@ -17,9 +17,6 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   Label,
   ThemeToggle,
@@ -145,9 +142,10 @@ export function Layout({ user, onLogout }: LayoutProps) {
         groups={groups}
         sidebarWidth="13rem"
         activeHref={location.pathname}
+        onSignOut={handleSignOut}
+        topCenter={<GlobalSearch role={user.role} onPassword={openPassword} onSignOut={handleSignOut} />}
         topRight={
           <div className="flex items-center gap-2">
-            <GlobalSearch role={user.role} onPassword={openPassword} onSignOut={handleSignOut} />
             <PlatformNotifications />
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -180,20 +178,11 @@ export function Layout({ user, onLogout }: LayoutProps) {
                   <KeyRound className="size-3.5 mr-2" />
                   <span>Password</span>
                 </DropdownMenuItem>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <Sliders className="size-3.5 mr-2" />
-                    <span>Theme</span>
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="w-36 p-1">
-                    <ThemeToggle variant="menu" />
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={handleSignOut}>
-                  <LogOut className="size-3.5 mr-2" />
-                  <span>Sign out</span>
-                </DropdownMenuItem>
+                {/* The same three-way switch as the store admin's profile menu; Sign out is at the foot of the menu. */}
+                <div className="px-1 py-1">
+                  <ThemeToggle />
+                </div>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -216,7 +205,7 @@ export function Layout({ user, onLogout }: LayoutProps) {
 
           {success ? (
             <div className="space-y-4 py-2">
-              <div className="rounded-md bg-emerald-500/10 p-3 text-xs text-emerald-700 border border-emerald-500/20 font-medium">
+              <div className="rounded-md bg-success-soft p-3 text-xs text-success border border-success/30 font-medium">
                 Your password has been changed successfully. Other active sessions have been signed out.
               </div>
               <DialogFooter>

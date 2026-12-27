@@ -37,10 +37,11 @@ export default async function AccountOrderPage({ params }: { params: Promise<{ i
 
   return (
     <div>
-      <Link href="/account/orders" className="mb-4 inline-block text-sm font-semibold text-[var(--brand-ink)] transition-opacity hover:opacity-70">
+      <Link href="/account/orders" className="mb-2 inline-block text-[12.5px] font-medium text-[var(--brand-ink)] transition-opacity hover:opacity-70">
         ← All orders
       </Link>
       <OrderDetailLayout
+        compact
         order={order}
         trackingConfig={trackingConfig}
         headerAside={

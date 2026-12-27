@@ -3,6 +3,7 @@ import type { CustomerOrderDetail, TrackingConfig } from "@bs/domain";
 import { StatusBadge, Money } from "@bs/ui";
 import { OrderTrackingView, OrderUpdates } from "./OrderTrackingView.tsx";
 import { describeOrderStatus, describePayment } from "./order-labels.ts";
+import { AccountSection } from "@/components/account/AccountSection.tsx";
 
 function addressLines(raw: unknown): string[] {
   const a = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -25,12 +26,15 @@ export function OrderDetailLayout({
   trackingConfig,
   afterTracking,
   headerAside,
+  compact = false,
 }: {
   order: CustomerOrderDetail;
   trackingConfig: TrackingConfig;
   afterTracking?: React.ReactNode;
   /** Sits at the right of the page header, such as the account page's return prompt. */
   headerAside?: React.ReactNode;
+  /** The signed-in account's dashboard look: tighter sections, the order on the left and who and where on the right. */
+  compact?: boolean;
 }) {
   const status = describeOrderStatus(order.status);
   const shipLines = addressLines(order.shippingAddress);
@@ -38,6 +42,88 @@ export function OrderDetailLayout({
   const sameBilling = billLines.length === 0 || JSON.stringify(billLines) === JSON.stringify(shipLines);
   const ship = (order.shippingAddress && typeof order.shippingAddress === "object" ? order.shippingAddress : {}) as Record<string, unknown>;
   const customerName = [ship["fullName"], ship["name"]].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? null;
+
+  if (compact) {
+    const money = (paise: number) => <Money paise={paise} currency={order.currency} />;
+    const row = (name: React.ReactNode, value: React.ReactNode, strong = false) => (
+      <div className={`flex justify-between gap-4 ${strong ? "border-t border-[var(--border)] pt-2 text-sm font-semibold text-foreground" : "text-muted-foreground"}`}>
+        <span>{name}</span>
+        <span className="tabular-nums">{value}</span>
+      </div>
+    );
+    const extra = (order.extraCharges ?? []).reduce((n, c) => n + c.amount, 0);
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-semibold tracking-tight text-foreground">Order {order.number}</h1>
+              <StatusBadge tone={TONE[status.tone]}>{status.label}</StatusBadge>
+            </div>
+            <p className="text-[12.5px] text-muted-foreground">
+              Placed {new Date(order.placedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })} · Payment: {describePayment(order.paymentStatus)}
+              {order.shipsOn ? ` · Ships on or after ${new Date(`${order.shipsOn}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}
+            </p>
+          </div>
+          {headerAside}
+        </div>
+        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_16rem] xl:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className="min-w-0 space-y-3">
+            <AccountSection title="Tracking">
+              <OrderTrackingView status={order.status} tracking={order.tracking} config={trackingConfig} showUpdates={false} itemsListedBelow />
+            </AccountSection>
+            <AccountSection title={`Items (${order.items.length})`} flush>
+              <ul className="divide-y divide-[var(--border)] text-[12.5px]">
+                {order.items.map((item) => (
+                  <li key={item.id} className="flex items-start justify-between gap-3 px-3.5 py-2">
+                    <span className="min-w-0">
+                      <span className="block font-medium break-words text-foreground">{item.productTitle}</span>
+                      <span className="block text-muted-foreground">
+                        {[item.variantTitle && item.variantTitle !== "Default" ? item.variantTitle : null, `Qty ${item.quantity}`, item.shipsOn ? "Pre-order" : null].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-medium tabular-nums">{money(item.total)}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="ml-auto w-full max-w-xs space-y-1 border-t border-[var(--border)] px-3.5 py-3 text-[12.5px]">
+                {row("Subtotal", money(order.subtotal))}
+                {(order.discountTotal ?? 0) > 0 ? row("Discount", <>−{money(order.discountTotal ?? 0)}</>) : null}
+                {order.shippingTotal - extra > 0 ? row("Shipping", money(order.shippingTotal - extra)) : null}
+                {(order.extraCharges ?? []).map((c, i) => (
+                  <React.Fragment key={`${c.label}-${i}`}>{row(c.label, money(c.amount))}</React.Fragment>
+                ))}
+                {row("Total", money(order.grandTotal), true)}
+              </div>
+            </AccountSection>
+          </div>
+          <div className="min-w-0 space-y-3">
+            <AccountSection title="Delivery and billing">
+              <div className="space-y-2.5 text-[12.5px] break-words">
+                <div>
+                  {shipLines.length > 0 ? shipLines.map((l, i) => <div key={i} className={i === 0 ? "font-medium" : ""}>{l}</div>) : <p className="text-muted-foreground">No address on file.</p>}
+                </div>
+                <div className="text-muted-foreground">
+                  <div className="break-all">{order.email}</div>
+                  {order.phone ? <div>{order.phone}</div> : null}
+                </div>
+                <div className="border-t border-[var(--border)] pt-2.5">
+                  <p className="text-muted-foreground">Billing address</p>
+                  {sameBilling ? <p>Same as delivery</p> : billLines.map((l, i) => <div key={i}>{l}</div>)}
+                </div>
+              </div>
+            </AccountSection>
+            {trackingConfig.showTimeline && order.status !== "cancelled" ? (
+              <AccountSection title="Updates">
+                <OrderUpdates tracking={order.tracking} config={trackingConfig} />
+              </AccountSection>
+            ) : null}
+            {afterTracking ? <AccountSection title="Actions">{afterTracking}</AccountSection> : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>

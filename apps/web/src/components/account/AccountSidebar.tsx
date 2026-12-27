@@ -36,13 +36,13 @@ export function AccountSidebar({ initials, name, email, trade, bookings = false,
   }
 
   return (
-    <div data-collapsed={collapsed} className="group/acc grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-8 lg:data-[collapsed=true]:grid-cols-[4.25rem_minmax(0,1fr)]">
-      <aside className="min-w-0 lg:sticky lg:top-6 lg:z-10 lg:flex lg:h-[calc(100dvh-3rem)] lg:max-h-[48rem] lg:flex-col lg:self-start lg:rounded-lg lg:border lg:border-[var(--border)] lg:bg-[var(--muted)] lg:p-3 lg:group-data-[collapsed=true]/acc:px-2">
-        <div className="mb-3 flex items-center gap-3 lg:mb-3 lg:flex-col lg:items-start lg:gap-2 lg:border-b lg:border-[var(--border)] lg:px-2 lg:pb-3 lg:text-left lg:group-data-[collapsed=true]/acc:items-center lg:group-data-[collapsed=true]/acc:px-0">
-          <span aria-hidden title={name} className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--foreground)] text-sm font-semibold uppercase text-[var(--background)]">
+    <div data-collapsed={collapsed} className="group/acc grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-4 lg:data-[collapsed=true]:grid-cols-[3.25rem_minmax(0,1fr)]">
+      <aside className="min-w-0 lg:sticky lg:top-4 lg:z-10 lg:flex lg:h-[calc(100dvh-2rem)] lg:max-h-[46rem] lg:flex-col lg:self-start lg:py-2">
+        <div className="mb-3 flex items-center gap-2.5 lg:mb-2 lg:px-2 lg:group-data-[collapsed=true]/acc:justify-center lg:group-data-[collapsed=true]/acc:px-0">
+          <span aria-hidden title={name} className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] text-xs font-semibold uppercase text-[var(--brand-ink)]">
             {initials}
           </span>
-          <div className="min-w-0 flex-1 lg:w-full lg:flex-none lg:group-data-[collapsed=true]/acc:sr-only">
+          <div className="min-w-0 flex-1 lg:group-data-[collapsed=true]/acc:sr-only">
             <p className="truncate text-sm font-semibold text-[var(--foreground)]">{name}</p>
             {email ? <p className="truncate text-xs leading-snug text-[var(--muted-foreground)]" title={email}>{email}</p> : null}
           </div>
@@ -51,7 +51,7 @@ export function AccountSidebar({ initials, name, email, trade, bookings = false,
           </div>
         </div>
         <AccountNav trade={trade} bookings={bookings} />
-        <div className="mt-auto hidden items-center gap-1 border-t border-[var(--border)] pt-3 lg:flex lg:group-data-[collapsed=true]/acc:flex-col">
+        <div className="mt-auto hidden items-center gap-1 pt-2 lg:flex lg:group-data-[collapsed=true]/acc:flex-col">
           <div className="min-w-0 flex-1">
             <LogoutButton fullWidth />
           </div>
@@ -69,7 +69,7 @@ export function AccountSidebar({ initials, name, email, trade, bookings = false,
           </button>
         </div>
       </aside>
-      <div className="min-w-0">{children}</div>
+      <div className="bs-account-page min-w-0">{children}</div>
     </div>
   );
 }

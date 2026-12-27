@@ -50,7 +50,7 @@ function Stepper({ stage }: { stage: number }) {
   );
 }
 
-function Parcel({ s, index, total, config }: { s: TrackingShipment; index: number; total: number; config: TrackingViewConfig }) {
+function Parcel({ s, index, total, config, showItems }: { s: TrackingShipment; index: number; total: number; config: TrackingViewConfig; showItems: boolean }) {
   const latest = config.showTimeline ? s.events[0] : undefined;
   const eta =
     config.estimatedDeliveryDays && s.shippedAt && !s.deliveredAt && s.status !== "rto" && s.status !== "rto_delivered"
@@ -97,15 +97,17 @@ function Parcel({ s, index, total, config }: { s: TrackingShipment; index: numbe
           </div>
         ) : null}
       </dl>
-      <ul className="mt-3 space-y-0.5 text-foreground">
-        {s.items.map((i) => (
-          <li key={i.orderItemId}>
-            {i.productTitle}
-            {i.variantTitle ? <span className="text-muted-foreground"> · {i.variantTitle}</span> : null}
-            <span className="text-muted-foreground"> × {i.quantity}</span>
-          </li>
-        ))}
-      </ul>
+      {showItems ? (
+        <ul className="mt-3 space-y-0.5 text-foreground">
+          {s.items.map((i) => (
+            <li key={i.orderItemId}>
+              {i.productTitle}
+              {i.variantTitle ? <span className="text-muted-foreground"> · {i.variantTitle}</span> : null}
+              <span className="text-muted-foreground"> × {i.quantity}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {latest && s.status !== "delivered" ? (
         <p className="mt-3 text-xs text-muted-foreground">
           Latest update: {latest.message}
@@ -164,7 +166,7 @@ export function OrderUpdates({ tracking, config }: { tracking: OrderTracking; co
  * The shopper's tracking view: progress, one card per parcel, what has not shipped yet, and a timeline.
  * One component for the emailed link, the account order page and (later) the public lookup, so they never drift apart.
  */
-export function OrderTrackingView({ status, tracking, config, showUpdates = true }: { status: string; tracking: OrderTracking; config: TrackingViewConfig; /** Pass false when the page shows <OrderUpdates> in a card of its own. */ showUpdates?: boolean }) {
+export function OrderTrackingView({ status, tracking, config, showUpdates = true, itemsListedBelow = false }: { status: string; tracking: OrderTracking; config: TrackingViewConfig; /** Pass false when the page shows <OrderUpdates> in a card of its own. */ showUpdates?: boolean; /** The page lists the items itself: a single parcel then does not repeat them. */ itemsListedBelow?: boolean }) {
   if (status === "cancelled") {
     return (
       <section aria-label="Tracking" className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-foreground">
@@ -181,7 +183,7 @@ export function OrderTrackingView({ status, tracking, config, showUpdates = true
       {shipments.length > 0 ? (
         <div className="space-y-3">
           {shipments.map((s, i) => (
-            <Parcel key={s.id} s={s} index={i} total={shipments.length} config={config} />
+            <Parcel key={s.id} s={s} index={i} total={shipments.length} config={config} showItems={!itemsListedBelow || shipments.length > 1 || unshipped.length > 0} />
           ))}
         </div>
       ) : null}

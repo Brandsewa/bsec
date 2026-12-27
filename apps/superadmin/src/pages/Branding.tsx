@@ -63,7 +63,7 @@ function AssetTile({ label, surface, shape = "wide", value, onPick, onClear, dis
   return (
     <div className="grid gap-1.5">
       <Label>{label}</Label>
-      <div className={`flex items-center justify-center rounded-lg border border-border ${shape === "square" ? "aspect-square" : "h-28"} ${bg}`}>
+      <div data-slot="brand-surface" className={`flex items-center justify-center rounded-lg border border-border ${shape === "square" ? "aspect-square" : "h-28"} ${bg}`}>
         {value ? <img src={value.url} alt={value.alt || label} className={shape === "square" ? "max-h-[70%] max-w-[70%] object-contain" : "max-h-20 max-w-[85%] object-contain"} /> : <span className="text-xs text-muted-foreground">Not set</span>}
       </div>
       <div className="flex gap-2">
@@ -191,7 +191,7 @@ export function Branding() {
               {tile("logo.dark.full", "Dark · Logo", "dark", current.logo.dark.full)}
               {tile("logo.light.full", "Light · Logo", "light", current.logo.light.full)}
             </div>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4">
               {tile("logo.dark.icon", "Dark · Icon", "dark", current.logo.dark.icon, "square")}
               {tile("logo.light.icon", "Light · Icon", "light", current.logo.light.icon, "square")}
               {tile("favicon", "Favicon", "neutral", current.favicon, "square")}
@@ -268,7 +268,7 @@ export function Branding() {
                 </div>
                 <ColourField fallback={data.defaults.color.primary} id={`btn-${theme}-bg`} label="Background" value={current.button[theme].background} onChange={(v) => update((t) => void (t.button[theme].background = v))} />
                 <ColourField fallback={data.defaults.color.primary} id={`btn-${theme}-fg`} label="Text" value={current.button[theme].text} onChange={(v) => update((t) => void (t.button[theme].text = v))} />
-                <div className={`flex h-20 items-center justify-center rounded-lg border border-border ${theme === "dark" ? "bg-neutral-900" : "bg-white"}`}>
+                <div data-slot="brand-surface" className={`flex h-20 items-center justify-center rounded-lg border border-border ${theme === "dark" ? "bg-neutral-900" : "bg-white"}`}>
                   <span
                     className="rounded-md px-4 py-2 text-sm font-medium"
                     style={{ background: HEX.test(current.button[theme].background) ? current.button[theme].background : undefined, color: HEX.test(current.button[theme].text) ? current.button[theme].text : undefined }}

@@ -1,3 +1,4 @@
+import { AccountPageHead } from "@/components/account/AccountPageHead.tsx";
 import React from "react";
 import Link from "next/link";
 import { getCustomerReviews } from "@bs/domain";
@@ -10,12 +11,17 @@ export default async function AccountReviewsPage() {
   const reviews = await getCustomerReviews(ctx.store.rt._db.db, ctx.store.tenantId, ctx.customer.id);
   if (reviews.length === 0) {
     return (
-      <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-8 text-center" data-testid="no-reviews">
-        <p className="text-sm text-[var(--muted-foreground)]">You have not reviewed any products yet. Reviews you write on a product page show up here.</p>
+      <div className="space-y-4">
+        <AccountPageHead title="My Reviews" description="What you have said about products." />
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-8 text-center" data-testid="no-reviews">
+          <p className="text-sm text-[var(--muted-foreground)]">You have not reviewed any products yet. Reviews you write on a product page show up here.</p>
+        </div>
       </div>
     );
   }
   return (
+    <div className="space-y-4">
+      <AccountPageHead title="My Reviews" description="What you have said about products." />
     <ul className="space-y-3" data-testid="reviews-list">
       {reviews.map((r) => (
         <li key={r.id} className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4">
@@ -36,5 +42,6 @@ export default async function AccountReviewsPage() {
         </li>
       ))}
     </ul>
+    </div>
   );
 }
