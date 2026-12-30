@@ -460,6 +460,7 @@ import {
   listAbandonedRecoveryMessages,
   sendAbandonedRecoveryMessage,
   listReservedStock,
+  clearUnlinkedReserved,
   getAnalyticsOverview,
   getAnalyticsReport,
   saveConversionCredentials,
@@ -1446,6 +1447,8 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await listInventoryLevels(rt, ctx);
       case "inventory.reservations":
         return await listReservedStock(rt, ctx, { variantId: testVariantA, locationId: "00000000-0000-7000-8000-00000000dead" });
+      case "inventory.clearReserved":
+        return await clearUnlinkedReserved(rt, ctx, { variantId: testVariantA, locationId: testLocationA });
       case "inventory.adjust":
         return await adjustInventory(rt, ctx, {
           variantId: testVariantA,

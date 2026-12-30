@@ -2,6 +2,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
+import { invalidateCache } from "../cache-invalidation.ts";
 
 /**
  * What holds the reserved stock of one variant at one location. Only orders reserve stock (checkout, orders created by
@@ -79,4 +80,50 @@ export async function listReservedStock(
       })),
     };
   });
+}
+
+/**
+ * Releases reserved units that no active hold accounts for (left behind by an old counting fault). Units held for an order
+ * stay reserved: the figure is set to what the holds add up to, never to zero while an order still needs them.
+ */
+export async function clearUnlinkedReserved(rt: Runtime, ctx: TenantContext, input: { variantId: string; locationId: string }): Promise<{ released: number; reserved: number }> {
+  assertPermission(ctx, "inventory.write");
+  const result = await withTenant(rt._db.db, ctx.tenantId, async (tx) => {
+    const l = schema.inventoryLevels;
+    const r = schema.inventoryReservations;
+    // Locked first: a checkout reserving at the same moment waits, so its hold is either counted here or added after.
+    const [level] = await tx
+      .select({ id: l.id, reserved: l.reserved, onHand: l.onHand })
+      .from(l)
+      .where(and(eq(l.tenantId, ctx.tenantId), eq(l.variantId, input.variantId), eq(l.locationId, input.locationId)))
+      .limit(1)
+      .for("update");
+    if (!level) throw new Error("Not Found: stock record not found");
+    const [sums] = await tx
+      .select({ held: sql<number>`coalesce(sum(${r.qty}), 0)::int` })
+      .from(r)
+      .where(and(eq(r.tenantId, ctx.tenantId), eq(r.variantId, input.variantId), eq(r.locationId, input.locationId), eq(r.status, "active")));
+    const held = sums?.held ?? 0;
+    const released = level.reserved - held;
+    if (released <= 0) return { released: 0, reserved: level.reserved, productId: null as string | null, collectionIds: [] as string[] };
+
+    await tx.update(l).set({ reserved: held, updatedAt: new Date() }).where(and(eq(l.tenantId, ctx.tenantId), eq(l.id, level.id)));
+    await tx.insert(schema.auditLogs).values({
+      tenantId: ctx.tenantId,
+      actorType: ctx.actor.type === "staff" ? "staff" : "system",
+      actorId: ctx.actor.type === "staff" ? ctx.actor.userId : null,
+      action: "inventory.reserved_cleared",
+      targetType: "inventory_level",
+      targetId: level.id,
+      diff: { reserved: { before: level.reserved, after: held }, variantId: input.variantId, locationId: input.locationId },
+    });
+    // The shop only changes when the free figure goes from nothing to something.
+    const cameBack = level.onHand - level.reserved <= 0 && level.onHand - held > 0;
+    const [variant] = cameBack ? await tx.select({ productId: schema.variants.productId }).from(schema.variants).where(and(eq(schema.variants.tenantId, ctx.tenantId), eq(schema.variants.id, input.variantId))).limit(1) : [];
+    const collections = variant ? await tx.select({ id: schema.collectionProducts.collectionId }).from(schema.collectionProducts).where(and(eq(schema.collectionProducts.tenantId, ctx.tenantId), eq(schema.collectionProducts.productId, variant.productId))) : [];
+    return { released, reserved: held, productId: variant?.productId ?? null, collectionIds: collections.map((c) => c.id) };
+  });
+
+  if (result.productId) await invalidateCache(rt, ctx, { type: "inventory_out_of_stock_flip", productId: result.productId, collectionIds: result.collectionIds });
+  return { released: result.released, reserved: result.reserved };
 }

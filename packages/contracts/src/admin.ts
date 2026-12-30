@@ -3709,6 +3709,10 @@ export const adminContract = {
         }),
       )
       .output(z.object({ success: z.boolean(), newOnHand: z.number() })),
+    clearReserved: oc
+      .route({ method: "POST", path: "/admin/inventory/reservations/clear" })
+      .input(z.object({ variantId: z.string().uuid(), locationId: z.string().uuid() }))
+      .output(z.object({ released: z.number().int(), reserved: z.number().int() })),
     reservations: oc
       .route({ method: "GET", path: "/admin/inventory/reservations" })
       .input(

@@ -28,6 +28,15 @@ export function variantStockStatus(
   return inventory.lowStock ? "low_stock" : "in_stock";
 }
 
+/**
+ * "Has something to buy": free stock at any location, or, for a trade buyer, a variant their own price list sells in any
+ * quantity (the quantity override). `app.price_list` is set only for trade buyers (`withMarketScope`).
+ */
+export function productHasStockSql(): SQL {
+  return sql`(exists (select 1 from variants v join inventory_levels il on il.tenant_id = v.tenant_id and il.variant_id = v.id where v.tenant_id = ${schema.products.tenantId} and v.product_id = ${schema.products.id} and (il.on_hand - il.reserved) > 0)
+    or exists (select 1 from price_list_items pli join variants uv on uv.tenant_id = pli.tenant_id and uv.id = pli.variant_id where pli.price_list_id = nullif(current_setting('app.price_list', true), '')::uuid and pli.ignore_stock and uv.tenant_id = ${schema.products.tenantId} and uv.product_id = ${schema.products.id}))`;
+}
+
 export function parseCollectionRules(rules: unknown): CollectionRule[] {
   if (!rules) return [];
   if (Array.isArray(rules)) {
@@ -579,9 +588,9 @@ export async function getStorefrontProduct(
 
     const variants: StorefrontVariant[] = sellableRows.map((v) => {
       const inv = inventoryByVariant[v.id];
-      const stockStatus = variantStockStatus(v, inv);
-
       const terms = trade(v);
+      // A trade buyer whose list allows any quantity is never told this is out of stock, and sees no stock count.
+      const stockStatus = terms?.ignoreStock ? "in_stock" : variantStockStatus(v, inv);
       return {
         ...(terms ? { trade: { publicPrice: Number(v.price), minQty: terms.minQty, step: terms.step, breaks: terms.breaks, scheme: schemeText(terms.scheme) } } : {}),
         id: v.id,
@@ -609,7 +618,7 @@ export async function getStorefrontProduct(
         position: v.position,
         imageMediaId: v.imageMediaId,
         stockStatus,
-        availableQuantity: inv?.available,
+        availableQuantity: terms?.ignoreStock ? undefined : inv?.available,
         createdAt: v.createdAt ? (typeof v.createdAt === "string" ? v.createdAt : v.createdAt.toISOString()) : new Date().toISOString(),
         updatedAt: v.updatedAt ? (typeof v.updatedAt === "string" ? v.updatedAt : v.updatedAt.toISOString()) : new Date().toISOString(),
       };
@@ -900,7 +909,7 @@ async function listCollectionProducts(
     const filterConditions: SQL[] = [];
     if (parsedInStock) {
       filterConditions.push(
-        sql`exists (select 1 from variants v join inventory_levels il on il.tenant_id = v.tenant_id and il.variant_id = v.id where v.tenant_id = ${schema.products.tenantId} and v.product_id = ${schema.products.id} and (il.on_hand - il.reserved) > 0)`
+        productHasStockSql()
       );
     }
     if (tradePrices && (priceMin !== undefined || priceMax !== undefined)) {
@@ -1057,7 +1066,7 @@ async function listCollectionProducts(
         const display = f.filter.display as StorefrontFacet["display"];
 
         if (k === "availability") {
-          const availCheckSql = sql`exists (select 1 from variants v join inventory_levels il on il.tenant_id = v.tenant_id and il.variant_id = v.id where v.tenant_id = ${schema.products.tenantId} and v.product_id = ${schema.products.id} and (il.on_hand - il.reserved) > 0)`;
+          const availCheckSql = productHasStockSql();
           let inStockCount: number;
 
           if (isAutomated) {
@@ -1547,7 +1556,7 @@ export async function getStorefrontCategory(
     const offset = (page - 1) * limit;
 
     const inStockCondition = opts?.inStockOnly
-      ? sql`exists (select 1 from variants v join inventory_levels il on il.tenant_id = v.tenant_id and il.variant_id = v.id where v.tenant_id = ${schema.products.tenantId} and v.product_id = ${schema.products.id} and (il.on_hand - il.reserved) > 0)`
+      ? productHasStockSql()
       : undefined;
 
     const minPriceSql = sql`(select min(market_variant_price(v.tenant_id, v.id, v.price)) from variants v where v.tenant_id = ${schema.products.tenantId} and v.product_id = ${schema.products.id})`;
@@ -1989,7 +1998,7 @@ export async function buildProductSummaries(
   for (const o of optionRows) optionsByProduct.set(o.productId, [...(optionsByProduct.get(o.productId) ?? []), { name: o.name, values: o.values }]);
   const variantsByProduct = new Map<string, NonNullable<StorefrontQuickAdd["variants"]>>();
   for (const v of variantRows) {
-    const canBuy = !v.trackInventory || v.allowBackorder || (availableByVariant.get(v.id) ?? 0) > 0;
+    const canBuy = !v.trackInventory || v.allowBackorder || tradePrice(v)?.ignoreStock === true || (availableByVariant.get(v.id) ?? 0) > 0;
     const ov = v.optionValues && typeof v.optionValues === "object" && !Array.isArray(v.optionValues) ? (v.optionValues as Record<string, string>) : {};
     const { price, compareAt } = regionalPrice(v);
     variantsByProduct.set(v.productId, [
