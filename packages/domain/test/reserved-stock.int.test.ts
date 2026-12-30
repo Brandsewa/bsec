@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { schema, withTenant } from "@bs/db";
 import { startTestDb, type TestDb } from "@bs/db/test-env";
 import { STORE_PERMISSIONS } from "@bs/auth";
-import { createRuntime, listReservedStock, provisionTenant, type Runtime, type TenantContext } from "../src/index.ts";
+import { clearUnlinkedReserved, createRuntime, listReservedStock, provisionTenant, type Runtime, type TenantContext } from "../src/index.ts";
 import { reserveInventory } from "../src/catalog/inventory-reservations.ts";
 import { createActiveProduct } from "./helpers/factories.ts";
 
@@ -97,5 +97,22 @@ describe("what holds reserved stock", () => {
     const p = await product("LIST-3");
     await hold(p, 2, await order("ORD-R4", "Meera Nair"));
     expect(await listReservedStock(rtWeb, ctxB, p)).toMatchObject({ reserved: 0, held: 0, total: 0, items: [] });
+  });
+
+  it("clears only the units no order accounts for, records it, and needs the stock permission", async () => {
+    const p = await product("CLEAR-1");
+    await hold(p, 2, await order("ORD-C1", "Asha Rao"));
+    await withTenant(rtWeb._db.db, ctxA.tenantId, (tx) => tx.update(schema.inventoryLevels).set({ reserved: 5 }).where(eq(schema.inventoryLevels.variantId, p.variantId)));
+
+    await expect(clearUnlinkedReserved(rtWeb, { ...ctxA, permissions: ["products.read", "orders.read"] }, p)).rejects.toThrow(/inventory\.write/);
+    expect(await clearUnlinkedReserved(rtWeb, ctxA, p)).toEqual({ released: 3, reserved: 2 });
+    expect(await listReservedStock(rtWeb, ctxA, p)).toMatchObject({ reserved: 2, held: 2, unlinked: 0, total: 1 });
+    // Nothing left over: a second press changes nothing.
+    expect(await clearUnlinkedReserved(rtWeb, ctxA, p)).toEqual({ released: 0, reserved: 2 });
+
+    const audit = await withTenant(rtWeb._db.db, ctxA.tenantId, (tx) => tx.select().from(schema.auditLogs).where(eq(schema.auditLogs.action, "inventory.reserved_cleared")));
+    expect(audit).toHaveLength(1);
+    expect(audit[0]!.diff).toMatchObject({ reserved: { before: 5, after: 2 } });
+    await expect(clearUnlinkedReserved(rtWeb, ctxB, p)).rejects.toThrow(/Not Found/);
   });
 });

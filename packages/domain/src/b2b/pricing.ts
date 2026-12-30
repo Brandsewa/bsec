@@ -22,6 +22,8 @@ export interface ResolvedPrice {
   /** Fixed price set somewhere in the chain (lets price-on-request products be sold to trade buyers). */
   hasFixedPrice: boolean;
   breaks: Array<{ minQty: number; unitPrice: number }>;
+  /** The quantity override: this list lets the buyer order any quantity, whatever the stock (migration 0153). */
+  ignoreStock: boolean;
   /** Buy `every`, get `free` more at no charge. */
   scheme: { every: number; free: number } | null;
 }
@@ -121,6 +123,8 @@ export async function loadPriceBook(tx: Tx, tenantId: string, priceListId: strin
         minQty: rows.find((r) => r.minQty !== null)?.minQty ?? 1,
         step: rows.find((r) => r.step !== null)?.step ?? 1,
         hidden: rows[0]?.hidden ?? false,
+        // Only the company's own list, the same rule the approval step uses (unlimitedStockVariants).
+        ignoreStock: (chain[0] && itemOf.get(`${chain[0].id}:${variantId}`)?.ignoreStock) ?? false,
       };
     },
   };

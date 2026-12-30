@@ -1,9 +1,10 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Button, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Skeleton } from "@bs/ui";
+import { Button, ConfirmDialog, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Skeleton, toast } from "@bs/ui";
 import { errorMessage } from "../../lib/errors.ts";
 import { orpc } from "../../lib/orpc.ts";
+import { useAccess } from "../../lib/use-can.ts";
 
 const PAGE = 25;
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -17,6 +18,24 @@ export function ReservedSheet({ variantId, locationId, itemName, onClose }: { va
     placeholderData: keepPreviousData,
   });
   const data = query.data;
+  const { can } = useAccess();
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const stuck = data && data.unlinked > 0 ? data.unlinked : 0;
+  const clear = useMutation(
+    orpc.admin.inventory.clearReserved.mutationOptions({
+      onSuccess: (r) => {
+        setConfirming(false);
+        toast.success(r.released > 0 ? `${r.released} reserved ${r.released === 1 ? "unit" : "units"} released.` : "Nothing to clear.");
+        void queryClient.invalidateQueries({ queryKey: orpc.admin.inventory.key() });
+        void queryClient.invalidateQueries({ queryKey: orpc.admin.products.key() });
+      },
+      onError: (e) => {
+        setConfirming(false);
+        toast.error(errorMessage(e));
+      },
+    }),
+  );
 
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
@@ -27,6 +46,21 @@ export function ReservedSheet({ variantId, locationId, itemName, onClose }: { va
             {itemName}. Units held for orders that are not paid or confirmed yet. Refunds, returns and carts do not reserve stock.
           </SheetDescription>
         </SheetHeader>
+
+        {stuck > 0 && can("inventory.write") ? (
+          <Button variant="outline" size="sm" className="justify-self-start self-start" onClick={() => setConfirming(true)}>
+            Clear reserved stock
+          </Button>
+        ) : null}
+        <ConfirmDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          title="Clear reserved stock?"
+          description={`${stuck} reserved ${stuck === 1 ? "unit" : "units"} with no order behind ${stuck === 1 ? "it" : "them"} will be released and can be sold again. Units held for orders stay reserved, and the on-hand count does not change.`}
+          confirmLabel="Clear"
+          pending={clear.isPending}
+          onConfirm={() => clear.mutate({ variantId, locationId })}
+        />
 
         {query.isError ? (
           <div role="alert" className="grid justify-items-start gap-2 text-sm">
@@ -50,7 +84,7 @@ export function ReservedSheet({ variantId, locationId, itemName, onClose }: { va
             {data.unlinked !== 0 ? (
               <div className="rounded-lg bg-warning-soft p-3 text-xs text-warning">
                 {data.unlinked > 0
-                  ? `${data.unlinked} ${data.unlinked === 1 ? "unit is" : "units are"} not linked to an order. This points to a stock counting fault: tell support.`
+                  ? `${data.unlinked} ${data.unlinked === 1 ? "unit is" : "units are"} not linked to an order, left over from an earlier counting fault. ${can("inventory.write") ? "Use Clear reserved stock to release them." : "Ask someone who can change stock to clear them."}`
                   : `The holds below add up to ${-data.unlinked} more than the reserved figure. Tell support.`}
               </div>
             ) : null}

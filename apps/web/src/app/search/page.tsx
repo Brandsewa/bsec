@@ -115,6 +115,8 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           requestId: crypto.randomUUID(),
           marketId: marketCtx.marketId,
           priceRegion: marketCtx.region,
+          // A trade buyer searches at their own prices and stock rules (ADR-062); null outside the base market.
+          tradePriceList: marketCtx.trade?.company.priceListId ?? null,
         };
 
         results = await searchStorefrontProducts(rt, tenantCtx, q, { page, limit });

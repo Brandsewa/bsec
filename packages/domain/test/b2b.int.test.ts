@@ -548,6 +548,34 @@ describe("B2B price list quantity override", () => {
   });
 });
 
+describe("B2B quantity override in the shop", () => {
+  it("shows a buyer an out-of-stock item as available everywhere, and everyone else as before", async () => {
+    const s = await makeStore("b2b-override-shop");
+    const [variantId, plain] = [s.variants[0]!, s.variants[1]!];
+    // Both tracked with nothing in stock; only the first may be ordered in any quantity.
+    await withTenant(web._db.db, s.ctx.tenantId, (tx) => tx.update(schema.variants).set({ trackInventory: true }).where(eq(schema.variants.tenantId, s.ctx.tenantId)));
+    await savePriceListItems(web, s.ctx, { id: s.listId, items: [{ variantId, fixedPrice: null, minQty: null, step: null, hidden: false, ignoreStock: true, breaks: [] }] });
+    const slugOf = async (id: string) =>
+      (await withTenant(web._db.db, s.ctx.tenantId, (tx) =>
+        tx.select({ slug: schema.products.slug }).from(schema.variants).innerJoin(schema.products, eq(schema.products.id, schema.variants.productId)).where(eq(schema.variants.id, id))))[0]!.slug;
+    const reader = (tradePriceList?: string): TenantContext => ({ tenantId: s.ctx.tenantId, storeStatus: "live", actor: { type: "system" }, roles: ["store_admin"], permissions: ["products.read"], requestId: "req-shop", tradePriceList });
+
+    const mine = (await getStorefrontProduct(web, reader(s.listId), await slugOf(variantId)))!.variants[0]!;
+    expect(mine.stockStatus).toBe("in_stock");
+    expect(mine.availableQuantity).toBeUndefined();
+    expect((await getStorefrontProduct(web, reader(), await slugOf(variantId)))!.variants[0]!.stockStatus).toBe("out_of_stock");
+    expect((await getStorefrontProduct(web, reader(s.listId), await slugOf(plain)))!.variants[0]!.stockStatus).toBe("out_of_stock");
+
+    // Cards can be added from, and the "in stock" filter keeps it.
+    const cards = async (list?: string, inStockOnly?: boolean) => (await getStorefrontAllProducts(web, reader(list), inStockOnly ? { inStockOnly } : {}))!.products.items;
+    const buyable = (await cards(s.listId)).filter((p) => p.quickAdd?.inStock).map((p) => p.title);
+    expect(buyable).toEqual(["Item 0"]);
+    expect((await cards()).filter((p) => p.quickAdd?.inStock)).toEqual([]);
+    expect((await cards(s.listId, true)).map((p) => p.title)).toEqual(["Item 0"]);
+    expect(await cards(undefined, true)).toEqual([]);
+  });
+});
+
 describe("B2B minimum order value", () => {
   it("blocks a purchase order below the list's minimum for buyers and staff, but lets it be saved as a draft", async () => {
     const lines = [{ variantId: b.variants[0]!, quantity: 2 }]; // 2 × ₹900

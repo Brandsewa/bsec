@@ -182,6 +182,7 @@ import {
   listCollections,
   listInventoryLevels,
   listReservedStock,
+  clearUnlinkedReserved,
   listMedia,
   listMemberships,
   listMenus,
@@ -2787,6 +2788,13 @@ export const storeRouter = os.router({
         .handler(({ context, input }) => {
           if (!context.tenantCtx) throw new Error("Missing tenant context");
           return adjustInventory(context.rt, context.tenantCtx, input);
+        }),
+      clearReserved: os.admin.inventory.clearReserved
+        .use(requireAdmin)
+        .use(requirePermission("inventory.write"))
+        .handler(({ context, input }) => {
+          if (!context.tenantCtx) throw new Error("Missing tenant context");
+          return clearUnlinkedReserved(context.rt, context.tenantCtx, input);
         }),
       reservations: os.admin.inventory.reservations
         .use(requireAdmin)
