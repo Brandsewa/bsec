@@ -226,7 +226,7 @@ function Buying({ seller }: { seller: Data["buying"][number] }) {
         ) : null}
         {seller.yours.some((y) => y.review) ? (
           <Alert role="status">
-            <p className="font-medium">Partly refunded: open the order and choose what the seller sends.</p>
+            <p className="font-medium">Partial refund: open the order and choose what the seller sends.</p>
             <ul className="list-disc pl-5">
               {seller.yours.filter((y) => y.review).map((y) => (
                 <li key={y.orderId}>

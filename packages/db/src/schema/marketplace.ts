@@ -227,6 +227,8 @@ export const marketplaceDispatches = pgTable("marketplace_dispatches", {
   resellerOrderNumber: text("reseller_order_number").notNull(),
   shipTo: jsonb("ship_to").$type<Record<string, string>>().notNull(),
   lines: jsonb("lines").$type<DispatchLine[]>().notNull(),
+  /** Held units the reseller left out of the request because they were refunded. */
+  declined: jsonb("declined").$type<Array<{ orderItemId: string; quantity: number }>>().notNull().default([]),
   status: text("status").notNull().default("requested"), // requested | shipped | delivered | returned | cancelled
   carrier: text("carrier"),
   trackingNumber: text("tracking_number"),

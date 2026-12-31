@@ -307,7 +307,7 @@ function OrderDetailPage() {
   // Units a marketplace seller sends are not the store's to ship.
   const sellerUnits = (itemId: string) => {
     const l = split.data?.lines.find((x) => x.orderItemId === itemId);
-    return l ? l.units + l.waiting + l.review : 0;
+    return l ? l.units + l.waiting + l.review + l.refunded : 0;
   };
   const sellerSending = remaining.reduce((n, it) => n + sellerUnits(it.id), 0);
   const ownUnits = (it: (typeof remaining)[number]) => Math.max(0, it.quantity - it.fulfilledQty - sellerUnits(it.id));
@@ -788,7 +788,7 @@ function OrderDetailPage() {
           </DialogHeader>
           {sellerSending > 0 ? (
             <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm text-foreground">
-              Your marketplace seller has {sellerSending} {sellerSending === 1 ? "unit" : "units"} of this order, so {sellerSending === 1 ? "it is" : "they are"} left out here. Only add {sellerSending === 1 ? "it" : "them"} if you are sending {sellerSending === 1 ? "it" : "them"} yourself.
+              {sellerSending} {sellerSending === 1 ? "unit is" : "units are"} with your marketplace seller or left out as refunded, so {sellerSending === 1 ? "it is" : "they are"} not ticked here. Only add {sellerSending === 1 ? "it" : "them"} if you are sending {sellerSending === 1 ? "it" : "them"} yourself.
             </p>
           ) : null}
           <div className="grid gap-2">

@@ -4,7 +4,7 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 import { client, orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
 
-export type SellerSplit = Array<{ orderItemId: string; units: number; waiting: number; review: number }>;
+export type SellerSplit = Array<{ orderItemId: string; units: number; waiting: number; review: number; refunded: number }>;
 
 const box = "rounded-lg bg-muted p-4 text-sm text-foreground";
 const unitWord = (n: number) => (n === 1 ? "unit" : "units");
@@ -13,7 +13,7 @@ const unitWord = (n: number) => (n === 1 ? "unit" : "units");
 export function SellerUnits({ orderId, split, items, canSend }: {
   orderId: string;
   split: SellerSplit;
-  items: Array<{ id: string; productTitle: string }>;
+  items: Array<{ id: string; productTitle: string; variantTitle?: string | null | undefined }>;
   canSend: boolean;
 }) {
   const queryClient = useQueryClient();
@@ -23,6 +23,7 @@ export function SellerUnits({ orderId, split, items, canSend }: {
   const waiting = split.reduce((n, l) => n + l.waiting, 0);
   const review = split.filter((l) => l.review > 0);
   const reviewUnits = review.reduce((n, l) => n + l.review, 0);
+  const refunded = split.reduce((n, l) => n + l.refunded, 0);
   const chosen = review.map((l) => ({ orderItemId: l.orderItemId, units: qty[l.orderItemId] ?? l.review }));
   const send = useMutation({
     mutationFn: () => client.admin.marketplace.sendRefunded({ orderId, lines: chosen }),
@@ -48,9 +49,14 @@ export function SellerUnits({ orderId, split, items, canSend }: {
       ) : null}
       {reviewUnits > 0 ? (
         <div role="status" className={`${box} flex flex-wrap items-center justify-between gap-3`}>
-          <p>This order is partly refunded, so your seller has not been asked to send the {reviewUnits} {unitWord(reviewUnits)} it holds. Check what still has to go.</p>
+          <p>This order has a partial refund, so your seller has not been asked to send the {reviewUnits} {unitWord(reviewUnits)} it holds. Check what still has to go.</p>
           {canSend ? <Button size="sm" onClick={() => { setQty({}); setOpen(true); }}>Choose what to send</Button> : null}
         </div>
+      ) : null}
+      {refunded > 0 ? (
+        <p role="status" className={box}>
+          {refunded} {unitWord(refunded)} of this order {refunded === 1 ? "was" : "were"} left out as refunded, so your seller is not sending {refunded === 1 ? "it" : "them"}.
+        </p>
       ) : null}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
@@ -58,20 +64,23 @@ export function SellerUnits({ orderId, split, items, canSend }: {
             <DialogTitle>Ask your seller to send</DialogTitle>
             <DialogDescription>Lower a quantity for anything you refunded. You can ask only once for this order.</DialogDescription>
           </DialogHeader>
-          <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); send.mutate(); }}>
+          <form className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" onSubmit={(e) => { e.preventDefault(); send.mutate(); }}>
             {review.map((l) => {
-              const title = items.find((i) => i.id === l.orderItemId)?.productTitle ?? "Item";
+              const item = items.find((i) => i.id === l.orderItemId);
+              const title = [item?.productTitle ?? "Item", item?.variantTitle].filter(Boolean).join(" · ");
               return (
-                <label key={l.orderItemId} className="flex items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate font-medium text-foreground">{title}</span>
+                <label key={l.orderItemId} className="flex min-w-0 items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm">
+                  <span className="min-w-0 flex-1 break-words font-medium text-foreground">{title}</span>
                   <Input
                     aria-label={`Units of ${title} to send`}
-                    className="h-8 w-16 text-center"
+                    className="h-8 w-16 shrink-0 text-center"
                     inputMode="numeric"
+                    // Selected, so typing replaces the number instead of adding a digit to it.
+                    onFocus={(e) => e.currentTarget.select()}
                     value={String(qty[l.orderItemId] ?? l.review)}
                     onChange={(e) => setQty((q) => ({ ...q, [l.orderItemId]: Math.min(l.review, Math.max(0, Math.floor(Number(e.target.value.replace(/\D/g, "")) || 0))) }))}
                   />
-                  <span className="text-muted-foreground">of {l.review}</span>
+                  <span className="shrink-0 text-muted-foreground">of {l.review}</span>
                 </label>
               );
             })}

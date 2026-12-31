@@ -437,6 +437,7 @@ Drizzle schema files in `packages/db/src/schema/` (one Postgres database, `publi
 | 0179 | `marketplace_wholesale` | Marketplace phase 2: `marketplace_purchases`, `marketplace_reviews` (shared, own forced RLS policies and a reply-only trigger), `marketplace_imports`, `marketplace_receipts` (tenant), `marketplace_listing_products.details`. Expand-only |
 | 0180 | `marketplace_private_label` | Marketplace phase 3: `marketplace_label_jobs` (shared by two stores, forced RLS, a trigger that lets each side change only its own columns) |
 | 0181 | `marketplace_dropship` | Marketplace phase 4: `marketplace_held_stock`, `marketplace_courier_entries`, `marketplace_dispatches` (shared, forced RLS, ownership triggers), `marketplace_dropship_variants` (tenant), storage days on listing products |
+| 0182 | `marketplace_declined_units` | `marketplace_dispatches.declined`: held units the reseller left out of a request because they were refunded |
 | 0165 | `platform_refunds_billing_test` | `platform_refunds` (ADR-068), gateway ids on `platform_invoices`, test-plan columns on `plans`, `live_test_lock`, `subscriptions.pending_plan_id` |
 
 How to write one (expand, migrate, contract; `forceRlsSql`): `docs/migrations.md`. **Never edit an applied migration.** Latest on disk: `0074` (the docs check keeps this list honest).

@@ -118,3 +118,18 @@ The order page now also shows units a suspended seller holds, and the fulfil dia
 Left: units the reseller leaves out stay listed as theirs to send. The seller can still ship a waiting parcel in the short time between a refund and the next scheduled run. B2 (a late payment can be left with the reseller) is unchanged.
 
 Verification: typecheck, lint, build, `docs:check`, `test:fast` pass; marketplace 23, isolation 2931, B2B 35, platform audit and RBAC 122. Modern Web Guidance legacy scan of the new component: 0 findings. Not checked in a browser: the new dialog and the new order page notes.
+
+## Audit of 790b38cf (C1 to C8)
+| # | Fix |
+|---|---|
+| C1 | The dialog's grid and rows may shrink; long names wrap and the quantity boxes stay on screen |
+| C2 | When refunds (promised or paid) cover the whole order, nothing is asked. The note now says "partial refund" |
+| C3 | Held units left out are recorded (`marketplace_dispatches.declined`, migration 0182): not listed as the reseller's to send, not pre-ticked, shown on the order page |
+| C4, C6 | Units on an order with a refund stay set aside for it until the reseller chooses |
+| C5 | The dialog shows the variant |
+| C7 | The send procedure only acts on an order with a refund |
+| C8 | The quantity box selects its number on focus |
+
+This replaces "units the reseller leaves out stay listed as theirs to send" above. An order with units left out stays partly fulfilled; the reseller marks it delivered when done. A request withdrawn by a newer refund forgets what was left out and asks again.
+
+Verification: typecheck, lint, build, `docs:check`, `test:fast` pass; marketplace 25, isolation and B2B 2966, db 56, platform audit and RBAC 122; legacy scan 0 findings. The dialog layout (C1, C8) has not been looked at in a browser since the fix.

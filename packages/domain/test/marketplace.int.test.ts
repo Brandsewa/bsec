@@ -793,4 +793,37 @@ describe("dropship, partly refunded orders and a suspended seller", () => {
     const item = (await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines[0]!.orderItemId;
     expect(await errorOf(sendRefundedOrder(web, p.buyer.ctx, { orderId: order.id, lines: [{ orderItemId: item, units: 3 }] }))).toMatch(/nothing the seller can be asked/);
   });
+
+  it("sets refunded units aside, forgets the ones left out, and ignores a full refund", async () => {
+    const p = await dropshipPair(2);
+    await withTenant(web._db.db, p.buyer.id, (tx) => tx.update(schema.inventoryLevels).set({ onHand: 8 }).where(eq(schema.inventoryLevels.variantId, p.mine.id)));
+    await p.sale(2);
+    const first = await orderOf(p);
+    await refundAdminOrder(web, p.buyer.ctx, { id: first.id, amount: 100 });
+    await p.sale(2);
+    // The newer order does not take what the refunded one is still to choose.
+    expect(await sendNow(web, p.buyer.ctx)).toEqual({ requested: 0 });
+    const [line] = (await getOrderSplit(web, p.buyer.ctx, { orderId: first.id })).lines;
+    expect(line).toMatchObject({ review: 2 });
+    await sendRefundedOrder(web, p.buyer.ctx, { orderId: first.id, lines: [{ orderItemId: line!.orderItemId, units: 1 }] });
+    expect((await getOrderSplit(web, p.buyer.ctx, { orderId: first.id })).lines[0]).toMatchObject({ units: 1, refunded: 1, review: 0 });
+    // The unit left out is not listed as the reseller's to send, and serves the newer order.
+    expect((await getDropshipOverview(web, p.buyer.ctx)).buying[0]!.yours.map((y) => y.orderId)).not.toContain(first.id);
+    await sendNow(web, p.buyer.ctx);
+    expect((await p.waiting()).map((d) => d.items.split(" ")[0]).sort()).toEqual(["1", "1"]);
+
+    // All of the money back, even while the refund is only promised: the request is withdrawn and nothing is asked.
+    await refundAdminOrder(web, p.buyer.ctx, { id: first.id, amount: Number(first.grandTotal) - 100 });
+    await sendNow(web, p.buyer.ctx);
+    expect((await p.waiting()).every((d) => d.orderNumber !== first.number)).toBe(true);
+    expect((await getOrderSplit(web, p.buyer.ctx, { orderId: first.id })).lines).toEqual([]);
+  });
+
+  it("takes the reseller's choice only on an order with a refund", async () => {
+    const p = await dropshipPair(3);
+    await p.sale(2);
+    const order = await orderOf(p);
+    const [line] = (await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines;
+    expect(await errorOf(sendRefundedOrder(web, p.buyer.ctx, { orderId: order.id, lines: [{ orderItemId: line!.orderItemId, units: 1 }] }))).toMatch(/nothing the seller can be asked/);
+  });
 });
