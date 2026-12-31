@@ -200,14 +200,14 @@ export async function leaveSeller(rt: Runtime, ctx: TenantContext, input: { sell
       const open = await dropshipOpen(tx, input.sellerId, ctx.tenantId);
       const left = [
         open.parcels ? `${open.parcels} parcel(s) not finished` : "",
-        open.units ? `${open.units} unit(s) still held for you (sell them, or ask the seller to send them back)` : "",
+        open.units ? `${open.units} unit(s) still held for you (sell them, or get them back and say so under Dropship)` : "",
         open.balance > 0 ? "courier money the seller has to pay back" : open.balance < 0 ? "courier money you still owe the seller" : "",
         open.pending ? "a courier payment the seller has not answered" : "",
       ].filter(Boolean);
       if (left.length) throw precondition(`You cannot leave yet: ${left.join(", ")}`);
     }
-    if (current.status === "active" && current.companyId && current.mode !== "wholesale" && current.createdCompany) {
-      const waiting = await withTenant(dbOf(rt), input.sellerId, (seller) => openPurchases(seller, input.sellerId, current.companyId as string));
+    if (current.status === "active" && current.companyId && current.mode !== "wholesale") {
+      const waiting = await withTenant(dbOf(rt), input.sellerId, (seller) => openPurchases(seller, input.sellerId, current.companyId as string, current.termsAcceptedAt));
       if (waiting.length) throw precondition(`You cannot leave yet: order ${waiting.join(", ")} is still open. Wait for it, or ask the seller to cancel or decline it`);
     }
     // Their goods are no longer shipped by the seller, so these are ordinary products again.

@@ -619,6 +619,34 @@ describe("dropship, the audit findings", () => {
     await leaveSeller(web, p.buyer.ctx, { sellerId: p.seller.id });
   });
 
+  it("ends the hold cleanly, keeps a linked company's open order, and still applies a shipment after leaving", async () => {
+    const p = await dropshipPair(2);
+    await p.fund(100_000, "UTR-8");
+    await p.sale();
+    await sendNow(web, p.buyer.ctx);
+    const [parcel] = await p.waiting();
+    await p.ship(parcel!.id);
+    await finishDispatch(web, p.seller.ctx, { id: parcel!.id, outcome: "delivered" });
+    await releaseStock(web, p.buyer.ctx, { sellerId: p.seller.id });
+    // Nothing is left to dropship, yet the schedule still puts the shipment on the order.
+    await sweepDropship(web._db.db, { error: () => {} });
+    expect((await p.orderStatus(parcel!.orderNumber)).status).toBe("delivered");
+    // Ordinary products again: a new paid order is not sent to the seller.
+    await p.sale();
+    expect(await sendNow(web, p.buyer.ctx)).toEqual({ requested: 0 });
+    const logged = await withTenant(web._db.db, p.seller.id, (tx) => tx.select().from(schema.auditLogs).where(and(eq(schema.auditLogs.tenantId, p.seller.id), eq(schema.auditLogs.action, "marketplace.stock_released_by_reseller"))));
+    expect(logged).toHaveLength(1);
+
+    // As if the seller had linked a company of their own: an unsent purchase still keeps the pair together.
+    await withTenant(web._db.db, p.seller.id, (tx) => tx.update(schema.marketplaceMemberships).set({ createdCompany: false }).where(eq(schema.marketplaceMemberships.tenantId, p.seller.id)));
+    const open = await p.buy(1);
+    // Courier money is settled first, so only the order is left.
+    await refundBalance(web, p.seller.ctx, { resellerId: p.buyer.id, amount: (await p.side()).balance, reference: "R-8" });
+    expect(await errorOf(leaveSeller(web, p.buyer.ctx, { sellerId: p.seller.id }))).toMatch(/still open/);
+    await advanceAdminOrder(web, p.seller.ctx, { id: open.orderId, to: "delivered", carrier: "India Post" });
+    await leaveSeller(web, p.buyer.ctx, { sellerId: p.seller.id });
+  });
+
   it("still sends paid-for units after a block, and leaves the reseller's own parcel to them", async () => {
     const p = await dropshipPair();
     await p.fund(100_000, "UTR-7");

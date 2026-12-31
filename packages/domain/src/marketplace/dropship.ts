@@ -366,7 +366,8 @@ export async function sweepDropship(db: Db, log: SweepLog, only?: string, jobs?:
     try {
       // Only stores that dropship have anything to do. Install rows are under RLS, so each store is read as itself.
       const has = await withTenant(db, store.id, (tx) => tx.select({ id: dropship.variantId }).from(dropship).where(eq(dropship.tenantId, store.id)).limit(1));
-      if (has.length === 0) continue;
+      const unapplied = await withTenant(db, store.id, (tx) => tx.select({ id: dispatches.id }).from(dispatches).where(and(eq(dispatches.resellerTenantId, store.id), inArray(dispatches.status, ["shipped", "delivered"]), eq(dispatches.applied, false))).limit(1));
+      if (has.length === 0 && unapplied.length === 0) continue;
       requested += (await forwardOrders(db, store.id)).requested;
       applied += (await applyShipments(rt, store.id, log)).applied;
       done += 1;
@@ -467,9 +468,14 @@ export async function releaseStock(rt: Runtime, ctx: TenantContext, input: { sel
     if (open.parcels) throw precondition("Wait for the parcels that are waiting or on the way first");
     if (!open.units) throw precondition("This seller holds no stock for you");
     await tx.update(held).set({ remaining: 0 }).where(and(eq(held.tenantId, input.sellerId), eq(held.resellerTenantId, ctx.tenantId)));
+    await tx.insert(schema.auditLogs).values({ tenantId: input.sellerId, actorType: "system", actorId: null, action: "marketplace.stock_released_by_reseller", targetType: "marketplace", targetId: ctx.tenantId, diff: { units: open.units } });
     return open.units;
   });
-  await inStore(rt, ctx.tenantId, (tx) => writeAudit(tx, ctx, "marketplace.stock_released", input.sellerId, { units }));
+  await inStore(rt, ctx.tenantId, async (tx) => {
+    // The seller no longer ships these, so they are ordinary products again (receiving a later purchase marks them anew).
+    await tx.delete(dropship).where(and(eq(dropship.tenantId, ctx.tenantId), eq(dropship.sellerTenantId, input.sellerId)));
+    await writeAudit(tx, ctx, "marketplace.stock_released", input.sellerId, { units });
+  });
   return { units };
 }
 

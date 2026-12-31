@@ -128,15 +128,16 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
   const [mode, setMode] = useState<"wholesale" | "private_label" | "dropship">(firstMode);
   const [form, setForm] = useState(() => formOf(published));
   // What was typed for each way is kept while switching between them.
-  const drafts = useRef<Partial<Record<typeof mode, typeof form>>>({});
+  const drafts = useRef<Partial<Record<typeof mode, { form: typeof form; list: string }>>>({});
   const set = (key: keyof typeof form) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
   const chooseMode = (next: "wholesale" | "private_label" | "dropship") => {
-    drafts.current[mode] = form;
+    drafts.current[mode] = { form, list };
     setMode(next);
     const existing = data.listings.find((l) => l.mode === next);
     // A way not filled in yet starts from what is on screen.
-    setForm(drafts.current[next] ?? (existing ? formOf(existing) : form));
-    if (existing) setList(existing.priceListId);
+    const draft = drafts.current[next];
+    setForm(draft?.form ?? (existing ? formOf(existing) : form));
+    setList(draft?.list ?? existing?.priceListId ?? list);
   };
   const replaced = data.listings.find((l) => l.mode === mode && l.status === "published" && l.priceListId !== list);
   const { joinPolicy, categoryCode, dispatchDays, returns, cancellation, requirements, setupFee, productionDays } = form;

@@ -70,3 +70,15 @@ F11 and F17 were only partly fixed, and there were new faults (N1 to N10). Where
 - `lint`, `build`, `test:fast` pass; domain marketplace, isolation, B2B and checkout suites 3094; platform 122; db 56; legacy scan of the marketplace screens no findings.
 - Browser: restock of a returned parcel, the unsold stock dialog, the publish form from both a published and an unpublished list, 375 px.
 - Not in a browser: the Leave button for an unlisted seller. The full domain database suite was not run again.
+
+## Second retest (e92d54ea), third round of fixes
+| # | Fix |
+|---|---|
+| R1 | Open orders block leaving for a linked company too, counting orders made since joining |
+| R2 | Ending a hold makes the products ordinary again; receiving a later dropship purchase marks them once more |
+| R3 | The seller's store gets an audit entry when a reseller ends a hold |
+| R4 | The schedule still applies a shipment after the reseller has nothing left to dropship |
+| R5 | The chosen price list is kept for each way of selling |
+| R6 | The label check follows the reseller whose order it is |
+| R7 | The leave message says to get the goods back and confirm it |
+| R8 | The database takes a payment report only from a store that joined |

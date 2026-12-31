@@ -309,6 +309,8 @@ export async function receiveStock(rt: Runtime, ctx: TenantContext, input: { sel
     await writeAudit(tx, ctx, "marketplace.stock_received", input.b2bOrderId, { sellerId: input.sellerId, units: total });
     return total;
   });
+  const dropshipping = await inStore(rt, ctx.tenantId, (tx) => tx.select({ id: members.id }).from(members).where(and(eq(members.resellerTenantId, ctx.tenantId), eq(members.tenantId, input.sellerId), eq(members.mode, "dropship"), eq(members.status, "active"))).limit(1));
+  if (dropshipping.length) await markDropship(rt, ctx.tenantId, input.sellerId);
   await invalidateCache(rt, ctx, { type: "markets_changed" });
   return { units };
 }
