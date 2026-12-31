@@ -212,11 +212,23 @@ function Buying({ seller }: { seller: Data["buying"][number] }) {
           To stock up, order on the <Link to="/apps/marketplace/$sellerId" params={{ sellerId: seller.sellerId }} className="underline">seller's store</Link>.
         </p>
         <Held side={seller} />
-        {seller.yours.some((y) => !y.waiting) ? (
+        {seller.yours.some((y) => !y.waiting && !y.review) ? (
           <Alert role="status">
             <p className="font-medium">For you to send: the seller is not sending these.</p>
             <ul className="list-disc pl-5">
-              {seller.yours.filter((y) => !y.waiting).map((y) => (
+              {seller.yours.filter((y) => !y.waiting && !y.review).map((y) => (
+                <li key={y.orderId}>
+                  Order <Link to="/orders/$orderId" params={{ orderId: y.orderId }} className="underline">{y.number}</Link>: {y.items}
+                </li>
+              ))}
+            </ul>
+          </Alert>
+        ) : null}
+        {seller.yours.some((y) => y.review) ? (
+          <Alert role="status">
+            <p className="font-medium">Partly refunded: open the order and choose what the seller sends.</p>
+            <ul className="list-disc pl-5">
+              {seller.yours.filter((y) => y.review).map((y) => (
                 <li key={y.orderId}>
                   Order <Link to="/orders/$orderId" params={{ orderId: y.orderId }} className="underline">{y.number}</Link>: {y.items}
                 </li>

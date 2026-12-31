@@ -519,7 +519,7 @@ import {
   finishDispatch,
   releaseStock,
   restockReturn,
-  getOrderSplit,
+  getOrderSplit, sendRefundedOrder,
   getSelling,
   saveSellerProfile,
   publishListing,
@@ -2168,6 +2168,8 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await getOrderSplit(rt, ctx, { orderId: missingId }).catch(notAvailable);
       case "marketplace.restockReturn":
         return await restockReturn(rt, ctx, { id: missingId, add: true }).catch(notAvailable);
+      case "marketplace.sendRefunded":
+        return await sendRefundedOrder(rt, ctx, { orderId: missingId, lines: [] }).catch(notAvailable);
       case "marketplace.sendNow":
         return await sendNow(rt, ctx).catch(notAvailable);
       case "marketplace.shipParcel":

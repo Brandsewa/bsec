@@ -24,6 +24,8 @@ const dispatches = schema.marketplaceDispatches;
 const dropship = schema.marketplaceDropshipVariants;
 const items = schema.marketplaceListingProducts;
 const PAID = ["captured", "paid", "partially_refunded"];
+/** A refund that is promised, on its way or paid. */
+const REFUNDING = ["pending", "processing", "succeeded", "processed"];
 const STOPPED = ["cancelled", "returned"];
 const DEFAULT_GRAMS = 500;
 const SENT = ["shipped", "delivered", "returned"];
@@ -199,7 +201,7 @@ export async function cartNeedsOnlinePayment(rt: Runtime, tenantId: string, vari
 
 type SweepLog = { error(obj: object, msg: string): void };
 
-type Units = Array<{ title: string; quantity: number }>;
+type Units = Array<{ orderItemId: string; title: string; quantity: number }>;
 interface AllocatedOrder {
   sellerId: string;
   order: typeof schema.orders.$inferSelect;
@@ -208,13 +210,25 @@ interface AllocatedOrder {
   own: Units;
   /** Held by a seller who cannot be asked right now. */
   waiting: Units;
+  /** Held, on a partly refunded order: the reseller says what still has to go. */
+  review: Units;
+}
+
+/** When each of these orders last had a refund opened. A refund is an amount, so it does not say which units it covers. */
+async function refundedAt(tx: Tx, tenantId: string, orderIds: string[]): Promise<Map<string, Date>> {
+  const at = new Map<string, Date>();
+  if (orderIds.length === 0) return at;
+  const r = schema.refunds;
+  const rows = await tx.select({ orderId: r.orderId, createdAt: r.createdAt }).from(r).where(and(eq(r.tenantId, tenantId), inArray(r.orderId, orderIds), inArray(r.status, REFUNDING)));
+  for (const row of rows) if ((at.get(row.orderId)?.getTime() ?? 0) < row.createdAt.getTime()) at.set(row.orderId, row.createdAt);
+  return at;
 }
 
 /**
  * Splits each paid, unsent order between the seller and the reseller. A seller is asked only for units it holds and has
  * not already been asked for, oldest order first; whatever is over (`own`) is the reseller's to send.
  */
-async function allocate(tx: Tx, resellerId: string, variants: Array<typeof dropship.$inferSelect>, mine: Array<typeof dispatches.$inferSelect>) {
+async function allocate(tx: Tx, resellerId: string, variants: Array<typeof dropship.$inferSelect>, mine: Array<typeof dispatches.$inferSelect>, approved?: { orderId: string; units: Map<string, number> }) {
   const byMine = new Map(variants.map((v) => [v.variantId, v]));
   const o = schema.orders;
   const i = schema.orderItems;
@@ -260,27 +274,58 @@ async function allocate(tx: Tx, resellerId: string, variants: Array<typeof drops
     }
   }
 
+  const refunded = await refundedAt(tx, resellerId, [...new Set(open.map((r) => r.order.id))]);
   const groups = new Map<string, AllocatedOrder>();
   for (const row of open) {
     const v = byMine.get(row.item.variantId as string);
     if (!v) continue;
     const key = `${v.sellerTenantId}:${row.order.id}`;
-    const group = groups.get(key) ?? { sellerId: v.sellerTenantId, order: row.order, lines: [], own: [], waiting: [] };
+    const group = groups.get(key) ?? { sellerId: v.sellerTenantId, order: row.order, lines: [], own: [], waiting: [], review: [] };
     groups.set(key, group);
     const want = Math.max(0, row.item.quantity - row.item.fulfilledQty - (asked.get(row.item.id) ?? 0));
     // One request per order and seller: once made, anything more on that order is not added to it.
     const closed = mine.some((d) => d.tenantId === v.sellerTenantId && d.resellerOrderId === row.order.id && d.status !== "cancelled");
-    const take = closed ? 0 : takeFrom(`${v.sellerTenantId}:${v.sellerVariantId}`, want, row.order.createdAt);
+    const lot = `${v.sellerTenantId}:${v.sellerVariantId}`;
     const title = row.item.productTitle;
+    const orderItemId = row.item.id;
+    const partly = row.order.paymentStatus === "partially_refunded" || refunded.has(row.order.id);
+    const chosen = approved && approved.orderId === row.order.id ? (approved.units.get(orderItemId) ?? 0) : null;
+    if (partly && chosen === null) {
+      // Nothing is taken from the lots: the refunded units may never be sent, so other orders can have them.
+      const have = closed ? 0 : lots.filter((l) => l.key === lot && l.at <= row.order.createdAt).reduce((n, l) => n + l.left, 0);
+      const ask = Math.min(want, have);
+      if (ask > 0) (eligible.get(v.sellerTenantId) ? group.review : group.waiting).push({ orderItemId, title, quantity: ask });
+      if (want > ask) group.own.push({ orderItemId, title, quantity: want - ask });
+      continue;
+    }
+    const take = closed ? 0 : takeFrom(lot, chosen === null ? want : Math.min(want, chosen), row.order.createdAt);
     if (take > 0 && !eligible.get(v.sellerTenantId)) {
       // The seller holds these, so the reseller cannot send them either.
-      group.waiting.push({ title, quantity: take });
+      group.waiting.push({ orderItemId, title, quantity: take });
     } else if (take > 0) {
-      group.lines.push({ variantId: v.sellerVariantId, orderItemId: row.item.id, title, quantity: take, weightGrams: row.grams ?? DEFAULT_GRAMS });
+      group.lines.push({ variantId: v.sellerVariantId, orderItemId, title, quantity: take, weightGrams: row.grams ?? DEFAULT_GRAMS });
     }
-    if (want > take) group.own.push({ title, quantity: want - take });
+    if (want > take) group.own.push({ orderItemId, title, quantity: want - take });
   }
   return [...groups.values()];
+}
+
+/** Records the request to the seller. A withdrawn one for the same order is used again. */
+async function writeRequest(tx: Tx, resellerId: string, g: AllocatedOrder, mine: Array<typeof dispatches.$inferSelect>) {
+  const existing = mine.find((d) => d.tenantId === g.sellerId && d.resellerOrderId === g.order.id);
+  const a = (g.order.shippingAddress ?? {}) as Record<string, string>;
+  const shipTo = {
+    name: a.fullName ?? a.name ?? "",
+    phone: a.phone ?? g.order.phone ?? "",
+    address: [a.addressLine1, a.addressLine2].filter(Boolean).join(", "),
+    city: a.city ?? "",
+    state: a.state ?? "",
+    pincode: a.pincode ?? "",
+    country: toCountryCode(a.country) ?? "IN",
+  };
+  // The database's clock, so a later refund is always newer than the request.
+  if (existing) await tx.update(dispatches).set({ status: "requested", shipTo, lines: g.lines, updatedAt: sql`now()` }).where(and(eq(dispatches.tenantId, g.sellerId), eq(dispatches.id, existing.id)));
+  else await tx.insert(dispatches).values({ tenantId: g.sellerId, resellerTenantId: resellerId, resellerOrderId: g.order.id, resellerOrderNumber: g.order.number, shipTo, lines: g.lines });
 }
 
 /**
@@ -304,13 +349,16 @@ export async function forwardOrders(db: Db, resellerId: string): Promise<{ reque
       const ids = waiting.map((d) => d.resellerOrderId);
       const orders = await tx.select({ id: o.id, status: o.status, paymentStatus: o.paymentStatus }).from(o).where(and(eq(o.tenantId, resellerId), inArray(o.id, ids)));
       const lines = await tx.select({ id: i.id, quantity: i.quantity, fulfilledQty: i.fulfilledQty }).from(i).where(and(eq(i.tenantId, resellerId), inArray(i.orderId, ids)));
+      const refunded = await refundedAt(tx, resellerId, ids);
       for (const d of waiting) {
         const order = orders.find((x) => x.id === d.resellerOrderId);
+        // A refund opened after the request may cover what was asked for; the reseller looks again.
+        const since = (refunded.get(d.resellerOrderId) ?? new Date(0)) > d.updatedAt;
         const stillOwed = d.lines.every((l) => {
           const line = lines.find((x) => x.id === l.orderItemId);
           return line !== undefined && line.quantity - line.fulfilledQty >= l.quantity;
         });
-        if (order && !STOPPED.includes(order.status) && order.paymentStatus !== "refunded" && stillOwed) continue;
+        if (order && !STOPPED.includes(order.status) && order.paymentStatus !== "refunded" && stillOwed && !since) continue;
         await tx.update(dispatches).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(dispatches.tenantId, d.tenantId), eq(dispatches.id, d.id)));
         cancelled += 1;
       }
@@ -328,19 +376,7 @@ export async function forwardOrders(db: Db, resellerId: string): Promise<{ reque
     let requested = 0;
     for (const g of await allocate(tx, resellerId, variants, mine)) {
       if (g.lines.length === 0) continue;
-      const existing = mine.find((d) => d.tenantId === g.sellerId && d.resellerOrderId === g.order.id);
-      const a = (g.order.shippingAddress ?? {}) as Record<string, string>;
-      const shipTo = {
-        name: a.fullName ?? a.name ?? "",
-        phone: a.phone ?? g.order.phone ?? "",
-        address: [a.addressLine1, a.addressLine2].filter(Boolean).join(", "),
-        city: a.city ?? "",
-        state: a.state ?? "",
-        pincode: a.pincode ?? "",
-        country: toCountryCode(a.country) ?? "IN",
-      };
-      if (existing) await tx.update(dispatches).set({ status: "requested", shipTo, lines: g.lines, updatedAt: new Date() }).where(and(eq(dispatches.tenantId, g.sellerId), eq(dispatches.id, existing.id)));
-      else await tx.insert(dispatches).values({ tenantId: g.sellerId, resellerTenantId: resellerId, resellerOrderId: g.order.id, resellerOrderNumber: g.order.number, shipTo, lines: g.lines });
+      await writeRequest(tx, resellerId, g, mine);
       requested += 1;
     }
 
@@ -349,21 +385,56 @@ export async function forwardOrders(db: Db, resellerId: string): Promise<{ reque
 }
 
 /**
- * For the order page: how many units of each line a marketplace seller is sending, or is about to be asked to. The
- * reseller ships only the rest.
+ * For the order page: what a marketplace seller has of each line. `units` it is sending or is about to be asked to,
+ * `waiting` it holds but cannot be asked for right now, `review` it holds on a partly refunded order. The reseller
+ * ships only the rest.
  */
-export async function getOrderSplit(rt: Runtime, ctx: TenantContext, input: { orderId: string }): Promise<{ lines: Array<{ orderItemId: string; units: number }> }> {
+export async function getOrderSplit(rt: Runtime, ctx: TenantContext, input: { orderId: string }): Promise<{ lines: Array<{ orderItemId: string; units: number; waiting: number; review: number }> }> {
   assertPermission(ctx, "orders.read");
   return inStore(rt, ctx.tenantId, async (tx) => {
     const variants = await tx.select().from(dropship).where(eq(dropship.tenantId, ctx.tenantId));
     const mine = await tx.select().from(dispatches).where(and(eq(dispatches.resellerTenantId, ctx.tenantId)));
-    const units = new Map<string, number>();
-    const add = (lines: DispatchLine[]) => {
-      for (const l of lines) units.set(l.orderItemId, (units.get(l.orderItemId) ?? 0) + l.quantity);
+    const split = new Map<string, { orderItemId: string; units: number; waiting: number; review: number }>();
+    const add = (kind: "units" | "waiting" | "review", lines: Array<{ orderItemId: string; quantity: number }>) => {
+      for (const l of lines) {
+        const row = split.get(l.orderItemId) ?? { orderItemId: l.orderItemId, units: 0, waiting: 0, review: 0 };
+        row[kind] += l.quantity;
+        split.set(l.orderItemId, row);
+      }
     };
-    for (const d of mine) if (d.resellerOrderId === input.orderId && (d.status === "requested" || (SENT.includes(d.status) && !d.applied))) add(d.lines);
-    for (const g of await allocate(tx, ctx.tenantId, variants, mine)) if (g.order.id === input.orderId) add(g.lines);
-    return { lines: [...units].map(([orderItemId, n]) => ({ orderItemId, units: n })) };
+    for (const d of mine) if (d.resellerOrderId === input.orderId && (d.status === "requested" || (SENT.includes(d.status) && !d.applied))) add("units", d.lines);
+    for (const g of await allocate(tx, ctx.tenantId, variants, mine)) {
+      if (g.order.id !== input.orderId) continue;
+      add("units", g.lines);
+      add("waiting", g.waiting);
+      add("review", g.review);
+    }
+    return { lines: [...split.values()] };
+  });
+}
+
+/**
+ * The reseller's choice on a partly refunded order: which of the held units the seller still sends. Once per order and
+ * seller, like any request; what is left out stays the reseller's.
+ */
+export async function sendRefundedOrder(rt: Runtime, ctx: TenantContext, input: { orderId: string; lines: Array<{ orderItemId: string; units: number }> }): Promise<{ units: number }> {
+  assertPermission(ctx, "orders.write");
+  return inStore(rt, ctx.tenantId, async (tx) => {
+    await assertMarketplaceActive(tx, ctx.tenantId);
+    // The same lock as the scheduled run, so the two cannot both write the request.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`dropship-forward:${ctx.tenantId}`}))`);
+    const variants = await tx.select().from(dropship).where(eq(dropship.tenantId, ctx.tenantId));
+    const mine = await tx.select().from(dispatches).where(eq(dispatches.resellerTenantId, ctx.tenantId));
+    const chosen = { orderId: input.orderId, units: new Map(input.lines.map((l) => [l.orderItemId, l.units])) };
+    let units = 0;
+    for (const g of await allocate(tx, ctx.tenantId, variants, mine, chosen)) {
+      if (g.order.id !== input.orderId || g.lines.length === 0) continue;
+      await writeRequest(tx, ctx.tenantId, g, mine);
+      units += g.lines.reduce((n, l) => n + l.quantity, 0);
+    }
+    if (units === 0) throw precondition("There is nothing the seller can be asked to send on this order");
+    await writeAudit(tx, ctx, "marketplace.refunded_order_sent", input.orderId, { units });
+    return { units };
   });
 }
 
@@ -659,8 +730,9 @@ export async function getDropshipOverview(rt: Runtime, ctx: TenantContext) {
       const terms = await listingTerms(tx, m.tenantId, m.listingId);
       buying.push({ sellerId: m.tenantId, name: names.find((n) => n.id === m.tenantId)?.name ?? "Seller", minDeposit: terms.minCourierDeposit ?? null,
         yours: own.filter((g) => g.sellerId === m.tenantId).flatMap((g) => [
-          ...(g.own.length ? [{ orderId: g.order.id, number: g.order.number, items: unitsText(g.own), waiting: false }] : []),
-          ...(g.waiting.length ? [{ orderId: g.order.id, number: g.order.number, items: unitsText(g.waiting), waiting: true }] : []),
+          ...(g.own.length ? [{ orderId: g.order.id, number: g.order.number, items: unitsText(g.own), waiting: false, review: false }] : []),
+          ...(g.waiting.length ? [{ orderId: g.order.id, number: g.order.number, items: unitsText(g.waiting), waiting: true, review: false }] : []),
+          ...(g.review.length ? [{ orderId: g.order.id, number: g.order.number, items: unitsText(g.review), waiting: false, review: true }] : []),
         ]),
         ...(await side(m.tenantId, ctx.tenantId)) });
     }

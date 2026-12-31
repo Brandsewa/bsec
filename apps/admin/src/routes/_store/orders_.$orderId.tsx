@@ -1,4 +1,5 @@
 import { DelhiveryCard } from "../../components/order/delhivery-card.tsx";
+import { SellerUnits } from "../../components/order/seller-units.tsx";
 import { useAccess } from "../../lib/use-can.ts";
 import { createFileRoute, Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, BadgeIndianRupee, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle, ExternalLink, Image as ImageIcon } from "lucide-react";
@@ -126,6 +127,7 @@ function OrderDetailPage() {
   const carrierHasLink = Boolean(trackingSettings?.carriers.find((c) => c.name === carrier && c.urlTemplate));
 
   const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: orpc.admin.marketplace.orderSplit.key() });
     void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.list.key() });
     void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.get.key({ input: { id: orderId } }) });
     void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.profit.key({ input: { id: orderId } }) });
@@ -303,7 +305,10 @@ function OrderDetailPage() {
   const isPreorderHold = Boolean(order.shipsOn && order.shipsOn > today && !order.preorderReleasedAt);
   const remaining = items.filter((it) => it.quantity - it.fulfilledQty > 0);
   // Units a marketplace seller sends are not the store's to ship.
-  const sellerUnits = (itemId: string) => split.data?.lines.find((l) => l.orderItemId === itemId)?.units ?? 0;
+  const sellerUnits = (itemId: string) => {
+    const l = split.data?.lines.find((x) => x.orderItemId === itemId);
+    return l ? l.units + l.waiting + l.review : 0;
+  };
   const sellerSending = remaining.reduce((n, it) => n + sellerUnits(it.id), 0);
   const ownUnits = (it: (typeof remaining)[number]) => Math.max(0, it.quantity - it.fulfilledQty - sellerUnits(it.id));
   const openFulfil = () => {
@@ -574,11 +579,7 @@ function OrderDetailPage() {
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid gap-4">
-          {sellerSending > 0 ? (
-            <p role="status" className="rounded-lg bg-muted p-4 text-sm text-foreground">
-              A marketplace seller is sending {sellerSending} of the units on this order. Ship only the rest: marking theirs as shipped or delivered withdraws the request to them.
-            </p>
-          ) : null}
+          <SellerUnits orderId={orderId} split={split.data?.lines ?? []} items={items} canSend={can("orders.write")} />
           {order.shipsOn ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-soft p-4 text-warning">
               <div className="flex items-center gap-3">
@@ -787,7 +788,7 @@ function OrderDetailPage() {
           </DialogHeader>
           {sellerSending > 0 ? (
             <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm text-foreground">
-              Your marketplace seller is sending {sellerSending} {sellerSending === 1 ? "unit" : "units"}, so {sellerSending === 1 ? "it is" : "they are"} left out here. Only add {sellerSending === 1 ? "it" : "them"} if you are sending {sellerSending === 1 ? "it" : "them"} yourself.
+              Your marketplace seller has {sellerSending} {sellerSending === 1 ? "unit" : "units"} of this order, so {sellerSending === 1 ? "it is" : "they are"} left out here. Only add {sellerSending === 1 ? "it" : "them"} if you are sending {sellerSending === 1 ? "it" : "them"} yourself.
             </p>
           ) : null}
           <div className="grid gap-2">

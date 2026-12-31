@@ -106,3 +106,15 @@ A seller is asked only for units it holds and has not already been asked for, ol
 Left: an order that the reseller was to send in full can still move to the seller if a cancellation frees stock held before it. "Mark delivered" and bulk actions still send every unit; the order page warns.
 
 Verification: lint, build, `test:fast` pass; marketplace, isolation and B2B suites 3000; platform 122. Browser: order banner, fulfil dialog starting at the reseller's units, partial fulfilment leaving the seller's request in place.
+
+## Partly refunded orders and the suspended seller (B1)
+A refund is an amount, so it does not say which units it covers. A partly refunded order (or one with a refund promised) is therefore no longer sent to the seller by itself:
+- The order page and the Dropship tab say the seller has not been asked. The reseller chooses the quantity per item, once per order and seller.
+- A refund opened after the request, while it is still waiting, withdraws it, and the reseller is asked again.
+- New procedure `admin.marketplace.sendRefunded` (`orders.write`, audit `marketplace.refunded_order_sent`).
+
+The order page now also shows units a suspended seller holds, and the fulfil dialog leaves them out.
+
+Left: units the reseller leaves out stay listed as theirs to send. The seller can still ship a waiting parcel in the short time between a refund and the next scheduled run. B2 (a late payment can be left with the reseller) is unchanged.
+
+Verification: typecheck, lint, build, `docs:check`, `test:fast` pass; marketplace 23, isolation 2931, B2B 35, platform audit and RBAC 122. Modern Web Guidance legacy scan of the new component: 0 findings. Not checked in a browser: the new dialog and the new order page notes.

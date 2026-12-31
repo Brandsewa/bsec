@@ -207,7 +207,7 @@ const DropshipSide = {
 };
 
 export const MarketplaceDropship = z.object({
-  buying: z.array(z.object({ sellerId: z.string().uuid(), name: z.string(), minDeposit: z.number().nullable(), yours: z.array(z.object({ orderId: z.string().uuid(), number: z.string(), items: z.string(), waiting: z.boolean() })), ...DropshipSide })),
+  buying: z.array(z.object({ sellerId: z.string().uuid(), name: z.string(), minDeposit: z.number().nullable(), yours: z.array(z.object({ orderId: z.string().uuid(), number: z.string(), items: z.string(), waiting: z.boolean(), review: z.boolean() })), ...DropshipSide })),
   selling: z.array(z.object({ resellerId: z.string().uuid(), name: z.string(), toHold: z.array(z.object({ b2bOrderId: z.string().uuid(), number: z.string() })), ...DropshipSide })),
   storage: z.array(z.object({ id: z.string().uuid(), title: z.string(), storageDays: z.number().nullable(), warnDays: z.number().nullable() })),
 });
@@ -260,7 +260,8 @@ export const marketplaceAdminContract = {
   refundDeposit: oc.route({ method: "POST", path: "/admin/marketplace/dropship/refunds" }).input(z.object({ resellerId: z.string().uuid(), amount: Paise, reference: z.string().min(1).max(100) })).output(Ok),
   releaseStock: oc.route({ method: "POST", path: "/admin/marketplace/dropship/release" }).input(z.object({ sellerId: z.string().uuid() })).output(z.object({ units: z.number() })),
   restockReturn: oc.route({ method: "POST", path: "/admin/marketplace/dropship/parcels/{id}/restock" }).input(Id.extend({ add: z.boolean() })).output(z.object({ units: z.number() })),
-  orderSplit: oc.route({ method: "GET", path: "/admin/marketplace/orders/{orderId}/split" }).input(z.object({ orderId: z.string().uuid() })).output(z.object({ lines: z.array(z.object({ orderItemId: z.string().uuid(), units: z.number() })) })),
+  orderSplit: oc.route({ method: "GET", path: "/admin/marketplace/orders/{orderId}/split" }).input(z.object({ orderId: z.string().uuid() })).output(z.object({ lines: z.array(z.object({ orderItemId: z.string().uuid(), units: z.number(), waiting: z.number(), review: z.number() })) })),
+  sendRefunded: oc.route({ method: "POST", path: "/admin/marketplace/orders/{orderId}/send" }).input(z.object({ orderId: z.string().uuid(), lines: z.array(z.object({ orderItemId: z.string().uuid(), units: z.number().int().min(0).max(100000) })).max(200) })).output(z.object({ units: z.number() })),
   sendNow: oc.route({ method: "POST", path: "/admin/marketplace/dropship/send" }).output(z.object({ requested: z.number() })),
   shipParcel: oc.route({ method: "POST", path: "/admin/marketplace/dropship/parcels/{id}/ship" }).input(Id.extend({ carrier: z.string().min(1).max(80), trackingNumber: z.string().min(1).max(100), trackingUrl: z.string().url().max(500).optional() })).output(z.object({ charge: z.number() })),
   finishParcel: oc.route({ method: "POST", path: "/admin/marketplace/dropship/parcels/{id}/finish" }).input(Id.extend({ outcome: z.enum(["delivered", "returned"]) })).output(Ok),

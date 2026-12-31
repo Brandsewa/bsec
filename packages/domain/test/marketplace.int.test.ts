@@ -57,6 +57,8 @@ import {
   holdStock,
   placeOrder,
   refundBalance,
+  sendRefundedOrder,
+  refundAdminOrder,
   sendNow,
   setStorage,
   shipDispatch,
@@ -752,5 +754,43 @@ describe("the database itself (ADR-080)", () => {
        where relname like 'marketplace\\_%' and relkind = 'r' and relname <> 'marketplace_categories'`);
     expect(rows.rows).toHaveLength(14);
     expect(rows.rows.every((r) => r.on && r.forced)).toBe(true);
+  });
+});
+
+describe("dropship, partly refunded orders and a suspended seller", () => {
+  const orderOf = async (p: Awaited<ReturnType<typeof dropshipPair>>) =>
+    (await withTenant(web._db.db, p.buyer.id, (tx) => tx.select().from(schema.orders).where(eq(schema.orders.tenantId, p.buyer.id))))[0]!;
+
+  it("does not send a partly refunded order until the reseller says what still goes", async () => {
+    const p = await dropshipPair(5);
+    await p.sale(3);
+    const order = await orderOf(p);
+    await refundAdminOrder(web, p.buyer.ctx, { id: order.id, amount: 100 });
+    expect(await sendNow(web, p.buyer.ctx)).toEqual({ requested: 0 });
+    const [line] = (await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines;
+    expect(line).toMatchObject({ units: 0, waiting: 0, review: 3 });
+    expect((await getDropshipOverview(web, p.buyer.ctx)).buying[0]!.yours.map((y) => y.review)).toEqual([true]);
+
+    expect(await sendRefundedOrder(web, p.buyer.ctx, { orderId: order.id, lines: [{ orderItemId: line!.orderItemId, units: 2 }] })).toEqual({ units: 2 });
+    // The scheduled run leaves the reseller's choice alone.
+    await sendNow(web, p.buyer.ctx);
+    expect((await p.waiting()).map((d) => d.items.split(" ")[0])).toEqual(["2"]);
+
+    // Another refund after the request: it is withdrawn and asked about again.
+    await refundAdminOrder(web, p.buyer.ctx, { id: order.id, amount: 100 });
+    await sendNow(web, p.buyer.ctx);
+    expect(await p.waiting()).toHaveLength(0);
+    expect((await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines[0]).toMatchObject({ units: 0, review: 3 });
+  });
+
+  it("shows a suspended seller's units on the order as waiting", async () => {
+    const p = await dropshipPair(3);
+    await withTenant(web._db.db, p.buyer.id, (tx) => tx.update(schema.inventoryLevels).set({ onHand: 5 }).where(eq(schema.inventoryLevels.variantId, p.mine.id)));
+    await p.sale(5);
+    await reviewMarketplaceSeller(rt, admin, { tenantId: p.seller.id, decision: "suspended", reason: "test" });
+    const order = await orderOf(p);
+    expect((await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines[0]).toMatchObject({ units: 0, waiting: 3, review: 0 });
+    const item = (await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines[0]!.orderItemId;
+    expect(await errorOf(sendRefundedOrder(web, p.buyer.ctx, { orderId: order.id, lines: [{ orderItemId: item, units: 3 }] }))).toMatch(/nothing the seller can be asked/);
   });
 });
