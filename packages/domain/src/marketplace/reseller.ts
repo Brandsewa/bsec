@@ -7,6 +7,7 @@ import type { Runtime } from "../runtime.ts";
 import { escapeLikePattern } from "../media-services.ts";
 import { assertMarketplaceActive, bad, categories, dbOf, inStore, notFound, precondition, readStoreFacts, resolveTenantPrimaryUrl, writeAudit, type Tx } from "./common.ts";
 import { sellerReviews } from "./purchases.ts";
+import { getTenantPaymentMethods } from "../admin/payment-methods.ts";
 import { companyWithGstin, deactivateMember, provisionMember } from "./provision.ts";
 
 const sellers = schema.marketplaceSellers;
@@ -142,6 +143,11 @@ export async function joinSeller(
     // An unregistered store may only buy wholesale from a seller in its own state (plan section 12).
     const sameState = facts.gstState.trim().toLowerCase() === listing.sellerState.trim().toLowerCase() && facts.gstState !== "";
     if (!facts.gstin && !(listing.mode === "wholesale" && sameState)) throw precondition("Add and verify your GSTIN in Settings > Business details first");
+    // Dropship customers pay online: cash on delivery is never offered for goods the seller ships.
+    if (listing.mode === "dropship") {
+      const online = (await getTenantPaymentMethods(tx, ctx.tenantId)).some((m) => m.provider !== "cod" && m.status === "active");
+      if (!online) throw precondition("Connect an online payment gateway in Settings > Payments first");
+    }
     const current = await membershipWith(tx, ctx.tenantId, input.sellerId);
     if (current && current.status === "blocked") throw precondition("This seller is not accepting your requests");
     if (current && (current.status === "active" || current.status === "requested")) {

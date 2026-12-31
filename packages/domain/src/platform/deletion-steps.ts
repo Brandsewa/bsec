@@ -154,6 +154,9 @@ export async function stepPurgeData(rt: Runtime, d: DeletionRow): Promise<void> 
   await rt._db.db.delete(schema.marketplacePurchases).where(eq(schema.marketplacePurchases.resellerTenantId, d.tenantId));
   await rt._db.db.delete(schema.marketplaceReviews).where(eq(schema.marketplaceReviews.resellerTenantId, d.tenantId));
   await rt._db.db.delete(schema.marketplaceLabelJobs).where(eq(schema.marketplaceLabelJobs.resellerTenantId, d.tenantId));
+  for (const table of [schema.marketplaceHeldStock, schema.marketplaceCourierEntries, schema.marketplaceDispatches]) {
+    await rt._db.db.delete(table).where(eq(table.resellerTenantId, d.tenantId));
+  }
   const purged = await purgeTenantData(rt._db.db, d.tenantId);
   await rt._db.db.transaction((tx) => advance(tx, d, "db_purged", { deletedRows: purged.deleted }));
 }

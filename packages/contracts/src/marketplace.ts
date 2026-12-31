@@ -3,13 +3,17 @@ import { z } from "zod";
 
 /** Marketplace between stores (ADR-080, ADR-081, docs/MARKETPLACE-PLAN.md). */
 
-/** Dropship is planned: listings cannot be published for it until its ordering is built. */
 export const MarketplaceMode = z.enum(["wholesale", "private_label", "dropship"]);
 export type MarketplaceMode = z.infer<typeof MarketplaceMode>;
-export const PublishableMode = z.enum(["wholesale", "private_label"]);
+export const PublishableMode = z.enum(["wholesale", "private_label", "dropship"]);
 
 export const MarketplaceJoinPolicy = z.enum(["open", "request"]);
 export type MarketplaceJoinPolicy = z.infer<typeof MarketplaceJoinPolicy>;
+
+const Rate = z.object({ base: z.number().int().min(0).max(10_000_000), perExtra: z.number().int().min(0).max(10_000_000) });
+/** Courier charge per parcel in paise: the first 500 g, then each further 500 g. */
+export const CourierRates = z.object({ sameState: Rate, otherState: Rate });
+export type CourierRates = z.infer<typeof CourierRates>;
 
 export const MarketplaceTerms = z.object({
   dispatchDays: z.number().int().min(0).max(90).optional(),
@@ -19,6 +23,9 @@ export const MarketplaceTerms = z.object({
   /** Private label only. Paise. */
   setupFee: z.number().int().min(0).max(100_000_000).optional(),
   productionDays: z.number().int().min(0).max(180).optional(),
+  /** Dropship only. */
+  courier: CourierRates.optional(),
+  minCourierDeposit: z.number().int().min(0).max(100_000_000).optional(),
 });
 export type MarketplaceTerms = z.infer<typeof MarketplaceTerms>;
 
@@ -186,6 +193,23 @@ export const MarketplaceReviewItem = z.object({
 });
 
 const Ok = z.object({ ok: z.literal(true) });
+
+const DropshipSide = {
+  balance: z.number(),
+  pending: z.number(),
+  held: z.array(z.object({ title: z.string(), quantity: z.number(), remaining: z.number(), heldUntil: z.string().nullable(), warning: z.boolean() })),
+  dispatches: z.array(
+    z.object({ id: z.string().uuid(), orderNumber: z.string(), status: z.enum(["requested", "shipped", "delivered", "returned", "cancelled"]), items: z.string(), shipTo: z.record(z.string(), z.string()), carrier: z.string().nullable(), trackingNumber: z.string().nullable(), charge: z.number().nullable(), createdAt: z.string() }),
+  ),
+  entries: z.array(z.object({ id: z.string().uuid(), kind: z.string(), amount: z.number(), status: z.string(), reference: z.string(), createdAt: z.string() })),
+};
+
+export const MarketplaceDropship = z.object({
+  buying: z.array(z.object({ sellerId: z.string().uuid(), name: z.string(), minDeposit: z.number().nullable(), ...DropshipSide })),
+  selling: z.array(z.object({ resellerId: z.string().uuid(), name: z.string(), toHold: z.array(z.object({ b2bOrderId: z.string().uuid(), number: z.string() })), ...DropshipSide })),
+  storage: z.array(z.object({ id: z.string().uuid(), title: z.string(), storageDays: z.number().nullable(), warnDays: z.number().nullable() })),
+});
+const Paise = z.number().int().positive().max(100_000_000);
 const Id = z.object({ id: z.string().uuid() });
 
 export const marketplaceAdminContract = {
@@ -226,6 +250,15 @@ export const marketplaceAdminContract = {
   labelDecide: oc.route({ method: "POST", path: "/admin/marketplace/labels/decide" }).input(LabelRef.extend({ version: z.number().int().min(1), decision: z.enum(["approve", "changes"]), note: z.string().max(1000).default("") })).output(Ok),
   labelProduction: oc.route({ method: "POST", path: "/admin/marketplace/labels/production" }).input(z.object({ b2bOrderId: z.string().uuid(), stage: z.enum(["in_production", "ready"]) })).output(Ok),
   labelFile: oc.route({ method: "GET", path: "/admin/marketplace/labels/file" }).input(LabelRef.extend({ key: z.string().max(300) })).output(z.object({ url: z.string() })),
+  dropship: oc.route({ method: "GET", path: "/admin/marketplace/dropship" }).output(MarketplaceDropship),
+  holdStock: oc.route({ method: "POST", path: "/admin/marketplace/dropship/hold" }).input(z.object({ b2bOrderId: z.string().uuid() })).output(z.object({ units: z.number() })),
+  setStorage: oc.route({ method: "PUT", path: "/admin/marketplace/dropship/storage" }).input(z.object({ listingProductId: z.string().uuid(), storageDays: z.number().int().min(1).max(730).nullable(), warnDays: z.number().int().min(1).max(365).nullable() })).output(Ok),
+  deposit: oc.route({ method: "POST", path: "/admin/marketplace/dropship/deposits" }).input(z.object({ sellerId: z.string().uuid(), amount: Paise, reference: z.string().min(1).max(100) })).output(Ok),
+  decideDeposit: oc.route({ method: "POST", path: "/admin/marketplace/dropship/deposits/{id}" }).input(Id.extend({ decision: z.enum(["confirm", "reject"]) })).output(Ok),
+  refundDeposit: oc.route({ method: "POST", path: "/admin/marketplace/dropship/refunds" }).input(z.object({ resellerId: z.string().uuid(), amount: Paise, reference: z.string().max(100).default("") })).output(Ok),
+  sendNow: oc.route({ method: "POST", path: "/admin/marketplace/dropship/send" }).output(z.object({ requested: z.number() })),
+  shipParcel: oc.route({ method: "POST", path: "/admin/marketplace/dropship/parcels/{id}/ship" }).input(Id.extend({ carrier: z.string().min(1).max(80), trackingNumber: z.string().min(1).max(100), trackingUrl: z.string().url().max(500).optional() })).output(z.object({ charge: z.number() })),
+  finishParcel: oc.route({ method: "POST", path: "/admin/marketplace/dropship/parcels/{id}/finish" }).input(Id.extend({ outcome: z.enum(["delivered", "returned"]) })).output(Ok),
   reply: oc.route({ method: "POST", path: "/admin/marketplace/reviews/{id}/reply" }).input(z.object({ id: z.string().uuid(), reply: z.string().max(1000) })).output(Ok),
 };
 

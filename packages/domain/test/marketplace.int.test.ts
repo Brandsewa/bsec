@@ -41,6 +41,20 @@ import {
   sendProof,
   setProduction,
   submitLabel,
+  addDeposit,
+  addToCart,
+  createAdminDraftOrder,
+  decideDeposit,
+  finishDispatch,
+  forwardOrders,
+  getDropshipOverview,
+  getOrCreateCart,
+  holdStock,
+  placeOrder,
+  refundBalance,
+  sendNow,
+  setStorage,
+  shipDispatch,
   type CertificateStorage,
   reportBankPayment,
   sendSalesOrder,
@@ -86,7 +100,7 @@ async function makeStore(opts: { gstin?: string; state?: string; app?: boolean }
 }
 
 /** A seller with two products (one hidden on the published list) and a second, private price list. */
-async function makeSeller(joinPolicy: "open" | "request" = "open", mode: "wholesale" | "private_label" = "wholesale") {
+async function makeSeller(joinPolicy: "open" | "request" = "open", mode: "wholesale" | "private_label" | "dropship" = "wholesale") {
   const s = await makeStore({ gstin: GSTIN_A });
   const current = await getB2bSettings(web, s.ctx);
   await saveB2bSettings(web, s.ctx, { ...current, enabled: true, defaultTermId: "net-30" });
@@ -103,7 +117,7 @@ async function makeSeller(joinPolicy: "open" | "request" = "open", mode: "wholes
   await savePriceList(web, s.ctx, { name: "Private deals", basePriceListId: null, adjustmentBps: -5000 });
   await savePriceListItems(web, s.ctx, { id: list.id, items: [{ variantId: hidden.id, hidden: true, fixedPrice: null, minQty: null, step: null, breaks: [] }] });
   await saveSellerProfile(web, s.ctx, { displayName: `Hill Tea ${seq}`, about: "Tea", city: "Pune", state: "Maharashtra" });
-  const listing = await publishListing(web, s.ctx, { priceListId: list.id, mode, joinPolicy, categoryCode: "beverages", terms: { returns: "", cancellation: "", notes: "" } });
+  const listing = await publishListing(web, s.ctx, { priceListId: list.id, mode, joinPolicy, categoryCode: "beverages", terms: { returns: "", cancellation: "", notes: "", ...(mode === "dropship" ? { courier: { sameState: { base: 6_000, perExtra: 2_000 }, otherState: { base: 8_000, perExtra: 3_000 } }, minCourierDeposit: 50_000 } : {}) } });
   return { ...s, listId: list.id, listingId: listing.id, productCount: listing.products };
 }
 
@@ -148,7 +162,7 @@ describe("publishing and finding", () => {
     const selling = await getSelling(web, s.ctx);
     expect(selling.missing.join(" ")).toMatch(/GSTIN/);
     const seller = await makeSeller();
-    expect(await errorOf(publishListing(web, seller.ctx, { priceListId: seller.listId, mode: "dropship" as "wholesale", joinPolicy: "open", categoryCode: "other", terms: { returns: "", cancellation: "", notes: "" } }))).toMatch(/Dropship/);
+    expect(await errorOf(publishListing(web, seller.ctx, { priceListId: seller.listId, mode: "dropship", joinPolicy: "open", categoryCode: "other", terms: { returns: "", cancellation: "", notes: "" } }))).toMatch(/courier charges/);
   });
 
   it("pauses listings when the seller stops qualifying", async () => {
@@ -367,6 +381,100 @@ describe("private label", () => {
   });
 });
 
+describe("dropship from held stock", () => {
+  it("holds bought stock, sends customer orders from it, and takes courier money from the balance", async () => {
+    const seller = await makeSeller("open", "dropship");
+    await approve(seller.id);
+    const buyer = await makeStore({ gstin: GSTIN_B, state: "Karnataka" });
+    expect(await errorOf(join(buyer, seller))).toMatch(/online payment gateway/);
+    await withTenant(web._db.db, buyer.id, (tx) => tx.insert(schema.paymentMethods).values({ tenantId: buyer.id, provider: "razorpay", displayName: "Razorpay", status: "active" }).onConflictDoUpdate({ target: [schema.paymentMethods.tenantId, schema.paymentMethods.provider], set: { status: "active" } }));
+    await join(buyer, seller);
+
+    const product = (await getSellerProfile(web, buyer.ctx, { id: seller.id })).listings[0]!.products[0]!;
+    const [listed] = (await getDropshipOverview(web, seller.ctx)).storage;
+    await setStorage(web, seller.ctx, { listingProductId: listed!.id, storageDays: 60, warnDays: 60 });
+    await addToStore(web, buyer.ctx, { sellerId: seller.id, listingProductIds: [product.id] });
+    const [mine] = await withTenant(web._db.db, buyer.id, (tx) => tx.select().from(schema.variants).where(eq(schema.variants.tenantId, buyer.id)));
+
+    // Buy five units, which the seller then holds.
+    const [customer] = await withTenant(web._db.db, seller.id, (tx) => tx.select().from(schema.customers).where(and(eq(schema.customers.tenantId, seller.id), eq(schema.customers.email, buyer.email))));
+    await withTenant(web._db.db, seller.id, (tx) => tx.update(schema.customers).set({ emailVerified: true, phone: "9876543210" }).where(eq(schema.customers.id, customer!.id)));
+    const b2bBuyer = (await getB2bBuyer(web, seller.id, customer!.id))!;
+    const [sellerVariant] = await withTenant(web._db.db, seller.id, (tx) => tx.select().from(schema.variants).where(and(eq(schema.variants.tenantId, seller.id), eq(schema.variants.price, 100_000n))));
+    const address = { fullName: "Chai Corner", phone: "9876543210", addressLine1: "1 MG Road", city: "Bengaluru", state: "Karnataka", pincode: "560001", country: "IN" };
+    const po = await submitPurchaseOrder(web, seller.id, b2bBuyer, { lines: [{ variantId: sellerVariant!.id, quantity: 5 }], shippingAddress: address });
+    expect(await errorOf(holdStock(web, seller.ctx, { b2bOrderId: po.id }))).toMatch(/not paid/);
+    const current = await getB2bOrder(web, seller.ctx, { id: po.id });
+    const sent = await sendSalesOrder(web, seller.ctx, { id: po.id, lines: current.lines.map((l) => ({ id: l.id, quantity: l.quantity, unitPrice: l.unitPrice })), shippingAmount: 0, packagingAmount: 0, otherAmount: 0, termName: "Full advance", advancePercent: 100, balanceDue: "before_dispatch", balanceDays: 0, allowOnline: false, allowBankTransfer: true, validDays: 7 });
+    await reportBankPayment(web, seller.id, b2bBuyer, { id: po.id, amount: sent.money.advanceAmount, reference: "UTR-DS" });
+    const paid = await getB2bOrder(web, seller.ctx, { id: po.id });
+    await verifyB2bPayment(web, seller.ctx, { paymentId: paid.payments[0]!.id, approve: true });
+    expect((await getDropshipOverview(web, seller.ctx)).selling[0]!.toHold).toHaveLength(1);
+    expect(await holdStock(web, seller.ctx, { b2bOrderId: po.id })).toEqual({ units: 5 });
+    expect(await errorOf(holdStock(web, seller.ctx, { b2bOrderId: po.id }))).toMatch(/already held/);
+    expect((await getDropshipOverview(web, buyer.ctx)).buying[0]!.held[0]).toMatchObject({ remaining: 5, warning: true });
+    await listPurchases(web, buyer.ctx);
+    await receiveStock(web, buyer.ctx, { sellerId: seller.id, b2bOrderId: po.id });
+
+    // The reseller's shoppers cannot pay cash for these.
+    await withTenant(web._db.db, buyer.id, (tx) => tx.update(schema.products).set({ status: "active" }).where(eq(schema.products.tenantId, buyer.id)));
+    const shopper: TenantContext = { tenantId: buyer.id, storeStatus: "live", actor: { type: "anonymous" }, roles: [], permissions: ["settings.write"], requestId: "shop" };
+    const cart = await getOrCreateCart(web, shopper);
+    await addToCart(web, shopper, { token: cart.token, variantId: mine!.id, quantity: 1 });
+    expect(await errorOf(placeOrder(web, shopper, { cartToken: cart.token, email: "p@x.test", phone: "9876543210", fullName: "Priya", addressLine1: "2 Road", city: "Mumbai", state: "Maharashtra", pincode: "400001", paymentMethod: "cod", idempotencyKey: `k-${buyer.id}` } as never))).toMatch(/paid online/);
+
+    const sale = (quantity = 2) =>
+      createAdminDraftOrder(web, buyer.ctx, { email: "priya@example.test", phone: "9876543210", shippingAddress: { fullName: "Priya", addressLine1: "2 Road", city: "Mumbai", state: "Maharashtra", pincode: "400001", phone: "9876543210" }, billingAddress: null, items: [{ variantId: mine!.id, quantity }], paymentOutcome: "paid", notes: "", tags: [] } as never);
+    await sale();
+    expect(await sendNow(web, buyer.ctx)).toEqual({ requested: 1 });
+    expect(await forwardOrders(web._db.db, buyer.id)).toEqual({ requested: 0, cancelled: 0 });
+    let [dispatch] = (await getDropshipOverview(web, seller.ctx)).selling[0]!.dispatches;
+    expect(dispatch).toMatchObject({ status: "requested", shipTo: { city: "Mumbai" } });
+    const ship = () => shipDispatch(web, seller.ctx, { id: dispatch!.id, carrier: "India Post", trackingNumber: "EE123" });
+    expect(await errorOf(ship())).toMatch(/balance is too low/);
+    expect((await getDropshipOverview(web, buyer.ctx)).buying[0]!.held[0]!.remaining).toBe(5);
+
+    await addDeposit(web, buyer.ctx, { sellerId: seller.id, amount: 50_000, reference: "UTR-COURIER" });
+    const [deposit] = (await getDropshipOverview(web, seller.ctx)).selling[0]!.entries;
+    expect(await errorOf(ship())).toMatch(/balance is too low/); // not counted until confirmed
+    await decideDeposit(web, seller.ctx, { id: deposit!.id, decision: "confirm" });
+    // Seller is in Maharashtra, and so is the shopper: the same-state rate for up to 500 g... two units weigh 1 kg.
+    expect(await ship()).toEqual({ charge: 8_000 });
+    await sendNow(web, buyer.ctx);
+    const [order] = await withTenant(web._db.db, buyer.id, (tx) => tx.select().from(schema.orders).where(eq(schema.orders.tenantId, buyer.id)));
+    const fulfilments = await withTenant(web._db.db, buyer.id, (tx) => tx.select().from(schema.fulfillments).where(eq(schema.fulfillments.tenantId, buyer.id)));
+    expect(fulfilments).toMatchObject([{ carrier: "India Post", awb: "EE123" }]);
+    expect(order!.status).toBe("fulfilled");
+
+    await finishDispatch(web, seller.ctx, { id: dispatch!.id, outcome: "delivered" });
+    await sendNow(web, buyer.ctx);
+    expect((await withTenant(web._db.db, buyer.id, (tx) => tx.select().from(schema.orders).where(eq(schema.orders.id, order!.id))))[0]!.status).toBe("delivered");
+
+    // A second parcel comes back: units return to held stock and the courier is charged both ways.
+    await sale();
+    await sendNow(web, buyer.ctx);
+    [dispatch] = (await getDropshipOverview(web, seller.ctx)).selling[0]!.dispatches.filter((d) => d.status === "requested");
+    await ship();
+    await finishDispatch(web, seller.ctx, { id: dispatch!.id, outcome: "returned" });
+    const after = (await getDropshipOverview(web, buyer.ctx)).buying[0]!;
+    expect(after.held[0]!.remaining).toBe(3);
+    expect(after.balance).toBe(50_000 - 8_000 * 3);
+    expect(await errorOf(refundBalance(web, seller.ctx, { resellerId: buyer.id, amount: 90_000, reference: "x" }))).toMatch(/more than the balance/);
+
+    // The database: the reseller cannot confirm its own money or mark a parcel sent.
+    const as = <T>(tenantId: string, fn: Parameters<typeof withTenant<T>>[2]) => withTenant(web._db.db, tenantId, fn);
+    const entries = schema.marketplaceCourierEntries;
+    expect(await causeOf(as(buyer.id, (tx) => tx.insert(entries).values({ tenantId: seller.id, resellerTenantId: buyer.id, kind: "deposit", amount: 1, status: "confirmed" })))).toMatch(/row-level security/);
+    await sale(1);
+    await sendNow(web, buyer.ctx);
+    const d = schema.marketplaceDispatches;
+    expect(await causeOf(as(buyer.id, (tx) => tx.update(d).set({ status: "shipped" }).where(and(eq(d.resellerTenantId, buyer.id), eq(d.status, "requested")))))).toMatch(/not allowed/);
+    const third = await makeStore({ gstin: GSTIN_B });
+    expect(await as(third.id, (tx) => tx.select().from(d).where(eq(d.tenantId, seller.id)))).toEqual([]);
+    expect(await as(third.id, (tx) => tx.select().from(schema.marketplaceHeldStock).where(eq(schema.marketplaceHeldStock.tenantId, seller.id)))).toEqual([]);
+  });
+});
+
 describe("the database itself (ADR-080)", () => {
   it("keeps a third store out and stops either side granting itself access", async () => {
     const seller = await makeSeller("request");
@@ -397,7 +505,7 @@ describe("the database itself (ADR-080)", () => {
     const rows = await rt._db.db.execute<{ relname: string; on: boolean; forced: boolean }>(sql`
       select relname, relrowsecurity as on, relforcerowsecurity as forced from pg_class
        where relname like 'marketplace\\_%' and relkind = 'r' and relname <> 'marketplace_categories'`);
-    expect(rows.rows).toHaveLength(10);
+    expect(rows.rows).toHaveLength(14);
     expect(rows.rows.every((r) => r.on && r.forced)).toBe(true);
   });
 });

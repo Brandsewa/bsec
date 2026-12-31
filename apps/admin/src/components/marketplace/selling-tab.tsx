@@ -9,6 +9,7 @@ import { useAccess } from "../../lib/use-can.ts";
 import { LABEL_STAGE, MODE_LABEL, sellerCode } from "./labels.ts";
 
 type Selling = Awaited<ReturnType<typeof client.admin.marketplace.selling>>;
+const paise = (rupeeText: string) => Math.round((Number(rupeeText) || 0) * 100);
 
 const SELLER_STATUS = {
   pending: "Waiting for approval. Your products appear to other stores once approved.",
@@ -100,7 +101,7 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
   const refresh = useRefresh();
   const { can } = useAccess();
   const [list, setList] = useState(priceListId ?? "");
-  const [mode, setMode] = useState<"wholesale" | "private_label">("wholesale");
+  const [mode, setMode] = useState<"wholesale" | "private_label" | "dropship">("wholesale");
   const [joinPolicy, setJoinPolicy] = useState<"open" | "request">("open");
   const [categoryCode, setCategory] = useState("other");
   const [dispatchDays, setDispatchDays] = useState("3");
@@ -109,6 +110,7 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
   const [requirements, setRequirements] = useState("");
   const [setupFee, setSetupFee] = useState("");
   const [productionDays, setProductionDays] = useState("");
+  const [rates, setRates] = useState({ sameBase: "", sameExtra: "", otherBase: "", otherExtra: "", minDeposit: "" });
   const publish = useMutation({
     mutationFn: () =>
       client.admin.marketplace.publish({
@@ -123,6 +125,12 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
           notes: mode === "private_label" ? requirements : "",
           ...(mode === "private_label" && setupFee ? { setupFee: Math.round(Number(setupFee) * 100) } : {}),
           ...(mode === "private_label" && productionDays ? { productionDays: Number(productionDays) } : {}),
+          ...(mode === "dropship"
+            ? {
+                courier: { sameState: { base: paise(rates.sameBase), perExtra: paise(rates.sameExtra) }, otherState: { base: paise(rates.otherBase), perExtra: paise(rates.otherExtra) } },
+                minCourierDeposit: paise(rates.minDeposit),
+              }
+            : {}),
         },
       }),
     onSuccess: (r) => refresh(`Published ${r.products} ${r.products === 1 ? "product" : "products"}`),
@@ -149,7 +157,7 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
           <SimpleSelect id="mk-cat" value={categoryCode} onChange={setCategory} options={data.categories.map((c) => ({ value: c.code, label: c.name }))} />
         </Field>
         <Field id="mk-mode" label="Sell it as">
-          <SimpleSelect id="mk-mode" value={mode} onChange={(v) => setMode(v as "wholesale" | "private_label")} options={[{ value: "wholesale", label: MODE_LABEL.wholesale }, { value: "private_label", label: MODE_LABEL.private_label }]} />
+          <SimpleSelect id="mk-mode" value={mode} onChange={(v) => setMode(v as "wholesale" | "private_label" | "dropship")} options={[{ value: "wholesale", label: MODE_LABEL.wholesale }, { value: "private_label", label: MODE_LABEL.private_label }, { value: "dropship", label: MODE_LABEL.dropship }]} />
         </Field>
         <Field id="mk-join" label="Who can join">
           <SimpleSelect id="mk-join" value={joinPolicy} onChange={(v) => setJoinPolicy(v as "open" | "request")} options={[{ value: "open", label: "Open: any verified store, at once" }, { value: "request", label: "On request: I approve first" }]} />
@@ -181,6 +189,24 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
               </Field>
             </div>
           </>
+        ) : null}
+        {mode === "dropship" ? (
+          <fieldset className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+            <legend className="mb-1 text-sm font-medium">Courier charges per parcel (₹)</legend>
+            {(
+              [
+                ["sameBase", "Same state, up to 500 g", true],
+                ["sameExtra", "Same state, each extra 500 g", true],
+                ["otherBase", "Other states, up to 500 g", true],
+                ["otherExtra", "Other states, each extra 500 g", true],
+                ["minDeposit", "Courier balance you ask resellers to keep", false],
+              ] as const
+            ).map(([key, label, required]) => (
+              <Field key={key} id={`mk-${key}`} label={label}>
+                <Input id={`mk-${key}`} name={key} type="number" inputMode="decimal" min={0} step="0.01" required={required} value={rates[key]} onChange={(e) => setRates({ ...rates, [key]: e.target.value })} />
+              </Field>
+            ))}
+          </fieldset>
         ) : null}
         <div>
           <Button type="submit" size="sm" disabled={!ready || publish.isPending}>Publish</Button>

@@ -9,7 +9,7 @@ import { MODE_LABEL, rupees, sellerCode } from "./labels.ts";
 const ALL = "all";
 
 export function FindTab() {
-  const [mode, setMode] = useState<"wholesale" | "private_label">("wholesale");
+  const [mode, setMode] = useState<"wholesale" | "private_label" | "dropship">("wholesale");
   const [category, setCategory] = useState(ALL);
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
@@ -32,7 +32,7 @@ export function FindTab() {
         <form onSubmit={submit} className="flex flex-wrap items-end gap-3" aria-label="Search the marketplace">
           <fieldset className="flex flex-wrap gap-4 self-center text-sm text-foreground">
             <legend className="sr-only">Way of buying</legend>
-            {(["wholesale", "private_label"] as const).map((m) => (
+            {(["wholesale", "private_label", "dropship"] as const).map((m) => (
               <label key={m} className="flex items-center gap-2">
                 <input type="radio" name="mode" value={m} className="size-4 accent-brand" checked={mode === m} onChange={() => { setMode(m); setPage(1); }} />
                 {MODE_LABEL[m]}

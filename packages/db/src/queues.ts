@@ -80,6 +80,8 @@ export const QUEUES = [
   { name: "supplier.import_images", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
   // Marketplace (ADR-080): refreshes what sellers have published
   { name: "marketplace.sync_sweep", options: { retryLimit: 1, retryBackoff: true, retryDelay: 60 } },
+  // Dropship: passes paid orders to sellers and puts their tracking on the reseller's order
+  { name: "marketplace.dropship_sweep", options: { retryLimit: 1, retryBackoff: true, retryDelay: 60 } },
 ] as const;
 
 export type QueueName = (typeof QUEUES)[number]["name"];
@@ -100,6 +102,7 @@ export const QUEUE_NAMES = {
   SUPPLIER_SWEEP: "supplier.sweep",
   SUPPLIER_IMPORT_IMAGES: "supplier.import_images",
   MARKETPLACE_SYNC_SWEEP: "marketplace.sync_sweep",
+  MARKETPLACE_DROPSHIP_SWEEP: "marketplace.dropship_sweep",
   DIGITAL_GRANT: "digital.grant",
   DIGITAL_DELIVER: "digital.deliver",
   DIGITAL_SWEEP: "digital.sweep",

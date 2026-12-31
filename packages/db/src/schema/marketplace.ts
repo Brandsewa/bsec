@@ -4,9 +4,9 @@
  * proved in packages/domain/test/marketplace.int.test.ts.
  */
 import { sql } from "drizzle-orm";
-import { bigint, boolean, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, date, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { tenantForeignKey, tenantTable } from "../tenant-table.ts";
-import { products } from "./catalog.ts";
+import { products, variants } from "./catalog.ts";
 
 const id = () => uuid("id").default(sql`uuidv7()`).primaryKey();
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -61,6 +61,9 @@ export const marketplaceListingProducts = pgTable("marketplace_listing_products"
   summary: text("summary").notNull().default(""),
   imageUrl: text("image_url"),
   inStock: boolean("in_stock").notNull().default(true),
+  /** Dropship: how long bought stock is held, and how early to warn. Set by the seller per product. */
+  storageDays: integer("storage_days"),
+  warnDays: integer("warn_days"),
   /** What "Add to my store" copies: description, options, variants and picture addresses (no prices). */
   details: jsonb("details").notNull().default(sql`'{}'::jsonb`),
   updatedAt: stamp("updated_at"),
@@ -178,3 +181,71 @@ export const marketplaceLabelJobs = pgTable("marketplace_label_jobs", {
   createdAt: stamp("created_at"),
   updatedAt: stamp("updated_at"),
 });
+
+/** Stock a reseller has bought that the seller keeps for them. Written by the seller. */
+export const marketplaceHeldStock = pgTable("marketplace_held_stock", {
+  tenantId: uuid("tenant_id").notNull(),
+  id: id(),
+  resellerTenantId: uuid("reseller_tenant_id").notNull(),
+  b2bOrderId: uuid("b2b_order_id").notNull(),
+  variantId: uuid("variant_id").notNull(),
+  title: text("title").notNull(),
+  quantity: integer("quantity").notNull(),
+  remaining: integer("remaining").notNull(),
+  heldUntil: date("held_until"),
+  warnDays: integer("warn_days"),
+  createdAt: stamp("created_at"),
+});
+
+/** Courier money the reseller has paid the seller in advance, and what parcels used of it. Amounts are positive paise. */
+export const marketplaceCourierEntries = pgTable("marketplace_courier_entries", {
+  tenantId: uuid("tenant_id").notNull(),
+  id: id(),
+  resellerTenantId: uuid("reseller_tenant_id").notNull(),
+  kind: text("kind").notNull(), // deposit | charge | refund
+  amount: bigint("amount", { mode: "number" }).notNull(),
+  status: text("status").notNull(), // pending | confirmed | rejected
+  reference: text("reference").notNull().default(""),
+  dispatchId: uuid("dispatch_id"),
+  createdAt: stamp("created_at"),
+});
+
+export interface DispatchLine {
+  variantId: string;
+  title: string;
+  quantity: number;
+  weightGrams: number;
+  orderItemId: string;
+}
+
+/** One customer parcel the reseller asks the seller to send. Not a sale: the stock was sold when it was bought. */
+export const marketplaceDispatches = pgTable("marketplace_dispatches", {
+  tenantId: uuid("tenant_id").notNull(),
+  id: id(),
+  resellerTenantId: uuid("reseller_tenant_id").notNull(),
+  resellerOrderId: uuid("reseller_order_id").notNull(),
+  resellerOrderNumber: text("reseller_order_number").notNull(),
+  shipTo: jsonb("ship_to").$type<Record<string, string>>().notNull(),
+  lines: jsonb("lines").$type<DispatchLine[]>().notNull(),
+  status: text("status").notNull().default("requested"), // requested | shipped | delivered | returned | cancelled
+  carrier: text("carrier"),
+  trackingNumber: text("tracking_number"),
+  trackingUrl: text("tracking_url"),
+  charge: bigint("charge", { mode: "number" }),
+  shippedAt: at("shipped_at"),
+  /** True once the reseller's own order shows the shipment. */
+  applied: boolean("applied").notNull().default(false),
+  createdAt: stamp("created_at"),
+  updatedAt: stamp("updated_at"),
+});
+
+/** The reseller's variants that the seller ships. Cash on delivery is refused for these. */
+export const marketplaceDropshipVariants = tenantTable(
+  "marketplace_dropship_variants",
+  {
+    variantId: uuid("variant_id").primaryKey(),
+    sellerTenantId: uuid("seller_tenant_id").notNull(),
+    sellerVariantId: uuid("seller_variant_id").notNull(),
+  },
+  (t) => [tenantForeignKey({ tableTenantId: t.tenantId, column: t.variantId, target: variants, name: "marketplace_dropship_variants_variant_fk", onDelete: "cascade" })],
+);

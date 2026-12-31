@@ -508,6 +508,15 @@ import {
   sendProof,
   setProduction,
   submitLabel,
+  getDropshipOverview,
+  holdStock,
+  setStorage,
+  addDeposit,
+  decideDeposit,
+  refundBalance,
+  sendNow,
+  shipDispatch,
+  finishDispatch,
   getSelling,
   saveSellerProfile,
   publishListing,
@@ -2138,6 +2147,24 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await setProduction(rt, ctx, { b2bOrderId: missingId, stage: "in_production" }).catch(notAvailable);
       case "marketplace.labelFile":
         return await getLabelFileUrl(rt, ctx, { sellerId: missingId, b2bOrderId: missingId, key: "x" }).catch(notAvailable);
+      case "marketplace.dropship":
+        return await getDropshipOverview(rt, ctx).catch(notAvailable);
+      case "marketplace.holdStock":
+        return await holdStock(rt, ctx, { b2bOrderId: missingId }).catch(notAvailable);
+      case "marketplace.setStorage":
+        return await setStorage(rt, ctx, { listingProductId: missingId, storageDays: 1, warnDays: 1 }).catch(notAvailable);
+      case "marketplace.deposit":
+        return await addDeposit(rt, ctx, { sellerId: missingId, amount: 1000, reference: "x" }).catch(notAvailable);
+      case "marketplace.decideDeposit":
+        return await decideDeposit(rt, ctx, { id: missingId, decision: "confirm" }).catch(notAvailable);
+      case "marketplace.refundDeposit":
+        return await refundBalance(rt, ctx, { resellerId: missingId, amount: 1, reference: "" }).catch(notAvailable);
+      case "marketplace.sendNow":
+        return await sendNow(rt, ctx).catch(notAvailable);
+      case "marketplace.shipParcel":
+        return await shipDispatch(rt, ctx, { id: missingId, carrier: "x", trackingNumber: "x" }).catch(notAvailable);
+      case "marketplace.finishParcel":
+        return await finishDispatch(rt, ctx, { id: missingId, outcome: "delivered" }).catch(notAvailable);
       case "marketplace.reply":
         return await replyToReview(rt, ctx, { id: missingId, reply: "x" }).catch(notAvailable);
 

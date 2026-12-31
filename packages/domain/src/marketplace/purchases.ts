@@ -197,12 +197,12 @@ export async function addToStore(rt: Runtime, ctx: TenantContext, input: { selle
     await assertMarketplaceActive(tx, ctx.tenantId);
     const [membership] = await tx.select().from(members).where(and(eq(members.resellerTenantId, ctx.tenantId), eq(members.tenantId, input.sellerId), eq(members.status, "active"))).limit(1);
     if (!membership) throw precondition("Join this seller first");
-    return tx.select().from(items).where(and(eq(items.tenantId, input.sellerId), eq(items.listingId, membership.listingId), inArray(items.id, input.listingProductIds)));
+    return { mode: membership.mode, rows: await tx.select().from(items).where(and(eq(items.tenantId, input.sellerId), eq(items.listingId, membership.listingId), inArray(items.id, input.listingProductIds))) };
   });
 
   let added = 0;
   let skipped = 0;
-  for (const item of chosen) {
+  for (const item of chosen.rows) {
     const details = item.details as ListingDetails;
     if (!details.variants?.length) continue;
     const { exists, slug, skus } = await inStore(rt, ctx.tenantId, async (tx) => {
@@ -251,7 +251,17 @@ export async function addToStore(rt: Runtime, ctx: TenantContext, input: { selle
     }
     added += 1;
   }
+  if (chosen.mode === "dropship") await markDropship(rt, ctx.tenantId, input.sellerId);
   return { added, skipped };
+}
+
+async function markDropship(rt: Runtime, tenantId: string, sellerId: string) {
+  await inStore(rt, tenantId, async (tx) => {
+    const map = await variantMap(tx, tenantId, sellerId);
+    for (const [sellerVariantId, variantId] of Object.entries(map)) {
+      await tx.insert(schema.marketplaceDropshipVariants).values({ tenantId, variantId, sellerTenantId: sellerId, sellerVariantId }).onConflictDoNothing();
+    }
+  });
 }
 
 async function findPurchase(tx: Tx, resellerId: string, sellerId: string, b2bOrderId: string) {

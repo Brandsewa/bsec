@@ -55,6 +55,7 @@ import { parseDigitalSettings, DEFAULT_DIGITAL_CONSENT } from "@bs/contracts/dig
 import { validateGstin } from "./gst-validation.ts";
 import { resolveTaxClass, variantTaxClassIds } from "../admin/tax-settings.ts";
 import { markRecoverySource } from "../system/cart-recovery.ts";
+import { hasDropshipVariants } from "../marketplace/dropship.ts";
 
 export interface PlaceOrderInput {
   /** What the server-side conversion APIs may remember about this order (decided by `decideOrderTracking`; null = nothing). */
@@ -320,6 +321,9 @@ export async function placeOrder(
 
     if (isCod && hasDigital) {
       throw new Error("Bad Request: Digital products must be paid online. Please choose another way to pay.");
+    }
+    if (isCod && (await hasDropshipVariants(tx as unknown as Db, tenantId, cart.items.map((i) => i.variantId)))) {
+      throw new Error("Bad Request: Some items in your cart ship from our partner and must be paid online. Please choose another way to pay.");
     }
     if (isCod && hasClass) {
       throw new Error("Bad Request: Classes must be paid online. Please choose another way to pay.");

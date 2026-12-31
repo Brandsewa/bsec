@@ -122,6 +122,15 @@ import {
   sendProof,
   setProduction,
   submitLabel,
+  getDropshipOverview,
+  holdStock,
+  setStorage,
+  addDeposit,
+  decideDeposit,
+  refundBalance,
+  sendNow,
+  shipDispatch,
+  finishDispatch,
   getSelling,
   saveSellerProfile,
   publishListing,
@@ -5017,6 +5026,60 @@ export const storeRouter = os.router({
       labelFile: os.admin.marketplace.labelFile.use(requireAdmin).use(requirePermission("products.read")).handler(async ({ context, input }) => {
         if (!context.tenantCtx) throw new Error("Missing tenant context");
         return getLabelFileUrl(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      dropship: os.admin.marketplace.dropship.use(requireAdmin).use(requirePermission("products.read")).handler(async ({ context }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return getDropshipOverview(context.rt, context.tenantCtx).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      holdStock: os.admin.marketplace.holdStock.use(requireAdmin).use(requirePermission("orders.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return holdStock(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      setStorage: os.admin.marketplace.setStorage.use(requireAdmin).use(requirePermission("products.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return setStorage(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      deposit: os.admin.marketplace.deposit.use(requireAdmin).use(requirePermission("products.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return addDeposit(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      decideDeposit: os.admin.marketplace.decideDeposit.use(requireAdmin).use(requirePermission("orders.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return decideDeposit(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      refundDeposit: os.admin.marketplace.refundDeposit.use(requireAdmin).use(requirePermission("orders.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return refundBalance(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      sendNow: os.admin.marketplace.sendNow.use(requireAdmin).use(requirePermission("orders.write")).handler(async ({ context }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return sendNow(context.rt, context.tenantCtx).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      shipParcel: os.admin.marketplace.shipParcel.use(requireAdmin).use(requirePermission("orders.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return shipDispatch(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      finishParcel: os.admin.marketplace.finishParcel.use(requireAdmin).use(requirePermission("orders.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return finishDispatch(context.rt, context.tenantCtx, input).catch((e) => {
           throw mapAuthError(e);
         });
       }),

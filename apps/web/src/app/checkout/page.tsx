@@ -2,7 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import { headers, cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { buildBeginCheckoutEvent, getClientIp, recordServerEvent, getCustomerAddresses, getCustomerProfile, evaluateStorefrontAccess, getOrCreateCart, getTenantShippingRates, getStorefrontCheckoutOptions, getStorefrontCheckoutConsent, getCheckoutTurnstileSiteKey, getCheckoutTax, getStorefrontDigitalCheckout } from "@bs/domain";
+import { buildBeginCheckoutEvent, getClientIp, recordServerEvent, getCustomerAddresses, getCustomerProfile, evaluateStorefrontAccess, getOrCreateCart, getTenantShippingRates, getStorefrontCheckoutOptions, getStorefrontCheckoutConsent, getCheckoutTurnstileSiteKey, getCheckoutTax, getStorefrontDigitalCheckout, cartNeedsOnlinePayment } from "@bs/domain";
 import { accountContext } from "@/server/customer-session.ts";
 import { server } from "@/server/runtime.ts";
 import { getCachedDefaultPages } from "@/server/cached-storefront.ts";
@@ -70,7 +70,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   }));
 
   const consent = await getStorefrontCheckoutConsent(rt, access.tenantId);
-  const paymentOptions = { codEnabled: options.cod.enabled, codFeePaise: options.cod.feePaise, onlineAvailable: options.online.available, methods: options.methods, stripeElements: options.stripeElements };
+  // Goods a marketplace seller ships are paid online only, so cash on delivery is not offered for them.
+  const prepaidOnly = await cartNeedsOnlinePayment(rt, access.tenantId, cart.items.map((i) => i.variantId));
+  const paymentOptions = { codEnabled: !prepaidOnly && options.cod.enabled, codFeePaise: options.cod.feePaise, onlineAvailable: options.online.available, methods: prepaidOnly ? options.methods?.filter((m) => m !== "cod") : options.methods, stripeElements: options.stripeElements };
   const tax = await getCheckoutTax(rt, access.tenantId, cart);
   // A shopper who picked a country in another market arrives here with ?country=; it is honoured when this market sells to it.
   const requested = (wantedCountry ?? "").toUpperCase();

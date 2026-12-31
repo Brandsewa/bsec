@@ -103,11 +103,11 @@ export async function saveSellerProfile(rt: Runtime, ctx: TenantContext, input: 
 export async function publishListing(
   rt: Runtime,
   ctx: TenantContext,
-  input: { priceListId: string; mode: "wholesale" | "private_label"; joinPolicy: MarketplaceJoinPolicy; categoryCode: string; terms: MarketplaceTerms },
+  input: { priceListId: string; mode: MarketplaceMode; joinPolicy: MarketplaceJoinPolicy; categoryCode: string; terms: MarketplaceTerms },
 ): Promise<{ id: string; products: number }> {
   assertPermission(ctx, "products.write");
   await assertB2bPlan(rt._db.db, ctx.tenantId);
-  if (input.mode !== "wholesale" && input.mode !== "private_label") throw bad("Dropship is not available yet");
+  if (input.mode === "dropship" && !input.terms.courier) throw bad("Set your courier charges for dropship");
   return inStore(rt, ctx.tenantId, async (tx) => {
     await assertMarketplaceActive(tx, ctx.tenantId);
     const missing = await sellerMissing(tx, ctx.tenantId);
