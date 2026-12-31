@@ -848,4 +848,26 @@ describe("dropship, partly refunded orders and a suspended seller", () => {
     const d = schema.marketplaceDispatches;
     expect(await causeOf(withTenant(web._db.db, p.seller.id, (tx) => tx.update(d).set({ declined: [] }).where(eq(d.tenantId, p.seller.id))))).toMatch(/cannot be rewritten/);
   });
+
+  it("asks again when the refund behind a left-out choice is cancelled or fails", async () => {
+    const p = await dropshipPair(2);
+    await p.sale(2);
+    const order = await orderOf(p);
+    const { refundId } = await refundAdminOrder(web, p.buyer.ctx, { id: order.id, amount: 100 });
+    const [line] = (await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines;
+    await sendRefundedOrder(web, p.buyer.ctx, { orderId: order.id, lines: [{ orderItemId: line!.orderItemId, units: 0 }] });
+    await withTenant(web._db.db, p.buyer.id, (tx) => tx.update(schema.refunds).set({ status: "failed" }).where(eq(schema.refunds.id, refundId)));
+    expect((await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines[0]).toMatchObject({ units: 2, refunded: 0 });
+    await sendNow(web, p.buyer.ctx);
+    expect((await p.waiting()).map((d) => d.items.split(" ")[0])).toEqual(["2"]);
+
+    // A lowered request still waiting is withdrawn and made again in full.
+    const second = await refundAdminOrder(web, p.buyer.ctx, { id: order.id, amount: 100 });
+    await sendNow(web, p.buyer.ctx);
+    await sendRefundedOrder(web, p.buyer.ctx, { orderId: order.id, lines: [{ orderItemId: line!.orderItemId, units: 1 }] });
+    await withTenant(web._db.db, p.buyer.id, (tx) => tx.update(schema.refunds).set({ status: "failed" }).where(eq(schema.refunds.id, second.refundId)));
+    await sendNow(web, p.buyer.ctx);
+    expect((await p.waiting()).map((d) => d.items.split(" ")[0])).toEqual(["2"]);
+    expect((await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines[0]).toMatchObject({ units: 2, refunded: 0 });
+  });
 });

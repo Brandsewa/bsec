@@ -144,3 +144,10 @@ Verification: typecheck, lint, build, `docs:check`, `test:fast` pass; marketplac
 Left, outside this change: the existing "Fulfill items" dialog can overflow with a very long variant name.
 
 Verification: typecheck, lint, build, `docs:check`, `test:fast` pass; marketplace 26, isolation and B2B 2966, db 56, platform audit and RBAC 122; legacy scan 0 findings. Not checked in a browser: the "Send none of these" button.
+
+## Retest of 72ab8eb5 (E1)
+**E1, fixed:** each left-out record keeps the refunds that were live when it was made. If one is cancelled or fails, the choice lapses: a waiting request is withdrawn and the units are asked about (or sent) again. No migration.
+
+Left: after a lowered parcel has already been sent, the request cannot be made again (one per order and seller); the remaining units are listed as the reseller's to send, though the seller holds them.
+
+Verification: typecheck, lint, build, `docs:check`, `test:fast` pass; marketplace 27, isolation and B2B 2966, db 56, platform audit and RBAC 122. No screen changed.

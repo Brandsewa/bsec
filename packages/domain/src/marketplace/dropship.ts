@@ -202,6 +202,16 @@ export async function cartNeedsOnlinePayment(rt: Runtime, tenantId: string, vari
 type SweepLog = { error(obj: object, msg: string): void };
 
 type Units = Array<{ orderItemId: string; title: string; quantity: number }>;
+type Declined = typeof schema.marketplaceDispatches.$inferSelect["declined"];
+type Refunds = { at: Date; total: number; ids: Set<string> };
+
+/**
+ * Units are left out because of a refund. If one of the refunds the choice was made on is cancelled or fails, the choice
+ * no longer holds and the units are asked about again.
+ */
+const stillStands = (e: Declined[number], refunds: Refunds | undefined, paymentStatus: string) =>
+  (refunds !== undefined || paymentStatus === "partially_refunded") && (e.refunds ?? []).every((id) => refunds?.ids.has(id));
+
 interface AllocatedOrder {
   sellerId: string;
   order: typeof schema.orders.$inferSelect;
@@ -213,22 +223,24 @@ interface AllocatedOrder {
   /** Held, on a partly refunded order: the reseller says what still has to go. */
   review: Units;
   /** Held units the reseller is leaving out as refunded. */
-  declined: Array<{ orderItemId: string; quantity: number }>;
+  declined: Declined;
   partly: boolean;
+  /** Whether an earlier choice to leave units out still holds. */
+  stands: (e: Declined[number]) => boolean;
 }
 
 /**
  * For each of these orders with a refund: when the last one was opened, and how much in all. A refund is an amount, so
  * it does not say which units it covers.
  */
-async function orderRefunds(tx: Tx, tenantId: string, orderIds: string[]): Promise<Map<string, { at: Date; total: number }>> {
-  const found = new Map<string, { at: Date; total: number }>();
+async function orderRefunds(tx: Tx, tenantId: string, orderIds: string[]): Promise<Map<string, Refunds>> {
+  const found = new Map<string, Refunds>();
   if (orderIds.length === 0) return found;
   const r = schema.refunds;
-  const rows = await tx.select({ orderId: r.orderId, createdAt: r.createdAt, amount: r.amount }).from(r).where(and(eq(r.tenantId, tenantId), inArray(r.orderId, orderIds), inArray(r.status, REFUNDING)));
+  const rows = await tx.select({ id: r.id, orderId: r.orderId, createdAt: r.createdAt, amount: r.amount }).from(r).where(and(eq(r.tenantId, tenantId), inArray(r.orderId, orderIds), inArray(r.status, REFUNDING)));
   for (const row of rows) {
     const known = found.get(row.orderId);
-    found.set(row.orderId, { at: known && known.at > row.createdAt ? known.at : row.createdAt, total: (known?.total ?? 0) + Number(row.amount) });
+    found.set(row.orderId, { at: known && known.at > row.createdAt ? known.at : row.createdAt, total: (known?.total ?? 0) + Number(row.amount), ids: (known?.ids ?? new Set<string>()).add(row.id) });
   }
   return found;
 }
@@ -290,7 +302,11 @@ async function allocate(tx: Tx, resellerId: string, variants: Array<typeof drops
 
   const refunds = await orderRefunds(tx, resellerId, [...new Set(open.map((r) => r.order.id))]);
   const declined = new Map<string, number>();
-  for (const d of mine) if (keepsDeclined(d)) for (const l of d.declined) declined.set(l.orderItemId, (declined.get(l.orderItemId) ?? 0) + l.quantity);
+  for (const d of mine) {
+    const order = open.find((r) => r.order.id === d.resellerOrderId)?.order;
+    if (!order || !keepsDeclined(d)) continue;
+    for (const l of d.declined) if (stillStands(l, refunds.get(order.id), order.paymentStatus)) declined.set(l.orderItemId, (declined.get(l.orderItemId) ?? 0) + l.quantity);
+  }
   const groups = new Map<string, AllocatedOrder>();
   for (const row of open) {
     const v = byMine.get(row.item.variantId as string);
@@ -300,7 +316,7 @@ async function allocate(tx: Tx, resellerId: string, variants: Array<typeof drops
     if (refund && refund.total >= row.order.grandTotal) continue;
     const partly = refund !== undefined || row.order.paymentStatus === "partially_refunded";
     const key = `${v.sellerTenantId}:${row.order.id}`;
-    const group = groups.get(key) ?? { sellerId: v.sellerTenantId, order: row.order, lines: [], own: [], waiting: [], review: [], declined: [], partly };
+    const group = groups.get(key) ?? { sellerId: v.sellerTenantId, order: row.order, lines: [], own: [], waiting: [], review: [], declined: [], partly, stands: (e: Declined[number]) => stillStands(e, refund, row.order.paymentStatus) };
     groups.set(key, group);
     const want = Math.max(0, row.item.quantity - row.item.fulfilledQty - (asked.get(row.item.id) ?? 0) - (declined.get(row.item.id) ?? 0));
     // One request per order and seller: once made, anything more on that order is not added to it.
@@ -319,7 +335,7 @@ async function allocate(tx: Tx, resellerId: string, variants: Array<typeof drops
     }
     const take = chosen === null ? have : Math.min(have, chosen);
     // A seller who cannot be asked takes no choice either.
-    if (have > take && eligible.get(v.sellerTenantId)) group.declined.push({ orderItemId, quantity: have - take });
+    if (have > take && eligible.get(v.sellerTenantId)) group.declined.push({ orderItemId, quantity: have - take, refunds: [...(refund?.ids ?? [])] });
     if (take > 0 && !eligible.get(v.sellerTenantId)) {
       // The seller holds these, so the reseller cannot send them either.
       group.waiting.push({ orderItemId, title, quantity: take });
@@ -344,7 +360,7 @@ async function writeRequest(tx: Tx, resellerId: string, g: AllocatedOrder, mine:
     pincode: a.pincode ?? "",
     country: toCountryCode(a.country) ?? "IN",
   };
-  const declined = existing && sendsNothing(existing) ? [...existing.declined, ...g.declined] : g.declined;
+  const declined = existing && sendsNothing(existing) ? [...existing.declined.filter(g.stands), ...g.declined] : g.declined;
   // The database's clock, so a later refund is always newer than the request.
   if (existing) await tx.update(dispatches).set({ status: "requested", shipTo, lines: g.lines, declined, updatedAt: sql`now()` }).where(and(eq(dispatches.tenantId, g.sellerId), eq(dispatches.id, existing.id)));
   else await tx.insert(dispatches).values({ tenantId: g.sellerId, resellerTenantId: resellerId, resellerOrderId: g.order.id, resellerOrderNumber: g.order.number, shipTo, lines: g.lines, declined });
@@ -380,7 +396,9 @@ export async function forwardOrders(db: Db, resellerId: string): Promise<{ reque
           const line = lines.find((x) => x.id === l.orderItemId);
           return line !== undefined && line.quantity - line.fulfilledQty >= l.quantity;
         });
-        if (order && !STOPPED.includes(order.status) && order.paymentStatus !== "refunded" && stillOwed && !since) continue;
+        // So does a refund that fell through after units were left out of it.
+        const lapsed = order !== undefined && d.declined.some((e) => !stillStands(e, refunds.get(d.resellerOrderId), order.paymentStatus));
+        if (order && !STOPPED.includes(order.status) && order.paymentStatus !== "refunded" && stillOwed && !since && !lapsed) continue;
         await tx.update(dispatches).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(dispatches.tenantId, d.tenantId), eq(dispatches.id, d.id)));
         cancelled += 1;
       }
@@ -416,6 +434,9 @@ export async function getOrderSplit(rt: Runtime, ctx: TenantContext, input: { or
   return inStore(rt, ctx.tenantId, async (tx) => {
     const variants = await tx.select().from(dropship).where(eq(dropship.tenantId, ctx.tenantId));
     const mine = await tx.select().from(dispatches).where(and(eq(dispatches.resellerTenantId, ctx.tenantId)));
+    const o = schema.orders;
+    const [order] = await tx.select({ paymentStatus: o.paymentStatus }).from(o).where(and(eq(o.tenantId, ctx.tenantId), eq(o.id, input.orderId))).limit(1);
+    const refunds = (await orderRefunds(tx, ctx.tenantId, [input.orderId])).get(input.orderId);
     const split = new Map<string, { orderItemId: string; units: number; waiting: number; review: number; refunded: number }>();
     const add = (kind: "units" | "waiting" | "review" | "refunded", lines: Array<{ orderItemId: string; quantity: number }>) => {
       for (const l of lines) {
@@ -425,7 +446,7 @@ export async function getOrderSplit(rt: Runtime, ctx: TenantContext, input: { or
       }
     };
     for (const d of mine) if (d.resellerOrderId === input.orderId && (d.status === "requested" || (SENT.includes(d.status) && !d.applied))) add("units", d.lines);
-    for (const d of mine) if (d.resellerOrderId === input.orderId && keepsDeclined(d)) add("refunded", d.declined);
+    for (const d of mine) if (d.resellerOrderId === input.orderId && keepsDeclined(d) && order) add("refunded", d.declined.filter((e) => stillStands(e, refunds, order.paymentStatus)));
     for (const g of await allocate(tx, ctx.tenantId, variants, mine)) {
       if (g.order.id !== input.orderId) continue;
       add("units", g.lines);
