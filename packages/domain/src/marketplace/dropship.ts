@@ -3,7 +3,7 @@
  * paid customer order becomes a dispatch: a request to send held units, paid from the reseller's courier balance. A
  * dispatch is not a sale, so revenue is counted once.
  */
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import type { CourierRates, MarketplaceTerms } from "@bs/contracts";
 import { assertPermission, type TenantContext } from "../context.ts";
@@ -13,6 +13,7 @@ import { assertB2bDispatchAllowed } from "../b2b/money.ts";
 import { workerRuntime } from "../suppliers/common.ts";
 import { toCountryCode } from "../orders/shipping-rules.ts";
 import { assertMarketplaceActive, bad, dbOf, inStore, notFound, precondition, writeAudit, type Tx } from "./common.ts";
+import { courierBalance, dropshipOpen } from "./open-items.ts";
 
 type DispatchLine = typeof schema.marketplaceDispatches.$inferSelect["lines"][number];
 const members = schema.marketplaceMemberships;
@@ -24,6 +25,7 @@ const items = schema.marketplaceListingProducts;
 const PAID = ["captured", "paid", "partially_refunded"];
 const STOPPED = ["cancelled", "returned"];
 const DEFAULT_GRAMS = 500;
+const HOLD_CARRIER = "Held for dropship";
 
 /** One charge per parcel: the base covers the first 500 g, each further 500 g (or part) adds the extra. */
 export function courierCharge(rates: CourierRates, grams: number, sameState: boolean): number {
@@ -31,15 +33,28 @@ export function courierCharge(rates: CourierRates, grams: number, sameState: boo
   return rate.base + Math.ceil(Math.max(0, grams - DEFAULT_GRAMS) / DEFAULT_GRAMS) * rate.perExtra;
 }
 
-async function balanceOf(tx: Tx, sellerId: string, resellerId: string): Promise<{ balance: number; pending: number }> {
-  const rows = await tx.select({ kind: entries.kind, status: entries.status, amount: entries.amount }).from(entries).where(and(eq(entries.tenantId, sellerId), eq(entries.resellerTenantId, resellerId)));
-  let balance = 0;
-  let pending = 0;
-  for (const r of rows) {
-    if (r.status === "pending") pending += Number(r.amount);
-    else if (r.status === "confirmed") balance += r.kind === "deposit" ? Number(r.amount) : -Number(r.amount);
-  }
-  return { balance, pending };
+/** One lock per seller and reseller, so two actions cannot both spend the same money or units. */
+const lockPair = (tx: Tx, sellerId: string, resellerId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`dropship:${sellerId}:${resellerId}`}))`);
+
+/** A suspended seller takes no new money and no new parcel requests. A reseller sees only approved sellers. */
+async function sellerApproved(tx: Tx, sellerId: string): Promise<boolean> {
+  const s = schema.marketplaceSellers;
+  const [row] = await tx.select({ status: s.status }).from(s).where(and(eq(s.tenantId, sellerId), eq(s.status, "approved"))).limit(1);
+  return Boolean(row);
+}
+
+/** The same money reported twice is one payment. */
+async function assertNewReference(tx: Tx, sellerId: string, resellerId: string, kind: "deposit" | "refund", reference: string) {
+  const [row] = await tx.select({ id: entries.id }).from(entries).where(and(eq(entries.tenantId, sellerId), eq(entries.resellerTenantId, resellerId), eq(entries.kind, kind), ne(entries.status, "rejected"), sql`lower(${entries.reference}) = lower(${reference})`)).limit(1);
+  if (row) throw new Error("Conflict: a payment with this reference is already recorded");
+}
+
+/** Fulfillments of an order other than the hold itself: the goods left some other way. */
+async function sentOtherwise(tx: Tx, tenantId: string, orderIds: string[]): Promise<Set<string>> {
+  if (orderIds.length === 0) return new Set();
+  const ff = schema.fulfillments;
+  const rows = await tx.select({ orderId: ff.orderId }).from(ff).where(and(eq(ff.tenantId, tenantId), inArray(ff.orderId, orderIds), ne(ff.status, "cancelled"), sql`coalesce(${ff.carrier}, '') <> ${HOLD_CARRIER}`));
+  return new Set(rows.map((r) => r.orderId));
 }
 
 async function dropshipMember(tx: Tx, sellerId: string, resellerId: string) {
@@ -67,13 +82,14 @@ export async function holdStock(rt: Runtime, ctx: TenantContext, input: { b2bOrd
     const [order] = await tx.select().from(o).where(and(eq(o.tenantId, ctx.tenantId), eq(o.id, input.b2bOrderId))).limit(1);
     if (!order?.orderId) throw precondition("The reseller has not paid this order yet");
     const [member] = await tx.select().from(members).where(and(eq(members.tenantId, ctx.tenantId), eq(members.companyId, order.companyId), eq(members.mode, "dropship"))).limit(1);
-    if (!member) throw bad("This is not a dropship order");
+    if (!member || (member.termsAcceptedAt && order.createdAt < member.termsAcceptedAt)) throw bad("This is not a dropship order");
+    if ((await sentOtherwise(tx, ctx.tenantId, [order.orderId])).size) throw precondition("These goods have already been sent, so they cannot be held");
     await assertB2bDispatchAllowed(tx, ctx.tenantId, order.orderId);
     const [done] = await tx.select({ id: held.id }).from(held).where(and(eq(held.tenantId, ctx.tenantId), eq(held.b2bOrderId, order.id))).limit(1);
     if (done) throw new Error("Conflict: this order is already held");
     return { order, member, orderId: order.orderId };
   });
-  await advanceAdminOrder(rt, ctx, { id: found.orderId, to: "delivered", carrier: "Held for dropship" });
+  await advanceAdminOrder(rt, ctx, { id: found.orderId, to: "delivered", carrier: HOLD_CARRIER });
   return inStore(rt, ctx.tenantId, async (tx) => {
     const lines = await tx.select().from(schema.orderItems).where(and(eq(schema.orderItems.tenantId, ctx.tenantId), eq(schema.orderItems.orderId, found.orderId)));
     const rows = new Map<string, { title: string; quantity: number; productId: string }>();
@@ -117,7 +133,11 @@ export async function addDeposit(rt: Runtime, ctx: TenantContext, input: { selle
     await assertMarketplaceActive(tx, ctx.tenantId);
     const member = await dropshipMember(tx, input.sellerId, ctx.tenantId);
     if (!member || member.status !== "active") throw precondition("Join this seller for dropship first");
-    await tx.insert(entries).values({ tenantId: input.sellerId, resellerTenantId: ctx.tenantId, kind: "deposit", amount: input.amount, status: "pending", reference: input.reference.trim().slice(0, 100) });
+    if (!(await sellerApproved(tx, input.sellerId))) throw precondition("This seller is not selling on the marketplace right now");
+    const reference = input.reference.trim().slice(0, 100);
+    await lockPair(tx, input.sellerId, ctx.tenantId);
+    await assertNewReference(tx, input.sellerId, ctx.tenantId, "deposit", reference);
+    await tx.insert(entries).values({ tenantId: input.sellerId, resellerTenantId: ctx.tenantId, kind: "deposit", amount: input.amount, status: "pending", reference });
     await writeAudit(tx, ctx, "marketplace.deposit_reported", input.sellerId, { amount: input.amount });
   });
   return { ok: true };
@@ -141,10 +161,14 @@ export async function decideDeposit(rt: Runtime, ctx: TenantContext, input: { id
 export async function refundBalance(rt: Runtime, ctx: TenantContext, input: { resellerId: string; amount: number; reference: string }): Promise<{ ok: true }> {
   assertPermission(ctx, "orders.write");
   if (!Number.isInteger(input.amount) || input.amount < 1) throw bad("Enter the amount you paid back");
+  if (!input.reference.trim()) throw bad("Enter the payment reference");
   await inStore(rt, ctx.tenantId, async (tx) => {
-    const { balance } = await balanceOf(tx, ctx.tenantId, input.resellerId);
+    await lockPair(tx, ctx.tenantId, input.resellerId);
+    const reference = input.reference.trim().slice(0, 100);
+    await assertNewReference(tx, ctx.tenantId, input.resellerId, "refund", reference);
+    const { balance } = await courierBalance(tx, ctx.tenantId, input.resellerId);
     if (input.amount > balance) throw precondition("That is more than the balance");
-    await tx.insert(entries).values({ tenantId: ctx.tenantId, resellerTenantId: input.resellerId, kind: "refund", amount: input.amount, status: "confirmed", reference: input.reference.trim().slice(0, 100) });
+    await tx.insert(entries).values({ tenantId: ctx.tenantId, resellerTenantId: input.resellerId, kind: "refund", amount: input.amount, status: "confirmed", reference });
     await writeAudit(tx, ctx, "marketplace.deposit_refunded", input.resellerId, { amount: input.amount });
   });
   return { ok: true };
@@ -164,12 +188,16 @@ export async function cartNeedsOnlinePayment(rt: Runtime, tenantId: string, vari
   return withTenant(dbOf(rt), tenantId, (tx) => hasDropshipVariants(tx, tenantId, variantIds));
 }
 
+type SweepLog = { error(obj: object, msg: string): void };
+
 /**
  * Runs as the reseller: asks each seller to send the units of paid orders that it holds, and withdraws requests for
  * orders that were cancelled. Safe to repeat: one dispatch per order and seller.
  */
 export async function forwardOrders(db: Db, resellerId: string): Promise<{ requested: number; cancelled: number }> {
   return withTenant(db, resellerId, async (tx) => {
+    // Two runs at once would update the same rows in different orders.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`dropship-forward:${resellerId}`}))`);
     const variants = await tx.select().from(dropship).where(eq(dropship.tenantId, resellerId));
     if (variants.length === 0) return { requested: 0, cancelled: 0 };
     const byMine = new Map(variants.map((v) => [v.variantId, v]));
@@ -183,7 +211,28 @@ export async function forwardOrders(db: Db, resellerId: string): Promise<{ reque
       .where(and(eq(i.tenantId, resellerId), inArray(i.variantId, [...byMine.keys()]), inArray(o.paymentStatus, PAID), sql`${i.fulfilledQty} < ${i.quantity}`, sql`${o.status} not in ('cancelled', 'returned')`))
       .orderBy(asc(o.placedAt))
       .limit(500);
-    const mine = await tx.select().from(dispatches).where(eq(dispatches.resellerTenantId, resellerId));
+    let mine = await tx.select().from(dispatches).where(eq(dispatches.resellerTenantId, resellerId));
+
+    // Withdraw requests that no longer match the order: it was stopped, refunded, or some of it was already sent.
+    let cancelled = 0;
+    const waiting = mine.filter((d) => d.status === "requested");
+    if (waiting.length) {
+      const ids = waiting.map((d) => d.resellerOrderId);
+      const orders = await tx.select({ id: o.id, status: o.status, paymentStatus: o.paymentStatus }).from(o).where(and(eq(o.tenantId, resellerId), inArray(o.id, ids)));
+      const lines = await tx.select({ id: i.id, quantity: i.quantity, fulfilledQty: i.fulfilledQty }).from(i).where(and(eq(i.tenantId, resellerId), inArray(i.orderId, ids)));
+      for (const d of waiting) {
+        const order = orders.find((x) => x.id === d.resellerOrderId);
+        const stillOwed = d.lines.every((l) => {
+          const line = lines.find((x) => x.id === l.orderItemId);
+          return line !== undefined && line.quantity - line.fulfilledQty >= l.quantity;
+        });
+        if (order && !STOPPED.includes(order.status) && order.paymentStatus !== "refunded" && stillOwed) continue;
+        await tx.update(dispatches).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(dispatches.tenantId, d.tenantId), eq(dispatches.id, d.id)));
+        cancelled += 1;
+      }
+      if (cancelled) mine = await tx.select().from(dispatches).where(eq(dispatches.resellerTenantId, resellerId));
+    }
+
     let requested = 0;
 
     const groups = new Map<string, { sellerId: string; order: typeof o.$inferSelect; lines: DispatchLine[] }>();
@@ -199,7 +248,7 @@ export async function forwardOrders(db: Db, resellerId: string): Promise<{ reque
       const existing = mine.find((d) => d.tenantId === g.sellerId && d.resellerOrderId === g.order.id);
       if (existing && existing.status !== "cancelled") continue;
       const member = await dropshipMember(tx, g.sellerId, resellerId);
-      if (!member || member.status !== "active") continue;
+      if (!member || member.status !== "active" || !(await sellerApproved(tx, g.sellerId))) continue;
       const a = (g.order.shippingAddress ?? {}) as Record<string, string>;
       const shipTo = {
         name: a.fullName ?? a.name ?? "",
@@ -215,46 +264,47 @@ export async function forwardOrders(db: Db, resellerId: string): Promise<{ reque
       requested += 1;
     }
 
-    // Withdraw requests whose order will not be sent.
-    let cancelled = 0;
-    const waiting = mine.filter((d) => d.status === "requested");
-    if (waiting.length) {
-      const orders = await tx.select({ id: o.id, status: o.status, paymentStatus: o.paymentStatus }).from(o).where(and(eq(o.tenantId, resellerId), inArray(o.id, waiting.map((d) => d.resellerOrderId))));
-      for (const d of waiting) {
-        const order = orders.find((x) => x.id === d.resellerOrderId);
-        if (order && !STOPPED.includes(order.status) && order.paymentStatus !== "refunded") continue;
-        await tx.update(dispatches).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(dispatches.tenantId, d.tenantId), eq(dispatches.id, d.id)));
-        cancelled += 1;
-      }
-    }
     return { requested, cancelled };
   });
 }
 
 /** Puts shipments the seller reported onto the reseller's own orders, which emails the customer the tracking number. */
-export async function applyShipments(rt: Runtime, resellerId: string): Promise<{ applied: number }> {
+export async function applyShipments(rt: Runtime, resellerId: string, log?: SweepLog): Promise<{ applied: number }> {
   const ctx: TenantContext = { tenantId: resellerId, storeStatus: "live", actor: { type: "system" }, roles: [], permissions: ["orders.read", "orders.write"], requestId: crypto.randomUUID() };
   const waiting = await withTenant(dbOf(rt), resellerId, (tx) =>
     tx.select().from(dispatches).where(and(eq(dispatches.resellerTenantId, resellerId), inArray(dispatches.status, ["shipped", "delivered"]), eq(dispatches.applied, false))).limit(100),
   );
+  const mark = (d: (typeof waiting)[number], applied: boolean) =>
+    withTenant(dbOf(rt), resellerId, (tx) => tx.update(dispatches).set({ applied, updatedAt: new Date() }).where(and(eq(dispatches.tenantId, d.tenantId), eq(dispatches.id, d.id), eq(dispatches.applied, !applied))).returning({ id: dispatches.id }));
   let applied = 0;
   for (const d of waiting) {
-    const lines = await withTenant(dbOf(rt), resellerId, async (tx) => {
-      const i = schema.orderItems;
-      const rows = await tx.select().from(i).where(and(eq(i.tenantId, resellerId), eq(i.orderId, d.resellerOrderId)));
-      return d.lines.flatMap((l) => {
-        const row = rows.find((r) => r.id === l.orderItemId);
-        const quantity = row ? Math.min(l.quantity, row.quantity - row.fulfilledQty) : 0;
-        return quantity > 0 ? [{ orderItemId: l.orderItemId, quantity }] : [];
+    // Claimed first, so two runs at once cannot ship the same lines twice.
+    if ((await mark(d, true)).length === 0) continue;
+    try {
+      const lines = await withTenant(dbOf(rt), resellerId, async (tx) => {
+        const i = schema.orderItems;
+        const o = schema.orders;
+        const [order] = await tx.select({ status: o.status }).from(o).where(and(eq(o.tenantId, resellerId), eq(o.id, d.resellerOrderId))).limit(1);
+        // An order stopped since the parcel left takes no shipment; the parcel row still shows what was sent.
+        if (!order || STOPPED.includes(order.status)) return [];
+        const rows = await tx.select().from(i).where(and(eq(i.tenantId, resellerId), eq(i.orderId, d.resellerOrderId)));
+        return d.lines.flatMap((l) => {
+          const row = rows.find((r) => r.id === l.orderItemId);
+          const quantity = row ? Math.min(l.quantity, row.quantity - row.fulfilledQty) : 0;
+          return quantity > 0 ? [{ orderItemId: l.orderItemId, quantity }] : [];
+        });
       });
-    });
-    if (lines.length) {
-      await shipAdminOrderItems(rt, ctx, { id: d.resellerOrderId, items: lines, ...(d.carrier ? { carrier: d.carrier } : {}), ...(d.trackingNumber ? { awb: d.trackingNumber } : {}), ...(d.trackingUrl ? { trackingUrl: d.trackingUrl } : {}), notify: true });
-      applied += 1;
+      if (lines.length) {
+        await shipAdminOrderItems(rt, ctx, { id: d.resellerOrderId, items: lines, ...(d.carrier ? { carrier: d.carrier } : {}), ...(d.trackingNumber ? { awb: d.trackingNumber } : {}), ...(d.trackingUrl ? { trackingUrl: d.trackingUrl } : {}), notify: true });
+        applied += 1;
+      }
+    } catch (err) {
+      // Left for the next run; the other parcels are not held up.
+      await mark(d, false);
+      log?.error({ tenant_id: resellerId, dispatch_id: d.id, err }, "marketplace shipment could not be put on the order");
     }
-    await withTenant(dbOf(rt), resellerId, (tx) => tx.update(dispatches).set({ applied: true, updatedAt: new Date() }).where(and(eq(dispatches.tenantId, d.tenantId), eq(dispatches.id, d.id))));
   }
-  // A delivered parcel completes the order only when nothing else on it is still to be sent.
+  // A delivered parcel completes the order only when every item has left and no other parcel is still out.
   const delivered = await withTenant(dbOf(rt), resellerId, async (tx) => {
     const o = schema.orders;
     const rows = await tx
@@ -263,9 +313,13 @@ export async function applyShipments(rt: Runtime, resellerId: string): Promise<{
       .innerJoin(o, and(eq(o.tenantId, resellerId), eq(o.id, dispatches.resellerOrderId)))
       .where(and(eq(dispatches.resellerTenantId, resellerId), eq(dispatches.status, "delivered"), eq(o.status, "fulfilled")))
       .limit(100);
-    return rows.map((r) => r.id);
+    if (rows.length === 0) return [];
+    const out = await tx.select({ orderId: dispatches.resellerOrderId }).from(dispatches).where(and(eq(dispatches.resellerTenantId, resellerId), inArray(dispatches.resellerOrderId, rows.map((r) => r.id)), inArray(dispatches.status, ["requested", "shipped"])));
+    return [...new Set(rows.map((r) => r.id))].filter((id) => !out.some((x) => x.orderId === id));
   });
-  for (const id of delivered) await advanceAdminOrder(rt, ctx, { id, to: "delivered" });
+  for (const id of delivered) {
+    await advanceAdminOrder(rt, ctx, { id, to: "delivered" }).catch((err: unknown) => log?.error({ tenant_id: resellerId, order_id: id, err }, "marketplace delivery could not be put on the order"));
+  }
   return { applied };
 }
 
@@ -278,18 +332,21 @@ export async function sendNow(rt: Runtime, ctx: TenantContext): Promise<{ reques
   return { requested };
 }
 
-export async function sweepDropship(db: Db, log: { error(obj: object, msg: string): void }, only?: string): Promise<{ stores: number; requested: number; applied: number }> {
+export async function sweepDropship(db: Db, log: SweepLog, only?: string): Promise<{ stores: number; requested: number; applied: number }> {
   const stores = only
     ? [{ id: only }]
-    : await db.selectDistinct({ id: schema.tenants.id }).from(schema.tenants).innerJoin(schema.tenantApps, and(eq(schema.tenantApps.tenantId, schema.tenants.id), eq(schema.tenantApps.appKey, "marketplace"))).where(eq(schema.tenants.status, "active"));
+    : await db.select({ id: schema.tenants.id }).from(schema.tenants).where(eq(schema.tenants.status, "active"));
   const rt = workerRuntime(db);
   let requested = 0;
   let applied = 0;
   let done = 0;
   for (const store of stores) {
     try {
+      // Only stores that dropship have anything to do. Install rows are under RLS, so each store is read as itself.
+      const has = await withTenant(db, store.id, (tx) => tx.select({ id: dropship.variantId }).from(dropship).where(eq(dropship.tenantId, store.id)).limit(1));
+      if (has.length === 0) continue;
       requested += (await forwardOrders(db, store.id)).requested;
-      applied += (await applyShipments(rt, store.id)).applied;
+      applied += (await applyShipments(rt, store.id, log)).applied;
       done += 1;
     } catch (err) {
       log.error({ tenant_id: store.id, err }, "marketplace dropship sweep failed for a store");
@@ -318,16 +375,18 @@ export async function shipDispatch(rt: Runtime, ctx: TenantContext, input: { id:
     await assertMarketplaceActive(tx, ctx.tenantId);
     const d = await lockDispatch(tx, ctx.tenantId, input.id);
     if (d.status !== "requested") throw new Error("Conflict: this parcel is no longer waiting");
-    // Two parcels of one reseller cannot both spend the same money or units.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`dropship:${ctx.tenantId}:${d.resellerTenantId}`}))`);
+    await lockPair(tx, ctx.tenantId, d.resellerTenantId);
     const member = await dropshipMember(tx, ctx.tenantId, d.resellerTenantId);
     if (!member) throw notFound("Reseller");
     const terms = await listingTerms(tx, ctx.tenantId, member.listingId);
     if (!terms.courier) throw precondition("Set your courier charges on the dropship list");
     const [seller] = await tx.select({ state: schema.marketplaceSellers.state }).from(schema.marketplaceSellers).where(eq(schema.marketplaceSellers.tenantId, ctx.tenantId)).limit(1);
     const sameState = (d.shipTo.state ?? "").trim().toLowerCase() === (seller?.state ?? "").trim().toLowerCase();
-    const charge = courierCharge(terms.courier, d.lines.reduce((n, l) => n + l.weightGrams * l.quantity, 0), sameState);
-    const { balance } = await balanceOf(tx, ctx.tenantId, d.resellerTenantId);
+    // The seller's own product weights: the reseller's copy can be edited.
+    const weights = await tx.select({ id: schema.variants.id, grams: schema.variants.weightGrams }).from(schema.variants).where(and(eq(schema.variants.tenantId, ctx.tenantId), inArray(schema.variants.id, d.lines.map((l) => l.variantId))));
+    const grams = d.lines.reduce((n, l) => n + (weights.find((w) => w.id === l.variantId)?.grams ?? DEFAULT_GRAMS) * l.quantity, 0);
+    const charge = courierCharge(terms.courier, grams, sameState);
+    const { balance } = await courierBalance(tx, ctx.tenantId, d.resellerTenantId);
     if (charge > balance) throw precondition(`The reseller's courier balance is too low for this parcel (needs ₹${(charge / 100).toFixed(2)})`);
 
     for (const line of d.lines) {
@@ -372,6 +431,20 @@ export async function finishDispatch(rt: Runtime, ctx: TenantContext, input: { i
   return { ok: true };
 }
 
+/** The seller has sent the unsold units back, so nothing is held for this reseller any more. */
+export async function releaseStock(rt: Runtime, ctx: TenantContext, input: { resellerId: string }): Promise<{ units: number }> {
+  assertPermission(ctx, "orders.write");
+  return inStore(rt, ctx.tenantId, async (tx) => {
+    await lockPair(tx, ctx.tenantId, input.resellerId);
+    const open = await dropshipOpen(tx, ctx.tenantId, input.resellerId);
+    if (open.parcels) throw precondition("Finish the parcels that are waiting or on the way first");
+    if (!open.units) throw precondition("No stock is held for this reseller");
+    await tx.update(held).set({ remaining: 0 }).where(and(eq(held.tenantId, ctx.tenantId), eq(held.resellerTenantId, input.resellerId)));
+    await writeAudit(tx, ctx, "marketplace.stock_released", input.resellerId, { units: open.units });
+    return { units: open.units };
+  });
+}
+
 // ---- What each side sees ------------------------------------------------------------------------------------------------
 
 const heldView = (h: typeof held.$inferSelect) => {
@@ -395,11 +468,19 @@ export async function getDropshipOverview(rt: Runtime, ctx: TenantContext) {
   assertPermission(ctx, "products.read");
   return inStore(rt, ctx.tenantId, async (tx) => {
     await assertMarketplaceActive(tx, ctx.tenantId);
-    const all = await tx.select().from(members).where(and(eq(members.mode, "dropship"), eq(members.status, "active")));
+    const everyone = await tx.select().from(members).where(eq(members.mode, "dropship"));
+    const all = [];
+    for (const m of everyone) {
+      if (m.status !== "active") {
+        const open = await dropshipOpen(tx, m.tenantId, m.resellerTenantId);
+        if (!open.units && !open.parcels && !open.balance && !open.pending) continue;
+      }
+      all.push(m);
+    }
     const names = await tx.select({ id: schema.marketplaceSellers.tenantId, name: schema.marketplaceSellers.displayName }).from(schema.marketplaceSellers);
 
     const side = async (sellerId: string, resellerId: string) => ({
-      ...(await balanceOf(tx, sellerId, resellerId)),
+      ...(await courierBalance(tx, sellerId, resellerId)),
       held: (await tx.select().from(held).where(and(eq(held.tenantId, sellerId), eq(held.resellerTenantId, resellerId))).orderBy(desc(held.createdAt)).limit(100)).map(heldView),
       dispatches: (await tx.select().from(dispatches).where(and(eq(dispatches.tenantId, sellerId), eq(dispatches.resellerTenantId, resellerId))).orderBy(desc(dispatches.createdAt)).limit(100)).map(dispatchView),
       entries: (await tx.select().from(entries).where(and(eq(entries.tenantId, sellerId), eq(entries.resellerTenantId, resellerId))).orderBy(desc(entries.createdAt)).limit(50)).map(entryView),
@@ -414,11 +495,14 @@ export async function getDropshipOverview(rt: Runtime, ctx: TenantContext) {
     const selling = [];
     for (const m of all.filter((x) => x.tenantId === ctx.tenantId)) {
       const o = schema.b2bOrders;
-      const orders = m.companyId
-        ? await tx.select({ id: o.id, number: o.number }).from(o).where(and(eq(o.tenantId, ctx.tenantId), eq(o.companyId, m.companyId), eq(o.status, "placed"))).orderBy(desc(o.createdAt)).limit(50)
-        : [];
+      // Paid purchases made since they joined for dropship, whose goods are still here.
+      const orders =
+        m.companyId && m.status === "active"
+          ? (await tx.select({ id: o.id, number: o.number, orderId: o.orderId }).from(o).where(and(eq(o.tenantId, ctx.tenantId), eq(o.companyId, m.companyId), eq(o.status, "placed"), m.termsAcceptedAt ? gte(o.createdAt, m.termsAcceptedAt) : undefined)).orderBy(desc(o.createdAt)).limit(50)).filter((x) => x.orderId)
+          : [];
+      const gone = await sentOtherwise(tx, ctx.tenantId, orders.map((x) => x.orderId as string));
       const done = orders.length ? await tx.select({ orderId: held.b2bOrderId }).from(held).where(and(eq(held.tenantId, ctx.tenantId), inArray(held.b2bOrderId, orders.map((x) => x.id)))) : [];
-      selling.push({ resellerId: m.resellerTenantId, name: m.resellerName, toHold: orders.filter((x) => !done.some((d) => d.orderId === x.id)).map((x) => ({ b2bOrderId: x.id, number: x.number })), ...(await side(ctx.tenantId, m.resellerTenantId)) });
+      selling.push({ resellerId: m.resellerTenantId, name: m.resellerName, toHold: orders.filter((x) => !gone.has(x.orderId as string) && !done.some((d) => d.orderId === x.id)).map((x) => ({ b2bOrderId: x.id, number: x.number })), ...(await side(ctx.tenantId, m.resellerTenantId)) });
     }
 
     const l = schema.marketplaceListings;

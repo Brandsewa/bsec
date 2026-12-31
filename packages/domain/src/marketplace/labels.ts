@@ -31,12 +31,12 @@ export interface LabelFileInput {
  */
 export async function assertLabelApproved(tx: Tx, tenantId: string, orderId: string): Promise<void> {
   const o = schema.b2bOrders;
-  const [order] = await tx.select({ id: o.id, companyId: o.companyId, number: o.number }).from(o).where(and(eq(o.tenantId, tenantId), eq(o.orderId, orderId))).limit(1);
+  const [order] = await tx.select({ id: o.id, companyId: o.companyId, number: o.number, createdAt: o.createdAt }).from(o).where(and(eq(o.tenantId, tenantId), eq(o.orderId, orderId))).limit(1);
   if (!order) return;
   const [job] = await tx.select({ status: jobs.status }).from(jobs).where(and(eq(jobs.tenantId, tenantId), eq(jobs.b2bOrderId, order.id))).limit(1);
   if (!job) {
-    const [member] = await tx.select({ id: members.id }).from(members).where(and(eq(members.tenantId, tenantId), eq(members.companyId, order.companyId), eq(members.mode, "private_label"))).limit(1);
-    if (!member) return;
+    const [member] = await tx.select({ since: members.termsAcceptedAt }).from(members).where(and(eq(members.tenantId, tenantId), eq(members.companyId, order.companyId), eq(members.mode, "private_label"))).limit(1);
+    if (!member || (member.since && order.createdAt < member.since)) return;
   } else if (APPROVED.includes(job.status)) return;
   throw bad(`This private label order cannot be dispatched until the reseller approves a label proof. See Marketplace > Selling, order ${order.number}.`);
 }

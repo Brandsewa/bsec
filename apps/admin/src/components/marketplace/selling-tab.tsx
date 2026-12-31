@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, ConfirmDialog, Field, Input, SectionCard, SimpleSelect, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSection, TableSkeleton, Textarea, toast } from "@bs/ui";
@@ -100,23 +100,50 @@ function Profile({ seller }: { seller: Selling["seller"] }) {
 function Publish({ data, priceListId }: { data: Selling; priceListId: string | undefined }) {
   const refresh = useRefresh();
   const { can } = useAccess();
-  const [list, setList] = useState(priceListId ?? "");
-  const [mode, setMode] = useState<"wholesale" | "private_label" | "dropship">("wholesale");
-  const [joinPolicy, setJoinPolicy] = useState<"open" | "request">("open");
-  const [categoryCode, setCategory] = useState("other");
-  const [dispatchDays, setDispatchDays] = useState("3");
-  const [returns, setReturns] = useState("");
-  const [cancellation, setCancellation] = useState("");
-  const [requirements, setRequirements] = useState("");
-  const [setupFee, setSetupFee] = useState("");
-  const [productionDays, setProductionDays] = useState("");
-  const [rates, setRates] = useState({ sameBase: "", sameExtra: "", otherBase: "", otherExtra: "", minDeposit: "" });
+  // A way already published starts from what was published, so publishing again never wipes its terms.
+  const published = data.listings.find((l) => l.priceListId === priceListId) ?? (priceListId ? undefined : data.listings.find((l) => l.mode === "wholesale"));
+  const formOf = (l: Selling["listings"][number] | undefined) => {
+    const rupeesOf = (p: number | undefined) => (p === undefined ? "" : String(p / 100));
+    return {
+      joinPolicy: l?.joinPolicy ?? ("open" as const),
+      categoryCode: l?.categoryCode ?? "other",
+      dispatchDays: String(l?.terms.dispatchDays ?? 3),
+      returns: l?.terms.returns ?? "",
+      cancellation: l?.terms.cancellation ?? "",
+      requirements: l?.terms.notes ?? "",
+      setupFee: rupeesOf(l?.terms.setupFee),
+      productionDays: String(l?.terms.productionDays ?? ""),
+      sameBase: rupeesOf(l?.terms.courier?.sameState.base),
+      sameExtra: rupeesOf(l?.terms.courier?.sameState.perExtra),
+      otherBase: rupeesOf(l?.terms.courier?.otherState.base),
+      otherExtra: rupeesOf(l?.terms.courier?.otherState.perExtra),
+      minDeposit: rupeesOf(l?.terms.minCourierDeposit),
+    };
+  };
+  const [list, setList] = useState(priceListId ?? published?.priceListId ?? "");
+  const [mode, setMode] = useState<"wholesale" | "private_label" | "dropship">(published?.mode ?? "wholesale");
+  const [form, setForm] = useState(() => formOf(published));
+  const set = (key: keyof typeof form) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const chooseMode = (next: "wholesale" | "private_label" | "dropship") => {
+    setMode(next);
+    const existing = data.listings.find((l) => l.mode === next);
+    setForm(formOf(existing));
+    if (existing) setList(existing.priceListId);
+  };
+  const { joinPolicy, categoryCode, dispatchDays, returns, cancellation, requirements, setupFee, productionDays } = form;
+  const setJoinPolicy = set("joinPolicy"), setCategory = set("categoryCode"), setDispatchDays = set("dispatchDays"), setReturns = set("returns");
+  const setCancellation = set("cancellation"), setRequirements = set("requirements"), setSetupFee = set("setupFee"), setProductionDays = set("productionDays");
+  const top = useRef<HTMLDivElement>(null);
+  // "Publish to marketplace" on a price list lands on the form, not the top of the tab.
+  useEffect(() => {
+    if (priceListId) top.current?.scrollIntoView({ block: "start" });
+  }, [priceListId]);
   const publish = useMutation({
     mutationFn: () =>
       client.admin.marketplace.publish({
         priceListId: list,
         mode,
-        joinPolicy,
+        joinPolicy: joinPolicy as "open" | "request",
         categoryCode,
         terms: {
           dispatchDays: Number(dispatchDays) || 0,
@@ -127,8 +154,8 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
           ...(mode === "private_label" && productionDays ? { productionDays: Number(productionDays) } : {}),
           ...(mode === "dropship"
             ? {
-                courier: { sameState: { base: paise(rates.sameBase), perExtra: paise(rates.sameExtra) }, otherState: { base: paise(rates.otherBase), perExtra: paise(rates.otherExtra) } },
-                minCourierDeposit: paise(rates.minDeposit),
+                courier: { sameState: { base: paise(form.sameBase), perExtra: paise(form.sameExtra) }, otherState: { base: paise(form.otherBase), perExtra: paise(form.otherExtra) } },
+                minCourierDeposit: paise(form.minDeposit),
               }
             : {}),
         },
@@ -138,6 +165,7 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
   });
   const ready = data.missing.length === 0 && data.seller !== null && can("products.write");
   return (
+    <div ref={top}>
     <SectionCard title="Publish a price list">
       <p className="mb-3 text-sm text-muted-foreground">
         Every product the list shows is published. Hide products on the price list itself. Publishing a way again replaces what was there. Your other price lists stay private.
@@ -157,10 +185,10 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
           <SimpleSelect id="mk-cat" value={categoryCode} onChange={setCategory} options={data.categories.map((c) => ({ value: c.code, label: c.name }))} />
         </Field>
         <Field id="mk-mode" label="Sell it as">
-          <SimpleSelect id="mk-mode" value={mode} onChange={(v) => setMode(v as "wholesale" | "private_label" | "dropship")} options={[{ value: "wholesale", label: MODE_LABEL.wholesale }, { value: "private_label", label: MODE_LABEL.private_label }, { value: "dropship", label: MODE_LABEL.dropship }]} />
+          <SimpleSelect id="mk-mode" value={mode} onChange={(v) => chooseMode(v as "wholesale" | "private_label" | "dropship")} options={[{ value: "wholesale", label: MODE_LABEL.wholesale }, { value: "private_label", label: MODE_LABEL.private_label }, { value: "dropship", label: MODE_LABEL.dropship }]} />
         </Field>
         <Field id="mk-join" label="Who can join">
-          <SimpleSelect id="mk-join" value={joinPolicy} onChange={(v) => setJoinPolicy(v as "open" | "request")} options={[{ value: "open", label: "Open: any verified store, at once" }, { value: "request", label: "On request: I approve first" }]} />
+          <SimpleSelect id="mk-join" value={joinPolicy} onChange={setJoinPolicy} options={[{ value: "open", label: "Open: any verified store, at once" }, { value: "request", label: "On request: I approve first" }]} />
         </Field>
         <Field id="mk-days" label="Days to dispatch">
           <Input id="mk-days" name="dispatchDays" type="number" inputMode="numeric" min={0} max={90} value={dispatchDays} onChange={(e) => setDispatchDays(e.target.value)} />
@@ -203,7 +231,7 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
               ] as const
             ).map(([key, label, required]) => (
               <Field key={key} id={`mk-${key}`} label={label}>
-                <Input id={`mk-${key}`} name={key} type="number" inputMode="decimal" min={0} step="0.01" required={required} value={rates[key]} onChange={(e) => setRates({ ...rates, [key]: e.target.value })} />
+                <Input id={`mk-${key}`} name={key} type="number" inputMode="decimal" min={0} step="0.01" required={required} value={form[key]} onChange={(e) => set(key)(e.target.value)} />
               </Field>
             ))}
           </fieldset>
@@ -214,6 +242,7 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
         </div>
       </form>
     </SectionCard>
+    </div>
   );
 }
 

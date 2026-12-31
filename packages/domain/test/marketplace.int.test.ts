@@ -28,6 +28,8 @@ import {
   syncStoreListings,
   getB2bSettings,
   addToStore,
+  releaseStock,
+  sweepDropship,
   advanceAdminOrder,
   createReview,
   getB2bOrder,
@@ -358,6 +360,8 @@ describe("private label", () => {
       return up.key;
     };
     await proof();
+    // A paid order that has not left keeps the pair together.
+    expect(await errorOf(leaveSeller(web, buyer.ctx, { sellerId: seller.id }))).toMatch(/paid and not sent/);
     expect(await errorOf(setProduction(web, seller.ctx, { b2bOrderId: po.id, stage: "in_production" }))).toMatch(/not approved/);
     expect(await errorOf(ship())).toMatch(/label proof/);
     await decideProof(web, buyer.ctx, { ...ref, version: 1, decision: "changes", note: "Bigger name" });
@@ -472,6 +476,122 @@ describe("dropship from held stock", () => {
     const third = await makeStore({ gstin: GSTIN_B });
     expect(await as(third.id, (tx) => tx.select().from(d).where(eq(d.tenantId, seller.id)))).toEqual([]);
     expect(await as(third.id, (tx) => tx.select().from(schema.marketplaceHeldStock).where(eq(schema.marketplaceHeldStock.tenantId, seller.id)))).toEqual([]);
+  });
+});
+
+/** A dropship seller and a joined reseller who has bought `units` of one product and had them held. */
+async function dropshipPair(units = 6) {
+  const seller = await makeSeller("open", "dropship");
+  await approve(seller.id);
+  const buyer = await makeStore({ gstin: GSTIN_B, state: "Karnataka" });
+  await withTenant(web._db.db, buyer.id, (tx) => tx.insert(schema.paymentMethods).values({ tenantId: buyer.id, provider: "razorpay", displayName: "Razorpay", status: "active" }).onConflictDoUpdate({ target: [schema.paymentMethods.tenantId, schema.paymentMethods.provider], set: { status: "active" } }));
+  await join(buyer, seller);
+  const product = (await getSellerProfile(web, buyer.ctx, { id: seller.id })).listings[0]!.products[0]!;
+  await addToStore(web, buyer.ctx, { sellerId: seller.id, listingProductIds: [product.id] });
+  const [mine] = await withTenant(web._db.db, buyer.id, (tx) => tx.select().from(schema.variants).where(eq(schema.variants.tenantId, buyer.id)));
+  const [sellerVariant] = await withTenant(web._db.db, seller.id, (tx) => tx.select().from(schema.variants).where(and(eq(schema.variants.tenantId, seller.id), eq(schema.variants.price, 100_000n))));
+  const [customer] = await withTenant(web._db.db, seller.id, (tx) => tx.select().from(schema.customers).where(and(eq(schema.customers.tenantId, seller.id), eq(schema.customers.email, buyer.email))));
+  await withTenant(web._db.db, seller.id, (tx) => tx.update(schema.customers).set({ emailVerified: true, phone: "9876543210" }).where(eq(schema.customers.id, customer!.id)));
+  const b2bBuyer = (await getB2bBuyer(web, seller.id, customer!.id))!;
+
+  /** A paid purchase order; returns the order it created in the seller's store. */
+  const buy = async (quantity: number) => {
+    const po = await submitPurchaseOrder(web, seller.id, b2bBuyer, { lines: [{ variantId: sellerVariant!.id, quantity }], shippingAddress: { fullName: "Chai Corner", phone: "9876543210", addressLine1: "1 MG Road", city: "Bengaluru", state: "Karnataka", pincode: "560001", country: "IN" } });
+    const current = await getB2bOrder(web, seller.ctx, { id: po.id });
+    const sent = await sendSalesOrder(web, seller.ctx, { id: po.id, lines: current.lines.map((l) => ({ id: l.id, quantity: l.quantity, unitPrice: l.unitPrice })), shippingAmount: 0, packagingAmount: 0, otherAmount: 0, termName: "Full advance", advancePercent: 100, balanceDue: "before_dispatch", balanceDays: 0, allowOnline: false, allowBankTransfer: true, validDays: 7 });
+    await reportBankPayment(web, seller.id, b2bBuyer, { id: po.id, amount: sent.money.advanceAmount, reference: `UTR-${po.id}` });
+    const paid = await getB2bOrder(web, seller.ctx, { id: po.id });
+    await verifyB2bPayment(web, seller.ctx, { paymentId: paid.payments[0]!.id, approve: true });
+    const [row] = await withTenant(web._db.db, seller.id, (tx) => tx.select({ orderId: schema.b2bOrders.orderId }).from(schema.b2bOrders).where(eq(schema.b2bOrders.id, po.id)));
+    return { id: po.id, orderId: row!.orderId! };
+  };
+  const first = await buy(units);
+  await holdStock(web, seller.ctx, { b2bOrderId: first.id });
+  await listPurchases(web, buyer.ctx);
+  await receiveStock(web, buyer.ctx, { sellerId: seller.id, b2bOrderId: first.id });
+
+  const sale = (quantity = 1) =>
+    createAdminDraftOrder(web, buyer.ctx, { email: "priya@example.test", phone: "9876543210", shippingAddress: { fullName: "Priya", addressLine1: "2 Road", city: "Mumbai", state: "Maharashtra", pincode: "400001", phone: "9876543210" }, billingAddress: null, items: [{ variantId: mine!.id, quantity }], paymentOutcome: "paid", notes: "", tags: [] } as never);
+  const fund = async (amount: number, reference: string) => {
+    await addDeposit(web, buyer.ctx, { sellerId: seller.id, amount, reference });
+    const entry = (await getDropshipOverview(web, seller.ctx)).selling[0]!.entries.find((e) => e.status === "pending")!;
+    await decideDeposit(web, seller.ctx, { id: entry.id, decision: "confirm" });
+  };
+  const side = async () => (await getDropshipOverview(web, seller.ctx)).selling[0]!;
+  const ship = async (id: string) => shipDispatch(web, seller.ctx, { id, carrier: "India Post", trackingNumber: `EE-${id.slice(-6)}` });
+  const waiting = async () => (await side()).dispatches.filter((d) => d.status === "requested");
+  const orderStatus = async (orderNumber: string) => (await withTenant(web._db.db, buyer.id, (tx) => tx.select().from(schema.orders).where(and(eq(schema.orders.tenantId, buyer.id), eq(schema.orders.number, orderNumber)))))[0]!;
+  return { seller, buyer, mine: mine!, sellerVariant: sellerVariant!, buy, sale, fund, side, ship, waiting, orderStatus };
+}
+
+describe("dropship, the audit findings", () => {
+  const quiet = { error: () => {} };
+
+  it("moves orders and tracking on the schedule alone, at the seller's weights", async () => {
+    const p = await dropshipPair();
+    await p.fund(100_000, "UTR-1");
+    // The reseller's own weight does not change the courier charge.
+    await withTenant(web._db.db, p.buyer.id, (tx) => tx.update(schema.variants).set({ weightGrams: 9_000 }).where(eq(schema.variants.id, p.mine.id)));
+    await p.sale();
+    await sweepDropship(web._db.db, quiet);
+    const [parcel] = await p.waiting();
+    expect(parcel).toBeDefined();
+    expect(await p.ship(parcel!.id)).toEqual({ charge: 6_000 });
+    await sweepDropship(web._db.db, quiet);
+    expect((await p.orderStatus(parcel!.orderNumber)).status).toBe("fulfilled");
+  });
+
+  it("withdraws what the reseller sent itself, and a stopped order holds nothing else up", async () => {
+    const p = await dropshipPair();
+    await p.fund(100_000, "UTR-2");
+    await p.sale();
+    const [own] = await withTenant(web._db.db, p.buyer.id, (tx) => tx.select({ id: schema.orders.id }).from(schema.orders).where(eq(schema.orders.tenantId, p.buyer.id)));
+    await Promise.all([sendNow(web, p.buyer.ctx), sendNow(web, p.buyer.ctx)]);
+    expect(await p.waiting()).toHaveLength(1);
+    await advanceAdminOrder(web, p.buyer.ctx, { id: own!.id, to: "shipped", carrier: "Own van" });
+    await sendNow(web, p.buyer.ctx);
+    expect(await p.waiting()).toHaveLength(0);
+
+    await p.sale();
+    await p.sale();
+    await sendNow(web, p.buyer.ctx);
+    const [stopped, other] = await p.waiting();
+    await p.ship(stopped!.id);
+    await p.ship(other!.id);
+    await withTenant(web._db.db, p.buyer.id, (tx) => tx.update(schema.orders).set({ status: "cancelled" }).where(and(eq(schema.orders.tenantId, p.buyer.id), eq(schema.orders.number, stopped!.orderNumber))));
+    await Promise.all([sendNow(web, p.buyer.ctx), sendNow(web, p.buyer.ctx)]);
+    expect((await p.orderStatus(other!.orderNumber)).status).toBe("fulfilled");
+  });
+
+  it("never spends the same money twice, and lets nobody walk away from money or goods", async () => {
+    const p = await dropshipPair();
+    await p.fund(62_000, "UTR-3");
+    expect(await errorOf(p.fund(62_000, "utr-3"))).toMatch(/already recorded/);
+    expect(await errorOf(leaveSeller(web, p.buyer.ctx, { sellerId: p.seller.id }))).toMatch(/cannot leave yet/);
+
+    const refunds = await Promise.allSettled(["R-1", "R-2"].map((reference) => refundBalance(web, p.seller.ctx, { resellerId: p.buyer.id, amount: 62_000, reference })));
+    expect(refunds.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect((await p.side()).balance).toBe(0);
+    expect(await errorOf(leaveSeller(web, p.buyer.ctx, { sellerId: p.seller.id }))).toMatch(/still held/);
+    expect(await releaseStock(web, p.seller.ctx, { resellerId: p.buyer.id })).toEqual({ units: 6 });
+    await leaveSeller(web, p.buyer.ctx, { sellerId: p.seller.id });
+    expect(await withTenant(web._db.db, p.buyer.id, (tx) => tx.select().from(schema.marketplaceDropshipVariants))).toEqual([]);
+
+    const members = schema.marketplaceMemberships;
+    expect(await causeOf(withTenant(web._db.db, p.buyer.id, (tx) => tx.update(members).set({ companyId: null, createdCompany: false }).where(eq(members.resellerTenantId, p.buyer.id))))).toMatch(/Only the seller/);
+  });
+
+  it("refuses to hold goods that already left, and stops a suspended seller taking more", async () => {
+    const p = await dropshipPair();
+    const gone = await p.buy(2);
+    await advanceAdminOrder(web, p.seller.ctx, { id: gone.orderId, to: "delivered", carrier: "India Post" });
+    expect((await p.side()).toHold).toHaveLength(0);
+    expect(await errorOf(holdStock(web, p.seller.ctx, { b2bOrderId: gone.id }))).toMatch(/already been sent/);
+
+    await p.sale();
+    await reviewMarketplaceSeller(rt, admin, { tenantId: p.seller.id, decision: "suspended", reason: "test" });
+    expect(await errorOf(addDeposit(web, p.buyer.ctx, { sellerId: p.seller.id, amount: 1_000, reference: "UTR-4" }))).toMatch(/not selling/);
+    expect(await sendNow(web, p.buyer.ctx)).toEqual({ requested: 0 });
   });
 });
 

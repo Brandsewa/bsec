@@ -86,6 +86,21 @@ function SellerPage() {
               <Term name="Returns, refunds and replacement" value={l.terms.returns} />
               <Term name="Cancellation" value={l.terms.cancellation} />
               <Term name="Payment" value="Full advance, paid to the seller. No cash on delivery." />
+              {l.mode === "private_label" ? (
+                <>
+                  <Term name="Label setup fee" value={l.terms.setupFee ? rupees(l.terms.setupFee) : "None"} />
+                  <Term name="Days to produce" value={l.terms.productionDays !== undefined ? String(l.terms.productionDays) : ""} />
+                  <Term name="Label sizes and requirements" value={l.terms.notes} />
+                </>
+              ) : null}
+              {l.mode === "dropship" && l.terms.courier ? (
+                <>
+                  <Term name="Courier, same state" value={`${rupees(l.terms.courier.sameState.base)} up to 500 g, then ${rupees(l.terms.courier.sameState.perExtra)} per extra 500 g`} />
+                  <Term name="Courier, other states" value={`${rupees(l.terms.courier.otherState.base)} up to 500 g, then ${rupees(l.terms.courier.otherState.perExtra)} per extra 500 g`} />
+                  <Term name="Courier balance to keep" value={l.terms.minCourierDeposit ? rupees(l.terms.minCourierDeposit) : "None"} />
+                  <Term name="Courier charges can change" value="Each parcel is charged at the seller's rates on the day it is sent. A returned parcel is charged twice." />
+                </>
+              ) : null}
             </dl>
             <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-3">
               {l.products.map((p) => (
@@ -93,6 +108,7 @@ function SellerPage() {
                   {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" className="mb-1 aspect-square w-full rounded-md object-cover" /> : <div className="mb-1 aspect-square w-full rounded-md bg-muted" />}
                   <span className="line-clamp-2 font-medium">{p.title}</span>
                   <span className="block tabular-nums">{p.fromPrice === null ? "Price after approval" : `${rupees(p.fromPrice)}${p.minQty && p.minQty > 1 ? ` · min ${p.minQty}` : ""}`}</span>
+                  {l.mode === "dropship" ? <span className="block text-muted-foreground">{p.storageDays ? `Held for ${p.storageDays} days` : "No storage limit stated"}</span> : null}
                   {p.inStock ? null : <span className="text-warning">Out of stock</span>}
                   {current?.status === "active" && current.listingId === l.id && can("products.write") ? (
                     <button type="button" className="mt-1 text-sm underline disabled:opacity-50" disabled={add.isPending} onClick={() => add.mutate([p.id])} aria-label={`Add ${p.title} to my store`}>Add to my store</button>

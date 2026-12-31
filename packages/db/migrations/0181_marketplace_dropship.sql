@@ -140,3 +140,16 @@ CREATE POLICY "reseller_deposit" ON "marketplace_courier_entries" FOR INSERT WIT
 CREATE POLICY "reseller_ask" ON "marketplace_dispatches" FOR INSERT WITH CHECK (reseller_tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid AND status = 'requested' AND charge IS NULL AND shipped_at IS NULL AND EXISTS (SELECT 1 FROM marketplace_memberships m WHERE m.tenant_id = marketplace_dispatches.tenant_id AND m.reseller_tenant_id = marketplace_dispatches.reseller_tenant_id AND m.mode = 'dropship' AND m.status = 'active'));
 --> statement-breakpoint
 CREATE POLICY "reseller_change" ON "marketplace_dispatches" FOR UPDATE USING (reseller_tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (reseller_tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+--> statement-breakpoint
+-- Only the seller decides which B2B company a reseller is.
+CREATE FUNCTION marketplace_membership_company_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF current_user IN ('app_platform', 'app_owner') THEN RETURN NEW; END IF;
+  IF nullif(current_setting('app.tenant_id', true), '')::uuid = OLD.reseller_tenant_id
+     AND (NEW.company_id, NEW.created_company) IS DISTINCT FROM (OLD.company_id, OLD.created_company) THEN
+    RAISE EXCEPTION 'Only the seller sets the company';
+  END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER marketplace_memberships_company_guard BEFORE UPDATE ON "marketplace_memberships" FOR EACH ROW EXECUTE FUNCTION marketplace_membership_company_guard();

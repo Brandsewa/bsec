@@ -9,6 +9,7 @@ import { assertMarketplaceActive, bad, categories, dbOf, inStore, notFound, prec
 import { sellerReviews } from "./purchases.ts";
 import { getTenantPaymentMethods } from "../admin/payment-methods.ts";
 import { companyWithGstin, deactivateMember, provisionMember } from "./provision.ts";
+import { dropshipOpen, paidOrdersNotSent } from "./open-items.ts";
 
 const sellers = schema.marketplaceSellers;
 const listings = schema.marketplaceListings;
@@ -86,7 +87,7 @@ export async function getSellerProfile(rt: Runtime, ctx: TenantContext, input: {
     if (!seller) throw notFound("Seller");
     const own = await tx.select().from(listings).where(and(eq(listings.tenantId, input.id), eq(listings.status, "published"))).orderBy(listings.mode);
     const rows = await tx
-      .select({ listingId: items.listingId, id: items.id, title: items.title, imageUrl: items.imageUrl, inStock: items.inStock, fromPrice: prices.fromPrice, minQty: prices.minQty })
+      .select({ listingId: items.listingId, id: items.id, title: items.title, imageUrl: items.imageUrl, inStock: items.inStock, storageDays: items.storageDays, fromPrice: prices.fromPrice, minQty: prices.minQty })
       .from(items)
       .leftJoin(prices, eq(prices.listingProductId, items.id))
       .where(eq(items.tenantId, input.id))
@@ -111,7 +112,7 @@ export async function getSellerProfile(rt: Runtime, ctx: TenantContext, input: {
         minOrderValue: l.minOrderValue,
         products: rows
           .filter((r) => r.listingId === l.id)
-          .map((r) => ({ id: r.id, title: r.title, imageUrl: r.imageUrl, inStock: r.inStock, fromPrice: r.fromPrice === null ? null : Number(r.fromPrice), minQty: r.minQty })),
+          .map((r) => ({ id: r.id, title: r.title, imageUrl: r.imageUrl, inStock: r.inStock, storageDays: r.storageDays, fromPrice: r.fromPrice === null ? null : Number(r.fromPrice), minQty: r.minQty })),
       })),
       membership: membership ? { status: membership.status as MarketplaceMembershipStatus, mode: membership.mode as MarketplaceMode, listingId: membership.listingId } : null,
       storeUrl: membership?.status === "active" && storeUrl ? `${storeUrl}/account/trade` : null,
@@ -195,6 +196,23 @@ export async function leaveSeller(rt: Runtime, ctx: TenantContext, input: { sell
   const id = await inStore(rt, ctx.tenantId, async (tx) => {
     const current = await membershipWith(tx, ctx.tenantId, input.sellerId);
     if (!current || current.status === "blocked") throw notFound("Seller");
+    if (current.status === "active" && current.mode === "dropship") {
+      const open = await dropshipOpen(tx, input.sellerId, ctx.tenantId);
+      const left = [
+        open.parcels ? `${open.parcels} parcel(s) not finished` : "",
+        open.units ? `${open.units} unit(s) still held for you (sell them, or ask the seller to send them back)` : "",
+        open.balance ? "courier money the seller has to pay back" : "",
+        open.pending ? "a courier payment the seller has not answered" : "",
+      ].filter(Boolean);
+      if (left.length) throw precondition(`You cannot leave yet: ${left.join(", ")}`);
+    }
+    if (current.status === "active" && current.companyId && current.mode !== "wholesale") {
+      const waiting = await withTenant(dbOf(rt), input.sellerId, (seller) => paidOrdersNotSent(seller, input.sellerId, current.companyId as string));
+      if (waiting.length) throw precondition(`You cannot leave yet: order ${waiting.join(", ")} is paid and not sent. Wait for it, or ask the seller to cancel it`);
+    }
+    // Their goods are no longer shipped by the seller, so these are ordinary products again.
+    const d = schema.marketplaceDropshipVariants;
+    await tx.delete(d).where(and(eq(d.tenantId, ctx.tenantId), eq(d.sellerTenantId, input.sellerId)));
     await tx.update(members).set({ status: "left", updatedAt: new Date() }).where(and(eq(members.resellerTenantId, ctx.tenantId), eq(members.id, current.id)));
     await writeAudit(tx, ctx, "marketplace.leave", current.id, { sellerId: input.sellerId });
     return current.id;

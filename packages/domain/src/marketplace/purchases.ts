@@ -202,56 +202,60 @@ export async function addToStore(rt: Runtime, ctx: TenantContext, input: { selle
 
   let added = 0;
   let skipped = 0;
-  for (const item of chosen.rows) {
-    const details = item.details as ListingDetails;
-    if (!details.variants?.length) continue;
-    const { exists, slug, skus } = await inStore(rt, ctx.tenantId, async (tx) => {
-      const [hit] = await tx.select({ id: imports.id }).from(imports).where(and(eq(imports.tenantId, ctx.tenantId), eq(imports.sellerTenantId, input.sellerId), eq(imports.sellerProductId, item.productId))).limit(1);
-      // Already copied: only fill in what is missing.
-      const filled = hit ? await addMissingVariants(tx, ctx.tenantId, input.sellerId, hit.id, details) : 0;
-      return { exists: hit ? { filled } : null, ...(await freeNames(tx, ctx.tenantId, item.title, details.variants.map((v) => v.sku ?? ""))) };
-    });
-    if (exists) {
-      if (exists.filled > 0) added += 1;
-      else skipped += 1;
-      continue;
-    }
-    const several = details.variants.length > 1;
-    const created = await createProduct(rt, ctx, {
-      title: item.title.slice(0, 200),
-      slug,
-      status: "draft",
-      shortDescription: item.summary || undefined,
-      ...(details.description ? { descriptionJson: details.description } : {}),
-      hsn: details.hsn,
-      ...(several && details.options.length ? { options: details.options } : {}),
-      variants: details.variants.map((v, i) => ({
-        sku: skus[i] as string,
-        title: v.title,
-        price: v.mrp,
-        trackInventory: true,
-        ...(v.optionValues ? { optionValues: v.optionValues } : {}),
-      })),
-    });
-    await inStore(rt, ctx.tenantId, async (tx) => {
-      const made = await tx.select({ id: schema.variants.id, sku: schema.variants.sku }).from(schema.variants).where(and(eq(schema.variants.tenantId, ctx.tenantId), eq(schema.variants.productId, created.id)));
-      const map: Record<string, string> = {};
-      for (const [i, v] of details.variants.entries()) {
-        const mine = made.find((m) => m.sku === skus[i]);
-        if (!mine) throw new Error("Conflict: a copied variant could not be linked");
-        map[v.id] = mine.id;
-        if (v.weightGrams) await tx.update(schema.variants).set({ weightGrams: v.weightGrams }).where(and(eq(schema.variants.tenantId, ctx.tenantId), eq(schema.variants.id, mine.id)));
+  try {
+    for (const item of chosen.rows) {
+      const details = item.details as ListingDetails;
+      if (!details.variants?.length) continue;
+      const { exists, slug, skus } = await inStore(rt, ctx.tenantId, async (tx) => {
+        const [hit] = await tx.select({ id: imports.id }).from(imports).where(and(eq(imports.tenantId, ctx.tenantId), eq(imports.sellerTenantId, input.sellerId), eq(imports.sellerProductId, item.productId))).limit(1);
+        // Already copied: only fill in what is missing.
+        const filled = hit ? await addMissingVariants(tx, ctx.tenantId, input.sellerId, hit.id, details) : 0;
+        return { exists: hit ? { filled } : null, ...(await freeNames(tx, ctx.tenantId, item.title, details.variants.map((v) => v.sku ?? ""))) };
+      });
+      if (exists) {
+        if (exists.filled > 0) added += 1;
+        else skipped += 1;
+        continue;
       }
-      await tx.insert(imports).values({ tenantId: ctx.tenantId, sellerTenantId: input.sellerId, sellerProductId: item.productId, productId: created.id, variantMap: map });
-      await writeAudit(tx, ctx, "marketplace.product_added", created.id, { sellerId: input.sellerId });
-    });
-    if (details.images.length) {
-      const job: ImportSupplierImagesJob = { tenantId: ctx.tenantId, productId: created.id, urls: details.images, alt: item.title.slice(0, 200), actorId: ctx.actor.type === "staff" ? ctx.actor.userId : null };
-      await rt._jobs?.send(QUEUE_NAMES.SUPPLIER_IMPORT_IMAGES, job);
+      const several = details.variants.length > 1;
+      const created = await createProduct(rt, ctx, {
+        title: item.title.slice(0, 200),
+        slug,
+        status: "draft",
+        shortDescription: item.summary || undefined,
+        ...(details.description ? { descriptionJson: details.description } : {}),
+        hsn: details.hsn,
+        ...(several && details.options.length ? { options: details.options } : {}),
+        variants: details.variants.map((v, i) => ({
+          sku: skus[i] as string,
+          title: v.title,
+          price: v.mrp,
+          trackInventory: true,
+          ...(v.optionValues ? { optionValues: v.optionValues } : {}),
+        })),
+      });
+      await inStore(rt, ctx.tenantId, async (tx) => {
+        const made = await tx.select({ id: schema.variants.id, sku: schema.variants.sku }).from(schema.variants).where(and(eq(schema.variants.tenantId, ctx.tenantId), eq(schema.variants.productId, created.id)));
+        const map: Record<string, string> = {};
+        for (const [i, v] of details.variants.entries()) {
+          const mine = made.find((m) => m.sku === skus[i]);
+          if (!mine) throw new Error("Conflict: a copied variant could not be linked");
+          map[v.id] = mine.id;
+          if (v.weightGrams) await tx.update(schema.variants).set({ weightGrams: v.weightGrams }).where(and(eq(schema.variants.tenantId, ctx.tenantId), eq(schema.variants.id, mine.id)));
+        }
+        await tx.insert(imports).values({ tenantId: ctx.tenantId, sellerTenantId: input.sellerId, sellerProductId: item.productId, productId: created.id, variantMap: map });
+        await writeAudit(tx, ctx, "marketplace.product_added", created.id, { sellerId: input.sellerId });
+      });
+      if (details.images.length) {
+        const job: ImportSupplierImagesJob = { tenantId: ctx.tenantId, productId: created.id, urls: details.images, alt: item.title.slice(0, 200), actorId: ctx.actor.type === "staff" ? ctx.actor.userId : null };
+        await rt._jobs?.send(QUEUE_NAMES.SUPPLIER_IMPORT_IMAGES, job);
+      }
+      added += 1;
     }
-    added += 1;
+  } finally {
+    // Also after a failure part way: a copy left unmarked would allow cash on delivery and never be sent.
+    if (chosen.mode === "dropship") await markDropship(rt, ctx.tenantId, input.sellerId);
   }
-  if (chosen.mode === "dropship") await markDropship(rt, ctx.tenantId, input.sellerId);
   return { added, skipped };
 }
 

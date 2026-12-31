@@ -131,6 +131,7 @@ import {
   sendNow,
   shipDispatch,
   finishDispatch,
+  releaseStock,
   getSelling,
   saveSellerProfile,
   publishListing,
@@ -5062,6 +5063,12 @@ export const storeRouter = os.router({
       refundDeposit: os.admin.marketplace.refundDeposit.use(requireAdmin).use(requirePermission("orders.write")).handler(async ({ context, input }) => {
         if (!context.tenantCtx) throw new Error("Missing tenant context");
         return refundBalance(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      releaseStock: os.admin.marketplace.releaseStock.use(requireAdmin).use(requirePermission("orders.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return releaseStock(context.rt, context.tenantCtx, input).catch((e) => {
           throw mapAuthError(e);
         });
       }),

@@ -102,7 +102,8 @@ export async function rebuildListing(tx: Tx, tenantId: string, listingId: string
       summary: p.summary.slice(0, 500),
       imageUrl: publicMediaUrl(images.find((i) => i.productId === productId)?.key) ?? null,
       inStock: p.variantIds.some((v) => stocked.has(v)),
-      categoryCode: categoryCode ?? old?.categoryCode ?? "other",
+      // A product added later joins the category the list was published under.
+      categoryCode: categoryCode ?? old?.categoryCode ?? before[0]?.categoryCode ?? "other",
       details: detailsOf(productId, p.variantIds),
       updatedAt: new Date(),
     };

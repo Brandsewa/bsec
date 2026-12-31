@@ -3,7 +3,7 @@
 **Status:** draft 3, owner's direction agreed. Nothing is built. **Date:** 2026-12-31. **Next ADR:** 080.
 **Replaces:** `docs/DROPSHIPPING-PLAN.md`.
 
-Not committed: the repository is public, so decide whether an unreleased feature plan belongs in it.
+Committed on the feature branch only. The repository is public: the owner decides before any push whether an unreleased feature plan belongs in it.
 
 ## 1. The idea
 

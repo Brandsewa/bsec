@@ -28,7 +28,7 @@ export async function getSelling(rt: Runtime, ctx: TenantContext) {
     const priceLists = await tx.select({ id: schema.priceLists.id, name: schema.priceLists.name }).from(schema.priceLists).where(eq(schema.priceLists.tenantId, ctx.tenantId)).orderBy(schema.priceLists.name);
     const own = await tx.select().from(listings).where(eq(listings.tenantId, ctx.tenantId)).orderBy(listings.mode);
     const counts = await tx
-      .select({ listingId: schema.marketplaceListingProducts.listingId, n: sql<number>`count(*)::int` })
+      .select({ listingId: schema.marketplaceListingProducts.listingId, n: sql<number>`count(*)::int`, category: sql<string>`mode() within group (order by ${schema.marketplaceListingProducts.categoryCode})` })
       .from(schema.marketplaceListingProducts)
       .where(eq(schema.marketplaceListingProducts.tenantId, ctx.tenantId))
       .groupBy(schema.marketplaceListingProducts.listingId);
@@ -68,6 +68,7 @@ export async function getSelling(rt: Runtime, ctx: TenantContext) {
         status: l.status as "published" | "unpublished",
         terms: l.terms as MarketplaceTerms,
         products: Number(counts.find((c) => c.listingId === l.id)?.n ?? 0),
+        categoryCode: counts.find((c) => c.listingId === l.id)?.category ?? "other",
         syncedAt: l.syncedAt.toISOString(),
       })),
       requests,

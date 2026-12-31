@@ -517,6 +517,7 @@ import {
   sendNow,
   shipDispatch,
   finishDispatch,
+  releaseStock,
   getSelling,
   saveSellerProfile,
   publishListing,
@@ -2158,7 +2159,9 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       case "marketplace.decideDeposit":
         return await decideDeposit(rt, ctx, { id: missingId, decision: "confirm" }).catch(notAvailable);
       case "marketplace.refundDeposit":
-        return await refundBalance(rt, ctx, { resellerId: missingId, amount: 1, reference: "" }).catch(notAvailable);
+        return await refundBalance(rt, ctx, { resellerId: missingId, amount: 1, reference: "x" }).catch(notAvailable);
+      case "marketplace.releaseStock":
+        return await releaseStock(rt, ctx, { resellerId: missingId }).catch(notAvailable);
       case "marketplace.sendNow":
         return await sendNow(rt, ctx).catch(notAvailable);
       case "marketplace.shipParcel":

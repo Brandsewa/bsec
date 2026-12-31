@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Button, Field, Input, SectionCard, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSection, TableSkeleton, toast } from "@bs/ui";
+import { Alert, Button, ConfirmDialog, Field, Input, SectionCard, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSection, TableSkeleton, toast } from "@bs/ui";
 import { client, orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { useAccess } from "../../lib/use-can.ts";
@@ -159,7 +159,7 @@ function Entries({ side, actions }: { side: Side; actions?: (e: Side["entries"][
 }
 
 /** An amount in rupees with a payment reference. */
-function MoneyForm({ id, label, button, onSend, pending }: { id: string; label: string; button: string; pending: boolean; onSend: (paise: number, reference: string) => void }) {
+function MoneyForm({ id, label, button, onSend, pending }: { id: string; label: string; button: string; pending: boolean; onSend: (paise: number, reference: string, done: () => void) => void }) {
   const [amount, setAmount] = useState("");
   const [reference, setReference] = useState("");
   return (
@@ -168,7 +168,10 @@ function MoneyForm({ id, label, button, onSend, pending }: { id: string; label: 
       aria-label={label}
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
-        onSend(toPaise(amount), reference);
+        onSend(toPaise(amount), reference, () => {
+          setAmount("");
+          setReference("");
+        });
       }}
     >
       <div className="w-40">
@@ -198,12 +201,18 @@ function Buying({ seller }: { seller: Data["buying"][number] }) {
           <Alert role="status">The seller asks for a courier balance of at least {rupees(seller.minDeposit)}. Parcels wait when the balance is too low.</Alert>
         ) : null}
         {can("products.write") ? (
-          <MoneyForm id={`dep-${seller.sellerId}`} label="Report a courier payment" button="I have paid this" pending={act.isPending} onSend={(amount, reference) => act.mutate(() => client.admin.marketplace.deposit({ sellerId: seller.sellerId, amount, reference }))} />
+          <MoneyForm id={`dep-${seller.sellerId}`} label="Report a courier payment" button="I have paid this" pending={act.isPending} onSend={(amount, reference, done) => act.mutate(() => client.admin.marketplace.deposit({ sellerId: seller.sellerId, amount, reference }), { onSuccess: done })} />
         ) : null}
         <p className="text-sm text-muted-foreground">
           To stock up, order on the <Link to="/apps/marketplace/$sellerId" params={{ sellerId: seller.sellerId }} className="underline">seller's store</Link>.
         </p>
         <Held side={seller} />
+        {seller.dispatches.some((d) => d.status === "returned") ? (
+          <Alert role="status">
+            A parcel came back, so the seller holds those units again. Your shop's stock does not go up by itself: add them under{" "}
+            <Link to="/inventory" className="underline">Inventory</Link>, unless your own return already restocked them.
+          </Alert>
+        ) : null}
         <Parcels side={seller} />
         <Entries side={seller} />
       </div>
@@ -215,6 +224,9 @@ function Selling({ reseller }: { reseller: Data["selling"][number] }) {
   const act = useAct();
   const { can } = useAccess();
   const [shipping, setShipping] = useState<Dispatch | null>(null);
+  const [finishing, setFinishing] = useState<{ d: Dispatch; outcome: "delivered" | "returned" } | null>(null);
+  const [releasing, setReleasing] = useState(false);
+  const heldUnits = reseller.held.reduce((n, h) => n + h.remaining, 0);
   const write = can("orders.write");
   return (
     <section aria-labelledby={`ds-${reseller.resellerId}`}>
@@ -241,14 +253,44 @@ function Selling({ reseller }: { reseller: Data["selling"][number] }) {
                     <Button size="sm" variant="outline" onClick={() => setShipping(d)}>Enter tracking</Button>
                   ) : d.status === "shipped" ? (
                     <span className="inline-flex gap-2">
-                      <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => client.admin.marketplace.finishParcel({ id: d.id, outcome: "delivered" }))}>Delivered</Button>
-                      <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate(() => client.admin.marketplace.finishParcel({ id: d.id, outcome: "returned" }))}>Came back</Button>
+                      <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => setFinishing({ d, outcome: "delivered" })}>Delivered</Button>
+                      <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => setFinishing({ d, outcome: "returned" })}>Came back</Button>
                     </span>
                   ) : null,
               }
             : {})}
         />
         {shipping ? <ShipForm dispatch={shipping} onDone={() => setShipping(null)} /> : null}
+        <ConfirmDialog
+          open={finishing !== null}
+          onOpenChange={(open) => (open ? undefined : setFinishing(null))}
+          title={finishing?.outcome === "returned" ? `Did parcel ${finishing.d.orderNumber} come back?` : `Was parcel ${finishing?.d.orderNumber ?? ""} delivered?`}
+          description={
+            finishing?.outcome === "returned"
+              ? `The goods go back into held stock and courier is charged again (${rupees(finishing.d.charge ?? 0)}). This cannot be undone.`
+              : "The reseller's order is marked delivered. This cannot be undone."
+          }
+          confirmLabel={finishing?.outcome === "returned" ? "It came back" : "Delivered"}
+          pending={act.isPending}
+          onConfirm={() => {
+            if (finishing) act.mutate(() => client.admin.marketplace.finishParcel({ id: finishing.d.id, outcome: finishing.outcome }), { onSuccess: () => setFinishing(null) });
+          }}
+        />
+        {write && heldUnits > 0 ? (
+          <div>
+            <Button size="sm" variant="ghost" onClick={() => setReleasing(true)}>I sent the unsold stock back</Button>
+          </div>
+        ) : null}
+        <ConfirmDialog
+          open={releasing}
+          onOpenChange={setReleasing}
+          title="Stop holding this stock?"
+          description={`${heldUnits} ${heldUnits === 1 ? "unit is" : "units are"} no longer held for ${reseller.name}. Do this once the goods are back with them. This cannot be undone.`}
+          confirmLabel="Stop holding"
+          destructive
+          pending={act.isPending}
+          onConfirm={() => act.mutate(() => client.admin.marketplace.releaseStock({ resellerId: reseller.resellerId }), { onSuccess: () => setReleasing(false) })}
+        />
         <Entries
           side={reseller}
           {...(write
@@ -266,7 +308,7 @@ function Selling({ reseller }: { reseller: Data["selling"][number] }) {
           <details>
             <summary className="cursor-pointer text-sm underline">Record money you paid back</summary>
             <div className="mt-2">
-              <MoneyForm id={`ref-${reseller.resellerId}`} label="Record a refund of courier balance" button="Record refund" pending={act.isPending} onSend={(amount, reference) => act.mutate(() => client.admin.marketplace.refundDeposit({ resellerId: reseller.resellerId, amount, reference }))} />
+              <MoneyForm id={`ref-${reseller.resellerId}`} label="Record a refund of courier balance" button="Record refund" pending={act.isPending} onSend={(amount, reference, done) => act.mutate(() => client.admin.marketplace.refundDeposit({ resellerId: reseller.resellerId, amount, reference }), { onSuccess: done })} />
             </div>
           </details>
         ) : null}

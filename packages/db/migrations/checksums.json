@@ -174,5 +174,5 @@
   "0178_marketplace.sql": "8c9230bc48b30317b1d93caae3185318899b425ed32f06df2d07e3b84051312d",
   "0179_marketplace_wholesale.sql": "9ab9def5b6874636f82a74836d34ac33dc3271dc26c409122b091ed59971e438",
   "0180_marketplace_private_label.sql": "a568ba2b4d5fa4083efcea136fa7486e99618e1cd8f9fc5399d7e0fcc8bd33cf",
-  "0181_marketplace_dropship.sql": "9f2c6bcefb74e0bfaf1150dc57b5321405b3d4c2c9871c27ff3c22d1d0a4fa7b"
+  "0181_marketplace_dropship.sql": "988c6163b87bd2208274fb230610354867a8dca2a6e3453bd4d8b29b67c68fee"
 }
