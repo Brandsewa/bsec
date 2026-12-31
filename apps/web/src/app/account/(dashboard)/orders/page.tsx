@@ -33,14 +33,21 @@ export default async function PurchaseHistoryPage({ searchParams }: { searchPara
 
   return (
     <div className="space-y-4" data-testid="orders-list">
-      <AccountPageHead title="Orders" description="Everything you have bought here." />
-      <nav aria-label="Order status" className="bs-account-tabs">
-        {TABS.map((t) => (
-          <Link key={t.id} href={t.id === "all" ? "/account/orders" : `/account/orders?tab=${t.id}`} aria-current={t.id === current.id ? "page" : undefined}>
-            {t.label} ({orders.filter((o) => t.match(o.status)).length})
-          </Link>
-        ))}
-      </nav>
+      <AccountPageHead
+        title="Orders"
+        description="Everything you have bought here."
+        action={
+          <div className="min-w-0 max-md:w-full">
+          <nav aria-label="Order status" className="bs-account-tabs">
+            {TABS.map((t) => (
+              <Link key={t.id} href={t.id === "all" ? "/account/orders" : `/account/orders?tab=${t.id}`} aria-current={t.id === current.id ? "page" : undefined}>
+                {t.label} ({orders.filter((o) => t.match(o.status)).length})
+              </Link>
+            ))}
+          </nav>
+          </div>
+        }
+      />
       {shown.length === 0 ? <p className="bs-acc-card p-6 text-center text-[var(--muted-foreground)]">Nothing under {current.label}.</p> : <OrdersTable orders={shown} />}
     </div>
   );

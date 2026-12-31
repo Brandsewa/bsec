@@ -7,10 +7,11 @@ import { StatusBadge, Money, RelativeTime } from "@bs/ui";
 import { ReturnRequestDialog } from "@/components/account/ReturnRequestDialog.tsx";
 import { describeReturnStatus } from "@/components/account/return-labels.ts";
 
-export default async function ReturnsPage({ searchParams }: { searchParams: Promise<{ request?: string }> }) {
+export default async function ReturnsPage({ searchParams }: { searchParams: Promise<{ request?: string; tab?: string }> }) {
   const ctx = await accountContext();
   if (!ctx) return null;
-  const { request } = await searchParams;
+  const { request, tab } = await searchParams;
+  const showMine = tab === "mine";
   const db = ctx.store.rt._db.db;
   const [eligible, mine] = await Promise.all([
     getCustomerReturnableOrders(db, ctx.store.tenantId, ctx.customer.id),
@@ -18,11 +19,25 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
   ]);
 
   return (
-    <div className="space-y-8" data-testid="returns-page">
-      <AccountPageHead title="Returns" description="Send something back and follow what you have sent." />
-      <section>
-        <h2 className="mb-1 text-lg font-bold">Eligible for return</h2>
-        <p className="mb-3 text-sm text-[var(--muted-foreground)]">Delivered orders with items you can still send back.</p>
+    <div className="space-y-4" data-testid="returns-page">
+      <AccountPageHead
+        title="Returns"
+        description="Send something back and follow what you have sent."
+        action={
+          <div className="min-w-0 max-md:w-full">
+            <nav aria-label="Returns" className="bs-account-tabs">
+              <Link href="/account/returns" aria-current={showMine ? undefined : "page"}>
+                Eligible for return ({eligible.orders.length})
+              </Link>
+              <Link href="/account/returns?tab=mine" aria-current={showMine ? "page" : undefined}>
+                My returns ({mine.length})
+              </Link>
+            </nav>
+          </div>
+        }
+      />
+      {showMine ? null : (
+      <section aria-label="Eligible for return">
         {!eligible.enabled ? (
           <p className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4 text-sm text-[var(--muted-foreground)]">
             This store is not taking returns online right now. Please contact the store if you need help with an order.
@@ -54,9 +69,10 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
           </ul>
         )}
       </section>
+      )}
 
-      <section>
-        <h2 className="mb-3 text-lg font-bold">My returns</h2>
+      {showMine ? (
+      <section aria-label="My returns">
         {mine.length === 0 ? (
           <p className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4 text-sm text-[var(--muted-foreground)]" data-testid="no-returns">
             You have not asked to return anything.
@@ -110,6 +126,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
           </div>
         )}
       </section>
+      ) : null}
     </div>
   );
 }

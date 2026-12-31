@@ -1,6 +1,5 @@
 /*
- * The signed-in customer account in the store admin's design (docs/MERCHANT-DESIGN-SYSTEM.md): a white menu, a rounded grey
- * page panel, white cards, card-style table heads and compact controls. Scoped to .bs-account so the storefront keeps its
+ * The signed-in customer account in the store admin's design (docs/MERCHANT-DESIGN-SYSTEM.md): a white menu, white cards, card-style table heads and compact controls. Scoped to .bs-account so the storefront keeps its
  * own look. Light only: stores have no dark theme. The store's brand colour still comes from the account layout.
  */
 .bs-account {
@@ -13,19 +12,14 @@
   font-size: 13px;
 }
 
+/* no panel behind the page: the white cards sit straight on the store's own background (owner, 2026-12-31) */
 .bs-account-page {
   min-height: 30rem;
-  border: 1px solid var(--acc-line);
-  border-radius: 22px;
-  background: var(--acc-page);
-  padding: 1.25rem;
 }
 
-@media (max-width: 1023px) {
+@media (min-width: 1024px) {
   .bs-account-page {
-    border: 0;
-    border-radius: 14px;
-    padding: 0.875rem;
+    padding-block: 0.5rem;
   }
 }
 
@@ -150,10 +144,10 @@
     width: auto;
     max-width: none;
     gap: 0.5rem;
-    margin-inline: -0.875rem;
+    margin-inline: -1rem;
     border: 0;
     background: transparent;
-    padding: 0 0.875rem;
+    padding: 0 1rem;
     scrollbar-width: none;
   }
 

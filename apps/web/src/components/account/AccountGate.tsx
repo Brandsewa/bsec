@@ -33,15 +33,12 @@ export async function AccountGate({ children }: { children: React.ReactNode }) {
   const trade = Boolean(await getB2bBuyer(store.rt, store.tenantId, customer.id).catch(() => null));
   const bookings = await isAppActive(store.rt, store.tenantId, "bookings").catch(() => false);
 
-  const displayName = customer.name || customer.phone || "My account";
   // guest accounts carry a placeholder address that is not worth showing
-  const showEmail = Boolean(customer.email) && !/@(customer\.store|phone\.invalid)$/i.test(customer.email);
-  const initials = displayName.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("") || "?";
 
   // same container as the header and pages: the theme's site width plus the 2.5rem side padding the header row uses
   return (
     <div className="bs-account mx-auto w-full px-4 py-5 sm:px-6 sm:py-8 lg:max-w-[calc(var(--bs-site-w-d,1200px)+5rem)] lg:px-10">
-      <AccountSidebar initials={initials} name={displayName} email={showEmail ? customer.email : null} trade={trade} bookings={bookings}>
+      <AccountSidebar trade={trade} bookings={bookings}>
         {children}
       </AccountSidebar>
     </div>

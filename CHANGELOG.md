@@ -10,6 +10,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 
 ## 2026-12
 
+- **Changed:** customer account is cleaner on phones and desktop; returns have tabs, B2B tables are easier to scan, and Sign out is in the header account menu.
 - **Stock:** B2B buyers can order products marked "any quantity" even with no stock left, and reserved stock with no order behind it can be cleared in Inventory.
 - **Changed:** tidier dashboard: new page and menu colours, more compact Settings pages (SEO health in tabs) and a smaller notification panel.
 - Customer accounts: a new, tidier design with an overview of orders and anything waiting for the shopper.
