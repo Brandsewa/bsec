@@ -57,6 +57,9 @@ import {
   holdStock,
   placeOrder,
   refundBalance,
+  installApp,
+  isAppActive,
+  updatePlatformApp,
   sendRefundedOrder,
   refundAdminOrder,
   sendNow,
@@ -92,13 +95,21 @@ interface Store {
   email: string;
 }
 
+const marketplaceList = async () => (await rt._db.db.select({ ids: schema.platformApps.allowedTenantIds }).from(schema.platformApps).where(eq(schema.platformApps.key, "marketplace")))[0]!.ids;
+/** What Super Admin does when it names a store for the app. */
+const grant = async (tenantId: string) =>
+  rt._db.db.update(schema.platformApps).set({ allowedTenantIds: [...(await marketplaceList()), tenantId] }).where(eq(schema.platformApps.key, "marketplace"));
+
 async function makeStore(opts: { gstin?: string; state?: string; app?: boolean } = {}): Promise<Store> {
   const slug = `mkt-${Date.now()}-${++seq}`;
   const email = `owner@${slug}.test`;
   const r = await provisionTenant(rt, { storeName: slug, slug, planCode: "growth", owner: { email, name: "Owner" }, source: "platform_admin" });
   const ctx: TenantContext = { tenantId: r.tenantId, storeStatus: "live", actor: { type: "staff", userId: r.ownerId }, roles: ["store_owner"], permissions: [...STORE_PERMISSIONS], requestId: slug };
   const db = rt._db.db;
-  if (opts.app !== false) await db.insert(schema.tenantApps).values({ tenantId: r.tenantId, appKey: "marketplace" });
+  if (opts.app !== false) {
+    await db.insert(schema.tenantApps).values({ tenantId: r.tenantId, appKey: "marketplace" });
+    await grant(r.tenantId);
+  }
   await db.update(schema.storeSettings).set({ sellsFood: false, address: { state: opts.state ?? "Maharashtra" } }).where(eq(schema.storeSettings.tenantId, r.tenantId));
   if (opts.gstin) {
     await db.insert(schema.complianceDocuments).values({ tenantId: r.tenantId, kind: "gst", number: opts.gstin, legalName: `${slug} Traders`, state: opts.state ?? "Maharashtra", certificateKey: `compliance/${r.tenantId}/gst/x.pdf`, status: "verified" });
@@ -869,5 +880,19 @@ describe("dropship, partly refunded orders and a suspended seller", () => {
     await sendNow(web, p.buyer.ctx);
     expect((await p.waiting()).map((d) => d.items.split(" ")[0])).toEqual(["2"]);
     expect((await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines[0]).toMatchObject({ units: 2, refunded: 0 });
+  });
+});
+
+describe("Marketplace is only for stores named in Super Admin", () => {
+  it("is off for a store not on the list, whatever it installed, and cannot be opened to everyone", async () => {
+    const store = await makeStore({ app: false });
+    expect(await errorOf(installApp(web, store.ctx, "marketplace"))).toMatch(/App not found/);
+    await grant(store.id);
+    await installApp(web, store.ctx, "marketplace");
+    expect(await isAppActive(web, store.id, "marketplace")).toBe(true);
+    await updatePlatformApp(rt, admin, "marketplace", { allowedTenantIds: (await marketplaceList()).filter((id) => id !== store.id) });
+    expect(await isAppActive(web, store.id, "marketplace")).toBe(false);
+    expect(await errorOf(getDropshipOverview(web, store.ctx))).toMatch(/Marketplace app/);
+    expect(await errorOf(updatePlatformApp(rt, admin, "marketplace", { visibility: "public" }))).toMatch(/only for stores you choose/);
   });
 });

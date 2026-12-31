@@ -151,3 +151,8 @@ Verification: typecheck, lint, build, `docs:check`, `test:fast` pass; marketplac
 Left: after a lowered parcel has already been sent, the request cannot be made again (one per order and seller); the remaining units are listed as the reseller's to send, though the seller holds them.
 
 Verification: typecheck, lint, build, `docs:check`, `test:fast` pass; marketplace 27, isolation and B2B 2966, db 56, platform audit and RBAC 122. No screen changed.
+
+## Only stores named in Super Admin (owner, 2026-12-31)
+Marketplace was already hidden until a store is added under Super Admin > Marketplace > "Who sees it". Now it also cannot be opened to every store, and removing a store from the list switches it off for that store (`GRANT_ONLY_APPS`).
+
+A removed store's published lists are paused by the worker's next pass, not at once. A removed store can no longer use its Marketplace screens, including shipping dropship parcels and settling courier money, so settle those before removing it.

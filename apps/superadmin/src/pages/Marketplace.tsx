@@ -15,7 +15,7 @@ import { count, plural, words } from "../lib/format.ts";
 import { useSearchText } from "../lib/url-intents.ts";
 import { useHasRole } from "../lib/user-context.tsx";
 
-const audience = (a: PlatformAppRecord) => (a.visibility === "public" ? "Every store" : a.allowedTenantIds.length ? plural(a.allowedTenantIds.length, "chosen store") : "Nobody yet");
+const audience = (a: PlatformAppRecord) => (a.visibility === "public" && !a.grantOnly ? "Every store" : a.allowedTenantIds.length ? plural(a.allowedTenantIds.length, "chosen store") : "Nobody yet");
 const onOff = (a: PlatformAppRecord) => <StatusBadge tone={a.enabled ? "success" : "neutral"} label={a.enabled ? "On" : "Off"} />;
 
 type Ask = { app: PlatformAppRecord; store?: { id: string; name: string } };
@@ -156,20 +156,26 @@ function AppDrawer({ app, canManage, busy, onClose, onToggle, onStop, onResume, 
         <SettingRow title="Available" hint={app.enabled ? "Stores that see it can install and use it." : "Off for every store."}>
           <Switch aria-label={`${app.name} available`} checked={app.enabled} disabled={!canManage || busy} onCheckedChange={(on) => onToggle(Boolean(on))} />
         </SettingRow>
-        <SettingRow title="Who sees it" hint={app.visibility === "public" ? "Every store can see and install it." : "Only the stores you choose can see and install it."}>
-          <SimpleSelect
-            ariaLabel="Who sees it"
-            className="w-44"
-            value={app.visibility}
-            disabled={!canManage || busy}
-            onChange={(v) => onAudience({ visibility: v as "public" | "private" }, v === "public" ? `Every store sees ${app.name}` : `Only chosen stores see ${app.name}`)}
-            options={[
-              { value: "public", label: "Every store" },
-              { value: "private", label: "Chosen stores" },
-            ]}
-          />
-        </SettingRow>
-        {app.visibility === "private" ? (
+        {app.grantOnly ? (
+          <SettingRow title="Who sees it" hint="Only the stores you choose can see, install and use it.">
+            <span className="text-muted-foreground">Chosen stores</span>
+          </SettingRow>
+        ) : (
+          <SettingRow title="Who sees it" hint={app.visibility === "public" ? "Every store can see and install it." : "Only the stores you choose can see and install it."}>
+            <SimpleSelect
+              ariaLabel="Who sees it"
+              className="w-44"
+              value={app.visibility}
+              disabled={!canManage || busy}
+              onChange={(v) => onAudience({ visibility: v as "public" | "private" }, v === "public" ? `Every store sees ${app.name}` : `Only chosen stores see ${app.name}`)}
+              options={[
+                { value: "public", label: "Every store" },
+                { value: "private", label: "Chosen stores" },
+              ]}
+            />
+          </SettingRow>
+        )}
+        {app.grantOnly || app.visibility === "private" ? (
           <div className="grid gap-2 border-t border-border-soft pt-3">
             <span className="font-medium text-foreground">Chosen stores</span>
             {canManage ? (

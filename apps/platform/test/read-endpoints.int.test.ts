@@ -90,6 +90,8 @@ const INPUTS: Record<string, () => unknown> = {
   "lists.billingWebhooks": () => ({ gateway: "razorpay", search: "paid", sort: "event", dir: "asc" }),
   "marketplace.list": () => undefined,
   "marketplace.pincodeStatus": () => undefined,
+  "marketplaceSellers.listReviews": () => undefined,
+  "marketplaceSellers.listSellers": () => undefined,
   "billingReset.preview": () => undefined,
   "refunds.invoices": () => undefined,
   "refunds.list": () => undefined,

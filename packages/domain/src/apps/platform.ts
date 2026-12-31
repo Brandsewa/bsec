@@ -7,7 +7,7 @@ import { schema } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPlatformStaff, assertRoleAtLeast, writePlatformAudit, type AuditMeta } from "../platform-services.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
-import { manifestFor } from "./registry.ts";
+import { GRANT_ONLY_APPS, manifestFor } from "./registry.ts";
 import { importPincodeDirectory, parsePincodeJson } from "./pincodes.ts";
 
 function fail(kind: "Bad Request" | "Not Found", message: string): never {
@@ -23,6 +23,8 @@ export interface PlatformAppRecord {
   category: string;
   visibility: "public" | "private";
   allowedTenantIds: string[];
+  /** Only chosen stores, never every store. */
+  grantOnly: boolean;
   enabled: boolean;
   installCount: number;
   installs: { tenantId: string; tenantSlug: string; storeName: string; hostname: string; status: string; suspended: boolean }[];
@@ -56,6 +58,7 @@ export async function listPlatformApps(rt: Runtime, platformStaffUserId: string)
       category: a.category,
       visibility: a.visibility as "public" | "private",
       allowedTenantIds: a.allowedTenantIds,
+      grantOnly: GRANT_ONLY_APPS.has(a.key),
       enabled: a.enabled,
       installCount: mine.length,
       installs: mine.map((i) => ({ tenantId: i.tenantId as string, tenantSlug: i.tenantSlug, storeName: i.storeName, hostname: i.hostname ?? i.tenantSlug, status: i.status, suspended: i.suspended })),
@@ -79,6 +82,7 @@ export async function updatePlatformApp(
   const staff = await assertPlatformStaff(rt, platformStaffUserId);
   assertRoleAtLeast(staff.role, "platform_admin", "manage the marketplace");
   if (!manifestFor(key)) fail("Not Found", "App not found");
+  if (input.visibility === "public" && GRANT_ONLY_APPS.has(key)) fail("Bad Request", "This app is only for stores you choose");
   const db = rt._db.db;
   const affected = await db.transaction(async (tx) => {
     const [prev] = await tx.select().from(schema.platformApps).where(eq(schema.platformApps.key, key)).limit(1);
