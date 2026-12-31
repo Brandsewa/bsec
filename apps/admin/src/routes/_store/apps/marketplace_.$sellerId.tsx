@@ -37,6 +37,16 @@ function SellerPage() {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
+  const add = useMutation({
+    mutationFn: async (ids: string[]) => {
+      let added = 0;
+      for (let i = 0; i < ids.length; i += 25) added += (await client.admin.marketplace.addToStore({ sellerId, listingProductIds: ids.slice(i, i + 25) })).added;
+      return added;
+    },
+    onSuccess: (n) => refresh(n === 0 ? "Already in your store" : `${n} added to your products as drafts`),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
   if (query.isPending) return <PageSkeleton />;
   if (query.isError) {
     return (
@@ -59,6 +69,7 @@ function SellerPage() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
         <SectionCard title="About">
           <p className="whitespace-pre-line text-sm text-foreground">{s.about || "No description yet."}</p>
+          {s.average !== null ? <p className="mt-2 text-sm text-foreground">Rated {s.average} out of 5 by {s.reviews.length} {s.reviews.length === 1 ? "order" : "orders"}</p> : null}
           <p className="mt-2 text-sm text-muted-foreground">GST verified{s.fssaiNumber ? ` · FSSAI ${s.fssaiNumber}` : ""}</p>
           {current ? (
             <p className="mt-2 text-sm font-medium" role="status">
@@ -83,9 +94,15 @@ function SellerPage() {
                   <span className="line-clamp-2 font-medium">{p.title}</span>
                   <span className="block tabular-nums">{p.fromPrice === null ? "Price after approval" : `${rupees(p.fromPrice)}${p.minQty && p.minQty > 1 ? ` · min ${p.minQty}` : ""}`}</span>
                   {p.inStock ? null : <span className="text-warning">Out of stock</span>}
+                  {current?.status === "active" && current.listingId === l.id && can("products.write") ? (
+                    <button type="button" className="mt-1 text-sm underline disabled:opacity-50" disabled={add.isPending} onClick={() => add.mutate([p.id])} aria-label={`Add ${p.title} to my store`}>Add to my store</button>
+                  ) : null}
                 </li>
               ))}
             </ul>
+            {current?.status === "active" && current.listingId === l.id && can("products.write") && l.products.length > 1 ? (
+              <Button className="mt-4" size="sm" variant="outline" disabled={add.isPending} onClick={() => add.mutate(l.products.map((p) => p.id))}>Add all {l.products.length} to my store</Button>
+            ) : null}
             {!current && s.membership?.status !== "blocked" && can("products.write") ? (
               <form
                 className="mt-4 flex flex-wrap items-center gap-3"
@@ -103,6 +120,19 @@ function SellerPage() {
             ) : null}
           </SectionCard>
         ))}
+        {s.reviews.length > 0 ? (
+          <SectionCard title="Reviews">
+            <ul className="grid gap-3 text-sm">
+              {s.reviews.map((r) => (
+                <li key={r.id}>
+                  <span className="font-medium">{r.rating} out of 5</span> · {r.resellerName}
+                  {r.body ? <p className="whitespace-pre-line text-foreground">{r.body}</p> : null}
+                  {r.reply ? <p className="mt-1 rounded-md bg-muted p-2 whitespace-pre-line">Seller: {r.reply}</p> : null}
+                </li>
+              ))}
+            </ul>
+          </SectionCard>
+        ) : null}
         {s.listings.length === 0 ? <p className="text-sm text-muted-foreground">This seller has nothing published right now.</p> : null}
       </div>
       <ConfirmDialog

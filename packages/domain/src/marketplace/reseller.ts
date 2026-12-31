@@ -6,6 +6,7 @@ import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
 import { escapeLikePattern } from "../media-services.ts";
 import { assertMarketplaceActive, bad, categories, dbOf, inStore, notFound, precondition, readStoreFacts, resolveTenantPrimaryUrl, writeAudit, type Tx } from "./common.ts";
+import { sellerReviews } from "./purchases.ts";
 import { companyWithGstin, deactivateMember, provisionMember } from "./provision.ts";
 
 const sellers = schema.marketplaceSellers;
@@ -100,6 +101,7 @@ export async function getSellerProfile(rt: Runtime, ctx: TenantContext, input: {
       storeNumber: seller.storeNumber,
       memberSince: seller.submittedAt.toISOString(),
       fssaiNumber: seller.fssaiNumber,
+      ...(await sellerReviews(tx, input.id)),
       listings: own.map((l) => ({
         id: l.id,
         mode: l.mode as MarketplaceMode,

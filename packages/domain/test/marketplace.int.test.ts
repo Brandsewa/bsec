@@ -27,6 +27,18 @@ import {
   searchMarketplace,
   syncStoreListings,
   getB2bSettings,
+  addToStore,
+  advanceAdminOrder,
+  createReview,
+  getB2bOrder,
+  listPurchases,
+  receiveStock,
+  replyToReview,
+  reportBankPayment,
+  sendSalesOrder,
+  setMarketplaceReviewHidden,
+  submitPurchaseOrder,
+  verifyB2bPayment,
   type Runtime,
   type TenantContext,
 } from "../src/index.ts";
@@ -210,6 +222,79 @@ describe("joining", () => {
   });
 });
 
+describe("wholesale from order to stock", () => {
+  it("copies products, receives a delivered purchase once at its cost, and takes one review", async () => {
+    const seller = await makeSeller();
+    await approve(seller.id);
+    const buyer = await makeStore({ gstin: GSTIN_B, state: "Karnataka" });
+    const stranger = await makeStore({ gstin: GSTIN_B });
+    await join(buyer, seller);
+
+    const profile = await getSellerProfile(web, buyer.ctx, { id: seller.id });
+    const offered = profile.listings[0]!.products.map((p) => p.id);
+    expect(await errorOf(addToStore(web, stranger.ctx, { sellerId: seller.id, listingProductIds: offered }))).toMatch(/Join this seller/);
+    expect(await addToStore(web, buyer.ctx, { sellerId: seller.id, listingProductIds: offered })).toEqual({ added: 1, skipped: 0 });
+    expect(await addToStore(web, buyer.ctx, { sellerId: seller.id, listingProductIds: offered })).toEqual({ added: 0, skipped: 1 });
+
+    const mine = () => withTenant(web._db.db, buyer.id, (tx) => tx.select().from(schema.variants).where(eq(schema.variants.tenantId, buyer.id)));
+    const [copy] = await mine();
+    expect(Number(copy!.price)).toBe(100_000); // the seller's MRP, for the reseller to change
+    const [draft] = await withTenant(web._db.db, buyer.id, (tx) => tx.select().from(schema.products).where(eq(schema.products.tenantId, buyer.id)));
+    expect(draft!.status).toBe("draft");
+
+    // A size the reseller deleted comes back on "Add to my store", so its stock can still be received.
+    await withTenant(web._db.db, buyer.id, (tx) => tx.delete(schema.variants).where(eq(schema.variants.tenantId, buyer.id)));
+    expect(await addToStore(web, buyer.ctx, { sellerId: seller.id, listingProductIds: offered })).toEqual({ added: 1, skipped: 0 });
+    const [restored] = await mine();
+    expect(restored!.sku).toBe(copy!.sku);
+
+    // The reseller's buyer account orders on the seller's store, as B2B does today.
+    const [customer] = await withTenant(web._db.db, seller.id, (tx) => tx.select().from(schema.customers).where(and(eq(schema.customers.tenantId, seller.id), eq(schema.customers.email, buyer.email))));
+    await withTenant(web._db.db, seller.id, (tx) => tx.update(schema.customers).set({ emailVerified: true, phone: "9876543210" }).where(eq(schema.customers.id, customer!.id)));
+    const b2bBuyer = (await getB2bBuyer(web, seller.id, customer!.id))!;
+    const [sellerVariant] = await withTenant(web._db.db, seller.id, (tx) => tx.select().from(schema.variants).where(and(eq(schema.variants.tenantId, seller.id), eq(schema.variants.price, 100_000n))));
+    const address = { fullName: "Chai Corner", phone: "9876543210", addressLine1: "1 MG Road", city: "Bengaluru", state: "Karnataka", pincode: "560001", country: "IN" };
+    const po = await submitPurchaseOrder(web, seller.id, b2bBuyer, { lines: [{ variantId: sellerVariant!.id, quantity: 3 }], shippingAddress: address });
+    const current = await getB2bOrder(web, seller.ctx, { id: po.id });
+    const sent = await sendSalesOrder(web, seller.ctx, { id: po.id, lines: current.lines.map((l) => ({ id: l.id, quantity: l.quantity, unitPrice: l.unitPrice })), shippingAmount: 0, packagingAmount: 0, otherAmount: 0, termName: "Full advance", advancePercent: 100, balanceDue: "before_dispatch", balanceDays: 0, allowOnline: false, allowBankTransfer: true, validDays: 7 });
+
+    expect((await listPurchases(web, buyer.ctx))[0]).toMatchObject({ stage: "so_sent", canReceive: false, canReview: false });
+    expect(await errorOf(receiveStock(web, buyer.ctx, { sellerId: seller.id, b2bOrderId: po.id }))).toMatch(/not marked/);
+    expect(await errorOf(createReview(web, buyer.ctx, { sellerId: seller.id, b2bOrderId: po.id, rating: 5, body: "" }))).toMatch(/delivered/);
+
+    await reportBankPayment(web, seller.id, b2bBuyer, { id: po.id, amount: sent.money.advanceAmount, reference: "UTR-MKT" });
+    const paid = await getB2bOrder(web, seller.ctx, { id: po.id });
+    await verifyB2bPayment(web, seller.ctx, { paymentId: paid.payments[0]!.id, approve: true });
+    const placed = await getB2bOrder(web, seller.ctx, { id: po.id });
+    await advanceAdminOrder(web, seller.ctx, { id: placed.orderId!, to: "delivered" });
+
+    const [bought] = await listPurchases(web, buyer.ctx);
+    expect(bought).toMatchObject({ units: 3, missing: [], canReceive: true, canReview: true });
+    expect(await receiveStock(web, buyer.ctx, { sellerId: seller.id, b2bOrderId: po.id })).toEqual({ units: 3 });
+    expect(await errorOf(receiveStock(web, buyer.ctx, { sellerId: seller.id, b2bOrderId: po.id }))).toMatch(/already received/);
+    const levels = await withTenant(web._db.db, buyer.id, (tx) => tx.select().from(schema.inventoryLevels).where(eq(schema.inventoryLevels.variantId, restored!.id)));
+    expect(levels.reduce((n, l) => n + l.onHand, 0)).toBe(3);
+    expect(Number((await mine())[0]!.costPrice)).toBe(80_000);
+
+    await createReview(web, buyer.ctx, { sellerId: seller.id, b2bOrderId: po.id, rating: 4, body: "Good tea" });
+    expect(await errorOf(createReview(web, buyer.ctx, { sellerId: seller.id, b2bOrderId: po.id, rating: 5, body: "" }))).toMatch(/already reviewed/);
+    const selling = await getSelling(web, seller.ctx);
+    expect(selling).toMatchObject({ average: 4 });
+    await replyToReview(web, seller.ctx, { id: selling.reviews[0]!.id, reply: "Thank you" });
+
+    // The database: a seller cannot write, change or remove a review; a stranger sees no purchase.
+    const reviews = schema.marketplaceReviews;
+    const as = <T>(tenantId: string, fn: Parameters<typeof withTenant<T>>[2]) => withTenant(web._db.db, tenantId, fn);
+    expect(await causeOf(as(seller.id, (tx) => tx.update(reviews).set({ rating: 5 }).where(eq(reviews.tenantId, seller.id))))).toMatch(/Only the reply/);
+    expect(await as(seller.id, (tx) => tx.delete(reviews).where(eq(reviews.tenantId, seller.id)).returning())).toEqual([]);
+    expect(await causeOf(as(seller.id, (tx) => tx.insert(reviews).values({ tenantId: seller.id, resellerTenantId: stranger.id, b2bOrderId: crypto.randomUUID(), resellerName: "Fake", rating: 5 })))).toMatch(/row-level security/);
+    expect(await as(stranger.id, (tx) => tx.select().from(schema.marketplacePurchases).where(eq(schema.marketplacePurchases.tenantId, seller.id)))).toEqual([]);
+
+    await setMarketplaceReviewHidden(rt, admin, { id: selling.reviews[0]!.id, hidden: true });
+    expect((await getSellerProfile(web, buyer.ctx, { id: seller.id })).reviews).toEqual([]);
+  });
+});
+
 describe("the database itself (ADR-080)", () => {
   it("keeps a third store out and stops either side granting itself access", async () => {
     const seller = await makeSeller("request");
@@ -240,7 +325,7 @@ describe("the database itself (ADR-080)", () => {
     const rows = await rt._db.db.execute<{ relname: string; on: boolean; forced: boolean }>(sql`
       select relname, relrowsecurity as on, relforcerowsecurity as forced from pg_class
        where relname like 'marketplace\\_%' and relkind = 'r' and relname <> 'marketplace_categories'`);
-    expect(rows.rows).toHaveLength(5);
+    expect(rows.rows).toHaveLength(9);
     expect(rows.rows.every((r) => r.on && r.forced)).toBe(true);
   });
 });

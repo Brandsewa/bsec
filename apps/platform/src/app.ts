@@ -51,6 +51,8 @@ import {
   publishChangelogEntry,
   unpublishChangelogEntry,
   deleteChangelogEntry,
+  listMarketplaceReviews,
+  setMarketplaceReviewHidden,
   listMarketplaceSellers,
   reviewMarketplaceSeller,
   listComplianceForReview,
@@ -963,6 +965,10 @@ export const platformRouter = os.router({
     delete: os.changelog.delete.use(requireStaff("platform_admin")).handler(({ context, input }) => deleteChangelogEntry(context.rt, actor(context), input.id, context.meta)),
   },
   marketplaceSellers: {
+    listReviews: os.marketplaceSellers.listReviews.use(requirePlatformStaff).handler(({ context }) => listMarketplaceReviews(context.rt, actor(context))),
+    setReviewHidden: os.marketplaceSellers.setReviewHidden.use(requireStaff("platform_admin")).handler(({ context, input }) => setMarketplaceReviewHidden(context.rt, actor(context), input, context.meta).catch((e) => {
+      throw mapPlatformError(e);
+    })),
     listSellers: os.marketplaceSellers.listSellers.use(requirePlatformStaff).handler(({ context, input }) => listMarketplaceSellers(context.rt, actor(context), input?.status)),
     review: os.marketplaceSellers.review.use(requireStaff("platform_admin")).handler(({ context, input }) => reviewMarketplaceSeller(context.rt, actor(context), input, context.meta).catch((e) => {
       throw mapPlatformError(e);

@@ -56,6 +56,27 @@ export const MarketplaceRequestView = z.object({
   createdAt: z.string(),
 });
 
+export const MarketplaceReview = z.object({ id: z.string().uuid(), resellerName: z.string(), rating: z.number(), body: z.string(), reply: z.string().nullable(), createdAt: z.string() });
+
+export const MarketplacePurchase = z.object({
+  sellerId: z.string().uuid(),
+  sellerName: z.string(),
+  b2bOrderId: z.string().uuid(),
+  number: z.string(),
+  stage: z.string(),
+  grandTotal: z.number(),
+  orderedAt: z.string(),
+  units: z.number(),
+  missing: z.array(z.string()),
+  received: z.boolean(),
+  canReceive: z.boolean(),
+  canReview: z.boolean(),
+});
+
+const Reviews = { average: z.number().nullable(), reviews: z.array(MarketplaceReview) };
+
+export const MarketplacePlatformReview = MarketplaceReview.extend({ sellerName: z.string(), hidden: z.boolean() });
+
 export const MarketplaceSelling = z.object({
   /** What is still missing before the store can publish. Empty means ready. */
   missing: z.array(z.string()),
@@ -66,6 +87,7 @@ export const MarketplaceSelling = z.object({
   listings: z.array(MarketplaceListingView),
   requests: z.array(MarketplaceRequestView),
   categories: z.array(Category),
+  ...Reviews,
 });
 
 export const MarketplaceResult = z.object({
@@ -93,6 +115,7 @@ export const MarketplaceSellerProfile = z.object({
   state: z.string(),
   storeNumber: z.number(),
   memberSince: z.string(),
+  ...Reviews,
   fssaiNumber: z.string().nullable(),
   listings: z.array(
     z.object({
@@ -153,9 +176,16 @@ export const marketplaceAdminContract = {
   join: oc.route({ method: "POST", path: "/admin/marketplace/join" }).input(z.object({ sellerId: z.string().uuid(), listingId: z.string().uuid(), acceptTerms: z.literal(true) })).output(z.object({ status: MarketplaceMembershipStatus })),
   leave: oc.route({ method: "POST", path: "/admin/marketplace/leave" }).input(z.object({ sellerId: z.string().uuid() })).output(Ok),
   mySellers: oc.route({ method: "GET", path: "/admin/marketplace/my-sellers" }).output(z.array(MarketplaceSupplierRow)),
+  addToStore: oc.route({ method: "POST", path: "/admin/marketplace/add-to-store" }).input(z.object({ sellerId: z.string().uuid(), listingProductIds: z.array(z.string().uuid()).min(1).max(25) })).output(z.object({ added: z.number(), skipped: z.number() })),
+  purchases: oc.route({ method: "GET", path: "/admin/marketplace/purchases" }).output(z.array(MarketplacePurchase)),
+  receive: oc.route({ method: "POST", path: "/admin/marketplace/receive" }).input(z.object({ sellerId: z.string().uuid(), b2bOrderId: z.string().uuid() })).output(z.object({ units: z.number() })),
+  review: oc.route({ method: "POST", path: "/admin/marketplace/reviews" }).input(z.object({ sellerId: z.string().uuid(), b2bOrderId: z.string().uuid(), rating: z.number().int().min(1).max(5), body: z.string().max(1000).default("") })).output(Ok),
+  reply: oc.route({ method: "POST", path: "/admin/marketplace/reviews/{id}/reply" }).input(z.object({ id: z.string().uuid(), reply: z.string().max(1000) })).output(Ok),
 };
 
 export const platformMarketplaceSellersContract = {
+  listReviews: oc.route({ method: "GET", path: "/platform/marketplace-reviews" }).output(z.array(MarketplacePlatformReview)),
+  setReviewHidden: oc.route({ method: "POST", path: "/platform/marketplace-reviews/{id}" }).input(z.object({ id: z.string().uuid(), hidden: z.boolean() })).output(Ok),
   listSellers: oc.route({ method: "GET", path: "/platform/marketplace-sellers" }).input(z.object({ status: MarketplaceSellerStatus.optional() }).optional()).output(z.array(MarketplaceReviewItem)),
   review: oc.route({ method: "POST", path: "/platform/marketplace-sellers/{tenantId}" }).input(z.object({ tenantId: z.string().uuid(), decision: z.enum(["approved", "rejected", "suspended"]), reason: z.string().max(500).optional() })).output(Ok),
 };

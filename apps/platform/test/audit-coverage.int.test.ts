@@ -398,6 +398,16 @@ const CASES: Record<string, Case> = {
       return { tenantId: s.tenantId, decision: "approved" as const };
     },
   },
+  "marketplaceSellers.setReviewHidden": {
+    role: "platform_admin",
+    action: "marketplace.review_hidden",
+    input: async () => {
+      const s = await mkStore();
+      const other = await mkStore();
+      const [r] = await rt._db.db.insert(schema.marketplaceReviews).values({ tenantId: s.tenantId, resellerTenantId: other.tenantId, b2bOrderId: crypto.randomUUID(), resellerName: "Coverage", rating: 4 }).returning({ id: schema.marketplaceReviews.id });
+      return { id: r!.id, hidden: true };
+    },
+  },
   "promotions.create": {
     role: "platform_owner",
     action: "promotion.created",

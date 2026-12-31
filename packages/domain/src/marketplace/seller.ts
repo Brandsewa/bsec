@@ -8,6 +8,7 @@ import { assertB2bPlan } from "../b2b/entitlement.ts";
 import { assertMarketplaceActive, bad, categories, inStore, notFound, precondition, readStoreFacts, sellerMissing, writeAudit, type Tx } from "./common.ts";
 import { companyWithGstin, deactivateMember, provisionMember } from "./provision.ts";
 import { rebuildListing } from "./sync.ts";
+import { sellerReviews } from "./purchases.ts";
 
 const sellers = schema.marketplaceSellers;
 const listings = schema.marketplaceListings;
@@ -69,6 +70,7 @@ export async function getSelling(rt: Runtime, ctx: TenantContext) {
       })),
       requests,
       categories: await categories(tx),
+      ...(await sellerReviews(tx, ctx.tenantId)),
     };
   });
 }

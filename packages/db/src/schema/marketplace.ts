@@ -4,7 +4,9 @@
  * proved in packages/domain/test/marketplace.int.test.ts.
  */
 import { sql } from "drizzle-orm";
-import { bigint, boolean, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { tenantForeignKey, tenantTable } from "../tenant-table.ts";
+import { products } from "./catalog.ts";
 
 const id = () => uuid("id").default(sql`uuidv7()`).primaryKey();
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -59,6 +61,8 @@ export const marketplaceListingProducts = pgTable("marketplace_listing_products"
   summary: text("summary").notNull().default(""),
   imageUrl: text("image_url"),
   inStock: boolean("in_stock").notNull().default(true),
+  /** What "Add to my store" copies: description, options, variants and picture addresses (no prices). */
+  details: jsonb("details").notNull().default(sql`'{}'::jsonb`),
   updatedAt: stamp("updated_at"),
 });
 
@@ -90,3 +94,62 @@ export const marketplaceMemberships = pgTable("marketplace_memberships", {
   createdAt: stamp("created_at"),
   updatedAt: stamp("updated_at"),
 });
+
+/** A reseller's order as the seller publishes it to them: written by the seller, read-only for the reseller. */
+export const marketplacePurchases = pgTable("marketplace_purchases", {
+  tenantId: uuid("tenant_id").notNull(),
+  id: id(),
+  resellerTenantId: uuid("reseller_tenant_id").notNull(),
+  b2bOrderId: uuid("b2b_order_id").notNull(),
+  number: text("number").notNull(),
+  stage: text("stage").notNull(),
+  grandTotal: bigint("grand_total", { mode: "number" }).notNull(),
+  lines: jsonb("lines").notNull(),
+  orderedAt: at("ordered_at").notNull(),
+  updatedAt: stamp("updated_at"),
+});
+
+export const marketplaceReviews = pgTable("marketplace_reviews", {
+  tenantId: uuid("tenant_id").notNull(),
+  id: id(),
+  resellerTenantId: uuid("reseller_tenant_id").notNull(),
+  b2bOrderId: uuid("b2b_order_id").notNull(),
+  resellerName: text("reseller_name").notNull(),
+  rating: integer("rating").notNull(),
+  body: text("body").notNull().default(""),
+  reply: text("reply"),
+  hidden: boolean("hidden").notNull().default(false),
+  createdAt: stamp("created_at"),
+  repliedAt: at("replied_at"),
+});
+
+/** The reseller's own records, so ordinary tenant tables. */
+export const marketplaceImports = tenantTable(
+  "marketplace_imports",
+  {
+    id: id(),
+    sellerTenantId: uuid("seller_tenant_id").notNull(),
+    sellerProductId: uuid("seller_product_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    /** Seller variant id to this store's variant id. */
+    variantMap: jsonb("variant_map").$type<Record<string, string>>().notNull(),
+    createdAt: stamp("created_at"),
+  },
+  (t) => [
+    unique("marketplace_imports_source_uniq").on(t.tenantId, t.sellerTenantId, t.sellerProductId),
+    tenantForeignKey({ tableTenantId: t.tenantId, column: t.productId, target: products, name: "marketplace_imports_product_fk", onDelete: "cascade" }),
+  ],
+);
+
+export const marketplaceReceipts = tenantTable(
+  "marketplace_receipts",
+  {
+    id: id(),
+    sellerTenantId: uuid("seller_tenant_id").notNull(),
+    b2bOrderId: uuid("b2b_order_id").notNull(),
+    units: integer("units").notNull(),
+    receivedBy: uuid("received_by"),
+    createdAt: stamp("created_at"),
+  },
+  (t) => [unique("marketplace_receipts_order_uniq").on(t.tenantId, t.sellerTenantId, t.b2bOrderId)],
+);

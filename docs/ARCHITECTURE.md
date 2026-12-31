@@ -434,6 +434,7 @@ Drizzle schema files in `packages/db/src/schema/` (one Postgres database, `publi
 | 0176 | `lookbook` | Lookbook app (ADR-079): `lookbooks` (tenant, forced RLS), `lookbook` media owner type, one private marketplace app. Expand-only |
 | 0177 | `changelog_draft_fixes` | Data fix for draft changelog rows only (`status = 'draft'`): corrects 3 `try_path` links, spelling `"Customize"`, area of `promo-codes-apply-at-payment`, and adds 2–4 sentence bodies from `CHANGELOG.md` (7-F2). |
 | 0178 | `marketplace` | Marketplace phase 1 (ADR-080, ADR-081): `marketplace_categories` (platform), `marketplace_sellers`, `marketplace_listings`, `marketplace_listing_products`, `marketplace_listing_prices`, `marketplace_memberships` (owned by `tenant_id`, readable across stores by their own forced RLS policies), private `marketplace` app. Expand-only |
+| 0179 | `marketplace_wholesale` | Marketplace phase 2: `marketplace_purchases`, `marketplace_reviews` (shared, own forced RLS policies and a reply-only trigger), `marketplace_imports`, `marketplace_receipts` (tenant), `marketplace_listing_products.details`. Expand-only |
 | 0165 | `platform_refunds_billing_test` | `platform_refunds` (ADR-068), gateway ids on `platform_invoices`, test-plan columns on `plans`, `live_test_lock`, `subscriptions.pending_plan_id` |
 
 How to write one (expand, migrate, contract; `forceRlsSql`): `docs/migrations.md`. **Never edit an applied migration.** Latest on disk: `0074` (the docs check keeps this list honest).
@@ -925,8 +926,9 @@ First-party app: online classes attached to products. **Data** (`packages/db/src
 
 ## 31. Marketplace between stores (ADR-080, ADR-081, plan `docs/MARKETPLACE-PLAN.md`)
 
-Phase 1: publish, find, join. Ordering uses B2B as it is. Dropship is not built.
+Phases 1 and 2: publish, find, join, and wholesale (copy products, purchases, receive stock, reviews). Ordering uses B2B as it is. Private label extras and dropship are not built.
 
 - **Domain** `packages/domain/src/marketplace/`: `seller.ts` (profile, publish a price list, requests), `reseller.ts` (search, seller profile, join, leave), `provision.ts` (B2B company and buyer inside the seller's store, full advance), `sync.ts` (the published snapshot), `platform.ts` (Super Admin approval).
+- **Wholesale** `purchases.ts`: `addToStore` makes drafts from the published details; a seller's orders are copied to `marketplace_purchases` (written as the seller) when the reseller looks; `receiveStock` adds a delivered order to stock once and sets each variant's cost.
 - **Data:** shared between stores, see ADR-080. These tables are not `tenantTable()`; `test/marketplace.int.test.ts` proves their policies.
 - **Screens:** admin `/apps/marketplace` and `/apps/marketplace/$sellerId`, "Publish to marketplace" on a price list; Super Admin `/marketplace-sellers`. API `admin.marketplace.*`, `platform.marketplaceSellers.*`.

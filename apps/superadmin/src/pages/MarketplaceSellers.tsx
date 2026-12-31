@@ -10,9 +10,9 @@ import { fmtDate } from "../lib/format.ts";
 import { messageOf } from "../lib/errors.ts";
 import { useHasRole } from "../lib/user-context.tsx";
 
-type Status = "pending" | "approved" | "rejected" | "suspended";
+type Status = "pending" | "approved" | "rejected" | "suspended" | "reviews";
 type Seller = Awaited<ReturnType<typeof client.marketplaceSellers.listSellers>>[number];
-const LABEL: Record<Status, string> = { pending: "Waiting", approved: "Approved", rejected: "Rejected", suspended: "Suspended" };
+const LABEL: Record<Status, string> = { pending: "Waiting", approved: "Approved", rejected: "Rejected", suspended: "Suspended", reviews: "Reviews" };
 
 /** Stores asking to sell to other stores (ADR-081). Their GSTIN and FSSAI are reviewed under Business documents. */
 export function MarketplaceSellers() {
@@ -20,7 +20,7 @@ export function MarketplaceSellers() {
   const [status, setStatus] = useState<Status>("pending");
   const [asking, setAsking] = useState<{ seller: Seller; decision: "rejected" | "suspended" } | null>(null);
   const [reason, setReason] = useState("");
-  const query = useQuery({ queryKey: ["platform", "marketplace-sellers", status], queryFn: () => client.marketplaceSellers.listSellers({ status }) });
+  const query = useQuery({ queryKey: ["platform", "marketplace-sellers", status], queryFn: () => (status === "reviews" ? Promise.resolve<Seller[]>([]) : client.marketplaceSellers.listSellers({ status })) });
 
   async function review(s: Seller, decision: "approved" | "rejected" | "suspended", why?: string) {
     try {
@@ -37,7 +37,9 @@ export function MarketplaceSellers() {
     <PageContainer size="full">
       <PageHeader title="Marketplace sellers" description="Stores that want other stores to buy from them. Nothing of theirs is shown until approved." />
       <ScrollTabs value={status} onChange={(v) => setStatus(v as Status)} tabs={(Object.keys(LABEL) as Status[]).map((s) => ({ id: s, label: LABEL[s] }))} />
-      {query.error && !query.data ? (
+      {status === "reviews" ? (
+        <Reviews canReview={canReview} />
+      ) : query.error && !query.data ? (
         <LoadError error={query.error} what="marketplace sellers" onRetry={() => void query.refetch()} />
       ) : (
         <StaticTable
@@ -84,5 +86,43 @@ export function MarketplaceSellers() {
         </div>
       </ConfirmDialog>
     </PageContainer>
+  );
+}
+
+/** Reseller reviews of sellers. Hiding one removes it from the seller's profile and average. */
+function Reviews({ canReview }: { canReview: boolean }) {
+  const query = useQuery({ queryKey: ["platform", "marketplace-reviews"], queryFn: () => client.marketplaceSellers.listReviews() });
+  if (query.isLoading) return <PageSkeleton />;
+  if (query.error && !query.data) return <LoadError error={query.error} what="marketplace reviews" onRetry={() => void query.refetch()} />;
+  return (
+    <StaticTable
+      rows={query.data ?? []}
+      getRowId={(r) => r.id}
+      empty={{ title: "No reviews yet", description: "Resellers review a seller after an order is delivered." }}
+      columns={[
+        { id: "seller", header: "Seller", cell: (r) => r.sellerName },
+        { id: "by", header: "Reseller", cell: (r) => r.resellerName },
+        { id: "rating", header: "Stars", cell: (r) => r.rating },
+        { id: "body", header: "Review", cell: (r) => <span className="block max-w-96 truncate" title={r.body}>{r.body}</span> },
+        { id: "state", header: "Shown", cell: (r) => (r.hidden ? "Hidden" : "Yes") },
+      ]}
+      card={(r) => ({ title: r.sellerName, lines: [`${r.rating} out of 5 by ${r.resellerName}`, r.body, r.hidden ? "Hidden" : ""] })}
+      rowActions={(r) => (
+        <RowMenu
+          label={r.sellerName}
+          actions={[
+            canReview && {
+              label: r.hidden ? "Show" : "Hide",
+              icon: r.hidden ? CheckCircle2 : PauseCircle,
+              onSelect: () =>
+                void client.marketplaceSellers
+                  .setReviewHidden({ id: r.id, hidden: !r.hidden })
+                  .then(() => query.refetch())
+                  .catch((err: unknown) => toast.error(messageOf(err, "Could not save"))),
+            },
+          ]}
+        />
+      )}
+    />
   );
 }

@@ -496,6 +496,11 @@ import {
   getStoreClosure,
   closeStore,
   reactivateStore,
+  addToStore,
+  createReview,
+  listPurchases,
+  receiveStock,
+  replyToReview,
   getSelling,
   saveSellerProfile,
   publishListing,
@@ -2104,6 +2109,16 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await leaveSeller(rt, ctx, { sellerId: missingId }).catch(notAvailable);
       case "marketplace.mySellers":
         return await listMySellers(rt, ctx).catch(notAvailable);
+      case "marketplace.addToStore":
+        return await addToStore(rt, ctx, { sellerId: missingId, listingProductIds: [missingId] }).catch(notAvailable);
+      case "marketplace.purchases":
+        return await listPurchases(rt, ctx).catch(notAvailable);
+      case "marketplace.receive":
+        return await receiveStock(rt, ctx, { sellerId: missingId, b2bOrderId: missingId }).catch(notAvailable);
+      case "marketplace.review":
+        return await createReview(rt, ctx, { sellerId: missingId, b2bOrderId: missingId, rating: 5, body: "" }).catch(notAvailable);
+      case "marketplace.reply":
+        return await replyToReview(rt, ctx, { id: missingId, reply: "x" }).catch(notAvailable);
 
       // --- Business compliance (ADR-077). Each call is refused or reads only this store; uploads have no bucket here.
       case "compliance.get":

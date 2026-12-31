@@ -35,6 +35,7 @@ export function SellingTab({ priceListId }: { priceListId: string | undefined })
       <Requests data={data} />
       <Listings data={data} />
       <Publish data={data} priceListId={priceListId} />
+      <ReviewReplies data={data} />
       {data.seller ? <Profile seller={data.seller} /> : null}
     </div>
   );
@@ -276,5 +277,45 @@ function Requests({ data }: { data: Selling }) {
         onConfirm={() => blocking && decide.mutate({ id: blocking.id, decision: "block" })}
       />
     </TableSection>
+  );
+}
+
+function ReviewReplies({ data }: { data: Selling }) {
+  const refresh = useRefresh();
+  const { can } = useAccess();
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const reply = useMutation({
+    mutationFn: (input: { id: string; reply: string }) => client.admin.marketplace.reply(input),
+    onSuccess: () => refresh("Reply saved"),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  if (data.reviews.length === 0) return null;
+  return (
+    <SectionCard title={`Reviews · ${data.average} out of 5`}>
+      <ul className="grid gap-4 text-sm">
+        {data.reviews.map((r) => (
+          <li key={r.id}>
+            <span className="font-medium">{r.rating} out of 5</span> · {r.resellerName}
+            {r.body ? <p className="whitespace-pre-line">{r.body}</p> : null}
+            {can("customers.write") ? (
+              <form
+                className="mt-2 flex flex-wrap items-end gap-2"
+                onSubmit={(e: FormEvent) => {
+                  e.preventDefault();
+                  reply.mutate({ id: r.id, reply: drafts[r.id] ?? r.reply ?? "" });
+                }}
+              >
+                <div className="min-w-56 flex-1">
+                  <Field id={`mk-reply-${r.id}`} label="Your reply">
+                    <Input id={`mk-reply-${r.id}`} name="reply" maxLength={1000} value={drafts[r.id] ?? r.reply ?? ""} onChange={(e) => setDrafts({ ...drafts, [r.id]: e.target.value })} />
+                  </Field>
+                </div>
+                <Button type="submit" size="sm" variant="outline" disabled={reply.isPending}>Save reply</Button>
+              </form>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </SectionCard>
   );
 }

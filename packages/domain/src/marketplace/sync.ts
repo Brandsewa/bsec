@@ -11,6 +11,14 @@ import { notFound, sellerMissing, type Tx } from "./common.ts";
 
 const MAX_VARIANTS = 5000;
 
+export interface ListingDetails {
+  description: unknown;
+  hsn: string | null;
+  options: Array<{ name: string; values: string[] }>;
+  variants: Array<{ id: string; title: string; sku: string | null; optionValues: Record<string, string> | null; weightGrams: number | null; mrp: number }>;
+  images: string[];
+}
+
 export async function rebuildListing(tx: Tx, tenantId: string, listingId: string, categoryCode?: string): Promise<number> {
   const listings = schema.marketplaceListings;
   const products = schema.marketplaceListingProducts;
@@ -18,7 +26,16 @@ export async function rebuildListing(tx: Tx, tenantId: string, listingId: string
   if (!listing) throw notFound("Listing");
 
   const rows = await tx
-    .select({ ...VARIANT_COLUMNS, productId: schema.products.id, summary: schema.products.shortDescription })
+    .select({
+      ...VARIANT_COLUMNS,
+      productId: schema.products.id,
+      summary: schema.products.shortDescription,
+      description: schema.products.descriptionJson,
+      hsn: schema.products.hsn,
+      compareAt: schema.variants.compareAtPrice,
+      optionValues: schema.variants.optionValues,
+      weightGrams: schema.variants.weightGrams,
+    })
     .from(schema.variants)
     .innerJoin(schema.products, and(eq(schema.products.tenantId, schema.variants.tenantId), eq(schema.products.id, schema.variants.productId)))
     .where(sellableVariantWhere(tenantId, undefined))
@@ -52,6 +69,27 @@ export async function rebuildListing(tx: Tx, tenantId: string, listingId: string
         .orderBy(asc(schema.productMedia.position), asc(schema.productMedia.id))
     : [];
   const stocked = await stockedVariants(tx, tenantId, [...shown.values()].flatMap((p) => p.variantIds));
+  const options = ids.length
+    ? await tx.select().from(schema.productOptions).where(and(eq(schema.productOptions.tenantId, tenantId), inArray(schema.productOptions.productId, ids))).orderBy(asc(schema.productOptions.position))
+    : [];
+  // What a joined reseller copies. No prices: those live in their own table, which the database guards.
+  const detailsOf = (productId: string, variantIds: string[]): ListingDetails => {
+    const own = rows.filter((r) => r.productId === productId && variantIds.includes(r.variantId));
+    return {
+      description: own[0]?.description ?? null,
+      hsn: own[0]?.hsn ?? null,
+      options: options.filter((o) => o.productId === productId).map((o) => ({ name: o.name, values: o.values })),
+      variants: own.map((r) => ({
+        id: r.variantId,
+        title: r.variantTitle,
+        sku: r.sku,
+        optionValues: (r.optionValues as Record<string, string> | null) ?? null,
+        weightGrams: r.weightGrams,
+        mrp: Number(r.compareAt ?? 0) || Number(r.basePrice),
+      })),
+      images: images.filter((i) => i.productId === productId).slice(0, 8).map((i) => publicMediaUrl(i.key)).filter((u): u is string => Boolean(u)),
+    };
+  };
 
   const before = await tx.select().from(products).where(and(eq(products.tenantId, tenantId), eq(products.listingId, listingId)));
   const gone = before.filter((b) => !shown.has(b.productId)).map((b) => b.id);
@@ -65,6 +103,7 @@ export async function rebuildListing(tx: Tx, tenantId: string, listingId: string
       imageUrl: publicMediaUrl(images.find((i) => i.productId === productId)?.key) ?? null,
       inStock: p.variantIds.some((v) => stocked.has(v)),
       categoryCode: categoryCode ?? old?.categoryCode ?? "other",
+      details: detailsOf(productId, p.variantIds),
       updatedAt: new Date(),
     };
     const [row] = old

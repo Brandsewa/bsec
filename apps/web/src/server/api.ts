@@ -110,6 +110,11 @@ import {
   getStoreClosure,
   closeStore,
   reactivateStore,
+  addToStore,
+  createReview,
+  listPurchases,
+  receiveStock,
+  replyToReview,
   getSelling,
   saveSellerProfile,
   publishListing,
@@ -4933,6 +4938,36 @@ export const storeRouter = os.router({
         const user = context.session?.user;
         if (!user?.email) throw mapAuthError(new Error("Precondition: Sign in as a store user to join a seller"));
         return joinSeller(context.rt, context.tenantCtx, { ...input, contact: { email: user.email, name: "" } }).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      addToStore: os.admin.marketplace.addToStore.use(requireAdmin).use(requirePermission("products.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return addToStore(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      purchases: os.admin.marketplace.purchases.use(requireAdmin).use(requirePermission("products.read")).handler(async ({ context }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return listPurchases(context.rt, context.tenantCtx).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      receive: os.admin.marketplace.receive.use(requireAdmin).use(requirePermission("inventory.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return receiveStock(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      review: os.admin.marketplace.review.use(requireAdmin).use(requirePermission("products.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return createReview(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      reply: os.admin.marketplace.reply.use(requireAdmin).use(requirePermission("customers.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return replyToReview(context.rt, context.tenantCtx, input).catch((e) => {
           throw mapAuthError(e);
         });
       }),
