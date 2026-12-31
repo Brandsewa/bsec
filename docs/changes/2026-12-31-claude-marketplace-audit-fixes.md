@@ -133,3 +133,14 @@ Verification: typecheck, lint, build, `docs:check`, `test:fast` pass; marketplac
 This replaces "units the reseller leaves out stay listed as theirs to send" above. An order with units left out stays partly fulfilled; the reseller marks it delivered when done. A request withdrawn by a newer refund forgets what was left out and asks again.
 
 Verification: typecheck, lint, build, `docs:check`, `test:fast` pass; marketplace 25, isolation and B2B 2966, db 56, platform audit and RBAC 122; legacy scan 0 findings. The dialog layout (C1, C8) has not been looked at in a browser since the fix.
+
+## Retest of 2d7847e3 (D1 to D3)
+| # | Fix |
+|---|---|
+| D1 | The reseller can send none: the units are recorded as left out and freed. The request row is closed at once, holds no lines and is not shown as a parcel |
+| D2 | The dispatch guard covers `declined` (migration 0183) |
+| D3 | "Default Title" is not shown in the dialog |
+
+Left, outside this change: the existing "Fulfill items" dialog can overflow with a very long variant name.
+
+Verification: typecheck, lint, build, `docs:check`, `test:fast` pass; marketplace 26, isolation and B2B 2966, db 56, platform audit and RBAC 122; legacy scan 0 findings. Not checked in a browser: the "Send none of these" button.

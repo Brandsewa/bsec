@@ -826,4 +826,26 @@ describe("dropship, partly refunded orders and a suspended seller", () => {
     const [line] = (await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines;
     expect(await errorOf(sendRefundedOrder(web, p.buyer.ctx, { orderId: order.id, lines: [{ orderItemId: line!.orderItemId, units: 1 }] }))).toMatch(/nothing the seller can be asked/);
   });
+
+  it("lets the reseller send none, frees the units, and keeps that record from the seller", async () => {
+    const p = await dropshipPair(2);
+    await withTenant(web._db.db, p.buyer.id, (tx) => tx.update(schema.inventoryLevels).set({ onHand: 6 }).where(eq(schema.inventoryLevels.variantId, p.mine.id)));
+    await p.sale(2);
+    const order = await orderOf(p);
+    await refundAdminOrder(web, p.buyer.ctx, { id: order.id, amount: 100 });
+    await p.sale(2);
+    const [line] = (await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines;
+    expect(await sendRefundedOrder(web, p.buyer.ctx, { orderId: order.id, lines: [{ orderItemId: line!.orderItemId, units: 0 }] })).toEqual({ units: 0 });
+    expect((await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines[0]).toMatchObject({ units: 0, review: 0, refunded: 2 });
+    // The newer order gets the freed units, and the seller sees no empty parcel.
+    await sendNow(web, p.buyer.ctx);
+    expect((await p.side()).dispatches.map((d) => [d.status, d.items.split(" ")[0]])).toEqual([["requested", "2"]]);
+    // A newer refund does not bring the left-out units back.
+    await refundAdminOrder(web, p.buyer.ctx, { id: order.id, amount: 100 });
+    await sendNow(web, p.buyer.ctx);
+    expect((await getOrderSplit(web, p.buyer.ctx, { orderId: order.id })).lines[0]).toMatchObject({ review: 0, refunded: 2 });
+
+    const d = schema.marketplaceDispatches;
+    expect(await causeOf(withTenant(web._db.db, p.seller.id, (tx) => tx.update(d).set({ declined: [] }).where(eq(d.tenantId, p.seller.id))))).toMatch(/cannot be rewritten/);
+  });
 });

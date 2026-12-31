@@ -28,7 +28,7 @@ export function SellerUnits({ orderId, split, items, canSend }: {
   const send = useMutation({
     mutationFn: () => client.admin.marketplace.sendRefunded({ orderId, lines: chosen }),
     onSuccess: (r) => {
-      toast.success(`Your seller was asked to send ${r.units} ${unitWord(r.units)}.`);
+      toast.success(r.units === 0 ? "Left out. Your seller will not send these units." : `Your seller was asked to send ${r.units} ${unitWord(r.units)}.`);
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: orpc.admin.marketplace.key() });
     },
@@ -67,7 +67,8 @@ export function SellerUnits({ orderId, split, items, canSend }: {
           <form className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" onSubmit={(e) => { e.preventDefault(); send.mutate(); }}>
             {review.map((l) => {
               const item = items.find((i) => i.id === l.orderItemId);
-              const title = [item?.productTitle ?? "Item", item?.variantTitle].filter(Boolean).join(" · ");
+              const variant = item?.variantTitle === "Default Title" ? null : item?.variantTitle;
+              const title = [item?.productTitle ?? "Item", variant].filter(Boolean).join(" · ");
               return (
                 <label key={l.orderItemId} className="flex min-w-0 items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm">
                   <span className="min-w-0 flex-1 break-words font-medium text-foreground">{title}</span>
@@ -86,7 +87,7 @@ export function SellerUnits({ orderId, split, items, canSend }: {
             })}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={send.isPending || chosen.every((l) => l.units === 0)}>Ask the seller</Button>
+              <Button type="submit" disabled={send.isPending}>{chosen.every((l) => l.units === 0) ? "Send none of these" : "Ask the seller"}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

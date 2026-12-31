@@ -237,6 +237,11 @@ async function orderRefunds(tx: Tx, tenantId: string, orderIds: string[]): Promi
  * Splits each paid, unsent order between the seller and the reseller. A seller is asked only for units it holds and has
  * not already been asked for, oldest order first; whatever is over (`own`) is the reseller's to send.
  */
+/** The reseller chose to send none of these units. Such a row is cancelled with nothing in it. */
+const sendsNothing = (d: typeof dispatches.$inferSelect) => d.status === "cancelled" && d.lines.length === 0;
+/** A withdrawn request forgets what was left out; anything else keeps it. */
+const keepsDeclined = (d: typeof dispatches.$inferSelect) => d.status !== "cancelled" || sendsNothing(d);
+
 async function allocate(tx: Tx, resellerId: string, variants: Array<typeof dropship.$inferSelect>, mine: Array<typeof dispatches.$inferSelect>, approved?: { orderId: string; units: Map<string, number> }) {
   const byMine = new Map(variants.map((v) => [v.variantId, v]));
   const o = schema.orders;
@@ -285,7 +290,7 @@ async function allocate(tx: Tx, resellerId: string, variants: Array<typeof drops
 
   const refunds = await orderRefunds(tx, resellerId, [...new Set(open.map((r) => r.order.id))]);
   const declined = new Map<string, number>();
-  for (const d of mine) if (d.status !== "cancelled") for (const l of d.declined) declined.set(l.orderItemId, (declined.get(l.orderItemId) ?? 0) + l.quantity);
+  for (const d of mine) if (keepsDeclined(d)) for (const l of d.declined) declined.set(l.orderItemId, (declined.get(l.orderItemId) ?? 0) + l.quantity);
   const groups = new Map<string, AllocatedOrder>();
   for (const row of open) {
     const v = byMine.get(row.item.variantId as string);
@@ -306,14 +311,15 @@ async function allocate(tx: Tx, resellerId: string, variants: Array<typeof drops
     // What the seller has for this line. On an order with a refund it stays set aside until the reseller chooses, so a
     // newer order cannot take it.
     const have = closed ? 0 : takeFrom(lot, want, row.order.createdAt);
-    const chosen = partly && approved?.orderId === row.order.id ? (approved.units.get(orderItemId) ?? 0) : null;
+    const chosen = partly && approved?.orderId === row.order.id ? (approved.units.get(orderItemId) ?? null) : null;
     if (partly && chosen === null) {
       if (have > 0) (eligible.get(v.sellerTenantId) ? group.review : group.waiting).push({ orderItemId, title, quantity: have });
       if (want > have) group.own.push({ orderItemId, title, quantity: want - have });
       continue;
     }
     const take = chosen === null ? have : Math.min(have, chosen);
-    if (have > take) group.declined.push({ orderItemId, quantity: have - take });
+    // A seller who cannot be asked takes no choice either.
+    if (have > take && eligible.get(v.sellerTenantId)) group.declined.push({ orderItemId, quantity: have - take });
     if (take > 0 && !eligible.get(v.sellerTenantId)) {
       // The seller holds these, so the reseller cannot send them either.
       group.waiting.push({ orderItemId, title, quantity: take });
@@ -338,9 +344,10 @@ async function writeRequest(tx: Tx, resellerId: string, g: AllocatedOrder, mine:
     pincode: a.pincode ?? "",
     country: toCountryCode(a.country) ?? "IN",
   };
+  const declined = existing && sendsNothing(existing) ? [...existing.declined, ...g.declined] : g.declined;
   // The database's clock, so a later refund is always newer than the request.
-  if (existing) await tx.update(dispatches).set({ status: "requested", shipTo, lines: g.lines, declined: g.declined, updatedAt: sql`now()` }).where(and(eq(dispatches.tenantId, g.sellerId), eq(dispatches.id, existing.id)));
-  else await tx.insert(dispatches).values({ tenantId: g.sellerId, resellerTenantId: resellerId, resellerOrderId: g.order.id, resellerOrderNumber: g.order.number, shipTo, lines: g.lines, declined: g.declined });
+  if (existing) await tx.update(dispatches).set({ status: "requested", shipTo, lines: g.lines, declined, updatedAt: sql`now()` }).where(and(eq(dispatches.tenantId, g.sellerId), eq(dispatches.id, existing.id)));
+  else await tx.insert(dispatches).values({ tenantId: g.sellerId, resellerTenantId: resellerId, resellerOrderId: g.order.id, resellerOrderNumber: g.order.number, shipTo, lines: g.lines, declined });
 }
 
 /**
@@ -418,7 +425,7 @@ export async function getOrderSplit(rt: Runtime, ctx: TenantContext, input: { or
       }
     };
     for (const d of mine) if (d.resellerOrderId === input.orderId && (d.status === "requested" || (SENT.includes(d.status) && !d.applied))) add("units", d.lines);
-    for (const d of mine) if (d.resellerOrderId === input.orderId && d.status !== "cancelled") add("refunded", d.declined);
+    for (const d of mine) if (d.resellerOrderId === input.orderId && keepsDeclined(d)) add("refunded", d.declined);
     for (const g of await allocate(tx, ctx.tenantId, variants, mine)) {
       if (g.order.id !== input.orderId) continue;
       add("units", g.lines);
@@ -443,12 +450,16 @@ export async function sendRefundedOrder(rt: Runtime, ctx: TenantContext, input: 
     const mine = await tx.select().from(dispatches).where(eq(dispatches.resellerTenantId, ctx.tenantId));
     const chosen = { orderId: input.orderId, units: new Map(input.lines.map((l) => [l.orderItemId, l.units])) };
     let units = 0;
+    let settled = 0;
     for (const g of await allocate(tx, ctx.tenantId, variants, mine, chosen)) {
-      if (g.order.id !== input.orderId || !g.partly || g.lines.length === 0) continue;
+      if (g.order.id !== input.orderId || !g.partly || (g.lines.length === 0 && g.declined.length === 0)) continue;
       await writeRequest(tx, ctx.tenantId, g, mine);
+      // Nothing to send: the request is closed at once, and only the record of what was left out stays.
+      if (g.lines.length === 0) await tx.update(dispatches).set({ status: "cancelled" }).where(and(eq(dispatches.tenantId, g.sellerId), eq(dispatches.resellerTenantId, ctx.tenantId), eq(dispatches.resellerOrderId, g.order.id)));
       units += g.lines.reduce((n, l) => n + l.quantity, 0);
+      settled += 1;
     }
-    if (units === 0) throw precondition("There is nothing the seller can be asked to send on this order");
+    if (settled === 0) throw precondition("There is nothing the seller can be asked to send on this order");
     await writeAudit(tx, ctx, "marketplace.refunded_order_sent", input.orderId, { units });
     return { units };
   });
@@ -731,7 +742,7 @@ export async function getDropshipOverview(rt: Runtime, ctx: TenantContext) {
       ...(await courierBalance(tx, sellerId, resellerId)),
       reserved: (await tx.select({ lines: dispatches.lines }).from(dispatches).where(and(eq(dispatches.tenantId, sellerId), eq(dispatches.resellerTenantId, resellerId), eq(dispatches.status, "requested")))).reduce((n, d) => n + d.lines.reduce((m, l) => m + l.quantity, 0), 0),
       held: (await tx.select().from(held).where(and(eq(held.tenantId, sellerId), eq(held.resellerTenantId, resellerId))).orderBy(desc(held.createdAt)).limit(100)).map(heldView),
-      dispatches: (await tx.select().from(dispatches).where(and(eq(dispatches.tenantId, sellerId), eq(dispatches.resellerTenantId, resellerId))).orderBy(desc(dispatches.createdAt)).limit(100)).map(dispatchView),
+      dispatches: (await tx.select().from(dispatches).where(and(eq(dispatches.tenantId, sellerId), eq(dispatches.resellerTenantId, resellerId))).orderBy(desc(dispatches.createdAt)).limit(100)).filter((x) => !sendsNothing(x)).map(dispatchView),
       entries: (await tx.select().from(entries).where(and(eq(entries.tenantId, sellerId), eq(entries.resellerTenantId, resellerId))).orderBy(desc(entries.createdAt)).limit(50)).map(entryView),
     });
 
