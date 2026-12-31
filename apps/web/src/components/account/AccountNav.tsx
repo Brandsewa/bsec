@@ -54,7 +54,7 @@ export function AccountNav({ trade = false, bookings = false }: { trade?: boolea
       {groups(trade, bookings).map((g) => (
         <React.Fragment key={g.title ?? "top"}>
           {g.title ? (
-            <p className="hidden px-2.5 pt-3 pb-1 text-[11px] font-medium text-[var(--muted-foreground)] lg:block lg:group-data-[collapsed=true]/acc:sr-only">{g.title}</p>
+            <p className="hidden px-2.5 pt-3 pb-1 text-[11px] font-semibold text-[var(--foreground)]/70 lg:block lg:group-data-[collapsed=true]/acc:sr-only">{g.title}</p>
           ) : null}
           {g.items.map((l) => (
         <Link
@@ -62,8 +62,8 @@ export function AccountNav({ trade = false, bookings = false }: { trade?: boolea
           href={l.href}
           data-wish-nav={l.href === "/wishlist" ? "" : undefined}
           aria-current={active(l.href) ? "page" : undefined}
-          className={`group/link relative flex shrink-0 items-center gap-2 whitespace-nowrap max-lg:h-8 max-lg:gap-1.5 max-lg:px-2.5 max-lg:py-0 max-lg:text-[12.5px] max-lg:border max-lg:border-[var(--border)] lg:group-data-[collapsed=true]/acc:justify-center rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${
-            active(l.href) ? "bg-[var(--muted)] font-medium text-[var(--foreground)]" : "text-[var(--muted-foreground)] hover:bg-[var(--muted)]/60 hover:text-[var(--foreground)]"
+          className={`group/link relative flex shrink-0 items-center gap-2 whitespace-nowrap max-lg:h-8 max-lg:gap-1.5 max-lg:px-2.5 max-lg:py-0 max-lg:text-[12.5px] max-lg:border max-lg:border-[var(--border)] max-lg:font-medium lg:group-data-[collapsed=true]/acc:justify-center rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${
+            active(l.href) ? "bg-[var(--muted)] font-semibold text-[var(--foreground)] max-lg:border-[var(--foreground)] max-lg:bg-[var(--foreground)] max-lg:text-white" : "text-[var(--foreground)] max-lg:bg-white lg:hover:bg-[var(--muted)]/60"
           }`}
         >
           <svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">

@@ -1,7 +1,7 @@
 import React from "react";
 
 /** The title of an account page, with its main action on the right. */
-export function AccountPageHead({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
+export function AccountPageHead({ title, description, action }: { title: string; description?: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">

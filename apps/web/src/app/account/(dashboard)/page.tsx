@@ -40,7 +40,7 @@ export default async function AccountDashboardPage() {
     <div className="space-y-4" data-testid="account-dashboard">
       <AccountPageHead
         title={first ? `Welcome back, ${first}` : "Welcome back"}
-        description="Your orders and anything that needs you."
+        description={ctx.customer.email && !/@(customer\.store|phone\.invalid)$/i.test(ctx.customer.email) ? ctx.customer.email : undefined}
         action={
           <Link href="/collections" className="hidden h-8 items-center rounded-md bg-[var(--primary)] md:inline-flex px-3 text-[12.5px] font-medium text-[var(--primary-foreground)]">
             Continue shopping
