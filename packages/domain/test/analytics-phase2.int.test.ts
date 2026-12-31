@@ -128,7 +128,8 @@ describe("customers (real database)", () => {
     expect(jan).toMatchObject({ customers: 3, m1: 33.3, m2: 33.3, m3: 33.3, m4: 0, m5: 0, m6: 0 });
     const feb = find(r.rows, "cohort", "2026-02")!;
     expect(feb).toMatchObject({ customers: 2, m1: 50, m2: 0 });
-    const thisMonth = r.rows.find((row) => String(row["cohort"]) === new Date().toISOString().slice(0, 7));
+    // The report groups by the store month (Asia/Kolkata), as SINCE_JAN does; the UTC month differs at month end.
+    const thisMonth = r.rows.find((row) => String(row["cohort"]) === SINCE_JAN.to.slice(0, 7));
     expect(thisMonth).toBeDefined();
     expect(thisMonth!["m1"]).toBeNull();
   });

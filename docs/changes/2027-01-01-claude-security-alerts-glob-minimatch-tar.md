@@ -17,6 +17,7 @@ Internal only. Dependency security update.
 - `glob` 14.0.6 to 14.0.9, `minimatch` 11.0.10 and 11.0.13 to 11.0.25, `tar` 8.1.8 to 8.1.9 (also moves `brace-expansion` 5.1.2 to 5.1.6).
 - `glob` 15.0.3 and `minimatch` 5.1.9 are outside the affected ranges and unchanged.
 - Files: `pnpm-workspace.yaml`, `pnpm-lock.yaml`.
+- Test fix, unrelated to the dependencies but it failed this pull request: the customer cohort test in `packages/domain/test/analytics-phase2.int.test.ts` looked up "this month" in UTC while the report groups by the store month (India), so it failed from 18:30 to 24:00 UTC on the last day of any month. It now uses the same India date as the rest of the file.
 
 ## Decisions and trade-offs
 Overrides rather than parent bumps, matching the earlier security fixes. Remove each line once the parent packages ship the fix.
@@ -24,7 +25,8 @@ Overrides rather than parent bumps, matching the earlier security fixes. Remove 
 ## Verification
 - Ran: `pnpm typecheck` (19 of 19 tasks), `pnpm lint` (19 of 19), `pnpm build` (6 of 6), `pnpm docs:check` ok, `pnpm turbo run test:fast` with `TURBO_CONCURRENCY=1` (18 of 18).
 - Built worker and platform bundles load and stop only at the missing database setting.
-- NOT verified: heavy database tests (left to CI), a running worker or platform with a database, images and deploy (only run on `main`).
+- `analytics-phase2.int.test.ts` run at 18:55 UTC on 31 December: 1 failed of 12 without the fix, 12 passed with it.
+- NOT verified: the other heavy database tests locally (left to CI), a running worker or platform with a database, images and deploy (only run on `main`).
 - Modern Web Guidance: not applicable (no UI, CSS or browser code).
 
 ## Docs updated
