@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "@/components/storefront/IntentLink.tsx";
+import { AccountLink } from "./AccountLink";
 import { CartBadge } from "./CartBadge";
 import { HeartIcon } from "@/components/wishlist/HeartIcon.tsx";
 
@@ -112,26 +113,27 @@ export function StoreHeader({
             </Link>
           </span>
 
-          <Link
-            href="/account"
-            aria-label="My account"
-            className="flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-[var(--color-surface,#f8fafc)]"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-5 w-5"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="8" r="4" />
-              <path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
-            </svg>
-          </Link>
+          {/* phones show the icon alone: the name pushed the store name onto two lines */}
+          <span className="max-sm:[&_.bsb-site-account]:px-2 max-sm:[&_.bsb-site-account>span]:hidden">
+            <AccountLink
+              icon={
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-5 w-5"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
+                </svg>
+              }
+            />
+          </span>
 
           <span className="lg:hidden">
             <CartBadge count={cartItemCount} />

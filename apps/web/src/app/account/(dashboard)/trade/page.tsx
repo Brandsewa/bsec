@@ -11,8 +11,8 @@ import { RoutePager } from "@/components/account/b2b/TablePager.tsx";
 export const metadata: Metadata = { title: "B2B orders", robots: { index: false, follow: false } };
 
 const TABS = [
-  { id: "orders", label: "Orders" },
   { id: "purchase-orders", label: "Purchase orders" },
+  { id: "orders", label: "Sales orders" },
   { id: "statement", label: "Statement" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -23,13 +23,13 @@ export default async function B2bPage({ searchParams }: { searchParams: Promise<
   const ctx = await tradeContext();
   if (!ctx) return null;
   const query = await searchParams;
-  const tab: Tab = TABS.find((t) => t.id === query.tab)?.id ?? "orders";
+  const tab: Tab = TABS.find((t) => t.id === query.tab)?.id ?? "purchase-orders";
   const pageSize = PAGE_SIZES.find((n) => String(n) === query.size) ?? 25;
   const page = Math.max(1, Math.floor(Number(query.page)) || 1);
   const account = tab === "statement" ? await getBuyerStatement(ctx.rt, ctx.tenantId, ctx.buyer.company.id) : null;
   const list = tab === "statement" ? null : await listBuyerB2bOrders(ctx.rt, ctx.tenantId, ctx.buyer, { placed: tab === "orders", page, pageSize });
   const addresses = await orderAddresses(ctx);
-  const title = tab === "orders" ? "Orders" : "Purchase orders";
+  const title = tab === "orders" ? "Sales orders" : "Purchase orders";
 
   return (
     <div className="space-y-4">
@@ -69,7 +69,7 @@ export default async function B2bPage({ searchParams }: { searchParams: Promise<
             ))}
             {list && list.items.length === 0 ? (
               <li className="px-3.5 py-8 text-center text-[var(--muted-foreground)]">
-                {tab === "orders" ? "No orders yet. Orders appear here once a sales order is accepted." : "No purchase orders yet. Create one to get started."}
+                {tab === "orders" ? "No sales orders yet. They appear here once you accept one." : "No purchase orders yet. Create one to get started."}
               </li>
             ) : null}
           </ul>
@@ -77,7 +77,8 @@ export default async function B2bPage({ searchParams }: { searchParams: Promise<
             <table className={tableClass}>
               <thead>
                 <tr>
-                  {["Date", "Order", "Your PO", "Status"].map((h) => <th key={h} scope="col" className={thClass}>{h}</th>)}
+                  {["Order", "Date", "Your PO", "Status"].map((h) => <th key={h} scope="col" className={thClass}>{h}</th>)}
+                  <th scope="col" className={`${thClass} text-right`}>Due now</th>
                   <th scope="col" className={`${thClass} text-right`}>Items</th>
                   <th scope="col" className={`${thClass} text-right`}>Total</th>
                   {tab === "orders" ? <th scope="col" className={`${thClass} text-right`}>Owed</th> : null}
@@ -86,10 +87,11 @@ export default async function B2bPage({ searchParams }: { searchParams: Promise<
               <tbody>
                 {(list?.items ?? []).map((o) => (
                   <tr key={o.id}>
-                    <td className={`${tdClass} whitespace-nowrap`}>{date(o.createdAt)}</td>
                     <td className={`${tdClass} whitespace-nowrap`}><Link href={`/account/trade/orders/${o.id}`} className="font-mono font-semibold underline">{o.number}</Link></td>
+                    <td className={`${tdClass} whitespace-nowrap`}>{date(o.createdAt)}</td>
                     <td className={tdClass}><span className="block max-w-40 truncate" title={o.buyerPoNumber ?? ""}>{o.buyerPoNumber ?? "—"}</span></td>
-                    <td className={`${tdClass} whitespace-nowrap`}>{STAGE_TEXT[o.stage]}{o.dueNow > 0 ? <span className="block text-xs font-semibold">{inr(o.dueNow)} due now</span> : null}</td>
+                    <td className={`${tdClass} whitespace-nowrap`}>{STAGE_TEXT[o.stage]}</td>
+                    <td className={`${tdClass} whitespace-nowrap text-right font-semibold tabular-nums`}>{o.dueNow > 0 ? inr(o.dueNow) : "—"}</td>
                     <td className={`${tdClass} text-right tabular-nums`}>{o.items}</td>
                     <td className={`${tdClass} text-right tabular-nums`}>{inr(o.grandTotal)}</td>
                     {tab === "orders" ? <td className={`${tdClass} text-right tabular-nums`}>{inr(o.owed)}</td> : null}
@@ -97,8 +99,8 @@ export default async function B2bPage({ searchParams }: { searchParams: Promise<
                 ))}
                 {list && list.items.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className={`${tdClass} py-8 text-center text-[var(--muted-foreground)]`}>
-                      {tab === "orders" ? "No orders yet. Orders appear here once a sales order is accepted." : "No purchase orders yet. Create one to get started."}
+                    <td colSpan={8} className={`${tdClass} py-8 text-center text-[var(--muted-foreground)]`}>
+                      {tab === "orders" ? "No sales orders yet. They appear here once you accept one." : "No purchase orders yet. Create one to get started."}
                     </td>
                   </tr>
                 ) : null}
