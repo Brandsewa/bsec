@@ -1,6 +1,7 @@
 import { platformListsContract } from "./platform-lists.ts";
 import { platformChangelogContract } from "./changelog.ts";
 import { platformComplianceContract } from "./compliance.ts";
+import { platformMarketplaceSellersContract } from "./marketplace.ts";
 import { oc } from "@orpc/contract";
 import type { ContractRouterClient } from "@orpc/contract";
 import { z } from "zod";
@@ -43,6 +44,7 @@ import { platformNotificationsContract } from "./notifications.ts";
 
 export * from "./changelog.ts";
 export * from "./compliance.ts";
+export * from "./marketplace.ts";
 export * from "./admin.ts";
 export * from "./b2b.ts";
 export * from "./markets.ts";
@@ -136,6 +138,7 @@ export const platformContract = {
   promotions: platformPromotionsContract,
   changelog: platformChangelogContract,
   compliance: platformComplianceContract,
+  marketplaceSellers: platformMarketplaceSellersContract,
   marketplace: platformMarketplaceContract,
   staff: platformStaffContract,
   account: platformAccountContract,

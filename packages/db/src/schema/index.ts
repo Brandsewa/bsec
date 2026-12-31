@@ -58,3 +58,4 @@ export * from "./b2b.ts";
 export * from "./bookings.ts";
 export * from "./changelog.ts";
 export * from "./compliance.ts";
+export * from "./marketplace.ts";

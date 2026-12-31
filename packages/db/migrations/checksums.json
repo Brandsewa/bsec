@@ -170,5 +170,6 @@
   "0174_business_compliance.sql": "25809152ab667ebfe24ca7aeb83f17d32e6cb0117194c07f3ca7a5bfd2da150d",
   "0175_supplier_apps.sql": "6185324fee267321cde4d0061f2fb1b6a245e8de809ba75451df436575bf2537",
   "0176_lookbook.sql": "f5789fc548ef8e806e457b5de70b35a65c57d4f426f880d2cedb0e3bdc08fd00",
-  "0177_changelog_draft_fixes.sql": "58762cfd4ad61f59426ff98c115e6152f6ef7d13a5290764ad97d436ee808abe"
+  "0177_changelog_draft_fixes.sql": "58762cfd4ad61f59426ff98c115e6152f6ef7d13a5290764ad97d436ee808abe",
+  "0178_marketplace.sql": "8c9230bc48b30317b1d93caae3185318899b425ed32f06df2d07e3b84051312d"
 }

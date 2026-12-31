@@ -1,0 +1,278 @@
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Alert, Button, ConfirmDialog, Field, Input, SectionCard, SimpleSelect, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSection, TableSkeleton, Textarea, toast } from "@bs/ui";
+import { INDIAN_STATES } from "@bs/contracts/addresses";
+import { client, orpc } from "../../lib/orpc.ts";
+import { errorMessage } from "../../lib/errors.ts";
+import { useAccess } from "../../lib/use-can.ts";
+import { MODE_LABEL, sellerCode } from "./labels.ts";
+
+type Selling = Awaited<ReturnType<typeof client.admin.marketplace.selling>>;
+
+const SELLER_STATUS = {
+  pending: "Waiting for approval. Your products appear to other stores once approved.",
+  approved: "Approved. Other stores can find your published lists.",
+  rejected: "Not approved. Correct the details and save again.",
+  suspended: "Selling is suspended.",
+} as const;
+
+export function SellingTab({ priceListId }: { priceListId: string | undefined }) {
+  const query = useQuery(orpc.admin.marketplace.selling.queryOptions());
+  if (query.isPending) return <TableSkeleton rows={4} columns={4} />;
+  if (query.isError) return <p role="alert" className="text-sm text-destructive">{errorMessage(query.error)}</p>;
+  const data = query.data;
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+      {data.missing.length > 0 ? (
+        <Alert role="status">
+          <p className="font-medium">Before you can publish:</p>
+          <ul className="list-disc pl-5">{data.missing.map((m) => <li key={m}>{m}</li>)}</ul>
+        </Alert>
+      ) : null}
+      {data.seller ? <Alert role="status">{SELLER_STATUS[data.seller.status]}{data.seller.reason ? ` Reason: ${data.seller.reason}` : ""} Seller ID {sellerCode(data.seller.storeNumber)}.</Alert> : null}
+      <Requests data={data} />
+      <Listings data={data} />
+      <Publish data={data} priceListId={priceListId} />
+      <Profile seller={data.seller} />
+    </div>
+  );
+}
+
+function useRefresh() {
+  const queryClient = useQueryClient();
+  return (message: string) => {
+    toast.success(message);
+    void queryClient.invalidateQueries({ queryKey: orpc.admin.marketplace.key() });
+  };
+}
+
+function Profile({ seller }: { seller: Selling["seller"] }) {
+  const refresh = useRefresh();
+  const { can } = useAccess();
+  const [displayName, setDisplayName] = useState(seller?.displayName ?? "");
+  const [about, setAbout] = useState(seller?.about ?? "");
+  const [city, setCity] = useState(seller?.city ?? "");
+  const [state, setState] = useState(seller?.state ?? "");
+  const save = useMutation({
+    mutationFn: () => client.admin.marketplace.saveProfile({ displayName, about, city, state }),
+    onSuccess: () => refresh("Seller profile saved"),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <SectionCard title="Seller profile">
+      <p className="mb-3 text-sm text-muted-foreground">What other stores see. Your phone, email and street address are not shown.</p>
+      <form
+        className="grid gap-3 sm:grid-cols-2"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          if (!state) toast.error("Choose your state");
+          else save.mutate();
+        }}
+      >
+        <Field id="mk-name" label="Business name">
+          <Input id="mk-name" name="displayName" value={displayName} onChange={(e) => setDisplayName(e.target.value)} required minLength={2} maxLength={120} autoComplete="organization" />
+        </Field>
+        <Field id="mk-city" label="City">
+          <Input id="mk-city" name="city" value={city} onChange={(e) => setCity(e.target.value)} required minLength={2} maxLength={80} />
+        </Field>
+        <Field id="mk-state" label="State">
+          <SimpleSelect id="mk-state" value={state} onChange={setState} options={INDIAN_STATES.map((s) => ({ value: s, label: s }))} />
+        </Field>
+        <div className="sm:col-span-2">
+          <Field id="mk-about" label="About your business">
+            <Textarea id="mk-about" name="about" value={about} onChange={(e) => setAbout(e.target.value)} maxLength={1000} rows={3} />
+          </Field>
+        </div>
+        <div>
+          <Button type="submit" size="sm" variant="outline" disabled={save.isPending || !can("settings.write")}>Save profile</Button>
+        </div>
+      </form>
+    </SectionCard>
+  );
+}
+
+function Publish({ data, priceListId }: { data: Selling; priceListId: string | undefined }) {
+  const refresh = useRefresh();
+  const { can } = useAccess();
+  const [list, setList] = useState(priceListId ?? "");
+  const [mode, setMode] = useState<"wholesale" | "private_label">("wholesale");
+  const [joinPolicy, setJoinPolicy] = useState<"open" | "request">("open");
+  const [categoryCode, setCategory] = useState("other");
+  const [dispatchDays, setDispatchDays] = useState("3");
+  const [returns, setReturns] = useState("");
+  const [cancellation, setCancellation] = useState("");
+  const publish = useMutation({
+    mutationFn: () =>
+      client.admin.marketplace.publish({
+        priceListId: list,
+        mode,
+        joinPolicy,
+        categoryCode,
+        terms: { dispatchDays: Number(dispatchDays) || 0, returns, cancellation, notes: "" },
+      }),
+    onSuccess: (r) => refresh(`Published ${r.products} ${r.products === 1 ? "product" : "products"}`),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const ready = data.missing.length === 0 && data.seller !== null && can("products.write");
+  return (
+    <SectionCard title="Publish a price list">
+      <p className="mb-3 text-sm text-muted-foreground">
+        Every product the list shows is published. Hide products on the price list itself. Publishing a way again replaces what was there. Your other price lists stay private.
+      </p>
+      <form
+        className="grid gap-3 sm:grid-cols-2"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          if (!list) toast.error("Choose a price list");
+          else publish.mutate();
+        }}
+      >
+        <Field id="mk-list" label="Price list">
+          <SimpleSelect id="mk-list" value={list} onChange={setList} options={data.priceLists.map((p) => ({ value: p.id, label: p.name }))} />
+        </Field>
+        <Field id="mk-cat" label="Category">
+          <SimpleSelect id="mk-cat" value={categoryCode} onChange={setCategory} options={data.categories.map((c) => ({ value: c.code, label: c.name }))} />
+        </Field>
+        <Field id="mk-mode" label="Sell it as">
+          <SimpleSelect id="mk-mode" value={mode} onChange={(v) => setMode(v as "wholesale" | "private_label")} options={[{ value: "wholesale", label: MODE_LABEL.wholesale }, { value: "private_label", label: MODE_LABEL.private_label }]} />
+        </Field>
+        <Field id="mk-join" label="Who can join">
+          <SimpleSelect id="mk-join" value={joinPolicy} onChange={(v) => setJoinPolicy(v as "open" | "request")} options={[{ value: "open", label: "Open: any verified store, at once" }, { value: "request", label: "On request: I approve first" }]} />
+        </Field>
+        <Field id="mk-days" label="Days to dispatch">
+          <Input id="mk-days" name="dispatchDays" type="number" inputMode="numeric" min={0} max={90} value={dispatchDays} onChange={(e) => setDispatchDays(e.target.value)} />
+        </Field>
+        <div className="sm:col-span-2">
+          <Field id="mk-returns" label="Returns, refunds and replacement">
+            <Textarea id="mk-returns" name="returns" value={returns} onChange={(e) => setReturns(e.target.value)} maxLength={2000} rows={3} />
+          </Field>
+        </div>
+        <div className="sm:col-span-2">
+          <Field id="mk-cancel" label="Cancellation">
+            <Textarea id="mk-cancel" name="cancellation" value={cancellation} onChange={(e) => setCancellation(e.target.value)} maxLength={2000} rows={2} />
+          </Field>
+        </div>
+        <div>
+          <Button type="submit" size="sm" disabled={!ready || publish.isPending}>Publish</Button>
+          {data.seller === null ? <p className="mt-1 text-sm text-muted-foreground">Save your seller profile first.</p> : null}
+        </div>
+      </form>
+    </SectionCard>
+  );
+}
+
+function Listings({ data }: { data: Selling }) {
+  const refresh = useRefresh();
+  const { can } = useAccess();
+  const act = useMutation({
+    mutationFn: async (input: { id: string; action: "sync" | "unpublish" }) => {
+      if (input.action === "sync") await client.admin.marketplace.sync({ id: input.id });
+      else await client.admin.marketplace.unpublish({ id: input.id });
+    },
+    onSuccess: () => refresh("Done"),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  if (data.listings.length === 0) return null;
+  return (
+    <TableSection title="Published lists">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Way</TableHead>
+            <TableHead>Price list</TableHead>
+            <TableHead>Joining</TableHead>
+            <TableHead className="text-right">Products</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="text-right">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {data.listings.map((l) => (
+            <TableRow key={l.id}>
+              <TableCell className="font-medium">{MODE_LABEL[l.mode]}</TableCell>
+              <TableCell>{l.priceListName}</TableCell>
+              <TableCell>{l.joinPolicy === "open" ? "Open" : "On request"}</TableCell>
+              <TableCell className="text-right">{l.products}</TableCell>
+              <TableCell>{l.status === "published" ? "Published" : "Not published"}</TableCell>
+              <TableCell className="text-right">
+                {can("products.write") && l.status === "published" ? (
+                  <span className="inline-flex gap-2">
+                    <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate({ id: l.id, action: "sync" })}>Sync now</Button>
+                    <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate({ id: l.id, action: "unpublish" })}>Unpublish</Button>
+                  </span>
+                ) : null}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableSection>
+  );
+}
+
+function Requests({ data }: { data: Selling }) {
+  const refresh = useRefresh();
+  const { can } = useAccess();
+  const [blocking, setBlocking] = useState<{ id: string; name: string } | null>(null);
+  const decide = useMutation({
+    mutationFn: (input: { id: string; decision: "approve" | "reject" | "block" }) => client.admin.marketplace.decide(input),
+    onSuccess: () => {
+      setBlocking(null);
+      refresh("Saved");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  if (data.requests.length === 0) return null;
+  return (
+    <TableSection title="Resellers">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Business</TableHead>
+            <TableHead>Contact</TableHead>
+            <TableHead>Way</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="text-right">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {data.requests.map((r) => (
+            <TableRow key={r.id}>
+              <TableCell>
+                <span className="font-medium">{r.resellerName}</span>
+                <span className="block text-muted-foreground">{[r.resellerState, r.resellerGstin].filter(Boolean).join(" · ")}</span>
+                {r.existingCompany ? <span className="block text-warning">Same GSTIN as your company "{r.existingCompany}". Approving links them.</span> : null}
+              </TableCell>
+              <TableCell>{r.contactEmail}</TableCell>
+              <TableCell>{MODE_LABEL[r.mode]}</TableCell>
+              <TableCell>{r.status === "requested" ? "Asking to join" : r.status === "active" ? "Joined" : "Blocked"}</TableCell>
+              <TableCell className="text-right">
+                {can("customers.write") && r.status !== "blocked" ? (
+                  <span className="inline-flex gap-2">
+                    {r.status === "requested" ? (
+                      <>
+                        <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "approve" })}>Approve</Button>
+                        <Button size="sm" variant="ghost" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "reject" })}>Decline</Button>
+                      </>
+                    ) : null}
+                    <Button size="sm" variant="ghost" onClick={() => setBlocking({ id: r.id, name: r.resellerName })}>Block</Button>
+                  </span>
+                ) : null}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <ConfirmDialog
+        open={blocking !== null}
+        onOpenChange={(open) => !open && setBlocking(null)}
+        title={`Block ${blocking?.name ?? "this reseller"}?`}
+        description="Their company is set to inactive, so they lose your trade prices. This cannot be undone here yet."
+        confirmLabel="Block"
+        destructive
+        pending={decide.isPending}
+        onConfirm={() => blocking && decide.mutate({ id: blocking.id, decision: "block" })}
+      />
+    </TableSection>
+  );
+}

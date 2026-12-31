@@ -110,6 +110,17 @@ import {
   getStoreClosure,
   closeStore,
   reactivateStore,
+  getSelling,
+  saveSellerProfile,
+  publishListing,
+  unpublishListing,
+  syncListing,
+  decideRequest,
+  searchMarketplace,
+  getSellerProfile,
+  joinSeller,
+  leaveSeller,
+  listMySellers,
   getCompliance,
   setSellsFood,
   requestCertificateUpload,
@@ -4863,6 +4874,77 @@ export const storeRouter = os.router({
       reactivate: os.admin.storeClosure.reactivate.use(requireAdmin).handler(async ({ context }) => {
         if (!context.tenantCtx) throw new Error("Missing tenant context");
         return reactivateStore(context.rt, context.tenantCtx).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+    },
+    marketplace: {
+      selling: os.admin.marketplace.selling.use(requireAdmin).use(requirePermission("products.read")).handler(async ({ context }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return getSelling(context.rt, context.tenantCtx).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      saveProfile: os.admin.marketplace.saveProfile.use(requireAdmin).use(requirePermission("settings.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return saveSellerProfile(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      publish: os.admin.marketplace.publish.use(requireAdmin).use(requirePermission("products.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return publishListing(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      unpublish: os.admin.marketplace.unpublish.use(requireAdmin).use(requirePermission("products.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return unpublishListing(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      sync: os.admin.marketplace.sync.use(requireAdmin).use(requirePermission("products.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return syncListing(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      decide: os.admin.marketplace.decide.use(requireAdmin).use(requirePermission("customers.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return decideRequest(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      search: os.admin.marketplace.search.use(requireAdmin).use(requirePermission("products.read")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return searchMarketplace(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      seller: os.admin.marketplace.seller.use(requireAdmin).use(requirePermission("products.read")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return getSellerProfile(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      join: os.admin.marketplace.join.use(requireAdmin).use(requirePermission("products.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        // The buyer account in the seller's store is for the person signed in, never an address the browser sends.
+        const user = context.session?.user;
+        if (!user?.email) throw mapAuthError(new Error("Precondition: Sign in as a store user to join a seller"));
+        return joinSeller(context.rt, context.tenantCtx, { ...input, contact: { email: user.email, name: "" } }).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      leave: os.admin.marketplace.leave.use(requireAdmin).use(requirePermission("products.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return leaveSeller(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      mySellers: os.admin.marketplace.mySellers.use(requireAdmin).use(requirePermission("products.read")).handler(async ({ context }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return listMySellers(context.rt, context.tenantCtx).catch((e) => {
           throw mapAuthError(e);
         });
       }),

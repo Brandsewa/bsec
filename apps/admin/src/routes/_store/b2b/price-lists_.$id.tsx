@@ -1,5 +1,5 @@
 import { must } from "../../../components/b2b/b2b-parts.tsx";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ChevronDown, ChevronRight, Download, Upload } from "lucide-react";
@@ -48,7 +48,7 @@ function PriceListPage() {
 
   return (
     <PageContainer size="full">
-      <PageHeader title={data.list.name} description="Prices follow your store's tax setting (with or without GST), like product prices." aside={<ImportExport id={id} name={data.list.name} />} />
+      <PageHeader title={data.list.name} description="Prices follow your store's tax setting (with or without GST), like product prices." aside={<span className="flex flex-wrap items-center gap-2"><PublishLink id={id} /><ImportExport id={id} name={data.list.name} /></span>} />
       <PageSection>
         <B2bPlanNotice />
         <ListRule list={data.list} lists={lists.data} />
@@ -409,5 +409,16 @@ function Head({ tip, children }: { tip: string; children: string }) {
       {children}
       <InfoTip>{tip}</InfoTip>
     </span>
+  );
+}
+
+/** Shown only where the Marketplace app is on: the query is refused otherwise. */
+function PublishLink({ id }: { id: string }) {
+  const selling = useQuery({ ...orpc.admin.marketplace.selling.queryOptions(), retry: false });
+  if (!selling.isSuccess) return null;
+  return (
+    <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/apps/marketplace" search={{ tab: "selling", list: id }} />}>
+      Publish to marketplace
+    </Button>
   );
 }

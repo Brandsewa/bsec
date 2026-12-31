@@ -1146,6 +1146,15 @@ export async function startJobs(opts: {
     }
   });
 
+  // Marketplace (ADR-080): published snapshots follow the seller's price lists.
+  await boss.work<{ tenantId?: string }>(QUEUE_NAMES.MARKETPLACE_SYNC_SWEEP, { localConcurrency: 1 }, async (batch) => {
+    for (const job of batch) {
+      const { sweepMarketplace } = await import("./marketplace/sweep.ts");
+      const done = await sweepMarketplace(db, opts.log, job.data?.tenantId);
+      opts.log.info({ job_id: job.id, ...done }, "marketplace.sync_sweep processed");
+    }
+  });
+
   // Handle cart.recovery_sweep recurring job
   await boss.work<{ tenantId?: string }>(QUEUE_NAMES.CART_RECOVERY_SWEEP, { localConcurrency: 1 }, async (batch) => {
     for (const job of batch) {
@@ -1703,6 +1712,7 @@ export async function startJobs(opts: {
     await boss.schedule(QUEUE_NAMES.BOOKINGS_SWEEP, "* * * * *", {});
     await boss.schedule(QUEUE_NAMES.COURIER_SYNC_SWEEP, "*/5 * * * *", {});
     await boss.schedule(QUEUE_NAMES.SUPPLIER_SWEEP, "* * * * *", {});
+    await boss.schedule(QUEUE_NAMES.MARKETPLACE_SYNC_SWEEP, "*/5 * * * *", {});
     await boss.schedule(QUEUE_NAMES.SUBSCRIPTION_TRIAL_EXPIRY_SWEEP, "0 * * * *", {});
     await boss.schedule(QUEUE_NAMES.DOMAINS_SWEEP, "*/5 * * * *", {});
     await boss.schedule(QUEUE_NAMES.NOTIFICATION_RETENTION_SWEEP, "30 3 * * *", {});

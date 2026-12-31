@@ -1,0 +1,161 @@
+import { oc } from "@orpc/contract";
+import { z } from "zod";
+
+/** Marketplace between stores (ADR-080, ADR-081, docs/MARKETPLACE-PLAN.md). */
+
+/** Dropship is planned: listings cannot be published for it until its ordering is built. */
+export const MarketplaceMode = z.enum(["wholesale", "private_label", "dropship"]);
+export type MarketplaceMode = z.infer<typeof MarketplaceMode>;
+export const PublishableMode = z.enum(["wholesale", "private_label"]);
+
+export const MarketplaceJoinPolicy = z.enum(["open", "request"]);
+export type MarketplaceJoinPolicy = z.infer<typeof MarketplaceJoinPolicy>;
+
+export const MarketplaceTerms = z.object({
+  dispatchDays: z.number().int().min(0).max(90).optional(),
+  returns: z.string().max(2000).default(""),
+  cancellation: z.string().max(2000).default(""),
+  notes: z.string().max(2000).default(""),
+  /** Private label only. Paise. */
+  setupFee: z.number().int().min(0).max(100_000_000).optional(),
+  productionDays: z.number().int().min(0).max(180).optional(),
+});
+export type MarketplaceTerms = z.infer<typeof MarketplaceTerms>;
+
+export const MarketplaceMembershipStatus = z.enum(["requested", "active", "rejected", "blocked", "left"]);
+export const MarketplaceSellerStatus = z.enum(["pending", "approved", "rejected", "suspended"]);
+export type MarketplaceMembershipStatus = z.infer<typeof MarketplaceMembershipStatus>;
+export type MarketplaceSellerStatus = z.infer<typeof MarketplaceSellerStatus>;
+
+const Category = z.object({ code: z.string(), name: z.string() });
+
+export const MarketplaceListingView = z.object({
+  id: z.string().uuid(),
+  priceListId: z.string().uuid(),
+  priceListName: z.string(),
+  mode: MarketplaceMode,
+  joinPolicy: MarketplaceJoinPolicy,
+  status: z.enum(["published", "unpublished"]),
+  terms: MarketplaceTerms,
+  products: z.number(),
+  syncedAt: z.string(),
+});
+
+export const MarketplaceRequestView = z.object({
+  id: z.string().uuid(),
+  resellerName: z.string(),
+  resellerState: z.string(),
+  resellerGstin: z.string().nullable(),
+  contactName: z.string(),
+  contactEmail: z.string(),
+  mode: MarketplaceMode,
+  status: MarketplaceMembershipStatus,
+  /** A company of the seller already has this GSTIN; approving links it and keeps its price list. */
+  existingCompany: z.string().nullable(),
+  companyId: z.string().uuid().nullable(),
+  createdAt: z.string(),
+});
+
+export const MarketplaceSelling = z.object({
+  /** What is still missing before the store can publish. Empty means ready. */
+  missing: z.array(z.string()),
+  seller: z
+    .object({ displayName: z.string(), about: z.string(), city: z.string(), state: z.string(), status: MarketplaceSellerStatus, reason: z.string().nullable(), storeNumber: z.number() })
+    .nullable(),
+  priceLists: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
+  listings: z.array(MarketplaceListingView),
+  requests: z.array(MarketplaceRequestView),
+  categories: z.array(Category),
+});
+
+export const MarketplaceResult = z.object({
+  listingId: z.string().uuid(),
+  sellerId: z.string().uuid(),
+  sellerName: z.string(),
+  storeNumber: z.number(),
+  mode: MarketplaceMode,
+  joinPolicy: MarketplaceJoinPolicy,
+  productId: z.string().uuid(),
+  title: z.string(),
+  imageUrl: z.string().nullable(),
+  categoryCode: z.string(),
+  inStock: z.boolean(),
+  /** Paise; null when the seller shows prices only after approval. */
+  fromPrice: z.number().nullable(),
+  minQty: z.number().nullable(),
+});
+
+export const MarketplaceSellerProfile = z.object({
+  sellerId: z.string().uuid(),
+  displayName: z.string(),
+  about: z.string(),
+  city: z.string(),
+  state: z.string(),
+  storeNumber: z.number(),
+  memberSince: z.string(),
+  fssaiNumber: z.string().nullable(),
+  listings: z.array(
+    z.object({
+      id: z.string().uuid(),
+      mode: MarketplaceMode,
+      joinPolicy: MarketplaceJoinPolicy,
+      terms: MarketplaceTerms,
+      minOrderValue: z.number().nullable(),
+      products: z.array(z.object({ id: z.string().uuid(), title: z.string(), imageUrl: z.string().nullable(), fromPrice: z.number().nullable(), minQty: z.number().nullable(), inStock: z.boolean() })),
+    }),
+  ),
+  membership: z.object({ status: MarketplaceMembershipStatus, mode: MarketplaceMode, listingId: z.string().uuid() }).nullable(),
+  storeUrl: z.string().nullable(),
+});
+
+export const MarketplaceSupplierRow = z.object({
+  sellerId: z.string().uuid(),
+  sellerName: z.string(),
+  storeNumber: z.number(),
+  mode: MarketplaceMode,
+  status: MarketplaceMembershipStatus,
+  storeUrl: z.string().nullable(),
+});
+
+export const MarketplaceReviewItem = z.object({
+  tenantId: z.string().uuid(),
+  storeName: z.string(),
+  displayName: z.string(),
+  about: z.string(),
+  city: z.string(),
+  state: z.string(),
+  status: MarketplaceSellerStatus,
+  reason: z.string().nullable(),
+  submittedAt: z.string(),
+});
+
+const Ok = z.object({ ok: z.literal(true) });
+const Id = z.object({ id: z.string().uuid() });
+
+export const marketplaceAdminContract = {
+  selling: oc.route({ method: "GET", path: "/admin/marketplace/selling" }).output(MarketplaceSelling),
+  saveProfile: oc
+    .route({ method: "PUT", path: "/admin/marketplace/profile" })
+    .input(z.object({ displayName: z.string().min(2).max(120), about: z.string().max(1000).default(""), city: z.string().min(2).max(80), state: z.string().min(2).max(60) }))
+    .output(Ok),
+  publish: oc
+    .route({ method: "POST", path: "/admin/marketplace/listings" })
+    .input(z.object({ priceListId: z.string().uuid(), mode: PublishableMode, joinPolicy: MarketplaceJoinPolicy.default("open"), categoryCode: z.string().max(40).default("other"), terms: MarketplaceTerms }))
+    .output(z.object({ id: z.string().uuid(), products: z.number() })),
+  unpublish: oc.route({ method: "POST", path: "/admin/marketplace/listings/{id}/unpublish" }).input(Id).output(Ok),
+  sync: oc.route({ method: "POST", path: "/admin/marketplace/listings/{id}/sync" }).input(Id).output(z.object({ products: z.number() })),
+  decide: oc.route({ method: "POST", path: "/admin/marketplace/requests/{id}" }).input(Id.extend({ decision: z.enum(["approve", "reject", "block"]) })).output(Ok),
+  search: oc
+    .route({ method: "GET", path: "/admin/marketplace/search" })
+    .input(z.object({ mode: MarketplaceMode, category: z.string().max(40).optional(), q: z.string().max(100).optional(), page: z.number().int().min(1).max(500).optional() }))
+    .output(z.object({ items: z.array(MarketplaceResult), total: z.number(), page: z.number(), pageSize: z.number(), categories: z.array(Category) })),
+  seller: oc.route({ method: "GET", path: "/admin/marketplace/sellers/{id}" }).input(Id).output(MarketplaceSellerProfile),
+  join: oc.route({ method: "POST", path: "/admin/marketplace/join" }).input(z.object({ sellerId: z.string().uuid(), listingId: z.string().uuid(), acceptTerms: z.literal(true) })).output(z.object({ status: MarketplaceMembershipStatus })),
+  leave: oc.route({ method: "POST", path: "/admin/marketplace/leave" }).input(z.object({ sellerId: z.string().uuid() })).output(Ok),
+  mySellers: oc.route({ method: "GET", path: "/admin/marketplace/my-sellers" }).output(z.array(MarketplaceSupplierRow)),
+};
+
+export const platformMarketplaceSellersContract = {
+  listSellers: oc.route({ method: "GET", path: "/platform/marketplace-sellers" }).input(z.object({ status: MarketplaceSellerStatus.optional() }).optional()).output(z.array(MarketplaceReviewItem)),
+  review: oc.route({ method: "POST", path: "/platform/marketplace-sellers/{tenantId}" }).input(z.object({ tenantId: z.string().uuid(), decision: z.enum(["approved", "rejected", "suspended"]), reason: z.string().max(500).optional() })).output(Ok),
+};

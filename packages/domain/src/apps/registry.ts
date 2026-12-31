@@ -52,6 +52,8 @@ export const supplierSettingsSchema = z.object({
 /** Lookbook app (ADR-079): no settings; its content is in the `lookbooks` table. */
 export const LOOKBOOK_APP = "lookbook";
 
+export const MARKETPLACE_APP = "marketplace";
+
 export interface AppManifest {
   key: string;
   settingsSchema: z.ZodType<Record<string, unknown>>;
@@ -59,6 +61,11 @@ export interface AppManifest {
 }
 
 export const APP_MANIFESTS: Readonly<Record<string, AppManifest>> = {
+  [MARKETPLACE_APP]: {
+    key: MARKETPLACE_APP,
+    settingsSchema: z.object({}) as unknown as z.ZodType<Record<string, unknown>>,
+    defaultSettings: {},
+  },
   [LOOKBOOK_APP]: {
     key: LOOKBOOK_APP,
     settingsSchema: z.object({}) as unknown as z.ZodType<Record<string, unknown>>,

@@ -1205,6 +1205,13 @@
       "when": 1800628800000,
       "tag": "0177_changelog_draft_fixes",
       "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1800715200000,
+      "tag": "0178_marketplace",
+      "breakpoints": true
     }
   ]
 }

@@ -15,6 +15,7 @@ import {
   Files,
   Flag,
   Gift,
+  Handshake,
   Globe,
   HardDrive,
   Headphones,
@@ -73,6 +74,7 @@ export const NAV: readonly NavSection[] = [
       { label: "Stores", href: "/stores", icon: Building2, key: "t", keywords: "tenants merchants" },
       { label: "Domains", href: "/domains", icon: Globe, key: "d", keywords: "hostnames dns ssl" },
       { label: "Business documents", href: "/business-documents", icon: ShieldCheck, keywords: "gstin fssai compliance review certificates" },
+      { label: "Marketplace sellers", href: "/marketplace-sellers", icon: Handshake, keywords: "approve sellers wholesale resellers" },
       { label: "Signups", href: "/signups", icon: UserPlus, keywords: "leads prospects funnel" },
       { label: "Support sessions", href: "/support", icon: Headphones, key: "s", keywords: "tickets access" },
     ],
@@ -92,7 +94,7 @@ export const NAV: readonly NavSection[] = [
   {
     label: "Apps & themes",
     items: [
-      { label: "Marketplace", href: "/marketplace", icon: Puzzle, keywords: "apps" },
+      { label: "Apps", href: "/marketplace", icon: Puzzle, keywords: "apps marketplace" },
       { label: "Themes", href: "/templates", icon: Layers, keywords: "templates design" },
     ],
   },

@@ -53,7 +53,7 @@ export function Marketplace() {
         const open = list.find((a) => a.key === openKey) ?? null;
         return (
           <PageContainer size="full">
-            <PageHeader title="Marketplace" description="Apps stores can install. Open an app to choose who sees it and to manage its stores." />
+            <PageHeader title="Apps" description="Apps stores can install. Open an app to choose who sees it and to manage its stores." />
             <SearchBox value={search} onChange={setSearch} label="Search apps" placeholder="App name or ID" />
             <StaticTable
               rows={shown}

@@ -496,6 +496,17 @@ import {
   getStoreClosure,
   closeStore,
   reactivateStore,
+  getSelling,
+  saveSellerProfile,
+  publishListing,
+  unpublishListing,
+  syncListing,
+  decideRequest,
+  searchMarketplace,
+  getSellerProfile,
+  joinSeller,
+  leaveSeller,
+  listMySellers,
   getCompliance,
   setSellsFood,
   requestCertificateUpload,
@@ -2068,6 +2079,31 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await closeStore(rtPlatform, asOwner(ctx), { confirmName: "not-the-store-name", password: "x", reasonCode: "other" }).catch(notAvailable);
       case "storeClosure.reactivate":
         return await reactivateStore(rtPlatform, asOwner(ctx)).catch(notAvailable);
+
+      // --- Marketplace (ADR-080). The harness stores have not installed the app, so every call is refused before it reads
+      // anything; cross-store rules are proved in marketplace.int.test.ts.
+      case "marketplace.selling":
+        return await getSelling(rt, ctx).catch(notAvailable);
+      case "marketplace.saveProfile":
+        return await saveSellerProfile(rt, ctx, { displayName: "Iso", about: "", city: "Pune", state: "Maharashtra" }).catch(notAvailable);
+      case "marketplace.publish":
+        return await publishListing(rt, ctx, { priceListId: missingId, mode: "wholesale", joinPolicy: "open", categoryCode: "other", terms: { returns: "", cancellation: "", notes: "" } }).catch(aiNotEntitled);
+      case "marketplace.unpublish":
+        return await unpublishListing(rt, ctx, { id: missingId }).catch(notAvailable);
+      case "marketplace.sync":
+        return await syncListing(rt, ctx, { id: missingId }).catch(notAvailable);
+      case "marketplace.decide":
+        return await decideRequest(rt, ctx, { id: missingId, decision: "approve" }).catch(notAvailable);
+      case "marketplace.search":
+        return await searchMarketplace(rt, ctx, { mode: "wholesale" }).catch(notAvailable);
+      case "marketplace.seller":
+        return await getSellerProfile(rt, ctx, { id: missingId }).catch(notAvailable);
+      case "marketplace.join":
+        return await joinSeller(rt, ctx, { sellerId: missingId, listingId: missingId, contact: { email: "iso@example.test", name: "Iso" } }).catch(notAvailable);
+      case "marketplace.leave":
+        return await leaveSeller(rt, ctx, { sellerId: missingId }).catch(notAvailable);
+      case "marketplace.mySellers":
+        return await listMySellers(rt, ctx).catch(notAvailable);
 
       // --- Business compliance (ADR-077). Each call is refused or reads only this store; uploads have no bucket here.
       case "compliance.get":

@@ -146,6 +146,8 @@ export async function stepScheduleMedia(rt: Runtime, d: DeletionRow, deps: Delet
 
 /** Step 5: every row of the store is removed; the workflow's own records, invoices and audit trail stay. */
 export async function stepPurgeData(rt: Runtime, d: DeletionRow): Promise<void> {
+  // Memberships this store holds as a reseller belong to the seller by tenant_id, so the generic purge misses them.
+  await rt._db.db.delete(schema.marketplaceMemberships).where(eq(schema.marketplaceMemberships.resellerTenantId, d.tenantId));
   const purged = await purgeTenantData(rt._db.db, d.tenantId);
   await rt._db.db.transaction((tx) => advance(tx, d, "db_purged", { deletedRows: purged.deleted }));
 }

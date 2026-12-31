@@ -78,6 +78,8 @@ export const QUEUES = [
   // Supplier apps (ADR-078): pick up, send, track and cancel supplier orders; copy imported images
   { name: "supplier.sweep", options: { retryLimit: 1, retryBackoff: true, retryDelay: 60 } },
   { name: "supplier.import_images", options: { retryLimit: 3, retryBackoff: true, retryDelay: 10 } },
+  // Marketplace (ADR-080): refreshes what sellers have published
+  { name: "marketplace.sync_sweep", options: { retryLimit: 1, retryBackoff: true, retryDelay: 60 } },
 ] as const;
 
 export type QueueName = (typeof QUEUES)[number]["name"];
@@ -97,6 +99,7 @@ export const QUEUE_NAMES = {
   COURIER_SYNC_SWEEP: "courier.sync_sweep",
   SUPPLIER_SWEEP: "supplier.sweep",
   SUPPLIER_IMPORT_IMAGES: "supplier.import_images",
+  MARKETPLACE_SYNC_SWEEP: "marketplace.sync_sweep",
   DIGITAL_GRANT: "digital.grant",
   DIGITAL_DELIVER: "digital.deliver",
   DIGITAL_SWEEP: "digital.sweep",
