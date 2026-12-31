@@ -199,6 +199,63 @@ export async function cartNeedsOnlinePayment(rt: Runtime, tenantId: string, vari
 type SweepLog = { error(obj: object, msg: string): void };
 
 /**
+ * Splits each paid, unsent order between the seller and the reseller. A seller is asked only for units it holds and has
+ * not already been asked for, oldest order first; whatever is over (`own`) is the reseller's to send.
+ */
+async function allocate(tx: Tx, resellerId: string, variants: Array<typeof dropship.$inferSelect>, mine: Array<typeof dispatches.$inferSelect>) {
+  const byMine = new Map(variants.map((v) => [v.variantId, v]));
+  const o = schema.orders;
+  const i = schema.orderItems;
+  if (byMine.size === 0) return [];
+  const open = await tx
+    .select({ order: o, item: i, grams: schema.variants.weightGrams })
+    .from(i)
+    .innerJoin(o, and(eq(o.tenantId, i.tenantId), eq(o.id, i.orderId)))
+    .innerJoin(schema.variants, and(eq(schema.variants.tenantId, i.tenantId), eq(schema.variants.id, i.variantId)))
+    .where(and(eq(i.tenantId, resellerId), inArray(i.variantId, [...byMine.keys()]), inArray(o.paymentStatus, PAID), sql`${i.fulfilledQty} < ${i.quantity}`, sql`${o.status} not in ('cancelled', 'returned')`))
+    .orderBy(asc(o.placedAt))
+    .limit(500);
+
+  const lots = await tx
+    .select({ sellerId: held.tenantId, variantId: held.variantId, units: sql<number>`sum(${held.remaining})::int` })
+    .from(held)
+    .where(eq(held.resellerTenantId, resellerId))
+    .groupBy(held.tenantId, held.variantId);
+  const free = new Map(lots.map((l) => [`${l.sellerId}:${l.variantId}`, Number(l.units)]));
+  // Units already asked for: waiting ones are still in the held count, shipped ones are not yet on the order.
+  const asked = new Map<string, number>();
+  for (const d of mine) {
+    const unapplied = (d.status === "shipped" || d.status === "delivered") && !d.applied;
+    if (d.status !== "requested" && !unapplied) continue;
+    for (const l of d.lines) {
+      asked.set(l.orderItemId, (asked.get(l.orderItemId) ?? 0) + l.quantity);
+      const key = `${d.tenantId}:${l.variantId}`;
+      if (d.status === "requested") free.set(key, (free.get(key) ?? 0) - l.quantity);
+    }
+  }
+
+  const groups = new Map<string, { sellerId: string; order: typeof o.$inferSelect; lines: DispatchLine[]; own: number }>();
+  for (const row of open) {
+    const v = byMine.get(row.item.variantId as string);
+    if (!v) continue;
+    const key = `${v.sellerTenantId}:${row.order.id}`;
+    const group = groups.get(key) ?? { sellerId: v.sellerTenantId, order: row.order, lines: [], own: 0 };
+    groups.set(key, group);
+    const want = Math.max(0, row.item.quantity - row.item.fulfilledQty - (asked.get(row.item.id) ?? 0));
+    // One request per order and seller: once made, anything more on that order is not added to it.
+    const closed = mine.some((d) => d.tenantId === v.sellerTenantId && d.resellerOrderId === row.order.id && d.status !== "cancelled");
+    const stock = `${v.sellerTenantId}:${v.sellerVariantId}`;
+    const take = closed ? 0 : Math.max(0, Math.min(want, free.get(stock) ?? 0));
+    if (take > 0) {
+      free.set(stock, (free.get(stock) ?? 0) - take);
+      group.lines.push({ variantId: v.sellerVariantId, orderItemId: row.item.id, title: row.item.productTitle, quantity: take, weightGrams: row.grams ?? DEFAULT_GRAMS });
+    }
+    group.own += want - take;
+  }
+  return [...groups.values()];
+}
+
+/**
  * Runs as the reseller: asks each seller to send the units of paid orders that it holds, and withdraws requests for
  * orders that were cancelled. Safe to repeat: one dispatch per order and seller.
  */
@@ -208,17 +265,8 @@ export async function forwardOrders(db: Db, resellerId: string): Promise<{ reque
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`dropship-forward:${resellerId}`}))`);
     const variants = await tx.select().from(dropship).where(eq(dropship.tenantId, resellerId));
     if (variants.length === 0) return { requested: 0, cancelled: 0 };
-    const byMine = new Map(variants.map((v) => [v.variantId, v]));
     const o = schema.orders;
     const i = schema.orderItems;
-    const open = await tx
-      .select({ order: o, item: i, grams: schema.variants.weightGrams })
-      .from(i)
-      .innerJoin(o, and(eq(o.tenantId, i.tenantId), eq(o.id, i.orderId)))
-      .innerJoin(schema.variants, and(eq(schema.variants.tenantId, i.tenantId), eq(schema.variants.id, i.variantId)))
-      .where(and(eq(i.tenantId, resellerId), inArray(i.variantId, [...byMine.keys()]), inArray(o.paymentStatus, PAID), sql`${i.fulfilledQty} < ${i.quantity}`, sql`${o.status} not in ('cancelled', 'returned')`))
-      .orderBy(asc(o.placedAt))
-      .limit(500);
     let mine = await tx.select().from(dispatches).where(eq(dispatches.resellerTenantId, resellerId));
 
     // Withdraw requests that no longer match the order: it was stopped, refunded, or some of it was already sent.
@@ -242,19 +290,9 @@ export async function forwardOrders(db: Db, resellerId: string): Promise<{ reque
     }
 
     let requested = 0;
-
-    const groups = new Map<string, { sellerId: string; order: typeof o.$inferSelect; lines: DispatchLine[] }>();
-    for (const row of open) {
-      const v = byMine.get(row.item.variantId as string);
-      if (!v) continue;
-      const key = `${v.sellerTenantId}:${row.order.id}`;
-      const group = groups.get(key) ?? { sellerId: v.sellerTenantId, order: row.order, lines: [] };
-      group.lines.push({ variantId: v.sellerVariantId, orderItemId: row.item.id, title: row.item.productTitle, quantity: row.item.quantity - row.item.fulfilledQty, weightGrams: row.grams ?? DEFAULT_GRAMS });
-      groups.set(key, group);
-    }
-    for (const g of groups.values()) {
+    for (const g of await allocate(tx, resellerId, variants, mine)) {
+      if (g.lines.length === 0) continue;
       const existing = mine.find((d) => d.tenantId === g.sellerId && d.resellerOrderId === g.order.id);
-      if (existing && existing.status !== "cancelled") continue;
       const member = await dropshipMember(tx, g.sellerId, resellerId);
       // After a block or a leave, units already paid for still go out.
       if (!member || (member.status !== "active" && !(await dropshipOpen(tx, g.sellerId, resellerId)).units) || !(await sellerApproved(tx, g.sellerId))) continue;
@@ -556,10 +594,18 @@ export async function getDropshipOverview(rt: Runtime, ctx: TenantContext) {
       entries: (await tx.select().from(entries).where(and(eq(entries.tenantId, sellerId), eq(entries.resellerTenantId, resellerId))).orderBy(desc(entries.createdAt)).limit(50)).map(entryView),
     });
 
+    const own = await allocate(
+      tx,
+      ctx.tenantId,
+      await tx.select().from(dropship).where(eq(dropship.tenantId, ctx.tenantId)),
+      await tx.select().from(dispatches).where(eq(dispatches.resellerTenantId, ctx.tenantId)),
+    );
     const buying = [];
     for (const m of all.filter((x) => x.resellerTenantId === ctx.tenantId)) {
       const terms = await listingTerms(tx, m.tenantId, m.listingId);
-      buying.push({ sellerId: m.tenantId, name: names.find((n) => n.id === m.tenantId)?.name ?? "Seller", minDeposit: terms.minCourierDeposit ?? null, ...(await side(m.tenantId, ctx.tenantId)) });
+      buying.push({ sellerId: m.tenantId, name: names.find((n) => n.id === m.tenantId)?.name ?? "Seller", minDeposit: terms.minCourierDeposit ?? null,
+        yours: own.filter((g) => g.sellerId === m.tenantId && g.own > 0).map((g) => ({ orderId: g.order.id, number: g.order.number, units: g.own })),
+        ...(await side(m.tenantId, ctx.tenantId)) });
     }
 
     const selling = [];

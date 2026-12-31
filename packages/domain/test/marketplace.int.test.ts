@@ -624,6 +624,26 @@ describe("dropship, the audit findings", () => {
     await leaveSeller(web, p.buyer.ctx, { sellerId: p.seller.id });
   });
 
+  it("asks the seller only for what it holds, and leaves the rest to the reseller", async () => {
+    const p = await dropshipPair(3);
+    await p.fund(100_000, "UTR-9");
+    // Two units of the reseller's own on the shelf beside the three the seller holds.
+    await withTenant(web._db.db, p.buyer.id, (tx) => tx.update(schema.inventoryLevels).set({ onHand: 5 }).where(eq(schema.inventoryLevels.variantId, p.mine.id)));
+    await p.sale(2);
+    await p.sale(2);
+    await p.sale(1);
+    await sendNow(web, p.buyer.ctx);
+    expect((await p.waiting()).map((d) => d.items.split(" ")[0]).sort()).toEqual(["1", "2"]);
+    expect(await sendNow(web, p.buyer.ctx)).toEqual({ requested: 0 });
+    const yours = async () => (await getDropshipOverview(web, p.buyer.ctx)).buying[0]!.yours;
+    expect((await yours()).map((y) => y.units)).toEqual([1, 1]);
+    for (const d of await p.waiting()) await p.ship(d.id);
+    await sendNow(web, p.buyer.ctx);
+    expect((await p.side()).held[0]!.remaining).toBe(0);
+    expect(await p.waiting()).toHaveLength(0);
+    expect((await yours()).map((y) => y.units)).toEqual([1, 1]);
+  });
+
   it("ends the hold cleanly, keeps a linked company's open order, and still applies a shipment after leaving", async () => {
     const p = await dropshipPair(2);
     await p.fund(100_000, "UTR-8");

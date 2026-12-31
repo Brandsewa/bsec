@@ -87,3 +87,6 @@ F11 and F17 were only partly fixed, and there were new faults (N1 to N10). Where
 R1 to R8 fixed (R5 by reading only). Two new faults:
 - **M2 (S4), fixed:** the schedule now also closes a delivered order after the reseller has nothing left to dropship.
 - **M1 (S3), warning only:** units taken back share the product with units bought later. The shop counts both, but paid orders go to the seller, who holds only the new ones. The dialog tells the reseller to sell or ship their own units first. Treating their own units as theirs to send is an owner decision.
+
+## M1 decided (owner, 2026-12-31)
+A seller is asked only for units it holds and has not already been asked for, oldest order first. The rest of an order is the reseller's to send, and the Dropship tab lists those orders. This replaces the warning-only note above. One request is made per order and seller, so units bought after it are not added to it.

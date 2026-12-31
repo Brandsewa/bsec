@@ -211,6 +211,18 @@ function Buying({ seller }: { seller: Data["buying"][number] }) {
           To stock up, order on the <Link to="/apps/marketplace/$sellerId" params={{ sellerId: seller.sellerId }} className="underline">seller's store</Link>.
         </p>
         <Held side={seller} />
+        {seller.yours.length > 0 ? (
+          <Alert role="status">
+            <p className="font-medium">For you to send: the seller does not hold enough for these.</p>
+            <ul className="list-disc pl-5">
+              {seller.yours.map((y) => (
+                <li key={y.orderId}>
+                  Order <Link to="/orders/$orderId" params={{ orderId: y.orderId }} className="underline">{y.number}</Link>: {y.units} {y.units === 1 ? "unit" : "units"}
+                </li>
+              ))}
+            </ul>
+          </Alert>
+        ) : null}
         {can("inventory.write") && heldUnits > 0 ? (
           <div>
             <Button size="sm" variant="ghost" onClick={() => setReleasing(true)}>I have my unsold stock back</Button>
@@ -220,7 +232,7 @@ function Buying({ seller }: { seller: Data["buying"][number] }) {
           open={releasing}
           onOpenChange={setReleasing}
           title={`Has ${seller.name} returned your stock?`}
-          description={`${heldUnits} ${heldUnits === 1 ? "unit stops" : "units stop"} being held for you and ${heldUnits === 1 ? "is" : "are"} yours to send. If you buy from this seller again, paid orders go to them again, so sell or ship these first. Confirm only once the goods are with you. This cannot be undone.`}
+          description={`${heldUnits} ${heldUnits === 1 ? "unit stops" : "units stop"} being held for you and ${heldUnits === 1 ? "is" : "are"} yours to send. Confirm only once the goods are with you. This cannot be undone.`}
           confirmLabel="I have them"
           destructive
           pending={act.isPending}

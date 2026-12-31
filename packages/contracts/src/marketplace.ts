@@ -206,7 +206,7 @@ const DropshipSide = {
 };
 
 export const MarketplaceDropship = z.object({
-  buying: z.array(z.object({ sellerId: z.string().uuid(), name: z.string(), minDeposit: z.number().nullable(), ...DropshipSide })),
+  buying: z.array(z.object({ sellerId: z.string().uuid(), name: z.string(), minDeposit: z.number().nullable(), yours: z.array(z.object({ orderId: z.string().uuid(), number: z.string(), units: z.number() })), ...DropshipSide })),
   selling: z.array(z.object({ resellerId: z.string().uuid(), name: z.string(), toHold: z.array(z.object({ b2bOrderId: z.string().uuid(), number: z.string() })), ...DropshipSide })),
   storage: z.array(z.object({ id: z.string().uuid(), title: z.string(), storageDays: z.number().nullable(), warnDays: z.number().nullable() })),
 });
