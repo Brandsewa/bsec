@@ -367,7 +367,10 @@ export async function sweepDropship(db: Db, log: SweepLog, only?: string, jobs?:
       // Only stores that dropship have anything to do. Install rows are under RLS, so each store is read as itself.
       const has = await withTenant(db, store.id, (tx) => tx.select({ id: dropship.variantId }).from(dropship).where(eq(dropship.tenantId, store.id)).limit(1));
       const unapplied = await withTenant(db, store.id, (tx) => tx.select({ id: dispatches.id }).from(dispatches).where(and(eq(dispatches.resellerTenantId, store.id), inArray(dispatches.status, ["shipped", "delivered"]), eq(dispatches.applied, false))).limit(1));
-      if (has.length === 0 && unapplied.length === 0) continue;
+      // A parcel delivered just before the last units went back still has to close the order.
+      const o = schema.orders;
+      const unclosed = await withTenant(db, store.id, (tx) => tx.select({ id: dispatches.id }).from(dispatches).innerJoin(o, and(eq(o.tenantId, store.id), eq(o.id, dispatches.resellerOrderId))).where(and(eq(dispatches.resellerTenantId, store.id), eq(dispatches.status, "delivered"), eq(o.status, "fulfilled"))).limit(1));
+      if (has.length === 0 && unapplied.length === 0 && unclosed.length === 0) continue;
       requested += (await forwardOrders(db, store.id)).requested;
       applied += (await applyShipments(rt, store.id, log)).applied;
       done += 1;

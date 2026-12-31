@@ -220,7 +220,7 @@ function Buying({ seller }: { seller: Data["buying"][number] }) {
           open={releasing}
           onOpenChange={setReleasing}
           title={`Has ${seller.name} returned your stock?`}
-          description={`${heldUnits} ${heldUnits === 1 ? "unit stops" : "units stop"} being held for you. Confirm only once the goods are with you. This cannot be undone.`}
+          description={`${heldUnits} ${heldUnits === 1 ? "unit stops" : "units stop"} being held for you and ${heldUnits === 1 ? "is" : "are"} yours to send. If you buy from this seller again, paid orders go to them again, so sell or ship these first. Confirm only once the goods are with you. This cannot be undone.`}
           confirmLabel="I have them"
           destructive
           pending={act.isPending}

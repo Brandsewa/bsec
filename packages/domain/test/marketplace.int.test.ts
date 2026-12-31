@@ -540,6 +540,11 @@ describe("dropship, the audit findings", () => {
     expect(await p.ship(parcel!.id)).toEqual({ charge: 6_000 });
     await sweepDropship(web._db.db, quiet);
     expect((await p.orderStatus(parcel!.orderNumber)).status).toBe("fulfilled");
+    // Delivered, then the unsold units go back before the next run: the order is still closed.
+    await finishDispatch(web, p.seller.ctx, { id: parcel!.id, outcome: "delivered" });
+    await releaseStock(web, p.buyer.ctx, { sellerId: p.seller.id });
+    await sweepDropship(web._db.db, quiet);
+    expect((await p.orderStatus(parcel!.orderNumber)).status).toBe("delivered");
   });
 
   it("withdraws what the reseller sent itself, and a stopped order holds nothing else up", async () => {

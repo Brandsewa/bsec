@@ -82,3 +82,8 @@ F11 and F17 were only partly fixed, and there were new faults (N1 to N10). Where
 | R6 | The label check follows the reseller whose order it is |
 | R7 | The leave message says to get the goods back and confirm it |
 | R8 | The database takes a payment report only from a store that joined |
+
+## Third retest (19330148)
+R1 to R8 fixed (R5 by reading only). Two new faults:
+- **M2 (S4), fixed:** the schedule now also closes a delivered order after the reseller has nothing left to dropship.
+- **M1 (S3), warning only:** units taken back share the product with units bought later. The shop counts both, but paid orders go to the seller, who holds only the new ones. The dialog tells the reseller to sell or ship their own units first. Treating their own units as theirs to send is an owner decision.
