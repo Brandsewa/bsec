@@ -30,6 +30,8 @@ import {
   addToStore,
   releaseStock,
   restockReturn,
+  getOrderSplit,
+  cartNeedsOnlinePayment,
   sweepDropship,
   advanceAdminOrder,
   createReview,
@@ -636,12 +638,35 @@ describe("dropship, the audit findings", () => {
     expect((await p.waiting()).map((d) => d.items.split(" ")[0]).sort()).toEqual(["1", "2"]);
     expect(await sendNow(web, p.buyer.ctx)).toEqual({ requested: 0 });
     const yours = async () => (await getDropshipOverview(web, p.buyer.ctx)).buying[0]!.yours;
-    expect((await yours()).map((y) => y.units)).toEqual([1, 1]);
+    expect((await yours()).map((y) => y.items.split(" ")[0])).toEqual(["1", "1"]);
+    // The order page offers the reseller only their own share.
+    const [first] = await withTenant(web._db.db, p.buyer.id, (tx) => tx.select({ id: schema.orders.id }).from(schema.orders).where(eq(schema.orders.tenantId, p.buyer.id)).orderBy(schema.orders.createdAt));
+    expect((await getOrderSplit(web, p.buyer.ctx, { orderId: first!.id })).lines.map((l) => l.units)).toEqual([2]);
+    expect((await p.side()).reserved).toBe(3);
+    // Stock held afterwards does not take over orders already waiting for the reseller.
+    const more = await p.buy(4);
+    await holdStock(web, p.seller.ctx, { b2bOrderId: more.id });
+    expect(await sendNow(web, p.buyer.ctx)).toEqual({ requested: 0 });
     for (const d of await p.waiting()) await p.ship(d.id);
     await sendNow(web, p.buyer.ctx);
-    expect((await p.side()).held[0]!.remaining).toBe(0);
+    expect((await p.side()).held.reduce((n, h) => n + h.remaining, 0)).toBe(4);
     expect(await p.waiting()).toHaveLength(0);
-    expect((await yours()).map((y) => y.units)).toEqual([1, 1]);
+    expect((await yours()).map((y) => y.items.split(" ")[0])).toEqual(["1", "1"]);
+  });
+
+  it("shows what a suspended seller holds as waiting, and frees the products when a block leaves nothing", async () => {
+    const p = await dropshipPair(2);
+    await withTenant(web._db.db, p.buyer.id, (tx) => tx.update(schema.inventoryLevels).set({ onHand: 3 }).where(eq(schema.inventoryLevels.variantId, p.mine.id)));
+    await p.sale(3);
+    await reviewMarketplaceSeller(rt, admin, { tenantId: p.seller.id, decision: "suspended", reason: "test" });
+    const { yours } = (await getDropshipOverview(web, p.buyer.ctx)).buying[0]!;
+    expect(yours.map((y) => [y.waiting, y.items.split(" ")[0]])).toEqual([[false, "1"], [true, "2"]]);
+
+    const [membership] = await withTenant(web._db.db, p.seller.id, (tx) => tx.select().from(schema.marketplaceMemberships).where(eq(schema.marketplaceMemberships.tenantId, p.seller.id)));
+    await decideRequest(web, p.seller.ctx, { id: membership!.id, decision: "block" });
+    await releaseStock(web, p.buyer.ctx, { sellerId: p.seller.id });
+    await sendNow(web, p.buyer.ctx);
+    expect(await cartNeedsOnlinePayment(web, p.buyer.id, [p.mine.id])).toBe(false);
   });
 
   it("ends the hold cleanly, keeps a linked company's open order, and still applies a shipment after leaving", async () => {

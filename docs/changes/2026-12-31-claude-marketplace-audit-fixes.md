@@ -90,3 +90,19 @@ R1 to R8 fixed (R5 by reading only). Two new faults:
 
 ## M1 decided (owner, 2026-12-31)
 A seller is asked only for units it holds and has not already been asked for, oldest order first. The rest of an order is the reseller's to send, and the Dropship tab lists those orders. This replaces the warning-only note above. One request is made per order and seller, so units bought after it are not added to it.
+
+## Check of the split (a25bfe8a) and fixes
+| # | Fix |
+|---|---|
+| A1 | The order page says how many units the seller is sending, and the fulfil dialog starts at the reseller's own |
+| A2 | The list names the products |
+| A3 | Held stock serves only orders made after it was held |
+| A4 | The list says the seller is not sending these, not that it holds too few |
+| A5 | Units a suspended seller holds are listed as waiting |
+| A6 | A blocked or left pair with nothing held or open becomes ordinary products again |
+| A7 | A parcel returned before it reached the order is still recorded as sent |
+| A8 | The held stock says how many are set aside for waiting parcels |
+
+Left: an order that the reseller was to send in full can still move to the seller if a cancellation frees stock held before it. "Mark delivered" and bulk actions still send every unit; the order page warns.
+
+Verification: lint, build, `test:fast` pass; marketplace, isolation and B2B suites 3000; platform 122. Browser: order banner, fulfil dialog starting at the reseller's units, partial fulfilment leaving the seller's request in place.

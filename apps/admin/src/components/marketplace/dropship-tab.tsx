@@ -8,7 +8,7 @@ import { useAccess } from "../../lib/use-can.ts";
 import { rupees } from "./labels.ts";
 
 type Data = Awaited<ReturnType<typeof client.admin.marketplace.dropship>>;
-type Side = Pick<Data["buying"][number], "balance" | "pending" | "held" | "dispatches" | "entries">;
+type Side = Pick<Data["buying"][number], "balance" | "pending" | "reserved" | "held" | "dispatches" | "entries">;
 type Dispatch = Side["dispatches"][number];
 
 const PARCEL: Record<Dispatch["status"], string> = { requested: "To send", shipped: "On the way", delivered: "Delivered", returned: "Returned", cancelled: "Cancelled" };
@@ -66,6 +66,7 @@ function Held({ side }: { side: Side }) {
   if (side.held.length === 0) return <p className="text-sm text-muted-foreground">No stock held.</p>;
   return (
     <TableSection title="Held stock">
+      {side.reserved > 0 ? <p className="px-4 pt-3 text-sm text-muted-foreground">{side.reserved} of those left {side.reserved === 1 ? "is" : "are"} set aside for parcels waiting to be sent.</p> : null}
       <Table>
         <TableHeader>
           <TableRow>
@@ -211,13 +212,25 @@ function Buying({ seller }: { seller: Data["buying"][number] }) {
           To stock up, order on the <Link to="/apps/marketplace/$sellerId" params={{ sellerId: seller.sellerId }} className="underline">seller's store</Link>.
         </p>
         <Held side={seller} />
-        {seller.yours.length > 0 ? (
+        {seller.yours.some((y) => !y.waiting) ? (
           <Alert role="status">
-            <p className="font-medium">For you to send: the seller does not hold enough for these.</p>
+            <p className="font-medium">For you to send: the seller is not sending these.</p>
             <ul className="list-disc pl-5">
-              {seller.yours.map((y) => (
+              {seller.yours.filter((y) => !y.waiting).map((y) => (
                 <li key={y.orderId}>
-                  Order <Link to="/orders/$orderId" params={{ orderId: y.orderId }} className="underline">{y.number}</Link>: {y.units} {y.units === 1 ? "unit" : "units"}
+                  Order <Link to="/orders/$orderId" params={{ orderId: y.orderId }} className="underline">{y.number}</Link>: {y.items}
+                </li>
+              ))}
+            </ul>
+          </Alert>
+        ) : null}
+        {seller.yours.some((y) => y.waiting) ? (
+          <Alert role="status">
+            <p className="font-medium">Waiting: the seller holds these but cannot be asked to send them right now.</p>
+            <ul className="list-disc pl-5">
+              {seller.yours.filter((y) => y.waiting).map((y) => (
+                <li key={y.orderId}>
+                  Order <Link to="/orders/$orderId" params={{ orderId: y.orderId }} className="underline">{y.number}</Link>: {y.items}
                 </li>
               ))}
             </ul>

@@ -133,6 +133,7 @@ import {
   finishDispatch,
   releaseStock,
   restockReturn,
+  getOrderSplit,
   getSelling,
   saveSellerProfile,
   publishListing,
@@ -5076,6 +5077,12 @@ export const storeRouter = os.router({
       restockReturn: os.admin.marketplace.restockReturn.use(requireAdmin).use(requirePermission("inventory.write")).handler(async ({ context, input }) => {
         if (!context.tenantCtx) throw new Error("Missing tenant context");
         return restockReturn(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      orderSplit: os.admin.marketplace.orderSplit.use(requireAdmin).use(requirePermission("orders.read")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return getOrderSplit(context.rt, context.tenantCtx, input).catch((e) => {
           throw mapAuthError(e);
         });
       }),

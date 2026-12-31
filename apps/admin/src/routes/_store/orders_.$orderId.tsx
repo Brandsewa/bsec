@@ -118,6 +118,8 @@ function OrderDetailPage() {
   const [deleteTypedText, setDeleteTypedText] = useState("");
 
   const detail = useQuery(orpc.admin.orders.get.queryOptions({ input: { id: orderId } }));
+  // Empty for a store that does not dropship.
+  const split = useQuery(orpc.admin.marketplace.orderSplit.queryOptions({ input: { orderId } }));
   // staff without the settings permission just get the standard carrier list
   const trackingSettings = useQuery(orpc.admin.orderSettings.get.queryOptions()).data?.tracking;
   const carrierOptions = trackingSettings && trackingSettings.carriers.length > 0 ? trackingSettings.carriers.map((c) => c.name) : [...CARRIERS];
@@ -300,8 +302,12 @@ function OrderDetailPage() {
   const today = new Date().toISOString().slice(0, 10);
   const isPreorderHold = Boolean(order.shipsOn && order.shipsOn > today && !order.preorderReleasedAt);
   const remaining = items.filter((it) => it.quantity - it.fulfilledQty > 0);
+  // Units a marketplace seller sends are not the store's to ship.
+  const sellerUnits = (itemId: string) => split.data?.lines.find((l) => l.orderItemId === itemId)?.units ?? 0;
+  const sellerSending = remaining.reduce((n, it) => n + sellerUnits(it.id), 0);
+  const ownUnits = (it: (typeof remaining)[number]) => Math.max(0, it.quantity - it.fulfilledQty - sellerUnits(it.id));
   const openFulfil = () => {
-    setPick(Object.fromEntries(remaining.map((it) => [it.id, { on: true, qty: it.quantity - it.fulfilledQty }])));
+    setPick(Object.fromEntries(remaining.map((it) => [it.id, { on: ownUnits(it) > 0, qty: ownUnits(it) || it.quantity - it.fulfilledQty }])));
     setCarrier(carrierOptions[0] ?? CARRIERS[0]);
     setOtherCarrier("");
     setAwb("");
@@ -568,6 +574,11 @@ function OrderDetailPage() {
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid gap-4">
+          {sellerSending > 0 ? (
+            <p role="status" className="rounded-lg bg-muted p-4 text-sm text-foreground">
+              A marketplace seller is sending {sellerSending} of the units on this order. Ship only the rest: marking theirs as shipped or delivered withdraws the request to them.
+            </p>
+          ) : null}
           {order.shipsOn ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-soft p-4 text-warning">
               <div className="flex items-center gap-3">
@@ -774,6 +785,11 @@ function OrderDetailPage() {
             <DialogTitle>Fulfill items</DialogTitle>
             <DialogDescription>Choose what is in this parcel. Anything left out can be shipped later with its own tracking number.</DialogDescription>
           </DialogHeader>
+          {sellerSending > 0 ? (
+            <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm text-foreground">
+              Your marketplace seller is sending {sellerSending} {sellerSending === 1 ? "unit" : "units"}, so {sellerSending === 1 ? "it is" : "they are"} left out here. Only add {sellerSending === 1 ? "it" : "them"} if you are sending {sellerSending === 1 ? "it" : "them"} yourself.
+            </p>
+          ) : null}
           <div className="grid gap-2">
             {remaining.map((it) => {
               const left = it.quantity - it.fulfilledQty;

@@ -26,6 +26,7 @@ const items = schema.marketplaceListingProducts;
 const PAID = ["captured", "paid", "partially_refunded"];
 const STOPPED = ["cancelled", "returned"];
 const DEFAULT_GRAMS = 500;
+const SENT = ["shipped", "delivered", "returned"];
 const HOLD_CARRIER = "Held for dropship";
 const CLAIM_MS = 10 * 60_000;
 
@@ -198,6 +199,17 @@ export async function cartNeedsOnlinePayment(rt: Runtime, tenantId: string, vari
 
 type SweepLog = { error(obj: object, msg: string): void };
 
+type Units = Array<{ title: string; quantity: number }>;
+interface AllocatedOrder {
+  sellerId: string;
+  order: typeof schema.orders.$inferSelect;
+  /** What the seller is to be asked for now. */
+  lines: DispatchLine[];
+  own: Units;
+  /** Held by a seller who cannot be asked right now. */
+  waiting: Units;
+}
+
 /**
  * Splits each paid, unsent order between the seller and the reseller. A seller is asked only for units it holds and has
  * not already been asked for, oldest order first; whatever is over (`own`) is the reseller's to send.
@@ -216,41 +228,57 @@ async function allocate(tx: Tx, resellerId: string, variants: Array<typeof drops
     .orderBy(asc(o.placedAt))
     .limit(500);
 
-  const lots = await tx
-    .select({ sellerId: held.tenantId, variantId: held.variantId, units: sql<number>`sum(${held.remaining})::int` })
-    .from(held)
-    .where(eq(held.resellerTenantId, resellerId))
-    .groupBy(held.tenantId, held.variantId);
-  const free = new Map(lots.map((l) => [`${l.sellerId}:${l.variantId}`, Number(l.units)]));
+  // Lots, oldest first. A lot serves only orders made after it was held: an earlier one is the reseller's to send, and
+  // may be packed already.
+  const lots = (await tx.select().from(held).where(and(eq(held.resellerTenantId, resellerId), ne(held.remaining, 0))).orderBy(asc(held.createdAt))).map((l) => ({ key: `${l.tenantId}:${l.variantId}`, at: l.createdAt, left: l.remaining }));
+  const takeFrom = (key: string, wanted: number, madeAt: Date | null) => {
+    let got = 0;
+    for (const lot of lots) {
+      if (lot.key !== key || (madeAt && lot.at > madeAt)) continue;
+      const n = Math.min(wanted - got, lot.left);
+      lot.left -= n;
+      got += n;
+    }
+    return got;
+  };
+  // A seller who is not listed, or a pair that has ended with nothing held, is asked for nothing.
+  const eligible = new Map<string, boolean>();
+  for (const sellerId of new Set(variants.map((v) => v.sellerTenantId))) {
+    const member = await dropshipMember(tx, sellerId, resellerId);
+    // After a block or a leave, units already paid for still go out.
+    const served = member && (member.status === "active" || (await dropshipOpen(tx, sellerId, resellerId)).units > 0);
+    eligible.set(sellerId, Boolean(served) && (await sellerApproved(tx, sellerId)));
+  }
   // Units already asked for: waiting ones are still in the held count, shipped ones are not yet on the order.
   const asked = new Map<string, number>();
   for (const d of mine) {
-    const unapplied = (d.status === "shipped" || d.status === "delivered") && !d.applied;
+    const unapplied = SENT.includes(d.status) && !d.applied;
     if (d.status !== "requested" && !unapplied) continue;
     for (const l of d.lines) {
       asked.set(l.orderItemId, (asked.get(l.orderItemId) ?? 0) + l.quantity);
-      const key = `${d.tenantId}:${l.variantId}`;
-      if (d.status === "requested") free.set(key, (free.get(key) ?? 0) - l.quantity);
+      if (d.status === "requested") takeFrom(`${d.tenantId}:${l.variantId}`, l.quantity, null);
     }
   }
 
-  const groups = new Map<string, { sellerId: string; order: typeof o.$inferSelect; lines: DispatchLine[]; own: number }>();
+  const groups = new Map<string, AllocatedOrder>();
   for (const row of open) {
     const v = byMine.get(row.item.variantId as string);
     if (!v) continue;
     const key = `${v.sellerTenantId}:${row.order.id}`;
-    const group = groups.get(key) ?? { sellerId: v.sellerTenantId, order: row.order, lines: [], own: 0 };
+    const group = groups.get(key) ?? { sellerId: v.sellerTenantId, order: row.order, lines: [], own: [], waiting: [] };
     groups.set(key, group);
     const want = Math.max(0, row.item.quantity - row.item.fulfilledQty - (asked.get(row.item.id) ?? 0));
     // One request per order and seller: once made, anything more on that order is not added to it.
     const closed = mine.some((d) => d.tenantId === v.sellerTenantId && d.resellerOrderId === row.order.id && d.status !== "cancelled");
-    const stock = `${v.sellerTenantId}:${v.sellerVariantId}`;
-    const take = closed ? 0 : Math.max(0, Math.min(want, free.get(stock) ?? 0));
-    if (take > 0) {
-      free.set(stock, (free.get(stock) ?? 0) - take);
-      group.lines.push({ variantId: v.sellerVariantId, orderItemId: row.item.id, title: row.item.productTitle, quantity: take, weightGrams: row.grams ?? DEFAULT_GRAMS });
+    const take = closed ? 0 : takeFrom(`${v.sellerTenantId}:${v.sellerVariantId}`, want, row.order.createdAt);
+    const title = row.item.productTitle;
+    if (take > 0 && !eligible.get(v.sellerTenantId)) {
+      // The seller holds these, so the reseller cannot send them either.
+      group.waiting.push({ title, quantity: take });
+    } else if (take > 0) {
+      group.lines.push({ variantId: v.sellerVariantId, orderItemId: row.item.id, title, quantity: take, weightGrams: row.grams ?? DEFAULT_GRAMS });
     }
-    group.own += want - take;
+    if (want > take) group.own.push({ title, quantity: want - take });
   }
   return [...groups.values()];
 }
@@ -289,13 +317,18 @@ export async function forwardOrders(db: Db, resellerId: string): Promise<{ reque
       if (cancelled) mine = await tx.select().from(dispatches).where(eq(dispatches.resellerTenantId, resellerId));
     }
 
+    // Blocked or gone, with nothing held or on the way: these are ordinary products again, so cash on delivery works.
+    for (const sellerId of new Set(variants.map((v) => v.sellerTenantId))) {
+      const member = await dropshipMember(tx, sellerId, resellerId);
+      if (member?.status === "active") continue;
+      const open = await dropshipOpen(tx, sellerId, resellerId);
+      if (!open.units && !open.parcels) await tx.delete(dropship).where(and(eq(dropship.tenantId, resellerId), eq(dropship.sellerTenantId, sellerId)));
+    }
+
     let requested = 0;
     for (const g of await allocate(tx, resellerId, variants, mine)) {
       if (g.lines.length === 0) continue;
       const existing = mine.find((d) => d.tenantId === g.sellerId && d.resellerOrderId === g.order.id);
-      const member = await dropshipMember(tx, g.sellerId, resellerId);
-      // After a block or a leave, units already paid for still go out.
-      if (!member || (member.status !== "active" && !(await dropshipOpen(tx, g.sellerId, resellerId)).units) || !(await sellerApproved(tx, g.sellerId))) continue;
       const a = (g.order.shippingAddress ?? {}) as Record<string, string>;
       const shipTo = {
         name: a.fullName ?? a.name ?? "",
@@ -315,11 +348,30 @@ export async function forwardOrders(db: Db, resellerId: string): Promise<{ reque
   });
 }
 
+/**
+ * For the order page: how many units of each line a marketplace seller is sending, or is about to be asked to. The
+ * reseller ships only the rest.
+ */
+export async function getOrderSplit(rt: Runtime, ctx: TenantContext, input: { orderId: string }): Promise<{ lines: Array<{ orderItemId: string; units: number }> }> {
+  assertPermission(ctx, "orders.read");
+  return inStore(rt, ctx.tenantId, async (tx) => {
+    const variants = await tx.select().from(dropship).where(eq(dropship.tenantId, ctx.tenantId));
+    const mine = await tx.select().from(dispatches).where(and(eq(dispatches.resellerTenantId, ctx.tenantId)));
+    const units = new Map<string, number>();
+    const add = (lines: DispatchLine[]) => {
+      for (const l of lines) units.set(l.orderItemId, (units.get(l.orderItemId) ?? 0) + l.quantity);
+    };
+    for (const d of mine) if (d.resellerOrderId === input.orderId && (d.status === "requested" || (SENT.includes(d.status) && !d.applied))) add(d.lines);
+    for (const g of await allocate(tx, ctx.tenantId, variants, mine)) if (g.order.id === input.orderId) add(g.lines);
+    return { lines: [...units].map(([orderItemId, n]) => ({ orderItemId, units: n })) };
+  });
+}
+
 /** Puts shipments the seller reported onto the reseller's own orders, which emails the customer the tracking number. */
 export async function applyShipments(rt: Runtime, resellerId: string, log?: SweepLog): Promise<{ applied: number }> {
   const ctx: TenantContext = { tenantId: resellerId, storeStatus: "live", actor: { type: "system" }, roles: [], permissions: ["orders.read", "orders.write"], requestId: crypto.randomUUID() };
   const waiting = await withTenant(dbOf(rt), resellerId, (tx) =>
-    tx.select().from(dispatches).where(and(eq(dispatches.resellerTenantId, resellerId), inArray(dispatches.status, ["shipped", "delivered"]), eq(dispatches.applied, false))).limit(100),
+    tx.select().from(dispatches).where(and(eq(dispatches.resellerTenantId, resellerId), inArray(dispatches.status, SENT), eq(dispatches.applied, false))).limit(100),
   );
   const where = (d: (typeof waiting)[number]) => and(eq(dispatches.tenantId, d.tenantId), eq(dispatches.id, d.id), eq(dispatches.applied, false));
   const set = (d: (typeof waiting)[number], values: { applied?: boolean; applyClaimedAt?: Date | null }) =>
@@ -404,7 +456,7 @@ export async function sweepDropship(db: Db, log: SweepLog, only?: string, jobs?:
     try {
       // Only stores that dropship have anything to do. Install rows are under RLS, so each store is read as itself.
       const has = await withTenant(db, store.id, (tx) => tx.select({ id: dropship.variantId }).from(dropship).where(eq(dropship.tenantId, store.id)).limit(1));
-      const unapplied = await withTenant(db, store.id, (tx) => tx.select({ id: dispatches.id }).from(dispatches).where(and(eq(dispatches.resellerTenantId, store.id), inArray(dispatches.status, ["shipped", "delivered"]), eq(dispatches.applied, false))).limit(1));
+      const unapplied = await withTenant(db, store.id, (tx) => tx.select({ id: dispatches.id }).from(dispatches).where(and(eq(dispatches.resellerTenantId, store.id), inArray(dispatches.status, SENT), eq(dispatches.applied, false))).limit(1));
       // A parcel delivered just before the last units went back still has to close the order.
       const o = schema.orders;
       const unclosed = await withTenant(db, store.id, (tx) => tx.select({ id: dispatches.id }).from(dispatches).innerJoin(o, and(eq(o.tenantId, store.id), eq(o.id, dispatches.resellerOrderId))).where(and(eq(dispatches.resellerTenantId, store.id), eq(dispatches.status, "delivered"), eq(o.status, "fulfilled"))).limit(1));
@@ -570,6 +622,7 @@ const dispatchView = (d: typeof dispatches.$inferSelect) => ({
   restocked: d.restocked,
   createdAt: d.createdAt.toISOString(),
 });
+const unitsText = (units: Array<{ title: string; quantity: number }>) => units.map((u) => `${u.quantity} × ${u.title}`).join(", ");
 const entryView = (e: typeof entries.$inferSelect) => ({ id: e.id, kind: e.kind, amount: Number(e.amount), status: e.status, reference: e.reference, createdAt: e.createdAt.toISOString() });
 
 export async function getDropshipOverview(rt: Runtime, ctx: TenantContext) {
@@ -589,6 +642,7 @@ export async function getDropshipOverview(rt: Runtime, ctx: TenantContext) {
 
     const side = async (sellerId: string, resellerId: string) => ({
       ...(await courierBalance(tx, sellerId, resellerId)),
+      reserved: (await tx.select({ lines: dispatches.lines }).from(dispatches).where(and(eq(dispatches.tenantId, sellerId), eq(dispatches.resellerTenantId, resellerId), eq(dispatches.status, "requested")))).reduce((n, d) => n + d.lines.reduce((m, l) => m + l.quantity, 0), 0),
       held: (await tx.select().from(held).where(and(eq(held.tenantId, sellerId), eq(held.resellerTenantId, resellerId))).orderBy(desc(held.createdAt)).limit(100)).map(heldView),
       dispatches: (await tx.select().from(dispatches).where(and(eq(dispatches.tenantId, sellerId), eq(dispatches.resellerTenantId, resellerId))).orderBy(desc(dispatches.createdAt)).limit(100)).map(dispatchView),
       entries: (await tx.select().from(entries).where(and(eq(entries.tenantId, sellerId), eq(entries.resellerTenantId, resellerId))).orderBy(desc(entries.createdAt)).limit(50)).map(entryView),
@@ -604,7 +658,10 @@ export async function getDropshipOverview(rt: Runtime, ctx: TenantContext) {
     for (const m of all.filter((x) => x.resellerTenantId === ctx.tenantId)) {
       const terms = await listingTerms(tx, m.tenantId, m.listingId);
       buying.push({ sellerId: m.tenantId, name: names.find((n) => n.id === m.tenantId)?.name ?? "Seller", minDeposit: terms.minCourierDeposit ?? null,
-        yours: own.filter((g) => g.sellerId === m.tenantId && g.own > 0).map((g) => ({ orderId: g.order.id, number: g.order.number, units: g.own })),
+        yours: own.filter((g) => g.sellerId === m.tenantId).flatMap((g) => [
+          ...(g.own.length ? [{ orderId: g.order.id, number: g.order.number, items: unitsText(g.own), waiting: false }] : []),
+          ...(g.waiting.length ? [{ orderId: g.order.id, number: g.order.number, items: unitsText(g.waiting), waiting: true }] : []),
+        ]),
         ...(await side(m.tenantId, ctx.tenantId)) });
     }
 
