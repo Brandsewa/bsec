@@ -30,10 +30,12 @@ export function SellingTab({ priceListId }: { priceListId: string | undefined })
         </Alert>
       ) : null}
       {data.seller ? <Alert role="status">{SELLER_STATUS[data.seller.status]}{data.seller.reason ? ` Reason: ${data.seller.reason}` : ""} Seller ID {sellerCode(data.seller.storeNumber)}.</Alert> : null}
+      {/* The profile comes first until it is saved: publishing waits for it. */}
+      {data.seller ? null : <Profile seller={data.seller} />}
       <Requests data={data} />
       <Listings data={data} />
       <Publish data={data} priceListId={priceListId} />
-      <Profile seller={data.seller} />
+      {data.seller ? <Profile seller={data.seller} /> : null}
     </div>
   );
 }

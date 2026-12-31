@@ -27,7 +27,9 @@ A store can publish a B2B price list to a marketplace, other stores can find it 
 - `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test:fast` pass.
 - Real database: `marketplace.int.test.ts` (9), `isolation` (2824), platform `audit-coverage` and `rbac`, `packages/db`.
 - Web guidance: Modern Web Guidance "forms". Existing `@bs/ui` kit reused; search form in `<search>`, native radios and checkbox, labelled fields. No `legacy-scan` (new screens only).
-- **Not done:** no walk-through in a browser (keyboard, 375 px, dark mode), so the screens are unverified. No Quality Board task and no Notion rows yet.
+- Browser walk-through against a throwaway local database: seller saved a profile and published a list (3 products); Super Admin approved it; the reseller saw the 3 products at the list price, opened the seller page and joined (status Joined). Find products checked at 375 px with no sideways scroll. Two fixes came out of it: the seller profile shows first until saved, and product cards are two to a row on phones.
+- **Not checked:** dark mode, keyboard-only use, reduced motion, the on-request approval screen, "Publish to marketplace" on a price list, and the reseller setting a password and signing in on the seller's store (needs email and a public address).
+- **Not done:** no Quality Board task and no Notion rows yet.
 
 ## Known gaps (phase 2 and later)
 - "Add to my store", receiving stock, "My purchases", reviews.

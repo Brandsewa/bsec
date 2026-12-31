@@ -59,7 +59,7 @@ export function FindTab() {
       {data && data.items.length > 0 ? (
         <>
           <p className="text-sm text-muted-foreground" role="status">{data.total} {data.total === 1 ? "product" : "products"}</p>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-4">
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-4">
             {data.items.map((p) => (
               <li key={`${p.listingId}:${p.productId}`} className="flex flex-col overflow-hidden rounded-lg border border-border bg-card">
                 {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" className="aspect-square w-full object-cover" /> : <div className="aspect-square w-full bg-muted" />}
