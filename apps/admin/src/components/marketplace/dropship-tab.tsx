@@ -192,12 +192,16 @@ function MoneyForm({ id, label, button, onSend, pending }: { id: string; label: 
 function Buying({ seller }: { seller: Data["buying"][number] }) {
   const act = useAct();
   const { can } = useAccess();
+  const [releasing, setReleasing] = useState(false);
+  const heldUnits = seller.held.reduce((n, h) => n + h.remaining, 0);
+  const open = seller.dispatches.filter((d) => d.status === "returned" && !d.restocked);
   return (
     <section aria-labelledby={`ds-${seller.sellerId}`}>
       <h2 id={`ds-${seller.sellerId}`} className="mb-2 text-base font-semibold">You dropship from {seller.name}</h2>
       <div className="grid gap-3">
         <Balance side={seller} />
-        {seller.minDeposit && seller.balance < seller.minDeposit ? (
+        {seller.balance < 0 ? <Alert role="status">You owe the seller {rupees(-seller.balance)} for courier.</Alert> : null}
+        {seller.minDeposit && seller.balance >= 0 && seller.balance < seller.minDeposit ? (
           <Alert role="status">The seller asks for a courier balance of at least {rupees(seller.minDeposit)}. Parcels wait when the balance is too low.</Alert>
         ) : null}
         {can("products.write") ? (
@@ -207,13 +211,38 @@ function Buying({ seller }: { seller: Data["buying"][number] }) {
           To stock up, order on the <Link to="/apps/marketplace/$sellerId" params={{ sellerId: seller.sellerId }} className="underline">seller's store</Link>.
         </p>
         <Held side={seller} />
-        {seller.dispatches.some((d) => d.status === "returned") ? (
-          <Alert role="status">
-            A parcel came back, so the seller holds those units again. Your shop's stock does not go up by itself: add them under{" "}
-            <Link to="/inventory" className="underline">Inventory</Link>, unless your own return already restocked them.
-          </Alert>
+        {can("inventory.write") && heldUnits > 0 ? (
+          <div>
+            <Button size="sm" variant="ghost" onClick={() => setReleasing(true)}>I have my unsold stock back</Button>
+          </div>
         ) : null}
-        <Parcels side={seller} />
+        <ConfirmDialog
+          open={releasing}
+          onOpenChange={setReleasing}
+          title={`Has ${seller.name} returned your stock?`}
+          description={`${heldUnits} ${heldUnits === 1 ? "unit stops" : "units stop"} being held for you. Confirm only once the goods are with you. This cannot be undone.`}
+          confirmLabel="I have them"
+          destructive
+          pending={act.isPending}
+          onConfirm={() => act.mutate(() => client.admin.marketplace.releaseStock({ sellerId: seller.sellerId }), { onSuccess: () => setReleasing(false) })}
+        />
+        {open.length > 0 ? (
+          <Alert role="status">A parcel came back and the seller holds those units again. Add them back to your shop's stock below, or say they are already there.</Alert>
+        ) : null}
+        <Parcels
+          side={seller}
+          {...(can("inventory.write") && open.length > 0
+            ? {
+                actions: (d: Dispatch) =>
+                  d.status === "returned" && !d.restocked ? (
+                    <span className="inline-flex gap-2">
+                      <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => client.admin.marketplace.restockReturn({ id: d.id, add: true }))}>Add back to stock</Button>
+                      <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate(() => client.admin.marketplace.restockReturn({ id: d.id, add: false }))}>Already there</Button>
+                    </span>
+                  ) : null,
+              }
+            : {})}
+        />
         <Entries side={seller} />
       </div>
     </section>
@@ -225,8 +254,6 @@ function Selling({ reseller }: { reseller: Data["selling"][number] }) {
   const { can } = useAccess();
   const [shipping, setShipping] = useState<Dispatch | null>(null);
   const [finishing, setFinishing] = useState<{ d: Dispatch; outcome: "delivered" | "returned" } | null>(null);
-  const [releasing, setReleasing] = useState(false);
-  const heldUnits = reseller.held.reduce((n, h) => n + h.remaining, 0);
   const write = can("orders.write");
   return (
     <section aria-labelledby={`ds-${reseller.resellerId}`}>
@@ -275,21 +302,6 @@ function Selling({ reseller }: { reseller: Data["selling"][number] }) {
           onConfirm={() => {
             if (finishing) act.mutate(() => client.admin.marketplace.finishParcel({ id: finishing.d.id, outcome: finishing.outcome }), { onSuccess: () => setFinishing(null) });
           }}
-        />
-        {write && heldUnits > 0 ? (
-          <div>
-            <Button size="sm" variant="ghost" onClick={() => setReleasing(true)}>I sent the unsold stock back</Button>
-          </div>
-        ) : null}
-        <ConfirmDialog
-          open={releasing}
-          onOpenChange={setReleasing}
-          title="Stop holding this stock?"
-          description={`${heldUnits} ${heldUnits === 1 ? "unit is" : "units are"} no longer held for ${reseller.name}. Do this once the goods are back with them. This cannot be undone.`}
-          confirmLabel="Stop holding"
-          destructive
-          pending={act.isPending}
-          onConfirm={() => act.mutate(() => client.admin.marketplace.releaseStock({ resellerId: reseller.resellerId }), { onSuccess: () => setReleasing(false) })}
         />
         <Entries
           side={reseller}

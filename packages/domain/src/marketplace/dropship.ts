@@ -3,11 +3,12 @@
  * paid customer order becomes a dispatch: a request to send held units, paid from the reseller's courier balance. A
  * dispatch is not a sale, so revenue is counted once.
  */
-import { and, asc, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { schema, withTenant, type Db } from "@bs/db";
 import type { CourierRates, MarketplaceTerms } from "@bs/contracts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
+import { invalidateCache } from "../cache-invalidation.ts";
 import { advanceAdminOrder, shipAdminOrderItems } from "../orders/manual-lifecycle.ts";
 import { assertB2bDispatchAllowed } from "../b2b/money.ts";
 import { workerRuntime } from "../suppliers/common.ts";
@@ -26,6 +27,7 @@ const PAID = ["captured", "paid", "partially_refunded"];
 const STOPPED = ["cancelled", "returned"];
 const DEFAULT_GRAMS = 500;
 const HOLD_CARRIER = "Held for dropship";
+const CLAIM_MS = 10 * 60_000;
 
 /** One charge per parcel: the base covers the first 500 g, each further 500 g (or part) adds the extra. */
 export function courierCharge(rates: CourierRates, grams: number, sameState: boolean): number {
@@ -132,10 +134,16 @@ export async function addDeposit(rt: Runtime, ctx: TenantContext, input: { selle
   await inStore(rt, ctx.tenantId, async (tx) => {
     await assertMarketplaceActive(tx, ctx.tenantId);
     const member = await dropshipMember(tx, input.sellerId, ctx.tenantId);
-    if (!member || member.status !== "active") throw precondition("Join this seller for dropship first");
-    if (!(await sellerApproved(tx, input.sellerId))) throw precondition("This seller is not selling on the marketplace right now");
+    if (!member) throw precondition("Join this seller for dropship first");
     const reference = input.reference.trim().slice(0, 100);
     await lockPair(tx, input.sellerId, ctx.tenantId);
+    // A suspended or blocking seller takes no new money, except what is owed to them.
+    const open = await dropshipOpen(tx, input.sellerId, ctx.tenantId);
+    const owed = Math.max(0, -open.balance - open.pending);
+    if (input.amount > owed) {
+      if (!(await sellerApproved(tx, input.sellerId))) throw precondition("This seller is not selling on the marketplace right now");
+      if (member.status !== "active" && !open.units) throw precondition("Join this seller for dropship first");
+    }
     await assertNewReference(tx, input.sellerId, ctx.tenantId, "deposit", reference);
     await tx.insert(entries).values({ tenantId: input.sellerId, resellerTenantId: ctx.tenantId, kind: "deposit", amount: input.amount, status: "pending", reference });
     await writeAudit(tx, ctx, "marketplace.deposit_reported", input.sellerId, { amount: input.amount });
@@ -248,7 +256,8 @@ export async function forwardOrders(db: Db, resellerId: string): Promise<{ reque
       const existing = mine.find((d) => d.tenantId === g.sellerId && d.resellerOrderId === g.order.id);
       if (existing && existing.status !== "cancelled") continue;
       const member = await dropshipMember(tx, g.sellerId, resellerId);
-      if (!member || member.status !== "active" || !(await sellerApproved(tx, g.sellerId))) continue;
+      // After a block or a leave, units already paid for still go out.
+      if (!member || (member.status !== "active" && !(await dropshipOpen(tx, g.sellerId, resellerId)).units) || !(await sellerApproved(tx, g.sellerId))) continue;
       const a = (g.order.shippingAddress ?? {}) as Record<string, string>;
       const shipTo = {
         name: a.fullName ?? a.name ?? "",
@@ -274,12 +283,16 @@ export async function applyShipments(rt: Runtime, resellerId: string, log?: Swee
   const waiting = await withTenant(dbOf(rt), resellerId, (tx) =>
     tx.select().from(dispatches).where(and(eq(dispatches.resellerTenantId, resellerId), inArray(dispatches.status, ["shipped", "delivered"]), eq(dispatches.applied, false))).limit(100),
   );
-  const mark = (d: (typeof waiting)[number], applied: boolean) =>
-    withTenant(dbOf(rt), resellerId, (tx) => tx.update(dispatches).set({ applied, updatedAt: new Date() }).where(and(eq(dispatches.tenantId, d.tenantId), eq(dispatches.id, d.id), eq(dispatches.applied, !applied))).returning({ id: dispatches.id }));
+  const where = (d: (typeof waiting)[number]) => and(eq(dispatches.tenantId, d.tenantId), eq(dispatches.id, d.id), eq(dispatches.applied, false));
+  const set = (d: (typeof waiting)[number], values: { applied?: boolean; applyClaimedAt?: Date | null }) =>
+    withTenant(dbOf(rt), resellerId, (tx) => tx.update(dispatches).set({ ...values, updatedAt: new Date() }).where(where(d)));
   let applied = 0;
   for (const d of waiting) {
-    // Claimed first, so two runs at once cannot ship the same lines twice.
-    if ((await mark(d, true)).length === 0) continue;
+    // Claimed first, so two runs at once cannot ship the same lines twice. An old claim is one whose run died.
+    const claimed = await withTenant(dbOf(rt), resellerId, (tx) =>
+      tx.update(dispatches).set({ applyClaimedAt: new Date() }).where(and(where(d), or(isNull(dispatches.applyClaimedAt), lt(dispatches.applyClaimedAt, new Date(Date.now() - CLAIM_MS))))).returning({ id: dispatches.id }),
+    );
+    if (claimed.length === 0) continue;
     try {
       const lines = await withTenant(dbOf(rt), resellerId, async (tx) => {
         const i = schema.orderItems;
@@ -298,9 +311,10 @@ export async function applyShipments(rt: Runtime, resellerId: string, log?: Swee
         await shipAdminOrderItems(rt, ctx, { id: d.resellerOrderId, items: lines, ...(d.carrier ? { carrier: d.carrier } : {}), ...(d.trackingNumber ? { awb: d.trackingNumber } : {}), ...(d.trackingUrl ? { trackingUrl: d.trackingUrl } : {}), notify: true });
         applied += 1;
       }
+      await set(d, { applied: true });
     } catch (err) {
       // Left for the next run; the other parcels are not held up.
-      await mark(d, false);
+      await set(d, { applyClaimedAt: null });
       log?.error({ tenant_id: resellerId, dispatch_id: d.id, err }, "marketplace shipment could not be put on the order");
     }
   }
@@ -314,8 +328,16 @@ export async function applyShipments(rt: Runtime, resellerId: string, log?: Swee
       .where(and(eq(dispatches.resellerTenantId, resellerId), eq(dispatches.status, "delivered"), eq(o.status, "fulfilled")))
       .limit(100);
     if (rows.length === 0) return [];
-    const out = await tx.select({ orderId: dispatches.resellerOrderId }).from(dispatches).where(and(eq(dispatches.resellerTenantId, resellerId), inArray(dispatches.resellerOrderId, rows.map((r) => r.id)), inArray(dispatches.status, ["requested", "shipped"])));
-    return [...new Set(rows.map((r) => r.id))].filter((id) => !out.some((x) => x.orderId === id));
+    const ids = [...new Set(rows.map((r) => r.id))];
+    const parcels = await tx.select({ orderId: dispatches.resellerOrderId, status: dispatches.status, tracking: dispatches.trackingNumber }).from(dispatches).where(and(eq(dispatches.resellerTenantId, resellerId), inArray(dispatches.resellerOrderId, ids)));
+    const ff = schema.fulfillments;
+    const going = await tx.select({ orderId: ff.orderId, awb: ff.awb }).from(ff).where(and(eq(ff.tenantId, resellerId), inArray(ff.orderId, ids), sql`${ff.status} not in ('delivered', 'cancelled')`));
+    return ids.filter((id) => {
+      const mine = parcels.filter((p) => p.orderId === id);
+      if (mine.some((p) => p.status === "requested" || p.status === "shipped")) return false;
+      // Anything the reseller sent themselves is theirs to mark delivered.
+      return going.filter((g) => g.orderId === id).every((g) => mine.some((p) => p.status === "delivered" && p.tracking === g.awb));
+    });
   });
   for (const id of delivered) {
     await advanceAdminOrder(rt, ctx, { id, to: "delivered" }).catch((err: unknown) => log?.error({ tenant_id: resellerId, order_id: id, err }, "marketplace delivery could not be put on the order"));
@@ -332,11 +354,11 @@ export async function sendNow(rt: Runtime, ctx: TenantContext): Promise<{ reques
   return { requested };
 }
 
-export async function sweepDropship(db: Db, log: SweepLog, only?: string): Promise<{ stores: number; requested: number; applied: number }> {
+export async function sweepDropship(db: Db, log: SweepLog, only?: string, jobs?: Parameters<typeof workerRuntime>[1]): Promise<{ stores: number; requested: number; applied: number }> {
   const stores = only
     ? [{ id: only }]
     : await db.select({ id: schema.tenants.id }).from(schema.tenants).where(eq(schema.tenants.status, "active"));
-  const rt = workerRuntime(db);
+  const rt = workerRuntime(db, jobs);
   let requested = 0;
   let applied = 0;
   let done = 0;
@@ -431,18 +453,56 @@ export async function finishDispatch(rt: Runtime, ctx: TenantContext, input: { i
   return { ok: true };
 }
 
-/** The seller has sent the unsold units back, so nothing is held for this reseller any more. */
-export async function releaseStock(rt: Runtime, ctx: TenantContext, input: { resellerId: string }): Promise<{ units: number }> {
-  assertPermission(ctx, "orders.write");
-  return inStore(rt, ctx.tenantId, async (tx) => {
-    await lockPair(tx, ctx.tenantId, input.resellerId);
-    const open = await dropshipOpen(tx, ctx.tenantId, input.resellerId);
-    if (open.parcels) throw precondition("Finish the parcels that are waiting or on the way first");
-    if (!open.units) throw precondition("No stock is held for this reseller");
-    await tx.update(held).set({ remaining: 0 }).where(and(eq(held.tenantId, ctx.tenantId), eq(held.resellerTenantId, input.resellerId)));
-    await writeAudit(tx, ctx, "marketplace.stock_released", input.resellerId, { units: open.units });
-    return { units: open.units };
+/**
+ * The reseller says the unsold units are back with them, which ends the hold. Only they can: the units are paid for, so
+ * the seller cannot clear them alone.
+ */
+export async function releaseStock(rt: Runtime, ctx: TenantContext, input: { sellerId: string }): Promise<{ units: number }> {
+  assertPermission(ctx, "inventory.write");
+  await inStore(rt, ctx.tenantId, (tx) => assertMarketplaceActive(tx, ctx.tenantId));
+  // The hold is the seller's row, so it is changed as the seller (ADR-080).
+  const units = await inStore(rt, input.sellerId, async (tx) => {
+    await lockPair(tx, input.sellerId, ctx.tenantId);
+    const open = await dropshipOpen(tx, input.sellerId, ctx.tenantId);
+    if (open.parcels) throw precondition("Wait for the parcels that are waiting or on the way first");
+    if (!open.units) throw precondition("This seller holds no stock for you");
+    await tx.update(held).set({ remaining: 0 }).where(and(eq(held.tenantId, input.sellerId), eq(held.resellerTenantId, ctx.tenantId)));
+    return open.units;
   });
+  await inStore(rt, ctx.tenantId, (tx) => writeAudit(tx, ctx, "marketplace.stock_released", input.sellerId, { units }));
+  return { units };
+}
+
+/** The units of a returned parcel: added to the reseller's own stock once, or noted as already there. */
+export async function restockReturn(rt: Runtime, ctx: TenantContext, input: { id: string; add: boolean }): Promise<{ units: number }> {
+  assertPermission(ctx, "inventory.write");
+  const units = await inStore(rt, ctx.tenantId, async (tx) => {
+    await assertMarketplaceActive(tx, ctx.tenantId);
+    const [d] = await tx
+      .update(dispatches)
+      .set({ restocked: true, updatedAt: new Date() })
+      .where(and(eq(dispatches.resellerTenantId, ctx.tenantId), eq(dispatches.id, input.id), eq(dispatches.status, "returned"), eq(dispatches.restocked, false)))
+      .returning();
+    if (!d) throw new Error("Conflict: this return is already dealt with");
+    if (!input.add) return 0;
+    const l = schema.locations;
+    const [location] = await tx.select({ id: l.id }).from(l).where(eq(l.tenantId, ctx.tenantId)).orderBy(sql`${l.isDefault} desc, ${l.createdAt} asc`).limit(1);
+    if (!location) throw precondition("Add a location to your store first");
+    const levels = schema.inventoryLevels;
+    const i = schema.orderItems;
+    let total = 0;
+    for (const line of d.lines) {
+      const [item] = await tx.select({ variantId: i.variantId }).from(i).where(and(eq(i.tenantId, ctx.tenantId), eq(i.id, line.orderItemId))).limit(1);
+      if (!item?.variantId) continue;
+      await tx.insert(levels).values({ tenantId: ctx.tenantId, variantId: item.variantId, locationId: location.id, onHand: line.quantity }).onConflictDoUpdate({ target: [levels.tenantId, levels.variantId, levels.locationId], set: { onHand: sql`${levels.onHand} + ${line.quantity}`, updatedAt: new Date() } });
+      await tx.insert(schema.inventoryMovements).values({ tenantId: ctx.tenantId, variantId: item.variantId, locationId: location.id, delta: line.quantity, reason: "return", referenceType: "marketplace_return", referenceId: d.id, note: `Parcel for order ${d.resellerOrderNumber} came back to the seller`, actorId: ctx.actor.type === "staff" ? ctx.actor.userId : null });
+      total += line.quantity;
+    }
+    await writeAudit(tx, ctx, "marketplace.return_restocked", d.id, { units: total });
+    return total;
+  });
+  await invalidateCache(rt, ctx, { type: "markets_changed" });
+  return { units };
 }
 
 // ---- What each side sees ------------------------------------------------------------------------------------------------
@@ -459,7 +519,8 @@ const dispatchView = (d: typeof dispatches.$inferSelect) => ({
   shipTo: d.shipTo,
   carrier: d.carrier,
   trackingNumber: d.trackingNumber,
-  charge: d.charge === null ? null : Number(d.charge),
+  charge: d.charge === null ? null : Number(d.charge) * (d.status === "returned" ? 2 : 1),
+  restocked: d.restocked,
   createdAt: d.createdAt.toISOString(),
 });
 const entryView = (e: typeof entries.$inferSelect) => ({ id: e.id, kind: e.kind, amount: Number(e.amount), status: e.status, reference: e.reference, createdAt: e.createdAt.toISOString() });

@@ -9,7 +9,7 @@ import { assertMarketplaceActive, bad, categories, dbOf, inStore, notFound, prec
 import { sellerReviews } from "./purchases.ts";
 import { getTenantPaymentMethods } from "../admin/payment-methods.ts";
 import { companyWithGstin, deactivateMember, provisionMember } from "./provision.ts";
-import { dropshipOpen, paidOrdersNotSent } from "./open-items.ts";
+import { dropshipOpen, openPurchases } from "./open-items.ts";
 
 const sellers = schema.marketplaceSellers;
 const listings = schema.marketplaceListings;
@@ -201,14 +201,14 @@ export async function leaveSeller(rt: Runtime, ctx: TenantContext, input: { sell
       const left = [
         open.parcels ? `${open.parcels} parcel(s) not finished` : "",
         open.units ? `${open.units} unit(s) still held for you (sell them, or ask the seller to send them back)` : "",
-        open.balance ? "courier money the seller has to pay back" : "",
+        open.balance > 0 ? "courier money the seller has to pay back" : open.balance < 0 ? "courier money you still owe the seller" : "",
         open.pending ? "a courier payment the seller has not answered" : "",
       ].filter(Boolean);
       if (left.length) throw precondition(`You cannot leave yet: ${left.join(", ")}`);
     }
-    if (current.status === "active" && current.companyId && current.mode !== "wholesale") {
-      const waiting = await withTenant(dbOf(rt), input.sellerId, (seller) => paidOrdersNotSent(seller, input.sellerId, current.companyId as string));
-      if (waiting.length) throw precondition(`You cannot leave yet: order ${waiting.join(", ")} is paid and not sent. Wait for it, or ask the seller to cancel it`);
+    if (current.status === "active" && current.companyId && current.mode !== "wholesale" && current.createdCompany) {
+      const waiting = await withTenant(dbOf(rt), input.sellerId, (seller) => openPurchases(seller, input.sellerId, current.companyId as string));
+      if (waiting.length) throw precondition(`You cannot leave yet: order ${waiting.join(", ")} is still open. Wait for it, or ask the seller to cancel or decline it`);
     }
     // Their goods are no longer shipped by the seller, so these are ordinary products again.
     const d = schema.marketplaceDropshipVariants;
@@ -228,14 +228,14 @@ export async function listMySellers(rt: Runtime, ctx: TenantContext) {
     return tx
       .select({ sellerId: members.tenantId, mode: members.mode, status: members.status, sellerName: sellers.displayName, storeNumber: sellers.storeNumber })
       .from(members)
-      .innerJoin(sellers, eq(sellers.tenantId, members.tenantId))
+      .leftJoin(sellers, eq(sellers.tenantId, members.tenantId))
       .where(and(eq(members.resellerTenantId, ctx.tenantId), notInArray(members.status, ["left", "blocked"])))
       .orderBy(asc(sellers.displayName));
   });
   const out = [];
   for (const r of rows) {
     const url = r.status === "active" ? await resolveTenantPrimaryUrl(dbOf(rt), r.sellerId) : null;
-    out.push({ ...r, mode: r.mode as MarketplaceMode, status: r.status as MarketplaceMembershipStatus, storeUrl: url ? `${url}/account/trade` : null });
+    out.push({ ...r, sellerName: r.sellerName ?? "Seller not listed right now", storeNumber: r.storeNumber ?? 0, listed: r.sellerName !== null, mode: r.mode as MarketplaceMode, status: r.status as MarketplaceMembershipStatus, storeUrl: url ? `${url}/account/trade` : null });
   }
   return out;
 }

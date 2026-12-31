@@ -49,6 +49,8 @@ CREATE TABLE "marketplace_dispatches" (
 	"charge" bigint,
 	"shipped_at" timestamp with time zone,
 	"applied" boolean DEFAULT false NOT NULL,
+	"apply_claimed_at" timestamp with time zone,
+	"restocked" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "marketplace_dispatches_order_uniq" UNIQUE ("tenant_id","reseller_tenant_id","reseller_order_id"),
@@ -135,9 +137,9 @@ CREATE POLICY "seller" ON "marketplace_dispatches" FOR ALL USING (tenant_id = nu
 --> statement-breakpoint
 CREATE POLICY "reseller_read" ON "marketplace_dispatches" FOR SELECT USING (reseller_tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 --> statement-breakpoint
-CREATE POLICY "reseller_deposit" ON "marketplace_courier_entries" FOR INSERT WITH CHECK (reseller_tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid AND kind = 'deposit' AND status = 'pending' AND dispatch_id IS NULL AND EXISTS (SELECT 1 FROM marketplace_memberships m WHERE m.tenant_id = marketplace_courier_entries.tenant_id AND m.reseller_tenant_id = marketplace_courier_entries.reseller_tenant_id AND m.mode = 'dropship' AND m.status = 'active'));
+CREATE POLICY "reseller_deposit" ON "marketplace_courier_entries" FOR INSERT WITH CHECK (reseller_tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid AND kind = 'deposit' AND status = 'pending' AND dispatch_id IS NULL AND EXISTS (SELECT 1 FROM marketplace_memberships m WHERE m.tenant_id = marketplace_courier_entries.tenant_id AND m.reseller_tenant_id = marketplace_courier_entries.reseller_tenant_id AND m.mode = 'dropship'));
 --> statement-breakpoint
-CREATE POLICY "reseller_ask" ON "marketplace_dispatches" FOR INSERT WITH CHECK (reseller_tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid AND status = 'requested' AND charge IS NULL AND shipped_at IS NULL AND EXISTS (SELECT 1 FROM marketplace_memberships m WHERE m.tenant_id = marketplace_dispatches.tenant_id AND m.reseller_tenant_id = marketplace_dispatches.reseller_tenant_id AND m.mode = 'dropship' AND m.status = 'active'));
+CREATE POLICY "reseller_ask" ON "marketplace_dispatches" FOR INSERT WITH CHECK (reseller_tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid AND status = 'requested' AND charge IS NULL AND shipped_at IS NULL AND EXISTS (SELECT 1 FROM marketplace_memberships m WHERE m.tenant_id = marketplace_dispatches.tenant_id AND m.reseller_tenant_id = marketplace_dispatches.reseller_tenant_id AND m.mode = 'dropship' AND (m.status = 'active' OR EXISTS (SELECT 1 FROM marketplace_held_stock h WHERE h.tenant_id = m.tenant_id AND h.reseller_tenant_id = m.reseller_tenant_id AND h.remaining > 0))));
 --> statement-breakpoint
 CREATE POLICY "reseller_change" ON "marketplace_dispatches" FOR UPDATE USING (reseller_tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (reseller_tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 --> statement-breakpoint

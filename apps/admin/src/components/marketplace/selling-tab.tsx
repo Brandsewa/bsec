@@ -101,7 +101,11 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
   const refresh = useRefresh();
   const { can } = useAccess();
   // A way already published starts from what was published, so publishing again never wipes its terms.
-  const published = data.listings.find((l) => l.priceListId === priceListId) ?? (priceListId ? undefined : data.listings.find((l) => l.mode === "wholesale"));
+  // Opened from a price list: its own way if it is published, else a way not used yet, so nothing is replaced by surprise.
+  const mine = data.listings.find((l) => l.priceListId === priceListId);
+  const unused = (["wholesale", "private_label", "dropship"] as const).find((m) => !data.listings.some((l) => l.mode === m));
+  const firstMode = mine?.mode ?? (priceListId ? (unused ?? "wholesale") : "wholesale");
+  const published = data.listings.find((l) => l.mode === firstMode);
   const formOf = (l: Selling["listings"][number] | undefined) => {
     const rupeesOf = (p: number | undefined) => (p === undefined ? "" : String(p / 100));
     return {
@@ -121,22 +125,30 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
     };
   };
   const [list, setList] = useState(priceListId ?? published?.priceListId ?? "");
-  const [mode, setMode] = useState<"wholesale" | "private_label" | "dropship">(published?.mode ?? "wholesale");
+  const [mode, setMode] = useState<"wholesale" | "private_label" | "dropship">(firstMode);
   const [form, setForm] = useState(() => formOf(published));
+  // What was typed for each way is kept while switching between them.
+  const drafts = useRef<Partial<Record<typeof mode, typeof form>>>({});
   const set = (key: keyof typeof form) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
   const chooseMode = (next: "wholesale" | "private_label" | "dropship") => {
+    drafts.current[mode] = form;
     setMode(next);
     const existing = data.listings.find((l) => l.mode === next);
-    setForm(formOf(existing));
+    // A way not filled in yet starts from what is on screen.
+    setForm(drafts.current[next] ?? (existing ? formOf(existing) : form));
     if (existing) setList(existing.priceListId);
   };
+  const replaced = data.listings.find((l) => l.mode === mode && l.status === "published" && l.priceListId !== list);
   const { joinPolicy, categoryCode, dispatchDays, returns, cancellation, requirements, setupFee, productionDays } = form;
   const setJoinPolicy = set("joinPolicy"), setCategory = set("categoryCode"), setDispatchDays = set("dispatchDays"), setReturns = set("returns");
   const setCancellation = set("cancellation"), setRequirements = set("requirements"), setSetupFee = set("setupFee"), setProductionDays = set("productionDays");
   const top = useRef<HTMLDivElement>(null);
   // "Publish to marketplace" on a price list lands on the form, not the top of the tab.
   useEffect(() => {
-    if (priceListId) top.current?.scrollIntoView({ block: "start" });
+    if (!priceListId) return;
+    // After the tab has laid out, or the page's own scroll handling undoes it.
+    const timer = setTimeout(() => top.current?.scrollIntoView({ block: "start" }), 150);
+    return () => clearTimeout(timer);
   }, [priceListId]);
   const publish = useMutation({
     mutationFn: () =>
@@ -235,6 +247,11 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
               </Field>
             ))}
           </fieldset>
+        ) : null}
+        {list && replaced ? (
+          <p className="text-sm text-warning sm:col-span-2" role="status">
+            Publishing replaces your {MODE_LABEL[mode].toLowerCase()} list "{replaced.priceListName}".
+          </p>
         ) : null}
         <div>
           <Button type="submit" size="sm" disabled={!ready || publish.isPending}>Publish</Button>

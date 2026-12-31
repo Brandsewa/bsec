@@ -235,6 +235,10 @@ export const marketplaceDispatches = pgTable("marketplace_dispatches", {
   shippedAt: at("shipped_at"),
   /** True once the reseller's own order shows the shipment. */
   applied: boolean("applied").notNull().default(false),
+  /** Set while a run is putting the shipment on the order; a run that died is retried after a while. */
+  applyClaimedAt: at("apply_claimed_at"),
+  /** True once the reseller has dealt with the units of a returned parcel. */
+  restocked: boolean("restocked").notNull().default(false),
   createdAt: stamp("created_at"),
   updatedAt: stamp("updated_at"),
 });

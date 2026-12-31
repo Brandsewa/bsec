@@ -48,3 +48,25 @@ A separate Claude session audited the branch at 04ceb2e4 and found 3 S1, 9 S2 an
 
 ## Release note
 Internal only.
+
+## Retest of 724c2a4e, and second round of fixes
+F11 and F17 were only partly fixed, and there were new faults (N1 to N10). Where this differs from the table above, this is current.
+
+| # | Fix |
+|---|---|
+| N1 | The scheduled job has the queue, so customers get shipping and delivery emails |
+| N2 | Only the reseller can end a hold, by confirming the goods are back |
+| N3 | What is owed to a suspended seller can be paid; My sellers shows that seller with a Leave button |
+| N4, F11 | Leaving waits for every open order, unpaid ones too. A blocked or left reseller's order can be sent without a proof |
+| N5, F17 | Typed terms are kept while switching the way of selling |
+| N6 | From an unpublished price list the form picks an unused way, warns before replacing a list and scrolls to itself |
+| N7 | The order is marked delivered only when nothing else on it is on its way |
+| N8 | A shipment is marked applied only after it is; a run that died is retried after 10 minutes |
+| N9 | Units already paid for still ship after a block |
+| N10, F9 | A returned parcel offers "Add back to stock" or "Already there", once |
+| F16 | A returned parcel shows both courier charges |
+
+### Verification
+- `lint`, `build`, `test:fast` pass; domain marketplace, isolation, B2B and checkout suites 3094; platform 122; db 56; legacy scan of the marketplace screens no findings.
+- Browser: restock of a returned parcel, the unsold stock dialog, the publish form from both a published and an unpublished list, 375 px.
+- Not in a browser: the Leave button for an unlisted seller. The full domain database suite was not run again.

@@ -518,6 +518,7 @@ import {
   shipDispatch,
   finishDispatch,
   releaseStock,
+  restockReturn,
   getSelling,
   saveSellerProfile,
   publishListing,
@@ -2161,7 +2162,9 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
       case "marketplace.refundDeposit":
         return await refundBalance(rt, ctx, { resellerId: missingId, amount: 1, reference: "x" }).catch(notAvailable);
       case "marketplace.releaseStock":
-        return await releaseStock(rt, ctx, { resellerId: missingId }).catch(notAvailable);
+        return await releaseStock(rt, ctx, { sellerId: missingId }).catch(notAvailable);
+      case "marketplace.restockReturn":
+        return await restockReturn(rt, ctx, { id: missingId, add: true }).catch(notAvailable);
       case "marketplace.sendNow":
         return await sendNow(rt, ctx).catch(notAvailable);
       case "marketplace.shipParcel":

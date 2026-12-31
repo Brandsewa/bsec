@@ -132,6 +132,7 @@ import {
   shipDispatch,
   finishDispatch,
   releaseStock,
+  restockReturn,
   getSelling,
   saveSellerProfile,
   publishListing,
@@ -5066,9 +5067,15 @@ export const storeRouter = os.router({
           throw mapAuthError(e);
         });
       }),
-      releaseStock: os.admin.marketplace.releaseStock.use(requireAdmin).use(requirePermission("orders.write")).handler(async ({ context, input }) => {
+      releaseStock: os.admin.marketplace.releaseStock.use(requireAdmin).use(requirePermission("inventory.write")).handler(async ({ context, input }) => {
         if (!context.tenantCtx) throw new Error("Missing tenant context");
         return releaseStock(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      restockReturn: os.admin.marketplace.restockReturn.use(requireAdmin).use(requirePermission("inventory.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return restockReturn(context.rt, context.tenantCtx, input).catch((e) => {
           throw mapAuthError(e);
         });
       }),

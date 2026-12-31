@@ -35,9 +35,14 @@ export async function assertLabelApproved(tx: Tx, tenantId: string, orderId: str
   if (!order) return;
   const [job] = await tx.select({ status: jobs.status }).from(jobs).where(and(eq(jobs.tenantId, tenantId), eq(jobs.b2bOrderId, order.id))).limit(1);
   if (!job) {
-    const [member] = await tx.select({ since: members.termsAcceptedAt }).from(members).where(and(eq(members.tenantId, tenantId), eq(members.companyId, order.companyId), eq(members.mode, "private_label"))).limit(1);
+    const [member] = await tx.select({ since: members.termsAcceptedAt })// Only while they are joined: once blocked or gone nobody can approve, and the seller sends or cancels.
+    .from(members).where(and(eq(members.tenantId, tenantId), eq(members.companyId, order.companyId), eq(members.mode, "private_label"), eq(members.status, "active"))).limit(1);
     if (!member || (member.since && order.createdAt < member.since)) return;
-  } else if (APPROVED.includes(job.status)) return;
+  } else {
+    if (APPROVED.includes(job.status)) return;
+    const [gone] = await tx.select({ id: members.id }).from(members).where(and(eq(members.tenantId, tenantId), eq(members.companyId, order.companyId), inArray(members.status, ["left", "blocked"]))).limit(1);
+    if (gone) return;
+  }
   throw bad(`This private label order cannot be dispatched until the reseller approves a label proof. See Marketplace > Selling, order ${order.number}.`);
 }
 

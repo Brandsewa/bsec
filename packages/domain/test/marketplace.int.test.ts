@@ -29,6 +29,7 @@ import {
   getB2bSettings,
   addToStore,
   releaseStock,
+  restockReturn,
   sweepDropship,
   advanceAdminOrder,
   createReview,
@@ -361,7 +362,7 @@ describe("private label", () => {
     };
     await proof();
     // A paid order that has not left keeps the pair together.
-    expect(await errorOf(leaveSeller(web, buyer.ctx, { sellerId: seller.id }))).toMatch(/paid and not sent/);
+    expect(await errorOf(leaveSeller(web, buyer.ctx, { sellerId: seller.id }))).toMatch(/still open/);
     expect(await errorOf(setProduction(web, seller.ctx, { b2bOrderId: po.id, stage: "in_production" }))).toMatch(/not approved/);
     expect(await errorOf(ship())).toMatch(/label proof/);
     await decideProof(web, buyer.ctx, { ...ref, version: 1, decision: "changes", note: "Bigger name" });
@@ -573,7 +574,7 @@ describe("dropship, the audit findings", () => {
     expect(refunds.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
     expect((await p.side()).balance).toBe(0);
     expect(await errorOf(leaveSeller(web, p.buyer.ctx, { sellerId: p.seller.id }))).toMatch(/still held/);
-    expect(await releaseStock(web, p.seller.ctx, { resellerId: p.buyer.id })).toEqual({ units: 6 });
+    expect(await releaseStock(web, p.buyer.ctx, { sellerId: p.seller.id })).toEqual({ units: 6 });
     await leaveSeller(web, p.buyer.ctx, { sellerId: p.seller.id });
     expect(await withTenant(web._db.db, p.buyer.id, (tx) => tx.select().from(schema.marketplaceDropshipVariants))).toEqual([]);
 
@@ -592,6 +593,52 @@ describe("dropship, the audit findings", () => {
     await reviewMarketplaceSeller(rt, admin, { tenantId: p.seller.id, decision: "suspended", reason: "test" });
     expect(await errorOf(addDeposit(web, p.buyer.ctx, { sellerId: p.seller.id, amount: 1_000, reference: "UTR-4" }))).toMatch(/not selling/);
     expect(await sendNow(web, p.buyer.ctx)).toEqual({ requested: 0 });
+  });
+
+  it("restocks a returned parcel once, and always lets a debt be paid and the pair be left", async () => {
+    const p = await dropshipPair(2);
+    await p.fund(6_000, "UTR-5");
+    await p.sale();
+    await sendNow(web, p.buyer.ctx);
+    const [parcel] = await p.waiting();
+    await p.ship(parcel!.id);
+    await finishDispatch(web, p.seller.ctx, { id: parcel!.id, outcome: "returned" });
+    const back = (await getDropshipOverview(web, p.buyer.ctx)).buying[0]!;
+    expect(back.dispatches[0]).toMatchObject({ charge: 12_000, restocked: false });
+    const stock = async () => (await withTenant(web._db.db, p.buyer.id, (tx) => tx.select().from(schema.inventoryLevels).where(eq(schema.inventoryLevels.variantId, p.mine.id))))[0]!.onHand;
+    const before = await stock();
+    expect(await restockReturn(web, p.buyer.ctx, { id: parcel!.id, add: true })).toEqual({ units: 1 });
+    expect(await errorOf(restockReturn(web, p.buyer.ctx, { id: parcel!.id, add: true }))).toMatch(/already dealt with/);
+    expect(await stock()).toBe(before + 1);
+
+    await reviewMarketplaceSeller(rt, admin, { tenantId: p.seller.id, decision: "suspended", reason: "test" });
+    expect((await listMySellers(web, p.buyer.ctx))[0]).toMatchObject({ listed: false });
+    expect(await errorOf(addDeposit(web, p.buyer.ctx, { sellerId: p.seller.id, amount: 7_000, reference: "UTR-6" }))).toMatch(/not selling/);
+    await p.fund(6_000, "UTR-6");
+    await releaseStock(web, p.buyer.ctx, { sellerId: p.seller.id });
+    await leaveSeller(web, p.buyer.ctx, { sellerId: p.seller.id });
+  });
+
+  it("still sends paid-for units after a block, and leaves the reseller's own parcel to them", async () => {
+    const p = await dropshipPair();
+    await p.fund(100_000, "UTR-7");
+    const [membership] = await withTenant(web._db.db, p.seller.id, (tx) => tx.select().from(schema.marketplaceMemberships).where(eq(schema.marketplaceMemberships.tenantId, p.seller.id)));
+    await decideRequest(web, p.seller.ctx, { id: membership!.id, decision: "block" });
+
+    await p.sale(2);
+    expect(await sendNow(web, p.buyer.ctx)).toEqual({ requested: 1 });
+    const [parcel] = await p.waiting();
+    await p.ship(parcel!.id);
+    await sendNow(web, p.buyer.ctx);
+    expect((await p.orderStatus(parcel!.orderNumber)).status).toBe("fulfilled");
+
+    // A second parcel of the same order, sent by the reseller and still on its way.
+    const order = await p.orderStatus(parcel!.orderNumber);
+    const [location] = await withTenant(web._db.db, p.buyer.id, (tx) => tx.select().from(schema.locations).where(eq(schema.locations.tenantId, p.buyer.id)));
+    await withTenant(web._db.db, p.buyer.id, (tx) => tx.insert(schema.fulfillments).values({ tenantId: p.buyer.id, orderId: order.id, locationId: location!.id, status: "label_created", awb: "OWN-1", carrier: "Own van" }));
+    await finishDispatch(web, p.seller.ctx, { id: parcel!.id, outcome: "delivered" });
+    await sendNow(web, p.buyer.ctx);
+    expect((await p.orderStatus(parcel!.orderNumber)).status).toBe("fulfilled");
   });
 });
 

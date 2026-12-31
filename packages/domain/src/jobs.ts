@@ -1158,7 +1158,7 @@ export async function startJobs(opts: {
   await boss.work<{ tenantId?: string }>(QUEUE_NAMES.MARKETPLACE_DROPSHIP_SWEEP, { localConcurrency: 1 }, async (batch) => {
     for (const job of batch) {
       const { sweepDropship } = await import("./marketplace/dropship.ts");
-      const done = await sweepDropship(db, opts.log, job.data?.tenantId);
+      const done = await sweepDropship(db, opts.log, job.data?.tenantId, { send: (queue, data) => boss.send(queue, data) });
       opts.log.info({ job_id: job.id, ...done }, "marketplace.dropship_sweep processed");
     }
   });
