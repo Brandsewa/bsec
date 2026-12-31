@@ -172,5 +172,6 @@
   "0176_lookbook.sql": "f5789fc548ef8e806e457b5de70b35a65c57d4f426f880d2cedb0e3bdc08fd00",
   "0177_changelog_draft_fixes.sql": "58762cfd4ad61f59426ff98c115e6152f6ef7d13a5290764ad97d436ee808abe",
   "0178_marketplace.sql": "8c9230bc48b30317b1d93caae3185318899b425ed32f06df2d07e3b84051312d",
-  "0179_marketplace_wholesale.sql": "9ab9def5b6874636f82a74836d34ac33dc3271dc26c409122b091ed59971e438"
+  "0179_marketplace_wholesale.sql": "9ab9def5b6874636f82a74836d34ac33dc3271dc26c409122b091ed59971e438",
+  "0180_marketplace_private_label.sql": "a568ba2b4d5fa4083efcea136fa7486e99618e1cd8f9fc5399d7e0fcc8bd33cf"
 }

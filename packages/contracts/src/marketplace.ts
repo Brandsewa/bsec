@@ -71,6 +71,36 @@ export const MarketplacePurchase = z.object({
   received: z.boolean(),
   canReceive: z.boolean(),
   canReview: z.boolean(),
+  privateLabel: z.boolean(),
+  labelStatus: z.string().nullable(),
+});
+
+export const LabelStatus = z.enum(["label_sent", "proof_sent", "changes_asked", "approved", "in_production", "ready"]);
+export type LabelStatus = z.infer<typeof LabelStatus>;
+const LabelFile = z.object({ key: z.string().max(300), name: z.string().max(200) });
+const LabelRef = z.object({ sellerId: z.string().uuid(), b2bOrderId: z.string().uuid() });
+
+export const MarketplaceLabel = z.object({
+  role: z.enum(["seller", "reseller"]),
+  number: z.string(),
+  otherName: z.string(),
+  setupFee: z.number().nullable(),
+  productionDays: z.number().nullable(),
+  requirements: z.string(),
+  job: z
+    .object({
+      status: LabelStatus,
+      brandName: z.string(),
+      contactLine: z.string(),
+      notes: z.string(),
+      artwork: z.array(LabelFile),
+      proof: z.array(LabelFile),
+      proofNote: z.string(),
+      proofVersion: z.number(),
+      changeNote: z.string(),
+      approvedAt: z.string().nullable(),
+    })
+    .nullable(),
 });
 
 const Reviews = { average: z.number().nullable(), reviews: z.array(MarketplaceReview) };
@@ -78,6 +108,8 @@ const Reviews = { average: z.number().nullable(), reviews: z.array(MarketplaceRe
 export const MarketplacePlatformReview = MarketplaceReview.extend({ sellerName: z.string(), hidden: z.boolean() });
 
 export const MarketplaceSelling = z.object({
+  /** This store's own id, as a seller. */
+  sellerId: z.string().uuid(),
   /** What is still missing before the store can publish. Empty means ready. */
   missing: z.array(z.string()),
   seller: z
@@ -88,6 +120,7 @@ export const MarketplaceSelling = z.object({
   requests: z.array(MarketplaceRequestView),
   categories: z.array(Category),
   ...Reviews,
+  labelOrders: z.array(z.object({ b2bOrderId: z.string().uuid(), number: z.string(), resellerName: z.string(), status: z.string().nullable() })),
 });
 
 export const MarketplaceResult = z.object({
@@ -180,6 +213,19 @@ export const marketplaceAdminContract = {
   purchases: oc.route({ method: "GET", path: "/admin/marketplace/purchases" }).output(z.array(MarketplacePurchase)),
   receive: oc.route({ method: "POST", path: "/admin/marketplace/receive" }).input(z.object({ sellerId: z.string().uuid(), b2bOrderId: z.string().uuid() })).output(z.object({ units: z.number() })),
   review: oc.route({ method: "POST", path: "/admin/marketplace/reviews" }).input(z.object({ sellerId: z.string().uuid(), b2bOrderId: z.string().uuid(), rating: z.number().int().min(1).max(5), body: z.string().max(1000).default("") })).output(Ok),
+  label: oc.route({ method: "GET", path: "/admin/marketplace/labels" }).input(LabelRef).output(MarketplaceLabel),
+  labelUpload: oc
+    .route({ method: "POST", path: "/admin/marketplace/labels/upload" })
+    .input(LabelRef.extend({ mime: z.enum(["application/pdf", "image/jpeg", "image/png"]), bytes: z.number().int().positive().max(5 * 1024 * 1024) }))
+    .output(z.object({ key: z.string(), uploadUrl: z.string(), headers: z.record(z.string(), z.string()) })),
+  labelSubmit: oc
+    .route({ method: "POST", path: "/admin/marketplace/labels/submit" })
+    .input(LabelRef.extend({ brandName: z.string().min(1).max(100), contactLine: z.string().max(200).default(""), notes: z.string().max(2000).default(""), artwork: z.array(LabelFile).max(6) }))
+    .output(Ok),
+  labelProof: oc.route({ method: "POST", path: "/admin/marketplace/labels/proof" }).input(z.object({ b2bOrderId: z.string().uuid(), files: z.array(LabelFile).min(1).max(6), note: z.string().max(1000).default("") })).output(Ok),
+  labelDecide: oc.route({ method: "POST", path: "/admin/marketplace/labels/decide" }).input(LabelRef.extend({ version: z.number().int().min(1), decision: z.enum(["approve", "changes"]), note: z.string().max(1000).default("") })).output(Ok),
+  labelProduction: oc.route({ method: "POST", path: "/admin/marketplace/labels/production" }).input(z.object({ b2bOrderId: z.string().uuid(), stage: z.enum(["in_production", "ready"]) })).output(Ok),
+  labelFile: oc.route({ method: "GET", path: "/admin/marketplace/labels/file" }).input(LabelRef.extend({ key: z.string().max(300) })).output(z.object({ url: z.string() })),
   reply: oc.route({ method: "POST", path: "/admin/marketplace/reviews/{id}/reply" }).input(z.object({ id: z.string().uuid(), reply: z.string().max(1000) })).output(Ok),
 };
 

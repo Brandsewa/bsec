@@ -9,6 +9,7 @@ import { assertMarketplaceActive, bad, categories, inStore, notFound, preconditi
 import { companyWithGstin, deactivateMember, provisionMember } from "./provision.ts";
 import { rebuildListing } from "./sync.ts";
 import { sellerReviews } from "./purchases.ts";
+import { sellerLabelOrders } from "./labels.ts";
 
 const sellers = schema.marketplaceSellers;
 const listings = schema.marketplaceListings;
@@ -52,6 +53,7 @@ export async function getSelling(rt: Runtime, ctx: TenantContext) {
       });
     }
     return {
+      sellerId: ctx.tenantId,
       missing: await sellerMissing(tx, ctx.tenantId),
       seller: seller
         ? { displayName: seller.displayName, about: seller.about, city: seller.city, state: seller.state, status: seller.status as "pending" | "approved" | "rejected" | "suspended", reason: seller.reason, storeNumber: seller.storeNumber }
@@ -71,6 +73,7 @@ export async function getSelling(rt: Runtime, ctx: TenantContext) {
       requests,
       categories: await categories(tx),
       ...(await sellerReviews(tx, ctx.tenantId)),
+      labelOrders: await sellerLabelOrders(tx, ctx.tenantId),
     };
   });
 }

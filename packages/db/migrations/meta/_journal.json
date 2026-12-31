@@ -1219,6 +1219,13 @@
       "when": 1800801600000,
       "tag": "0179_marketplace_wholesale",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1800888000000,
+      "tag": "0180_marketplace_private_label",
+      "breakpoints": true
     }
   ]
 }

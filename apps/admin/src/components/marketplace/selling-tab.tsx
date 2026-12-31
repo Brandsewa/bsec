@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, ConfirmDialog, Field, Input, SectionCard, SimpleSelect, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSection, TableSkeleton, Textarea, toast } from "@bs/ui";
 import { INDIAN_STATES } from "@bs/contracts/addresses";
 import { client, orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { useAccess } from "../../lib/use-can.ts";
-import { MODE_LABEL, sellerCode } from "./labels.ts";
+import { LABEL_STAGE, MODE_LABEL, sellerCode } from "./labels.ts";
 
 type Selling = Awaited<ReturnType<typeof client.admin.marketplace.selling>>;
 
@@ -33,6 +34,7 @@ export function SellingTab({ priceListId }: { priceListId: string | undefined })
       {/* The profile comes first until it is saved: publishing waits for it. */}
       {data.seller ? null : <Profile seller={data.seller} />}
       <Requests data={data} />
+      <LabelOrders data={data} />
       <Listings data={data} />
       <Publish data={data} priceListId={priceListId} />
       <ReviewReplies data={data} />
@@ -104,6 +106,9 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
   const [dispatchDays, setDispatchDays] = useState("3");
   const [returns, setReturns] = useState("");
   const [cancellation, setCancellation] = useState("");
+  const [requirements, setRequirements] = useState("");
+  const [setupFee, setSetupFee] = useState("");
+  const [productionDays, setProductionDays] = useState("");
   const publish = useMutation({
     mutationFn: () =>
       client.admin.marketplace.publish({
@@ -111,7 +116,14 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
         mode,
         joinPolicy,
         categoryCode,
-        terms: { dispatchDays: Number(dispatchDays) || 0, returns, cancellation, notes: "" },
+        terms: {
+          dispatchDays: Number(dispatchDays) || 0,
+          returns,
+          cancellation,
+          notes: mode === "private_label" ? requirements : "",
+          ...(mode === "private_label" && setupFee ? { setupFee: Math.round(Number(setupFee) * 100) } : {}),
+          ...(mode === "private_label" && productionDays ? { productionDays: Number(productionDays) } : {}),
+        },
       }),
     onSuccess: (r) => refresh(`Published ${r.products} ${r.products === 1 ? "product" : "products"}`),
     onError: (e) => toast.error(errorMessage(e)),
@@ -155,6 +167,21 @@ function Publish({ data, priceListId }: { data: Selling; priceListId: string | u
             <Textarea id="mk-cancel" name="cancellation" value={cancellation} onChange={(e) => setCancellation(e.target.value)} maxLength={2000} rows={2} />
           </Field>
         </div>
+        {mode === "private_label" ? (
+          <>
+            <Field id="mk-setup" label="Label setup fee (₹)">
+              <Input id="mk-setup" name="setupFee" type="number" inputMode="decimal" min={0} step="0.01" value={setupFee} onChange={(e) => setSetupFee(e.target.value)} />
+            </Field>
+            <Field id="mk-prod" label="Days to produce">
+              <Input id="mk-prod" name="productionDays" type="number" inputMode="numeric" min={0} max={180} value={productionDays} onChange={(e) => setProductionDays(e.target.value)} />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field id="mk-req" label="Label sizes and requirements">
+                <Textarea id="mk-req" name="requirements" rows={3} maxLength={2000} value={requirements} onChange={(e) => setRequirements(e.target.value)} />
+              </Field>
+            </div>
+          </>
+        ) : null}
         <div>
           <Button type="submit" size="sm" disabled={!ready || publish.isPending}>Publish</Button>
           {data.seller === null ? <p className="mt-1 text-sm text-muted-foreground">Save your seller profile first.</p> : null}
@@ -317,5 +344,34 @@ function ReviewReplies({ data }: { data: Selling }) {
         ))}
       </ul>
     </SectionCard>
+  );
+}
+
+function LabelOrders({ data }: { data: Selling }) {
+  const sellerId = data.sellerId;
+  if (data.labelOrders.length === 0) return null;
+  return (
+    <TableSection title="Private label orders">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Order</TableHead>
+            <TableHead>Reseller</TableHead>
+            <TableHead>Label</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {data.labelOrders.map((o) => (
+            <TableRow key={o.b2bOrderId}>
+              <TableCell>
+                <Link to="/apps/marketplace/label/$sellerId/$orderId" params={{ sellerId, orderId: o.b2bOrderId }} className="font-medium underline">{o.number}</Link>
+              </TableCell>
+              <TableCell>{o.resellerName}</TableCell>
+              <TableCell>{LABEL_STAGE[o.status ?? ""] ?? "Waiting for the label"}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableSection>
   );
 }

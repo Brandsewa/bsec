@@ -34,6 +34,14 @@ import {
   listPurchases,
   receiveStock,
   replyToReview,
+  decideProof,
+  getLabelFileUrl,
+  getLabelJob,
+  requestLabelUpload,
+  sendProof,
+  setProduction,
+  submitLabel,
+  type CertificateStorage,
   reportBankPayment,
   sendSalesOrder,
   setMarketplaceReviewHidden,
@@ -78,7 +86,7 @@ async function makeStore(opts: { gstin?: string; state?: string; app?: boolean }
 }
 
 /** A seller with two products (one hidden on the published list) and a second, private price list. */
-async function makeSeller(joinPolicy: "open" | "request" = "open") {
+async function makeSeller(joinPolicy: "open" | "request" = "open", mode: "wholesale" | "private_label" = "wholesale") {
   const s = await makeStore({ gstin: GSTIN_A });
   const current = await getB2bSettings(web, s.ctx);
   await saveB2bSettings(web, s.ctx, { ...current, enabled: true, defaultTermId: "net-30" });
@@ -95,7 +103,7 @@ async function makeSeller(joinPolicy: "open" | "request" = "open") {
   await savePriceList(web, s.ctx, { name: "Private deals", basePriceListId: null, adjustmentBps: -5000 });
   await savePriceListItems(web, s.ctx, { id: list.id, items: [{ variantId: hidden.id, hidden: true, fixedPrice: null, minQty: null, step: null, breaks: [] }] });
   await saveSellerProfile(web, s.ctx, { displayName: `Hill Tea ${seq}`, about: "Tea", city: "Pune", state: "Maharashtra" });
-  const listing = await publishListing(web, s.ctx, { priceListId: list.id, mode: "wholesale", joinPolicy, categoryCode: "beverages", terms: { returns: "", cancellation: "", notes: "" } });
+  const listing = await publishListing(web, s.ctx, { priceListId: list.id, mode, joinPolicy, categoryCode: "beverages", terms: { returns: "", cancellation: "", notes: "" } });
   return { ...s, listId: list.id, listingId: listing.id, productCount: listing.products };
 }
 
@@ -295,6 +303,70 @@ describe("wholesale from order to stock", () => {
   });
 });
 
+describe("private label", () => {
+  const PDF = new TextEncoder().encode("%PDF-1.7 test");
+  const storage: CertificateStorage = {
+    presignUpload: async () => ({ uploadUrl: "https://storage.test/put", headers: {} }),
+    inspect: async () => ({ bytes: 100, head: PDF }),
+    presignView: async (key) => `https://storage.test/${key}`,
+    remove: async () => undefined,
+  };
+
+  it("cannot leave the seller until the reseller approves the newest proof", async () => {
+    const seller = await makeSeller("open", "private_label");
+    await approve(seller.id);
+    const buyer = await makeStore({ gstin: GSTIN_B, state: "Karnataka" });
+    await join(buyer, seller);
+    const [customer] = await withTenant(web._db.db, seller.id, (tx) => tx.select().from(schema.customers).where(and(eq(schema.customers.tenantId, seller.id), eq(schema.customers.email, buyer.email))));
+    await withTenant(web._db.db, seller.id, (tx) => tx.update(schema.customers).set({ emailVerified: true, phone: "9876543210" }).where(eq(schema.customers.id, customer!.id)));
+    const b2bBuyer = (await getB2bBuyer(web, seller.id, customer!.id))!;
+    const [variant] = await withTenant(web._db.db, seller.id, (tx) => tx.select().from(schema.variants).where(and(eq(schema.variants.tenantId, seller.id), eq(schema.variants.price, 100_000n))));
+    const address = { fullName: "Chai Corner", phone: "9876543210", addressLine1: "1 MG Road", city: "Bengaluru", state: "Karnataka", pincode: "560001", country: "IN" };
+    const po = await submitPurchaseOrder(web, seller.id, b2bBuyer, { lines: [{ variantId: variant!.id, quantity: 2 }], shippingAddress: address });
+    const ref = { sellerId: seller.id, b2bOrderId: po.id };
+    const current = await getB2bOrder(web, seller.ctx, { id: po.id });
+    const sent = await sendSalesOrder(web, seller.ctx, { id: po.id, lines: current.lines.map((l) => ({ id: l.id, quantity: l.quantity, unitPrice: l.unitPrice })), shippingAmount: 0, packagingAmount: 0, otherAmount: 0, termName: "Full advance", advancePercent: 100, balanceDue: "before_dispatch", balanceDays: 0, allowOnline: false, allowBankTransfer: true, validDays: 7 });
+    await reportBankPayment(web, seller.id, b2bBuyer, { id: po.id, amount: sent.money.advanceAmount, reference: "UTR-PL" });
+    const paid = await getB2bOrder(web, seller.ctx, { id: po.id });
+    await verifyB2bPayment(web, seller.ctx, { paymentId: paid.payments[0]!.id, approve: true });
+    const orderId = (await getB2bOrder(web, seller.ctx, { id: po.id })).orderId!;
+    const ship = () => advanceAdminOrder(web, seller.ctx, { id: orderId, to: "delivered" });
+
+    expect(await errorOf(ship())).toMatch(/label proof/);
+    expect((await getSelling(web, seller.ctx)).labelOrders).toMatchObject([{ b2bOrderId: po.id, status: null }]);
+    expect(await errorOf(sendProof(web, seller.ctx, { b2bOrderId: po.id, files: [{ key: "x", name: "x" }], note: "" }, storage))).toMatch(/does not belong/);
+
+    const art = await requestLabelUpload(web, buyer.ctx, { ...ref, mime: "application/pdf", bytes: 100 }, storage);
+    await submitLabel(web, buyer.ctx, { ...ref, brandName: "Chai Corner", contactLine: "care@chai.test", notes: "Gold", artwork: [{ key: art.key, name: "logo.pdf" }] }, storage);
+    const proof = async () => {
+      const up = await requestLabelUpload(web, seller.ctx, { ...ref, mime: "application/pdf", bytes: 100 }, storage);
+      await sendProof(web, seller.ctx, { b2bOrderId: po.id, files: [{ key: up.key, name: "proof.pdf" }], note: "Check the FSSAI line" }, storage);
+      return up.key;
+    };
+    await proof();
+    expect(await errorOf(setProduction(web, seller.ctx, { b2bOrderId: po.id, stage: "in_production" }))).toMatch(/not approved/);
+    expect(await errorOf(ship())).toMatch(/label proof/);
+    await decideProof(web, buyer.ctx, { ...ref, version: 1, decision: "changes", note: "Bigger name" });
+    const newest = await proof();
+    expect(await errorOf(decideProof(web, buyer.ctx, { ...ref, version: 1, decision: "approve", note: "" }))).toMatch(/newer proof/);
+
+    // The database: the seller cannot approve its own proof, a third store sees nothing.
+    const jobs = schema.marketplaceLabelJobs;
+    expect(await causeOf(withTenant(web._db.db, seller.id, (tx) => tx.update(jobs).set({ status: "approved" }).where(eq(jobs.tenantId, seller.id))))).toMatch(/not allowed/);
+    const third = await makeStore({ gstin: GSTIN_B });
+    expect(await withTenant(web._db.db, third.id, (tx) => tx.select().from(jobs).where(eq(jobs.tenantId, seller.id)))).toEqual([]);
+    expect(await errorOf(getLabelFileUrl(web, third.ctx, { ...ref, key: newest }, storage))).toMatch(/Not Found/);
+
+    await decideProof(web, buyer.ctx, { ...ref, version: 2, decision: "approve", note: "" });
+    expect((await getLabelFileUrl(web, buyer.ctx, { ...ref, key: newest }, storage)).url).toContain(newest);
+    await setProduction(web, seller.ctx, { b2bOrderId: po.id, stage: "in_production" });
+    await setProduction(web, seller.ctx, { b2bOrderId: po.id, stage: "ready" });
+    await ship();
+    expect((await getLabelJob(web, buyer.ctx, ref)).job).toMatchObject({ status: "ready", brandName: "Chai Corner", proofVersion: 2 });
+    expect((await listPurchases(web, buyer.ctx))[0]).toMatchObject({ privateLabel: true, labelStatus: "ready", stage: expect.stringMatching(/delivered|closed/) });
+  });
+});
+
 describe("the database itself (ADR-080)", () => {
   it("keeps a third store out and stops either side granting itself access", async () => {
     const seller = await makeSeller("request");
@@ -325,7 +397,7 @@ describe("the database itself (ADR-080)", () => {
     const rows = await rt._db.db.execute<{ relname: string; on: boolean; forced: boolean }>(sql`
       select relname, relrowsecurity as on, relforcerowsecurity as forced from pg_class
        where relname like 'marketplace\\_%' and relkind = 'r' and relname <> 'marketplace_categories'`);
-    expect(rows.rows).toHaveLength(9);
+    expect(rows.rows).toHaveLength(10);
     expect(rows.rows.every((r) => r.on && r.forced)).toBe(true);
   });
 });

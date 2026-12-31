@@ -153,3 +153,28 @@ export const marketplaceReceipts = tenantTable(
   },
   (t) => [unique("marketplace_receipts_order_uniq").on(t.tenantId, t.sellerTenantId, t.b2bOrderId)],
 );
+
+export interface LabelFile {
+  key: string;
+  name: string;
+}
+
+/** A private label order's label: the reseller writes the request and decision, the seller the proof and progress. */
+export const marketplaceLabelJobs = pgTable("marketplace_label_jobs", {
+  tenantId: uuid("tenant_id").notNull(),
+  id: id(),
+  resellerTenantId: uuid("reseller_tenant_id").notNull(),
+  b2bOrderId: uuid("b2b_order_id").notNull(),
+  status: text("status").notNull(), // label_sent | proof_sent | changes_asked | approved | in_production | ready
+  brandName: text("brand_name").notNull(),
+  contactLine: text("contact_line").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  artwork: jsonb("artwork").$type<LabelFile[]>().notNull().default(sql`'[]'::jsonb`),
+  proof: jsonb("proof").$type<LabelFile[]>().notNull().default(sql`'[]'::jsonb`),
+  proofNote: text("proof_note").notNull().default(""),
+  proofVersion: integer("proof_version").notNull().default(0),
+  changeNote: text("change_note").notNull().default(""),
+  approvedAt: at("approved_at"),
+  createdAt: stamp("created_at"),
+  updatedAt: stamp("updated_at"),
+});

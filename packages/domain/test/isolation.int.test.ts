@@ -501,6 +501,13 @@ import {
   listPurchases,
   receiveStock,
   replyToReview,
+  decideProof,
+  getLabelFileUrl,
+  getLabelJob,
+  requestLabelUpload,
+  sendProof,
+  setProduction,
+  submitLabel,
   getSelling,
   saveSellerProfile,
   publishListing,
@@ -2117,6 +2124,20 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await receiveStock(rt, ctx, { sellerId: missingId, b2bOrderId: missingId }).catch(notAvailable);
       case "marketplace.review":
         return await createReview(rt, ctx, { sellerId: missingId, b2bOrderId: missingId, rating: 5, body: "" }).catch(notAvailable);
+      case "marketplace.label":
+        return await getLabelJob(rt, ctx, { sellerId: missingId, b2bOrderId: missingId }).catch(notAvailable);
+      case "marketplace.labelUpload":
+        return await requestLabelUpload(rt, ctx, { sellerId: missingId, b2bOrderId: missingId, mime: "application/pdf", bytes: 10 }).catch(notAvailable);
+      case "marketplace.labelSubmit":
+        return await submitLabel(rt, ctx, { sellerId: missingId, b2bOrderId: missingId, brandName: "x", contactLine: "", notes: "", artwork: [] }).catch(notAvailable);
+      case "marketplace.labelProof":
+        return await sendProof(rt, ctx, { b2bOrderId: missingId, files: [{ key: "x", name: "x" }], note: "" }).catch(notAvailable);
+      case "marketplace.labelDecide":
+        return await decideProof(rt, ctx, { sellerId: missingId, b2bOrderId: missingId, version: 1, decision: "approve", note: "" }).catch(notAvailable);
+      case "marketplace.labelProduction":
+        return await setProduction(rt, ctx, { b2bOrderId: missingId, stage: "in_production" }).catch(notAvailable);
+      case "marketplace.labelFile":
+        return await getLabelFileUrl(rt, ctx, { sellerId: missingId, b2bOrderId: missingId, key: "x" }).catch(notAvailable);
       case "marketplace.reply":
         return await replyToReview(rt, ctx, { id: missingId, reply: "x" }).catch(notAvailable);
 

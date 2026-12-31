@@ -34,7 +34,7 @@ export interface PurchaseLine {
 }
 
 /** Runs as the seller and publishes this reseller's orders to them. Safe to repeat. */
-async function publishPurchases(rt: Runtime, sellerId: string, resellerId: string): Promise<void> {
+export async function publishPurchases(rt: Runtime, sellerId: string, resellerId: string): Promise<void> {
   await withTenant(dbOf(rt), sellerId, async (tx) => {
     const [membership] = await tx.select({ companyId: members.companyId }).from(members).where(and(eq(members.tenantId, sellerId), eq(members.resellerTenantId, resellerId))).limit(1);
     if (!membership?.companyId) return;
@@ -130,6 +130,8 @@ export async function listPurchases(rt: Runtime, ctx: TenantContext) {
     const rows = await tx.select().from(purchases).where(eq(purchases.resellerTenantId, ctx.tenantId)).orderBy(desc(purchases.orderedAt)).limit(100);
     const received = await tx.select({ sellerId: receipts.sellerTenantId, orderId: receipts.b2bOrderId }).from(receipts).where(eq(receipts.tenantId, ctx.tenantId));
     const reviewed = await tx.select({ orderId: reviews.b2bOrderId }).from(reviews).where(eq(reviews.resellerTenantId, ctx.tenantId));
+    const labelled = await tx.select({ sellerId: members.tenantId }).from(members).where(and(eq(members.resellerTenantId, ctx.tenantId), eq(members.mode, "private_label")));
+    const jobs = await tx.select({ orderId: schema.marketplaceLabelJobs.b2bOrderId, status: schema.marketplaceLabelJobs.status }).from(schema.marketplaceLabelJobs).where(eq(schema.marketplaceLabelJobs.resellerTenantId, ctx.tenantId));
     const names = await tx.select({ id: schema.marketplaceSellers.tenantId, name: schema.marketplaceSellers.displayName }).from(schema.marketplaceSellers);
     const out = [];
     for (const p of rows) {
@@ -149,6 +151,8 @@ export async function listPurchases(rt: Runtime, ctx: TenantContext) {
         /** Lines whose product is not in this store yet: receiving waits for them. */
         missing: lines.filter((l) => !l.variantId || !map[l.variantId]).map((l) => l.title),
         received: isReceived,
+        privateLabel: labelled.some((l) => l.sellerId === p.tenantId) || jobs.some((j) => j.orderId === p.b2bOrderId),
+        labelStatus: jobs.find((j) => j.orderId === p.b2bOrderId)?.status ?? null,
         canReceive: delivered && !isReceived,
         canReview: delivered && !reviewed.some((r) => r.orderId === p.b2bOrderId),
       });

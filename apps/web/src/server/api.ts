@@ -115,6 +115,13 @@ import {
   listPurchases,
   receiveStock,
   replyToReview,
+  decideProof,
+  getLabelFileUrl,
+  getLabelJob,
+  requestLabelUpload,
+  sendProof,
+  setProduction,
+  submitLabel,
   getSelling,
   saveSellerProfile,
   publishListing,
@@ -4968,6 +4975,48 @@ export const storeRouter = os.router({
       reply: os.admin.marketplace.reply.use(requireAdmin).use(requirePermission("customers.write")).handler(async ({ context, input }) => {
         if (!context.tenantCtx) throw new Error("Missing tenant context");
         return replyToReview(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      label: os.admin.marketplace.label.use(requireAdmin).use(requirePermission("products.read")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return getLabelJob(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      labelUpload: os.admin.marketplace.labelUpload.use(requireAdmin).use(requirePermission("products.read")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return requestLabelUpload(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      labelSubmit: os.admin.marketplace.labelSubmit.use(requireAdmin).use(requirePermission("products.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return submitLabel(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      labelProof: os.admin.marketplace.labelProof.use(requireAdmin).use(requirePermission("orders.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return sendProof(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      labelDecide: os.admin.marketplace.labelDecide.use(requireAdmin).use(requirePermission("products.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return decideProof(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      labelProduction: os.admin.marketplace.labelProduction.use(requireAdmin).use(requirePermission("orders.write")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return setProduction(context.rt, context.tenantCtx, input).catch((e) => {
+          throw mapAuthError(e);
+        });
+      }),
+      labelFile: os.admin.marketplace.labelFile.use(requireAdmin).use(requirePermission("products.read")).handler(async ({ context, input }) => {
+        if (!context.tenantCtx) throw new Error("Missing tenant context");
+        return getLabelFileUrl(context.rt, context.tenantCtx, input).catch((e) => {
           throw mapAuthError(e);
         });
       }),

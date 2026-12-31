@@ -5,7 +5,7 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 import { client, orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { useAccess } from "../../lib/use-can.ts";
-import { rupees } from "./labels.ts";
+import { LABEL_STAGE, rupees } from "./labels.ts";
 
 type Purchase = Awaited<ReturnType<typeof client.admin.marketplace.purchases>>[number];
 
@@ -68,6 +68,7 @@ export function PurchasesTab() {
                   <TableCell>
                     {STAGE[p.stage] ?? p.stage}
                     {p.received ? <span className="block text-muted-foreground">In stock</span> : null}
+                    {p.privateLabel ? <span className="block text-muted-foreground">{LABEL_STAGE[p.labelStatus ?? ""] ?? "Label not sent"}</span> : null}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{p.units}</TableCell>
                   <TableCell className="text-right tabular-nums">{rupees(p.grandTotal)}</TableCell>
@@ -78,6 +79,9 @@ export function PurchasesTab() {
                       ) : null}
                       {p.canReceive && p.missing.length > 0 ? (
                         <Link to="/apps/marketplace/$sellerId" params={{ sellerId: p.sellerId }} className="text-sm underline" title={p.missing.join(", ")}>Add {p.missing.length} to your store first</Link>
+                      ) : null}
+                      {p.privateLabel && !["cancelled", "declined", "expired"].includes(p.stage) ? (
+                        <Link to="/apps/marketplace/label/$sellerId/$orderId" params={{ sellerId: p.sellerId, orderId: p.b2bOrderId }} className="text-sm underline">Label</Link>
                       ) : null}
                       {p.canReview && can("products.write") ? <Button size="sm" variant="ghost" onClick={() => setReviewing(p)}>Review</Button> : null}
                     </span>
