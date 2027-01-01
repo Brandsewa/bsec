@@ -33,10 +33,8 @@ export function MarketShippingTab({ market }: { market: MarketDetail }) {
             </div>
           </div>
 
-          <Button size="sm" variant="outline" asChild>
-            <Link to="/settings/shipping">
-              Configure in Shipping <ExternalLink className="ml-1.5 h-3.5 w-3.5" />
-            </Link>
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/shipping" />}>
+            Configure in Shipping <ExternalLink className="ml-1.5 h-3.5 w-3.5" />
           </Button>
         </div>
       </div>

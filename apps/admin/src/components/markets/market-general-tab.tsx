@@ -53,15 +53,15 @@ export function MarketGeneralTab({
         });
       }
 
-      // 2. Update general details
+      // 2. Update general details (the server rejects currency, pathPrefix and rounding on the base market)
       await client.admin.markets.update({
         id: market.id,
         name: name.trim(),
         currency: market.isBase ? undefined : currency,
-        pathPrefix: pathPrefix.trim() ? pathPrefix.trim() : null,
+        pathPrefix: market.isBase ? undefined : (pathPrefix.trim() ? pathPrefix.trim() : null),
         unitSystem,
         taxDisplay,
-        rounding,
+        rounding: market.isBase ? undefined : rounding,
       });
 
       toast.success("Market general settings saved");
@@ -111,22 +111,37 @@ export function MarketGeneralTab({
         <Field
           id="edit-market-prefix"
           label="URL Path Prefix"
-          hint="Subdirectory used for this market on the storefront (e.g. /us). Leave blank for default."
+          hint={market.isBase ? "Base market uses the store root URL (/)" : "Subdirectory used for this market on the storefront (e.g. /us). Leave blank for default."}
         >
           <Input
             id="edit-market-prefix"
-            value={pathPrefix}
+            value={market.isBase ? "" : pathPrefix}
             onChange={(e) => setPathPrefix(e.target.value)}
-            placeholder="/us"
+            placeholder={market.isBase ? "/" : "/us"}
+            disabled={market.isBase}
+            className={market.isBase ? "bg-muted text-muted-foreground font-mono" : undefined}
           />
         </Field>
 
-        <Field id="edit-market-rounding" label="Price Rounding Rule">
-          <SimpleSelect
-            value={rounding}
-            onChange={(val) => setRounding(val as "none" | "nearest_whole" | "charm_99" | "charm_95")}
-            options={ROUNDING_OPTIONS}
-          />
+        <Field
+          id="edit-market-rounding"
+          label="Price Rounding Rule"
+          hint={market.isBase ? "Base market keeps store prices unchanged" : undefined}
+        >
+          {market.isBase ? (
+            <Input
+              id="edit-market-rounding"
+              value={ROUNDING_OPTIONS.find((o) => o.value === rounding)?.label ?? rounding}
+              disabled
+              className="bg-muted text-muted-foreground"
+            />
+          ) : (
+            <SimpleSelect
+              value={rounding}
+              onChange={(val) => setRounding(val as "none" | "nearest_whole" | "charm_99" | "charm_95")}
+              options={ROUNDING_OPTIONS}
+            />
+          )}
         </Field>
       </div>
 

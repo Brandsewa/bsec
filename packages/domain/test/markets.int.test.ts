@@ -161,6 +161,11 @@ describe("pricing", () => {
   it("does not let the base market take overrides", async () => {
     await expect(setFixedMarketPrices(rt, owner, { marketId: baseMarketId, items: [{ variantId: V1, price: 5 }] })).rejects.toThrow(/base market/);
     await expect(updateMarket(rt, owner, baseMarketId, { currency: "USD" })).rejects.toThrow(/base market keeps/);
+    await expect(updateMarket(rt, owner, baseMarketId, { pathPrefix: null })).rejects.toThrow(/base market keeps/);
+    await expect(updateMarket(rt, owner, baseMarketId, { rounding: "none" })).rejects.toThrow(/base market keeps/);
+    const updatedBase = await updateMarket(rt, owner, baseMarketId, { name: "India Home", unitSystem: "metric", taxDisplay: "inclusive" });
+    expect(updatedBase).toMatchObject({ id: baseMarketId, isBase: true, name: "India Home", unitSystem: "metric", taxDisplay: "inclusive" });
+    await updateMarket(rt, owner, baseMarketId, { name: "India" });
   });
 });
 
