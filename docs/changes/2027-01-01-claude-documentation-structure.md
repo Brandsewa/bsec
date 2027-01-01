@@ -22,6 +22,7 @@ Internal only. Documentation and a developer script.
 - Phase 5: engineering and process pages; `CONTRIBUTING.md`; `AGENTS.md` shortened (CI, web platform and local install detail moved to linked pages that are part of the rule book; sections 2, 5, 7, 9 and 10 unchanged); 104 finished plans and prompts moved to `docs/archive/` with pointers where something still refers to them.
 - Phase 6: `scripts/hub-publish.mjs` (`pnpm docs:publish`) copies the technical documents to Agent Hub with internal identifiers removed. Tested against a throwaway local hub: 152 created, then 152 unchanged.
 - Restore rehearsal (2027-01-01, throwaway local hub, ahub 0.5.0): 152 documents, a task and its comment came back from `ahub backup` (152 unchanged against the repository). The attached file did not; it opened, identical, only after the `uploads/` folder was copied too (F61). The live hub has not been restore-tested (F62).
+- Live restore (2027-01-02): backup taken over MCP with a temporary backup permission, restored into an empty folder (every file hash matched, database integrity ok, attachment opened), scratch hub removed afterwards. This meets the Phase 7 condition of one proven restore.
 - `pnpm docs:map find|build|status` (`scripts/docs-map.mjs`), `docs/MAP.md`, `docs/doc-register.tsv`, `docs/ISSUE-LOG.md`.
 
 ## Decisions and trade-offs
