@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-01
 - **Agent:** claude
-- **Branch:** `fix/security-alerts-glob-minimatch-tar` (not merged yet)
+- **Branch:** `fix/security-alerts-glob-minimatch-tar` (merged in #508, `e1201066`)
 - **Area:** dependencies (lockfile)
 - **Type:** fix
 - **Supersedes:** none
@@ -36,7 +36,9 @@ Overrides rather than parent bumps, matching the earlier security fixes. Remove 
 - [x] `progress.md` (in-flight)
 
 ## Follow-ups and open questions
-- Confirm on GitHub that alerts 83 to 86 close after the merge.
+- Alerts 83 to 86 closed on merge; production reports `e1201066` and health checks are ok.
+- Newer advisories for `glob`, `tar` and `ws` were raised at the merge and are still open (tracked separately).
+- The deploy job could not read the migrate log (HTTP 400); this change has no migration.
 
 ## Definition of done
 No tests added (no behaviour of ours changes). No secrets or generated files in the diff. Merge needs the owner's yes.
