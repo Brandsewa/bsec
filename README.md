@@ -1,47 +1,44 @@
 # Bs Commerce platform (bsec)
 
-Multi-tenant commerce platform for Indian D2C stores. Source of truth: [`docs/PLAN.html`](docs/PLAN.html) (v2.0). Decisions: [`docs/adr/`](docs/adr/). Status: [`progress.md`](progress.md).
+Multi-tenant commerce platform for Indian direct-to-consumer stores, live at bcom.si. Many stores share one codebase and one Postgres database, walled off by row-level security.
+
+**Start here:** [`docs/README.md`](docs/README.md). New to the project: [onboarding](docs/00-start-here/onboarding.md). Coding agents and people changing code: [`AGENTS.md`](AGENTS.md) is binding.
 
 ## Layout
-```
-apps/web        Next.js 16 (Cache Components): storefront, marketing, Store API at /api   → app_rw
-apps/platform   Hono + oRPC Platform API (separate container)                          → app_platform
-apps/admin      Vite + React 19 + TanStack Router SPA: store admin + /platform shells
-apps/worker     pg-boss consumers                                                       → app_rw
-packages/db         Drizzle schema, migrations, roles, tenantTable(), migrate/bootstrap scripts
-packages/contracts  oRPC + Zod contracts
-packages/domain     domain services, TenantContext, tenantTag(), logger, job runtime
-packages/auth       Better Auth configs (M1), permission map
-packages/ui         admin design system: tokens, page layout, components, skeletons
-packages/config     tsconfig, ESLint (incl. bs/* rules), esbuild bundler, Vitest
-infra/          Dockerfiles, Coolify runbook, backups
-```
 
-## Rules the tooling enforces
-- `@bs/db` (and DB drivers) can only be imported from `packages/db` and `packages/domain`.
-- Cache tags must be tenant-prefixed: `tenantTag(ctx, …)` or `` `t:${tenantId}:…` `` (`bs/tenant-cache-tag`).
-- Every admin route declares `pendingComponent`; every storefront `page.tsx` has a sibling `loading.tsx` (`bs/route-pending`).
-- Migrations run only as `app_owner`; web/worker use `app_rw`; only platform uses `app_platform`.
+| Path | What it is |
+|---|---|
+| `apps/web` | Storefront, marketing, signup, customer account, Store API |
+| `apps/admin` | Merchant admin |
+| `apps/platform`, `apps/superadmin` | Platform API and platform staff app |
+| `apps/worker` | Background jobs |
+| `apps/mobile` | Android shell for the admin |
+| `packages/` | Business logic (`domain`), database, contracts, auth, design system, blocks, payments, shipping, AI access, config |
+| `infra/` | Docker, Coolify, backups, runbooks |
 
-## Local development
-Requirements: Node 26.15, pnpm 10.34.5 (`npm install --global pnpm@10.34.5`), Docker.
+Full map: [repository map](docs/00-start-here/repository-map.md).
+
+## Quick start
+
+Node 26.15, pnpm 10.34.5, Docker.
 
 ```bash
 pnpm install
-pnpm typecheck && pnpm lint && pnpm test   # db integration tests start postgres:18 via Testcontainers
-docker compose up --build                  # postgres 18 + migrate + web, platform, worker, admin
+docker compose up --build
 ```
-Ports: web http://localhost:3000 · platform http://localhost:4000 · worker health http://localhost:4100/health · admin http://localhost:8080.
 
-Running apps outside Docker (hot reload) against the compose database:
+That starts the stack without sign-in. For a working sign-in and hot reload see [local development](docs/00-start-here/local-development.md).
+
 ```bash
-docker compose up -d postgres migrate
-cp .env.example .env    # then export the URLs, e.g. with dotenv-cli or your shell
-pnpm --filter @bs/web dev      # :3000
-pnpm --filter @bs/admin dev    # :5173
-pnpm --filter @bs/platform dev # :4000
-pnpm --filter @bs/worker dev
+pnpm gate:quick    # run before every push
 ```
 
-## Deploy
-GitHub Actions: typecheck → lint → test → build → images to `ghcr.io/brandsewa/bsec-*` → Coolify webhook (staging, then production with approval). See [`infra/coolify/RUNBOOK.md`](infra/coolify/RUNBOOK.md).
+## Ship
+
+A merge to `main` that passes CI **deploys to production**. See [`DEPLOYMENT.md`](DEPLOYMENT.md).
+
+## More
+
+[What exists](docs/01-product/feature-register.md) · [Changelog](CHANGELOG.md) · [Status and known gaps](progress.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [Licence](LICENSE)
+
+The original product plan, [`docs/PLAN.html`](docs/PLAN.html), is history; where it differs from the code or a decision record, they win.

@@ -8,11 +8,11 @@ Change records are left out (search finds them). State comes from `doc-register.
 | File | What it is | State |
 |---|---|---|
 | [AGENTS.md](../AGENTS.md) | This is NOT the Turborepo you know: The rule book: rules, gate, git, multi-agent, production safety. | read |
-| [CHANGELOG.md](../CHANGELOG.md) | Changelog: What changed in the Bs Commerce platform, newest first, in plain language. This is the short version for people and AI chats who need the picture in one read. | unread |
+| [CHANGELOG.md](../CHANGELOG.md) | Changelog: Plain-language history by month, from October 2026. | read |
 | [CLAUDE.md](../CLAUDE.md) | Pointer to AGENTS.md. | read |
 | [DEPLOYMENT.md](../DEPLOYMENT.md) | Deployment Guide & Environment Variables: Environment variables per service, first-time setup, operator tools, store routing, custom domains. | read |
 | [GEMINI.md](../GEMINI.md) | bsec: instructions for Google Antigravity / Gemini: Pointer to AGENTS.md with Antigravity notes. | read |
-| [README.md](../README.md) | Bs Commerce platform (bsec): Front page: layout, local run, deploy. Out of date (F1). | read |
+| [README.md](../README.md) | Bs Commerce platform (bsec): Front page, rewritten in phase 2. | read |
 | [SECURITY.md](../SECURITY.md) | Security policy: How to report a vulnerability. | read |
 | [progress.md](../progress.md) | Progress: Source of truth: docs/PLAN.html v2.0 (build order in docs/BUILD-PLAN-M2-M9.md). Items are ticked only after verification; the evidence is noted next to each.… | unread |
 
@@ -76,7 +76,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [DOC-FINDINGS.md](DOC-FINDINGS.md) | Documentation findings: What reading the old documents turned up, and what to do about each. Newest at the bottom. "Open" means not yet fixed. | unread |
 | [EMBEDDED-CHECKOUT-PLAN.md](EMBEDDED-CHECKOUT-PLAN.md) | Embedded checkout plan: merchant checkout (Stripe, Razorpay) and platform billing (Razorpay, India and international): Stripe Embedded Checkout (quickstart): | unread |
 | [FAILOVER-PLAN.md](FAILOVER-PLAN.md) | Failover and resilience plan (standby server behind Cloudflare): One Hostinger VPS runs everything through Coolify and Traefik: bsec-postgres, bsec-web, bsec-platform, bsec-worker,… | unread |
-| [FAST-LOCAL-TESTS.md](FAST-LOCAL-TESTS.md) | Fast local integration tests & dev-speed workflow: By default, each .int.test.ts file starts its own Testcontainers Postgres and runs every migration (slow, one container per file, 10–12… | unread |
+| [FAST-LOCAL-TESTS.md](FAST-LOCAL-TESTS.md) | Fast local integration tests & dev-speed workflow: Shared local test database and test commands. | read |
 | [FINANCE-PLAN.md](FINANCE-PLAN.md) | Finance: double-entry ledger, expenses, reports: Hand-off plan for the Finance admin section, derived from the Storify reference app (C:/dev/bsec/Storify/, git-excluded, see coordination… | unread |
 | [FORMS-LIBRARY-PLAN.md](FORMS-LIBRARY-PLAN.md) | Saved forms (form library): plan: Every page that needs a form carries its own copy of the ContactForm block's settings. Five pages, five copies, drift between | unread |
 | [GO-LIVE-HARDENING-PLAN.md](GO-LIVE-HARDENING-PLAN.md) | Go-live hardening plan (online payments): Read from the docs and the code on 2026-11-03. Nothing was run or tested against production; items marked confirm need a live check by the owner or… | unread |
@@ -122,7 +122,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [PROJECT-DOCS-PLAN.md](PROJECT-DOCS-PLAN.md) | Project documentation and management: plan: Builds on BCOM-HUB-SETUP-PLAN.md (Agent Hub spaces and tasks). It changes one thing there: section 4, "where the truth lives" (see section 4… | unread |
 | [QA-DEC25-FIX-PLAN.md](QA-DEC25-FIX-PLAN.md) | Fix plan: 25 December test round: For: the fixer (role in docs/QA-WORKFLOW.md). Reviewer and orchestrator: Claude. Date: 2026-12-25. | unread |
 | [QA-WORKFLOW.md](QA-WORKFLOW.md) | Quality workflow: build, audit, fix, retest: before it is called finished. The one place to manage it is the Notion Quality Board (BCOM Platform OS > Quality Board). | unread |
-| [README.md](README.md) | bsec documentation: Start here. This index is being built (plan); where a new page is not written yet, the link goes to the document that holds the answer today. | unread |
+| [README.md](README.md) | bsec documentation: Start here. The pages are being written area by area (plan). | unread |
 | [SEO-GEO-AEO-PLAN.md](SEO-GEO-AEO-PLAN.md) | SEO, GEO and AEO plan for merchant storefronts: What already works: tenant-scoped robots.txt and sitemap.xml that go empty or Disallow: / when a store is not live or "hide from search… | unread |
 | [SEO-PLATFORM-GAPS-PLAN.md](SEO-PLATFORM-GAPS-PLAN.md) | SEO platform gaps from the ricwell.com audit (plan): Source: two independent audits of ricwell.com run on 2026-12-15 (called A and B; B was the fuller crawl: 206 pages, 29 broken internal… | unread |
 | [SETTINGS-PHASES-3-8-HANDOFF.md](SETTINGS-PHASES-3-8-HANDOFF.md) | Store Admin Settings — Phases 3 to 8: master hand-off: For: Antigravity (builder). Verifier: Claude (primary coding agent). Owner: decides pricing, legal, providers, data deletion and… | unread |
@@ -153,12 +153,22 @@ Change records are left out (search finds them). State comes from `doc-register.
 | File | What it is | State |
 |---|---|---|
 | [README.md](00-start-here/README.md) | Start here: What a newcomer needs on day one. | unread |
+| [glossary.md](00-start-here/glossary.md) | Glossary | unread |
+| [local-development.md](00-start-here/local-development.md) | Local development: Checked against package.json, docker-compose.yml and the Vite configs. The commands were not run end to end while writing this page. | unread |
+| [onboarding.md](00-start-here/onboarding.md) | Onboarding: For a new person or a new agent. | unread |
+| [repository-map.md](00-start-here/repository-map.md) | Repository map: A pnpm and Turborepo monorepo. The detailed version is ARCHITECTURE.md section 3. | unread |
+| [who-does-what.md](00-start-here/who-does-what.md) | Who does what: Summary only. The binding text is AGENTS.md. | unread |
 
 ## docs/01-product
 
 | File | What it is | State |
 |---|---|---|
 | [README.md](01-product/README.md) | Product: What bsec does, for whom, and what exists. | unread |
+| [feature-register.md](01-product/feature-register.md) | Feature register: Every major feature, oldest first. Small fixes and polish are in CHANGELOG.md and changes/. | unread |
+| [limits-and-targets.md](01-product/limits-and-targets.md) | Limits and targets: What is set in code or decided, and what is not set yet. | unread |
+| [overview.md](01-product/overview.md) | Product overview: bsec (sold as bcom.si) is a multi-tenant commerce platform run by Brand Sewa for Indian direct-to-consumer stores, with support for selling in other countries.… | unread |
+| [releases.md](01-product/releases.md) | Releases: There are no version numbers or tags. A merge to main that passes CI is a release: it deploys to production. | unread |
+| [users-and-journeys.md](01-product/users-and-journeys.md) | Users and journeys: No formal user research has been done. These are role-level descriptions. | unread |
 
 ## docs/02-architecture
 
@@ -393,7 +403,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 
 | File | What it is | State |
 |---|---|---|
-| [PGBACKREST.md](../infra/backups/PGBACKREST.md) | pgBackRest: continuous WAL archiving, backups and point-in-time restore: First production cutover (2026-11-25) found one gap: the postgres base image has no CA certificates, so pgBackRest… | unread |
+| [PGBACKREST.md](../infra/backups/PGBACKREST.md) | pgBackRest: continuous WAL archiving, backups and point-in-time restore: Live point-in-time backup setup, schedule and restore. | read |
 | [README.md](../infra/backups/README.md) | Backups and restore drill (pgBackRest → R2): Original backup draft, superseded by PGBACKREST.md (F6). | read |
 | [RESTORE-DRILL-M7.md](../infra/backups/RESTORE-DRILL-M7.md) | Milestone M7 Second Restore Drill Report: Execution Date: 2026-09-29 | unread |
 | [RESTORE-DRILL.md](../infra/backups/RESTORE-DRILL.md) | Backup & Restore Drill Runbook (M0 / M6 Hardening): On the recovery host or staging machine: | unread |

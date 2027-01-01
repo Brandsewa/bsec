@@ -1,6 +1,6 @@
 # bsec documentation
 
-Start here. This index is being built ([plan](PROJECT-DOCS-PLAN.md)); where a new page is not written yet, the link goes to the document that holds the answer today.
+Start here. The pages are being written area by area ([plan](PROJECT-DOCS-PLAN.md)).
 
 ## Find anything
 
@@ -9,18 +9,22 @@ Start here. This index is being built ([plan](PROJECT-DOCS-PLAN.md)); where a ne
 
 ## I want to...
 
-| Question | Read today | Will live in |
-|---|---|---|
-| Know the rules before changing anything | [`AGENTS.md`](../AGENTS.md) | [06 process](06-process/README.md) |
-| Understand the product and its users | [`ARCHITECTURE.md`](ARCHITECTURE.md) section 1 | [01 product](01-product/README.md) |
-| Run it locally | [`README.md`](../README.md), `AGENTS.md` section 8 | [00 start here](00-start-here/README.md) |
-| See how the system is built | [`ARCHITECTURE.md`](ARCHITECTURE.md), [`SYSTEM-DIAGRAM.md`](SYSTEM-DIAGRAM.md) | [02 architecture](02-architecture/README.md) |
-| Know why something was decided | [`adr/`](adr/README.md) | unchanged |
-| Write, test and ship a change | `AGENTS.md` sections 3 to 5 | [03 engineering](03-engineering/README.md) |
-| Deploy, roll back or recover | [`DEPLOYMENT.md`](../DEPLOYMENT.md), [`infra/runbooks/`](../infra/runbooks/) | [04 operations](04-operations/README.md) |
-| Handle security or legal questions | [`SECURITY.md`](../SECURITY.md), [`legal/`](legal/) | [05 security and legal](05-security-legal/README.md) |
-| See what is live, what is open | [`progress.md`](../progress.md), [`CHANGELOG.md`](../CHANGELOG.md), Agent Hub | [01 product](01-product/README.md) |
-| See what changed recently | [`changes/`](changes/README.md) | unchanged |
+| Question | Go to |
+|---|---|
+| I am new here | [Onboarding](00-start-here/onboarding.md) |
+| What is the product and who uses it? | [Overview](01-product/overview.md), [users](01-product/users-and-journeys.md) |
+| What exists, and was it checked? | [Feature register](01-product/feature-register.md) |
+| How do I run it? | [Local development](00-start-here/local-development.md) |
+| Where is the code for something? | [Repository map](00-start-here/repository-map.md) |
+| What do the words mean? | [Glossary](00-start-here/glossary.md) |
+| What may I do without asking? | [Who does what](00-start-here/who-does-what.md), [`AGENTS.md`](../AGENTS.md) |
+| What are the limits and recovery targets? | [Limits and targets](01-product/limits-and-targets.md) |
+| What changed lately? | [Releases](01-product/releases.md), [`changes/`](changes/README.md) |
+| How is the system built? (not yet rewritten) | [`ARCHITECTURE.md`](ARCHITECTURE.md), [`SYSTEM-DIAGRAM.md`](SYSTEM-DIAGRAM.md), [02 architecture](02-architecture/README.md) |
+| Why was something decided? | [`adr/`](adr/README.md) |
+| How do I write and test a change? (not yet rewritten) | `AGENTS.md` sections 3 to 5, [03 engineering](03-engineering/README.md) |
+| Deploy, roll back, recover (not yet rewritten) | [`DEPLOYMENT.md`](../DEPLOYMENT.md), [`infra/runbooks/`](../infra/runbooks/), [04 operations](04-operations/README.md) |
+| Security and legal (not yet rewritten) | [`SECURITY.md`](../SECURITY.md), [`legal/`](legal/), [05](05-security-legal/README.md) |
 
 ## Rules for these pages
 

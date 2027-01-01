@@ -1,5 +1,4 @@
 path	state	goes_to	summary
-README.md	read	00-start-here	Front page: layout, local run, deploy. Out of date (F1).
 AGENTS.md	read	06-process	The rule book: rules, gate, git, multi-agent, production safety.
 CLAUDE.md	read	stays	Pointer to AGENTS.md.
 GEMINI.md	read	stays	Pointer to AGENTS.md with Antigravity notes.
@@ -22,3 +21,7 @@ infra/backups/README.md	read	archive	Original backup draft, superseded by PGBACK
 infra/uptime/README.md	read	04-operations/monitoring	Uptime monitors, live since 2026-10-02.
 infra/docker/README.md	read	04-operations/deploy	Shape of the Docker images.
 e2e/README.md	read	03-engineering/testing	End-to-end browser tests and how to run them.
+README.md	read	stays	Front page, rewritten in phase 2.
+CHANGELOG.md	read	stays	Plain-language history by month, from October 2026.
+docs/FAST-LOCAL-TESTS.md	read	03-engineering/testing	Shared local test database and test commands.
+infra/backups/PGBACKREST.md	read	04-operations/backup-restore	Live point-in-time backup setup, schedule and restore.
