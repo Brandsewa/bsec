@@ -71,8 +71,8 @@ export function MarketDetailPage() {
             title="Could not load market"
             description={errorMessage(query.error)}
             action={
-              <Button asChild variant="outline">
-                <Link to="/settings/markets">Back to Markets</Link>
+              <Button variant="outline" nativeButton={false} render={<Link to="/settings/markets" />}>
+                Back to Markets
               </Button>
             }
           />
@@ -112,10 +112,8 @@ export function MarketDetailPage() {
     >
       <HeaderActions>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/settings/markets">
-              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> All markets
-            </Link>
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/settings/markets" />}>
+            <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> All markets
           </Button>
 
           {!market.isBase && canManageMarkets ? (

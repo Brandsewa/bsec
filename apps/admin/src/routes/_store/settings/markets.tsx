@@ -163,11 +163,10 @@ export function MarketsListPage() {
                         size="sm"
                         variant="ghost"
                         className="h-8 text-xs"
-                        asChild
+                        nativeButton={false}
+                        render={<Link to="/settings/markets/$id" params={{ id: m.id }} />}
                       >
-                        <Link to="/settings/markets/$id" params={{ id: m.id }}>
-                          Manage <ArrowRight className="ml-1 h-3 w-3" />
-                        </Link>
+                        Manage <ArrowRight className="ml-1 h-3 w-3" />
                       </Button>
                       {!m.isBase && canManageMarkets ? (
                         <Button
