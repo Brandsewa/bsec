@@ -1,0 +1,24 @@
+path	state	goes_to	summary
+README.md	read	00-start-here	Front page: layout, local run, deploy. Out of date (F1).
+AGENTS.md	read	06-process	The rule book: rules, gate, git, multi-agent, production safety.
+CLAUDE.md	read	stays	Pointer to AGENTS.md.
+GEMINI.md	read	stays	Pointer to AGENTS.md with Antigravity notes.
+.github/copilot-instructions.md	read	stays	Pointer to AGENTS.md with the hard stops.
+.github/PULL_REQUEST_TEMPLATE.md	read	stays	Pull request checklist.
+apps/web/AGENTS.md	read	stays	Generated Next.js warning for agents.
+apps/web/CLAUDE.md	read	stays	Pointer to apps/web/AGENTS.md.
+apps/web/PRODUCT.md	read	01-product	Brief for the marketing page: users, positioning, what may be claimed. Dated (F8).
+SECURITY.md	read	stays	How to report a vulnerability.
+DEPLOYMENT.md	read	04-operations	Environment variables per service, first-time setup, operator tools, store routing, custom domains.
+infra/coolify/RUNBOOK.md	read	04-operations	How production is set up in Coolify, the deploy flow, backups, hardening. Partly stale (F4).
+infra/runbooks/INCIDENT.md	read	04-operations/incidents	Incident triage and diagnostics (newer of two, F2).
+infra/runbooks/ROLLBACK.md	read	04-operations/rollback	Roll back images and schema (newer of two, F3). Untested.
+docs/runbooks/incident.md	read	archive	Older incident runbook (F2).
+docs/runbooks/rollback.md	read	archive	Older rollback runbook (F3).
+docs/runbooks/capacity-policy.md	read	archive	Older capacity budgets for a different server (F5).
+infra/loadtest/CAPACITY-POLICY.md	read	01-product/limits-and-targets	Local load smoke results, scale triggers, tenant quota tiers.
+docs/runbooks/settings-rollout.md	read	04-operations	Feature flags for the Settings rebuild and how stores adopt them.
+infra/backups/README.md	read	archive	Original backup draft, superseded by PGBACKREST.md (F6).
+infra/uptime/README.md	read	04-operations/monitoring	Uptime monitors, live since 2026-10-02.
+infra/docker/README.md	read	04-operations/deploy	Shape of the Docker images.
+e2e/README.md	read	03-engineering/testing	End-to-end browser tests and how to run them.
