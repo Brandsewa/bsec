@@ -35,6 +35,7 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 ## In flight
 
 - Claude · `feat/marketplace-phase-1` · Marketplace app phases 1 to 4: publish price lists, join, wholesale, private label, dropship (ADR-080, ADR-081, `docs/MARKETPLACE-PLAN.md`) · 2026-12-31
+- Antigravity · `fix/discounts-admin-ui` · fix Discounts admin UI bugs from BUILD-10 (BUILD-18); `apps/admin` · 2027-01-01
 - Antigravity · `fix/tar-8-2-2-and-close-512` · update tar to 8.2.2 (alert 95) and close out PR #512 (BUILD-19); lockfile · 2027-01-01
 - Claude · `feat/account-polish` · customer account polish and header account menu; `apps/web` · 2026-12-31
 - Claude · `fix/stock-reserve-b2b` · trade quantity override in the shop, clear reserved stock button; domain, web, admin · 2026-12-30
