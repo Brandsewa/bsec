@@ -165,7 +165,7 @@ Each phase is one pull request (hub-only phases: a set of hub tasks), built by o
 | 2. Start here and product | Onboarding, local development, repository map, glossary, overview, feature register; fix `README.md` | Questions 1, 2, 3 and 5 answered |
 | 3. Operations and security | One set of runbooks; environments; threat model; limits and recovery targets | Question 7 answered; no duplicate runbooks |
 | 4. Architecture | Split `ARCHITECTURE.md`, checked against the code as it moves; C4 diagrams; tenancy, data, auth, API, jobs | Questions 4 and 6 answered |
-| 5. Process and tidy | Workflow, templates, `CONTRIBUTING.md`, shorter `AGENTS.md`; archive finished plans | Questions 8, 9 and 10 answered |
+| 5. Process and tidy | Engineering and process pages, `CONTRIBUTING.md`, shorter `AGENTS.md`; archive finished plans | Questions 8, 9 and 10 answered |
 | 6. Publish to the hub | Documents into their spaces; publishing step; register and release notes | Hub copies match the repository |
 | 7. Notion cut-over | Only after one hub restore is proven: move what is left, change the rules, mark Notion read-only | No rule tells an agent to use Notion |
 | 8. Keep it true | Docs part of definition of done; monthly review of owners and stale dates | Ten-question test passes with a fresh agent |

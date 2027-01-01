@@ -34,7 +34,16 @@ pnpm --filter @bs/worker dev
 
 Each server process needs its variables exported in its own shell: the database URL for its role, and `BETTER_AUTH_URL` and `BETTER_AUTH_SECRET` for web and platform. Names are in [`.env.example`](../../.env.example) and [`DEPLOYMENT.md`](../../DEPLOYMENT.md); local database passwords are the defaults in `docker-compose.yml`. The first logins and sample data come from the operator tools in `DEPLOYMENT.md` (create staff, create owner, demo store).
 
-**On the owner's machine** there is already a working install with a start script: `AGENTS.md` section 8, "Default local test install". Use it and do not build a second one.
+## The default test install on the owner's machine (owner decision 2026-12-24)
+
+On the owner's machine, use this install for local testing whenever one is needed; do not build a second one.
+
+- Docker Desktop runs on the **WSL 2** engine. Do not switch it to Docker VMM (it repeatedly failed to start there), and never reset, purge or delete Docker data without the owner's yes.
+- The script is outside the repo, beside the checkout: `..\bsec-local-notes\local.ps1` with `start`, `stop`, `status` or `update` (pulls `main`, migrates, rebuilds, restarts). Run it with `powershell -ExecutionPolicy Bypass -File`.
+- Database: compose project `bsec-dev`. Logins and ports are in the gitignored `.env.dev` (`DEV_*`). Here the merchant admin is on **5180** and Super Admin on 5174.
+- Stores: `demo` (the merchant's own, empty at seed) and `demo-store` (sample data). After a reseed, `demo-store` needs its `domains`, `store_status` and market rows added by hand.
+- "Keep it up to date with live" means code and schema. Do not copy production data into it (section 9).
+- `next dev` appends a generated block to `apps/web/AGENTS.md`; restore the file, do not commit the block.
 
 ## Tests
 

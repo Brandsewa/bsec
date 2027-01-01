@@ -127,7 +127,7 @@ Branch `feat/theme-builder-layout`. Change records:
 
 ## M13 · Admin and Super Admin polish round (2026-10-17): built, not yet checked in a browser
 
-Plan [`docs/ADMIN-SUPERADMIN-POLISH-PLAN.md`](docs/ADMIN-SUPERADMIN-POLISH-PLAN.md) (owner decisions in section 3a), decisions [`ADR-034`](docs/adr/034-custom-fields.md) and [`ADR-035`](docs/adr/035-promotions-and-free-periods.md), change records `docs/changes/2026-10-17-claude-admin-polish-phase-1.md` and `...-phases-2-3.md`. Migrations 0062 to 0067.
+Plan [`docs/ADMIN-SUPERADMIN-POLISH-PLAN.md`](docs/archive/plans/ADMIN-SUPERADMIN-POLISH-PLAN.md) (owner decisions in section 3a), decisions [`ADR-034`](docs/adr/034-custom-fields.md) and [`ADR-035`](docs/adr/035-promotions-and-free-periods.md), change records `docs/changes/2026-10-17-claude-admin-polish-phase-1.md` and `...-phases-2-3.md`. Migrations 0062 to 0067.
 
 - [x] Built and verified by typecheck, lint, build, docs check and automated tests (unit and real-database): the 31 items of the owner's issue log, grouped as quick fixes, features and four larger modules (variant builder, shipping zones and tiers, custom fields, promotions).
 - [ ] **Not verified live:** no screen of this round was driven in a browser; owner to walk the admin and Super Admin pages, then merge. Nothing was run against production data.
@@ -135,7 +135,7 @@ Plan [`docs/ADMIN-SUPERADMIN-POLISH-PLAN.md`](docs/ADMIN-SUPERADMIN-POLISH-PLAN.
 
 ## M12 · Theme page set and storefront redesign — shipped to production 2026-10-15
 
-Plan [`docs/THEME-TEMPLATES-PLAN.md`](docs/THEME-TEMPLATES-PLAN.md), decision [`ADR-032`](docs/adr/032-theme-page-set.md), full log [`docs/changes/2026-10-15-claude-theme-page-set.md`](docs/changes/2026-10-15-claude-theme-page-set.md). Merged in PR #77 (feature) and #78 (seed tool bundled).
+Plan [`docs/THEME-TEMPLATES-PLAN.md`](docs/archive/plans/THEME-TEMPLATES-PLAN.md), decision [`ADR-032`](docs/adr/032-theme-page-set.md), full log [`docs/changes/2026-10-15-claude-theme-page-set.md`](docs/changes/2026-10-15-claude-theme-page-set.md). Merged in PR #77 (feature) and #78 (seed tool bundled).
 
 - [x] Collection archive, collection listing (filters, grid/list, load more, quick buy), product page (gallery, options, info tabs, delivery estimate), mini cart, checkout (business order, separate shipping address, saved addresses, optional account creation), customer account with sidebar, themed default pages, collection descriptions (migration 0060). Verified: typecheck, lint, build, unit suites and domain real-database suite (109 files / 2122 tests) green in CI.
 - [x] Production: the "Modern Commerce" theme draft was created with `node dist/seed-templates.js` and opens in the Super Admin editor. **Not published, not activated for any store.** Taste of Hills still runs its saved Essential Commerce pages.

@@ -55,9 +55,15 @@ export function parseRegister(text) {
   return rows;
 }
 
+export const isPointer = (text) => text.startsWith("<!-- moved -->");
+
 function listDocs() {
   const out = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "*.md"], { cwd: root, encoding: "utf8" });
-  return out.split("\n").filter((p) => p && p !== MAP && existsSync(join(root, p))).sort();
+  // A pointer left behind by a moved file is not a document.
+  return out
+    .split("\n")
+    .filter((p) => p && p !== MAP && existsSync(join(root, p)) && !isPointer(readFileSync(join(root, p), "utf8")))
+    .sort();
 }
 
 function load() {
@@ -116,7 +122,7 @@ function status() {
   console.log(`${docs.length} documents: ${STATES.map((s) => `${count[s]} ${s}`).join(", ")}.`);
   const known = new Set(listDocs());
   const register = existsSync(join(root, REGISTER)) ? parseRegister(readFileSync(join(root, REGISTER), "utf8")) : new Map();
-  for (const p of register.keys()) if (!known.has(p)) console.log(`In the register but not on disk: ${p}`);
+  for (const [p, row] of register) if (row.state !== "moved" && row.state !== "merged" && !known.has(p)) console.log(`In the register but not on disk: ${p}`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

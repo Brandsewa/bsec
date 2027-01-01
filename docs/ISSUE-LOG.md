@@ -59,3 +59,11 @@ Security weaknesses are not described here because this repository is public. Th
 | F40 | Low | Two decision records are both numbered 014; the promised record for the self-service launch decisions was never written; there is no generated API reference | `docs/adr/` | Decide whether to tidy | Open |
 | F41 | Low | The plan for a Super Admin appearance manager is on hold and not built | design system guide part 4 | Owner, when wanted | Open |
 | F42 | Low | The two new architecture diagrams have not been viewed rendered | `system-context.md`, `containers.md` | Open them on GitHub or in the hub | Open |
+| F43 | Low | The plan gave the engineering pages to no phase; they were written in phase 5 | `PROJECT-DOCS-PLAN.md` section 10 | Done | Fixed |
+| F44 | Medium | Many plan headers still say "plan, not started" or "not merged" for work that is live | archived plans | Archived with a warning banner; headers not rewritten | Partly |
+| F45 | Medium | Archived plans still hold unticked boxes and "later" items that nobody has checked against the feature register or hub tasks | `docs/archive/plans/` | Sweep them and raise hub tasks for anything still wanted | Open |
+| F46 | Low | 79 one-line pointers remain at old paths, so the `docs/` folder still looks crowded | `docs/` | Owner: keep, or delete them and accept dead links in old change records | Open |
+| F47 | Medium | `AGENTS.md` was shortened; open branches that edit the moved parts will conflict, and agents on old branches still follow the old file | `AGENTS.md` | Merge soon; tell agents with work in flight | Open |
+| F48 | Low | The quality workflow still runs on the Notion board while Agent Hub has a space for it | `docs/QA-WORKFLOW.md` | Switch at the cut-over | Open |
+| F49 | Low | Plans kept in `docs/` because work is still open or they are referenced as rules: admin improvements, Delhivery, multi-market, analytics, forms, marketing CMS, tax, storefront audit, design-system guide and others | `docs/` | Archive each when its open items are closed | Open |
+| F50 | Low | Three markdown files already had broken links before this work | repository | Find and fix with a link check | Open |

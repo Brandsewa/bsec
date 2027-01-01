@@ -22,7 +22,9 @@ Start here. The pages are being written area by area ([plan](PROJECT-DOCS-PLAN.m
 | What changed lately? | [Releases](01-product/releases.md), [`changes/`](changes/README.md) |
 | How is the system built? | [Architecture](02-architecture/README.md), [one-page map](ARCHITECTURE.md), [system diagram](SYSTEM-DIAGRAM.md) |
 | Why was something decided? | [`adr/`](adr/README.md) |
-| How do I write and test a change? (not yet rewritten) | `AGENTS.md` sections 3 to 5, [03 engineering](03-engineering/README.md) |
+| How do I write and test a change? | [Engineering](03-engineering/README.md), [`CONTRIBUTING.md`](../CONTRIBUTING.md) |
+| What should I work on, and when is it done? | [How work moves](06-process/workflow.md), [definition of done](06-process/definition-of-done.md) |
+| Old plans and prompts | [Archive](archive/README.md) |
 | Deploy, roll back, recover | [Operations](04-operations/README.md) |
 | Security, secrets, privacy, legal | [Security and legal](05-security-legal/README.md) |
 | What is wrong or unfinished? | [Issue log](ISSUE-LOG.md) |

@@ -10,6 +10,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [AGENTS.md](../AGENTS.md) | This is NOT the Turborepo you know: The rule book: rules, gate, git, multi-agent, production safety. | read |
 | [CHANGELOG.md](../CHANGELOG.md) | Changelog: Plain-language history by month, from October 2026. | read |
 | [CLAUDE.md](../CLAUDE.md) | Pointer to AGENTS.md. | read |
+| [CONTRIBUTING.md](../CONTRIBUTING.md) | Contributing to bsec: For people and coding agents. The repository is private in spirit: public for the development period, all rights reserved (LICENSE). Outside contributions are… | unread |
 | [DEPLOYMENT.md](../DEPLOYMENT.md) | Deployment Guide & Environment Variables: Environment variables per service, first-time setup, operator tools, store routing, custom domains. | read |
 | [GEMINI.md](../GEMINI.md) | bsec: instructions for Google Antigravity / Gemini: Pointer to AGENTS.md with Antigravity notes. | read |
 | [README.md](../README.md) | Bs Commerce platform (bsec): Front page, rewritten in phase 2. | read |
@@ -41,50 +42,25 @@ Change records are left out (search finds them). State comes from `doc-register.
 
 | File | What it is | State |
 |---|---|---|
-| [ACCOUNTS-PROFILE-PLAN.md](ACCOUNTS-PROFILE-PLAN.md) | Accounts and Profile plan (staff, platform staff, customer): Goal: replace today's thin "Password / Theme / Sign out" menus with one dedicated, tabbed Account page per audience, covering the… | unread |
 | [ADMIN-IMPROVEMENTS-PLAN.md](ADMIN-IMPROVEMENTS-PLAN.md) | Super Admin and Store Admin improvements (storage, quotas, integrations, orders, returns, themes, pages, navigation): Hand-off plan for Antigravity (GA). Verifier: Claude (checks every item… | unread |
-| [ADMIN-SEARCH-MERCHANT-PLAN.md](ADMIN-SEARCH-MERCHANT-PLAN.md) | Search and keyboard shortcuts: Merchant Dashboard (apps/admin): Builder: Claude (owner decision 2026-12-03; no hand-over to another agent). The owner decides every merge. | unread |
-| [ADMIN-SEARCH-SUPERADMIN-PLAN.md](ADMIN-SEARCH-SUPERADMIN-PLAN.md) | Search and keyboard shortcuts: Super Admin (apps/superadmin): Builder: Claude (owner decision 2026-12-03; no hand-over to another agent). The owner decides every merge. | unread |
-| [ADMIN-SUPERADMIN-POLISH-PLAN.md](ADMIN-SUPERADMIN-POLISH-PLAN.md) | Admin and Super Admin polish round: plan: Source: the owner's issue log in admin-issues-log.md (repo root, untracked working file; IDs below refer to it). | unread |
 | [AGENT-COMPLETENESS-GUIDE.md](AGENT-COMPLETENESS-GUIDE.md) | AI agent completeness guide (future plan): Read on official pages on 2026-12-12. These change monthly: re-read before building. | unread |
 | [AGENT-READINESS-CHECKLIST.md](AGENT-READINESS-CHECKLIST.md) | Store agent readiness checklist: For one merchant store. Modelled on Cloudflare's Agent Readiness scan, but it keeps only what helps a store now, in India, and adds the things that scan… | unread |
 | [AGENT-READINESS-PLAN.md](AGENT-READINESS-PLAN.md) | Agent readiness plan for merchant stores: Read on 2026-12-12. Re-check before building anything that depends on it. | unread |
 | [ANALYTICS-PLAN.md](ANALYTICS-PLAN.md) | Merchant analytics plan: N = computed from our tables (exact). E = needs the first-party event collector. G = possible with Google Analytics 4 (optional later add-on, consent-gated,… | unread |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | bsec architecture map: Short map with the old section numbers; detail moved to docs/02-architecture/. | read |
-| [AUTH-MANAGEMENT-PLAN.md](AUTH-MANAGEMENT-PLAN.md) | Auth management (essentials): Each slice is tested and committed on its own. | unread |
-| [AUTH-OVERHAUL-PLAN.md](AUTH-OVERHAUL-PLAN.md) | Auth overhaul and platform transactional email (Zoho ZeptoMail): Hand-off plan for Antigravity. Verifier: Claude (checks every item against the acceptance criteria in section 9 before it is… | unread |
 | [B2B-BACKLOG.md](B2B-BACKLOG.md) | B2B and related: pending work: Logged 13 December 2026 so it can be picked up later. Guide to the feature: B2B-GUIDE.md. Delete a row when it is done. | unread |
-| [B2B-DESIGN-CHANGES.md](B2B-DESIGN-CHANGES.md) | B2B design changes (owner's list): Branch feat/b2b-design-updates. Everything ships together. | unread |
-| [B2B-FIX-PLAN.md](B2B-FIX-PLAN.md) | B2B: open items and their resolution (13 December 2026): Sources: the test round of 13 December, the GST research (CGST Act as on 31.08.2021 and CGST Rules from CBIC, Notification… | unread |
 | [B2B-GST-NOTES.md](B2B-GST-NOTES.md) | B2B GST questions: research notes: Researched 13 December 2026. This is research, not tax advice; have a CA confirm it before relying on it. | unread |
 | [B2B-GUIDE.md](B2B-GUIDE.md) | B2B ordering: what the merchant and the buyer do: In one line: price list → purchase order (buyer) → sales order (merchant) → payment → dispatch → balance and claims → closed. | unread |
-| [B2B-PRICE-LISTS-PLAN.md](B2B-PRICE-LISTS-PLAN.md) | B2B ordering: journeys and build plan: Flow in one line: price list → purchase order (buyer) → sales order (merchant) → payment → dispatch → balance and claims → closed. | unread |
 | [BACKUP-DR-PLAN.md](BACKUP-DR-PLAN.md) | Backup and disaster recovery plan: Nothing here is applied. Every Cloudflare, Coolify or production change needs the owner's yes in the session (AGENTS.md section 5). | unread |
 | [BCOM-HUB-SETUP-PLAN.md](BCOM-HUB-SETUP-PLAN.md) | BCOM on Agent Hub: setup plan: Differences from the plan: each space keeps its default list, renamed "Inbox (unsorted)", because the hub will not archive it; BIZ has one index document… | unread |
-| [BLOG-PLAN.md](BLOG-PLAN.md) | Blog system plan (categories, posts, themed archive and single templates, recent-posts widget): A store owner can write blog posts in the admin (rich text, featured image, title, slug, SEO),… | unread |
-| [BOOKINGS-PLAN.md](BOOKINGS-PLAN.md) | Bookings app: plan and acceptance criteria: Decisions: ADR-073. | unread |
-| [BUILD-PLAN-M2-M9.md](BUILD-PLAN-M2-M9.md) | Build plan: M2 → M9 (post-tenant-isolation milestones): Audience: an AI coding agent (Google Antigravity) building this repo phase by phase. Build | unread |
-| [BULK-EDITOR-PLAN.md](BULK-EDITOR-PLAN.md) | Bulk editor for products, categories and collections: A spreadsheet-like editor, like Shopify's "Editing N products": select rows in the list, press Edit, change many | unread |
-| [CUSTOM-DOMAIN-ROUTING-PLAN.md](CUSTOM-DOMAIN-ROUTING-PLAN.md) | Custom domain routing plan: "connected" must mean "reachable": The merchant chose TXT pre-validation, added the TXT records, and Cloudflare reported the custom hostname Active with SSL… | unread |
-| [CUSTOMERS-IMPLEMENTATION-PLAN.md](CUSTOMERS-IMPLEMENTATION-PLAN.md) | Customers: phase by phase implementation plan: Builder: Antigravity. Verifier: Claude. Read first: AGENTS.md, CUSTOMERS-SECTION-FINDINGS.md (what and why), CUSTOMERS-SEGMENTS-PLAN.md (the… | unread |
-| [CUSTOMERS-SECTION-FINDINGS.md](CUSTOMERS-SECTION-FINDINGS.md) | Customers section: Storify map, bsec gap analysis, upgrade plan: Source: the Storify code in Storify/ (behaviour reference only, never copied) read on 2026-10-03, compared with what bsec has… | unread |
-| [CUSTOMERS-SEGMENTS-PLAN.md](CUSTOMERS-SEGMENTS-PLAN.md) | Customer segments: manual and automatic: Builder: Antigravity. Verifier: Claude. Depends on Phase 0 of CUSTOMERS-SECTION-FINDINGS.md (truthful customer stats, guest customers, one consent… | unread |
 | [DELHIVERY-PLAN.md](DELHIVERY-PLAN.md) | Delhivery courier app: research and plan: Freight is billed by Delhivery to the merchant's own account. bsec never holds that money. | unread |
 | [DESIGN-SYSTEM-IMPLEMENTATION-GUIDE.md](DESIGN-SYSTEM-IMPLEMENTATION-GUIDE.md) | Design system implementation guide (single system: Super Admin, Store Admin, Customer account and auth): Builder: Google Antigravity. Verifier: Claude Code (verifies every part against its… | unread |
-| [DIGITAL-PRODUCTS-PLAN.md](DIGITAL-PRODUCTS-PLAN.md) | Digital products: plan: A merchant can sell things the customer downloads or receives online (e-books, templates, presets, music, software, printables, course files, access links,… | unread |
-| [DISCOUNTS-PLAN.md](DISCOUNTS-PLAN.md) | Discounts and offers upgrade plan: Sources: Shopify discount docs (types, buy X get Y, combinations), Shopify Admin API 2026-10 Discount union, Indian checkout vendors (Shopflo, GoKwik,… | unread |
-| [EMBEDDED-CHECKOUT-PLAN.md](EMBEDDED-CHECKOUT-PLAN.md) | Embedded checkout plan: merchant checkout (Stripe, Razorpay) and platform billing (Razorpay, India and international): Stripe Embedded Checkout (quickstart): | unread |
 | [FAILOVER-PLAN.md](FAILOVER-PLAN.md) | Failover and resilience plan (standby server behind Cloudflare): One Hostinger VPS runs everything through Coolify and Traefik: bsec-postgres, bsec-web, bsec-platform, bsec-worker,… | unread |
 | [FAST-LOCAL-TESTS.md](FAST-LOCAL-TESTS.md) | Fast local integration tests & dev-speed workflow: Shared local test database and test commands. | read |
-| [FINANCE-PLAN.md](FINANCE-PLAN.md) | Finance: double-entry ledger, expenses, reports: Hand-off plan for the Finance admin section, derived from the Storify reference app (C:/dev/bsec/Storify/, git-excluded, see coordination… | unread |
 | [FORMS-LIBRARY-PLAN.md](FORMS-LIBRARY-PLAN.md) | Saved forms (form library): plan: Every page that needs a form carries its own copy of the ContactForm block's settings. Five pages, five copies, drift between | unread |
 | [GO-LIVE-HARDENING-PLAN.md](GO-LIVE-HARDENING-PLAN.md) | Go-live hardening plan (online payments): Read from the docs and the code on 2026-11-03. Nothing was run or tested against production; items marked confirm need a live check by the owner or… | unread |
-| [GOOGLE-SIGNIN-PLAN.md](GOOGLE-SIGNIN-PLAN.md) | Google Sign-In: platform login for staff and store owners (Tier A) + One Tap for store customers (Tier B): Why this is right: | unread |
 | [ISSUE-LOG.md](ISSUE-LOG.md) | Issue log: Everything found wrong, unverified or unfinished while documenting the project. One list, worked through one by one at the end (owner, 2027-01-01). Add to the… | unread |
 | [LIVE-BILLING-TEST-GUIDE.md](LIVE-BILLING-TEST-GUIDE.md) | Live subscription and refund test guide: For the platform owner. Gateway rules behind it: Razorpay's daily plans need at least 7 days (plans); Cashfree can charge daily with UPI AutoPay (UPI… | unread |
-| [M1-BUILD-GUIDE.md](M1-BUILD-GUIDE.md) | M1 build guide · Tenant isolation proven: Audience: an AI coding agent (Google Antigravity) picking up this repo cold. Read this whole | unread |
-| [M8-FIXES-PROGRESS.md](M8-FIXES-PROGRESS.md) | M8: Self-Service SaaS — Independent Verification & Fixes Progress Report: Branch: main | unread |
-| [MARKETING-AGENT-FIRST-PLAN.md](MARKETING-AGENT-FIRST-PLAN.md) | Marketing page: agent-first redesign plan: Replace the "Beam" marketing page on the marketing host with the agent-first design the owner approved as a standalone HTML prototype… | unread |
 | [MARKETING-SITE-CMS-PLAN.md](MARKETING-SITE-CMS-PLAN.md) | Marketing site dashboard, page builder and blog: A platform owner or admin can sign in to Super Admin and, under Marketing, manage bcom.si: edit marketing pages in the Puck page builder,… | unread |
 | [MARKETING-SITE-PLAN.md](MARKETING-SITE-PLAN.md) | Marketing site plan: agent-first home page, company pages and legal pages: Razorpay (the payment gateway the owner is applying for) checks the live website during activation and withholds… | unread |
 | [MCP-ANTIGRAVITY.md](MCP-ANTIGRAVITY.md) | Connecting Google Antigravity to a store (AI access over MCP): What we changed: antigravity.google is now an approved CIMD host and https://antigravity.google/oauth-callback an approved… | unread |
@@ -92,58 +68,27 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [MCP-CONTENT-MAP.md](MCP-CONTENT-MAP.md) | Content over MCP: categories, collections, blog, website pages, menus and redirects: New rows are off for every existing store until the owner switches them on. The "Allow publishing" switch… | unread |
 | [MCP-PLAN.md](MCP-PLAN.md) | Merchant AI access over MCP (plan, lean v1): Goal: a merchant on the Growth plan or above connects their store to Claude and, in chat, checks orders, stock and sales, edits products and SEO,… | unread |
 | [MCP-PRODUCTS-MAP.md](MCP-PRODUCTS-MAP.md) | Products over MCP: what the AI can read, add, change and delete: Permission cells (Settings > AI access > Permissions): Read = products.read, Write = create and edit, Delete = remove… | unread |
-| [MEDIA-LIBRARY-PLAN.md](MEDIA-LIBRARY-PLAN.md) | Media Library plan (Online Store > Media): One store-wide library where merchants upload, find, edit and reuse every image, video and document. Every place that takes media (products,… | unread |
 | [MERCHANT-DESIGN-SYSTEM.md](MERCHANT-DESIGN-SYSTEM.md) | Design system: merchant admin: This is the standing style for all merchant admin work from now on (owner, 2026-12-25). | unread |
 | [MERCHANT-JOURNEY-CHECKLIST.md](MERCHANT-JOURNEY-CHECKLIST.md) | Merchant journey checklist (owner walk-through): For the owner to follow step by step on production, with a throwaway store. Plan and reasoning: MERCHANT-JOURNEY-PLAN.md. Tick as you go; for… | unread |
 | [MERCHANT-JOURNEY-PLAN.md](MERCHANT-JOURNEY-PLAN.md) | Merchant journey plan: sign-up to first order: The owner wants the journey run on the real production stack with a real domain, Razorpay test keys (live keys exist and may be used for one… | unread |
-| [MOBILE-APP-PLAN.md](MOBILE-APP-PLAN.md) | Merchant mobile app: plan: What is built and how to change it: MOBILE-APP.md. A native iPhone app is parked (owner, 2026-12-13). | unread |
 | [MOBILE-APP.md](MOBILE-APP.md) | Merchant mobile app: setup and upgrade reference: What exists today, how it fits together and how to change it. Decisions: ADR-063 | unread |
 | [MODERN-WEB-PLAN.md](MODERN-WEB-PLAN.md) | Modern web platform plan: Source: Modern Web Guidance (Chrome, Edge, Firefox and MDN teams), skill version 20261126-0b45137d, installed for Claude Code as the… | unread |
-| [MULTIMARKET-HANDOFF.md](MULTIMARKET-HANDOFF.md) | Multi-market: what is built, and the hand-off to Antigravity: Read this with docs/MULTIMARKET-PLAN.md and docs/adr/040-markets.md. Written 2026-10-28 by Claude when the owner asked to stop… | unread |
 | [MULTIMARKET-PLAN.md](MULTIMARKET-PLAN.md) | Multi-market stores: plan: A store has one base market (where the business operates) and can add more markets. A market is a set of countries that share one currency and one set of… | unread |
-| [MULTIMARKET-PUSH-CHECKLIST.md](MULTIMARKET-PUSH-CHECKLIST.md) | Multi-market: push and merge checklist: Branch: docs/multimarket-phase0 (local only). Owner rule (2026-10-28): nothing is pushed or merged until the owner says so. PRs 149 and 150 are open… | unread |
-| [NOTIFICATION-MANAGER-PLAN.md](NOTIFICATION-MANAGER-PLAN.md) | Notification Manager plan: Code-defined registry in packages/domain/src/notifications/catalog.ts, synced to a table. Each event: key, audience (platform \| store \| customer), category,… | unread |
-| [ORDER-TRACKING-PLAN.md](ORDER-TRACKING-PLAN.md) | Order tracking: plan: Related: docs/ORDERS-SETTINGS-PLAN.md, docs/ORDERS-RETURNS-PLAN.md, ADR-010 (no merchant code on servers). | unread |
-| [ORDERS-ABANDONED-CHECKOUTS-PLAN.md](ORDERS-ABANDONED-CHECKOUTS-PLAN.md) | Orders: Abandoned checkouts: Hand-off plan for Antigravity. Verifier: Claude. Read ORDERS-SECTIONS-OVERVIEW.md first (shared rules, nav, what not to copy). | unread |
-| [ORDERS-ALL-ORDERS-PLAN.md](ORDERS-ALL-ORDERS-PLAN.md) | Orders: "All orders" parity with the Storify reference: Hand-off plan for Antigravity. Verifier: Claude (checks every item against the acceptance criteria in section 8 before it is called… | unread |
-| [ORDERS-PREORDERS-PLAN.md](ORDERS-PREORDERS-PLAN.md) | Orders: Pre-orders (simple "ships on" model): Hand-off plan for Antigravity. Verifier: Claude. Read ORDERS-SECTIONS-OVERVIEW.md first. | unread |
-| [ORDERS-QUOTES-PLAN.md](ORDERS-QUOTES-PLAN.md) | Orders: Quotes (lean, industry-standard model): Hand-off plan for Antigravity. Verifier: Claude. Read ORDERS-SECTIONS-OVERVIEW.md first. | unread |
-| [ORDERS-RETURNS-PLAN.md](ORDERS-RETURNS-PLAN.md) | Orders: Returns and exchanges (manual review model): Hand-off plan for Antigravity. Verifier: Claude. Read ORDERS-SECTIONS-OVERVIEW.md first. | unread |
-| [ORDERS-SECTIONS-OVERVIEW.md](ORDERS-SECTIONS-OVERVIEW.md) | Orders sections: overview and build order: Hand-off index for Antigravity. Verifier: Claude. Read this first, then the section plan you are assigned. | unread |
-| [ORDERS-SETTINGS-PLAN.md](ORDERS-SETTINGS-PLAN.md) | Settings: Orders and Returns: Hand-off plan for Antigravity. Verifier: Claude. Read ORDERS-SECTIONS-OVERVIEW.md first, including its section 4 (look and feel), which is mandatory for every… | unread |
-| [PAGE-VERSION-HISTORY-PLAN.md](PAGE-VERSION-HISTORY-PLAN.md) | Page version history and restore (theme and page editor): Size on a live store (darjeelinghoney.com): Home about 20 KB of JSON, all 14 pages about 56 KB, 173 versions about 1.5 MB in total. | unread |
 | [PLANS-AND-PRICING-STRATEGY.md](PLANS-AND-PRICING-STRATEGY.md) | Plans and pricing strategy (draft for owner decision): Confidence note. Competitor prices below come from search results, mostly third-party blogs that disagree with each other. They are… | unread |
 | [PLATFORM-AUDIT-PLAN.md](PLATFORM-AUDIT-PLAN.md) | Platform audit plan: Check every essential section of bsec against its own rules (AGENTS.md section 2, the ADRs) and against common failure modes for a multi-tenant commerce SaaS,… | unread |
-| [PLATFORM-BILLING-PLAN.md](PLATFORM-BILLING-PLAN.md) | Platform billing plan: charging merchants for their plan: A merchant signs up, uses the 14-day trial (or a promotion), then pays for their plan automatically, every month or year, through… | unread |
-| [PLATFORM-BRANDING-PLAN.md](PLATFORM-BRANDING-PLAN.md) | Platform Branding plan: A new Branding item in the Super Admin sidebar. It is the single source of truth for the BCom platform's own identity (logos, favicon, colours, buttons). Every… | unread |
-| [PRODUCT-BULK-IO-PLAN.md](PRODUCT-BULK-IO-PLAN.md) | Product bulk export and import (plan): Header names are stable and also accepted on import in a case-insensitive form. | unread |
-| [PRODUCTS-CATALOG-PLAN.md](PRODUCTS-CATALOG-PLAN.md) | Products: categories, collections, brands, locations, reviews, indexing: Hand-off plan for Antigravity. Verifier: Claude. Phase F is unblocked (the Orders work is built; Phase F names the… | unread |
-| [PRODUCTS-SECTION-FINDINGS.md](PRODUCTS-SECTION-FINDINGS.md) | Products section: findings from the Storify reference: Findings only, no build instructions yet. Source: Storify's live admin (browsed read-only) and its code, compared with bsec's code.… | unread |
 | [PROJECT-DOCS-PLAN.md](PROJECT-DOCS-PLAN.md) | Project documentation and management: plan: Builds on BCOM-HUB-SETUP-PLAN.md (Agent Hub spaces and tasks). It changes one thing there: section 4, "where the truth lives" (see section 4… | unread |
 | [QA-DEC25-FIX-PLAN.md](QA-DEC25-FIX-PLAN.md) | Fix plan: 25 December test round: For: the fixer (role in docs/QA-WORKFLOW.md). Reviewer and orchestrator: Claude. Date: 2026-12-25. | unread |
 | [QA-WORKFLOW.md](QA-WORKFLOW.md) | Quality workflow: build, audit, fix, retest: before it is called finished. The one place to manage it is the Notion Quality Board (BCOM Platform OS > Quality Board). | unread |
 | [README.md](README.md) | bsec documentation: Start here. The pages are being written area by area (plan). | unread |
 | [SEO-GEO-AEO-PLAN.md](SEO-GEO-AEO-PLAN.md) | SEO, GEO and AEO plan for merchant storefronts: What already works: tenant-scoped robots.txt and sitemap.xml that go empty or Disallow: / when a store is not live or "hide from search… | unread |
 | [SEO-PLATFORM-GAPS-PLAN.md](SEO-PLATFORM-GAPS-PLAN.md) | SEO platform gaps from the ricwell.com audit (plan): Source: two independent audits of ricwell.com run on 2026-12-15 (called A and B; B was the fuller crawl: 206 pages, 29 broken internal… | unread |
-| [SETTINGS-PHASES-3-8-HANDOFF.md](SETTINGS-PHASES-3-8-HANDOFF.md) | Store Admin Settings — Phases 3 to 8: master hand-off: For: Antigravity (builder). Verifier: Claude (primary coding agent). Owner: decides pricing, legal, providers, data deletion and… | unread |
-| [SETTINGS-REBUILD-PLAN.md](SETTINGS-REBUILD-PLAN.md) | Store Admin Settings rebuild plan: Rebuild Settings as the merchant's reliable operating console: a place to configure the store, safely manage sensitive capabilities, and understand what… | unread |
-| [SETTINGS-REBUILD-REMAINING-PHASES.md](SETTINGS-REBUILD-REMAINING-PHASES.md) | Store Admin Settings — remaining delivery plan: This is the delivery plan for the Settings features that follow the Phase 0/1 foundation described in the builder prompt. It expands the… | unread |
-| [SETTINGS-REBUILD-VERIFICATION-HANDOFF.md](SETTINGS-REBUILD-VERIFICATION-HANDOFF.md) | Store Admin Settings Rebuild — Phases 3 to 8: Verification Handoff for Claude: For: Claude (Primary Coding Agent & Verifier) | unread |
 | [SETTINGS-SCHEMA.md](SETTINGS-SCHEMA.md) | Store Admin Settings — target schema: This document is the data and contract companion to the Settings rebuild plan. It defines the target setting groups before implementation. It is not a… | unread |
 | [SHIPPING-MAP.md](SHIPPING-MAP.md) | Shipping and integrations: what exists today: Read from the code on 2026-12-24 (main ac14fc48). Nothing here was exercised in a running app. This is the baseline for the work on… | unread |
-| [SIGNUP-FLOW-PLAN.md](SIGNUP-FLOW-PLAN.md) | Signup flow plan: account first, store second, pay or skip, dashboard checklist: A visitor who clicks "Get started" reaches a store dashboard in about four screens instead of a four-step… | unread |
 | [STAFF-ROLES-PLAN.md](STAFF-ROLES-PLAN.md) | Staff roles and permissions plan: Decision: ADR-058. Branch: feat/staff-roles. Agent: Claude. | unread |
-| [STATE-PRICING-PLAN.md](STATE-PRICING-PLAN.md) | Apps framework and State Pricing: plan: Assumptions I made, to confirm: (a) the manual popup is for human visitors only (never for crawlers, so SEO sees default prices) and can be dismissed,… | unread |
 | [STOREFRONT-AUDIT-FIXES-PLAN.md](STOREFRONT-AUDIT-FIXES-PLAN.md) | Storefront audit fixes plan: Goal: fix, once and for every store, the platform-caused defects found by three external quality audits of live stores, and add the guardrails that stop… | unread |
-| [SUPERADMIN-DESIGN-PLAN.md](SUPERADMIN-DESIGN-PLAN.md) | Super Admin: move to the merchant design: phase, on the local install. No API, permission or database changes. | unread |
-| [SUPERADMIN-IMPROVEMENT-PLAN.md](SUPERADMIN-IMPROVEMENT-PLAN.md) | Super Admin: audit and improvement plan: The Super Admin does a lot, but it grew page by page. Three things hold it back: | unread |
-| [SUPERADMIN-REVISIONS.md](SUPERADMIN-REVISIONS.md) | Super Admin revisions, round 1 | unread |
-| [SUPPLIER-APPS-PLAN.md](SUPPLIER-APPS-PLAN.md) | Supplier apps: Supliful and Roastify: Two first-party apps (ADR-043) on one shared supplier base (ADR-078). A store connects its own supplier account with an API key, imports chosen products… | unread |
 | [SYSTEM-DIAGRAM.md](SYSTEM-DIAGRAM.md) | bsec system diagram: A one-page picture of the whole platform: who uses it, what runs where, which languages and tools, backups, monitoring and the deploy pipeline. It is the visual… | unread |
 | [TAX-PLAN.md](TAX-PLAN.md) | Tax system plan: India, United States, Canada: There are two separate tax systems. | unread |
-| [THEME-TEMPLATES-PLAN.md](THEME-TEMPLATES-PLAN.md) | Theme and Templates plan (page set, demo store, end-to-end test): Every theme ships a complete, predesigned set of storefront pages. Each page pulls live catalog data (products, variants,… | unread |
 | [UPDATES-BATCH.md](UPDATES-BATCH.md) | Updates batch (logged, not started): Reported: in the theme builder, the Multi card block works on the home page, but on the About Us page, entering a heading and text in a card and saving… | unread |
-| [WISHLIST-PLAN.md](WISHLIST-PLAN.md) | Wishlist: plan: Shoppers save any product with a heart, find it again from the header and in their account, and buy from there. Merchants see what is wanted. Works for every… | unread |
 | [admin-ui-standards.md](admin-ui-standards.md) | Admin UI standards: Applies to apps/admin (Store Admin) and apps/superadmin (Super Admin). | unread |
 | [design-system.md](design-system.md) | bsec design system: This document is the reference guide for the unified @bs/ui design system used across apps/admin, apps/superadmin, and apps/web (customer account and auth). | unread |
 | [migrations.md](migrations.md) | Database migrations: Who runs migrations, expand and contract, locks. | read |
@@ -215,6 +160,11 @@ Change records are left out (search finds them). State comes from `doc-register.
 | File | What it is | State |
 |---|---|---|
 | [README.md](03-engineering/README.md) | Engineering: How to write and check a change. | unread |
+| [ci.md](03-engineering/ci.md) | CI pipeline rules: This page is part of the rule book (AGENTS.md section 4). The pipeline is .github/workflows/ci.yml: fast checks, three heavy test shards and a secret scan run… | unread |
+| [conventions.md](03-engineering/conventions.md) | Code conventions: The binding rules are AGENTS.md sections 2 (security and correctness) and 3 (conventions). This page is where to look next. | unread |
+| [design-system.md](03-engineering/design-system.md) | Design system: One design system, @bs/ui, for both dashboards and the account pages. Storefronts follow each store's theme. | unread |
+| [testing.md](03-engineering/testing.md) | Testing and the gate: Shared local test database and the Windows crash note: FAST-LOCAL-TESTS.md. The gate itself: AGENTS.md section 4. | unread |
+| [web-platform.md](03-engineering/web-platform.md) | Web platform work (Modern Web Guidance): This page is part of the rule book (AGENTS.md section 3a) and binds every agent and person. | unread |
 
 ## docs/04-operations
 
@@ -244,6 +194,11 @@ Change records are left out (search finds them). State comes from `doc-register.
 | File | What it is | State |
 |---|---|---|
 | [README.md](06-process/README.md) | Process: How work is planned, done and checked. | unread |
+| [definition-of-done.md](06-process/definition-of-done.md) | Definition of done: The binding checklist is AGENTS.md section 7; copy it into the change record. In short: | unread |
+| [documentation-rules.md](06-process/documentation-rules.md) | Documentation rules: Monthly: pick the pages with the oldest check dates, compare them with the code, and update the date. | unread |
+| [quality-audit.md](06-process/quality-audit.md) | Quality audit: New features, major updates and visible design changes are tested by an agent that did not build them. The auditor changes no code. Small fixes, docs, CI and… | unread |
+| [templates.md](06-process/templates.md) | Templates | unread |
+| [workflow.md](06-process/workflow.md) | How work moves: Today: Agent Hub holds tasks, and Notion is still the official board until the cut-over (plan phase 7). Until then follow AGENTS.md section 6, including its… | unread |
 
 ## docs/adr
 
@@ -336,7 +291,131 @@ Change records are left out (search finds them). State comes from `doc-register.
 
 | File | What it is | State |
 |---|---|---|
-| [README.md](archive/README.md) | Archive: Finished plans, prompts and hand-offs move here in phase 5. A moved file leaves a one-line pointer at its old path, because change records are never rewritten. | unread |
+| [README.md](archive/README.md) | Archive: Finished build plans, hand-off prompts and early milestone plans. History only; do not build from them. Archived on 2027-01-01 because the feature register… | unread |
+
+## docs/archive/plans
+
+| File | What it is | State |
+|---|---|---|
+| [ACCOUNTS-PROFILE-PLAN.md](archive/plans/ACCOUNTS-PROFILE-PLAN.md) | Accounts and Profile plan (staff, platform staff, customer): Goal: replace today's thin "Password / Theme / Sign out" menus with one dedicated, tabbed Account page per audience, covering the… | archived |
+| [ADMIN-SEARCH-MERCHANT-PLAN.md](archive/plans/ADMIN-SEARCH-MERCHANT-PLAN.md) | Search and keyboard shortcuts: Merchant Dashboard (apps/admin): Builder: Claude (owner decision 2026-12-03; no hand-over to another agent). The owner decides every merge. | archived |
+| [ADMIN-SEARCH-SUPERADMIN-PLAN.md](archive/plans/ADMIN-SEARCH-SUPERADMIN-PLAN.md) | Search and keyboard shortcuts: Super Admin (apps/superadmin): Builder: Claude (owner decision 2026-12-03; no hand-over to another agent). The owner decides every merge. | archived |
+| [ADMIN-SUPERADMIN-POLISH-PLAN.md](archive/plans/ADMIN-SUPERADMIN-POLISH-PLAN.md) | Admin and Super Admin polish round: plan: Source: the owner's issue log in admin-issues-log.md (repo root, untracked working file; IDs below refer to it). | archived |
+| [AUTH-MANAGEMENT-PLAN.md](archive/plans/AUTH-MANAGEMENT-PLAN.md) | Auth management (essentials): Each slice is tested and committed on its own. | archived |
+| [AUTH-OVERHAUL-PLAN.md](archive/plans/AUTH-OVERHAUL-PLAN.md) | Auth overhaul and platform transactional email (Zoho ZeptoMail): Hand-off plan for Antigravity. Verifier: Claude (checks every item against the acceptance criteria in section 9 before it is… | archived |
+| [B2B-DESIGN-CHANGES.md](archive/plans/B2B-DESIGN-CHANGES.md) | B2B design changes (owner's list): Branch feat/b2b-design-updates. Everything ships together. | archived |
+| [B2B-FIX-PLAN.md](archive/plans/B2B-FIX-PLAN.md) | B2B: open items and their resolution (13 December 2026): Sources: the test round of 13 December, the GST research (CGST Act as on 31.08.2021 and CGST Rules from CBIC, Notification… | archived |
+| [B2B-PRICE-LISTS-PLAN.md](archive/plans/B2B-PRICE-LISTS-PLAN.md) | B2B ordering: journeys and build plan: Flow in one line: price list → purchase order (buyer) → sales order (merchant) → payment → dispatch → balance and claims → closed. | archived |
+| [BLOG-PLAN.md](archive/plans/BLOG-PLAN.md) | Blog system plan (categories, posts, themed archive and single templates, recent-posts widget): A store owner can write blog posts in the admin (rich text, featured image, title, slug, SEO),… | archived |
+| [BOOKINGS-PLAN.md](archive/plans/BOOKINGS-PLAN.md) | Bookings app: plan and acceptance criteria: Decisions: ADR-073. | archived |
+| [BUILD-PLAN-M2-M9.md](archive/plans/BUILD-PLAN-M2-M9.md) | Build plan: M2 → M9 (post-tenant-isolation milestones): Audience: an AI coding agent (Google Antigravity) building this repo phase by phase. Build | archived |
+| [BULK-EDITOR-PLAN.md](archive/plans/BULK-EDITOR-PLAN.md) | Bulk editor for products, categories and collections: A spreadsheet-like editor, like Shopify's "Editing N products": select rows in the list, press Edit, change many | archived |
+| [CUSTOM-DOMAIN-ROUTING-PLAN.md](archive/plans/CUSTOM-DOMAIN-ROUTING-PLAN.md) | Custom domain routing plan: "connected" must mean "reachable": The merchant chose TXT pre-validation, added the TXT records, and Cloudflare reported the custom hostname Active with SSL… | archived |
+| [CUSTOMERS-IMPLEMENTATION-PLAN.md](archive/plans/CUSTOMERS-IMPLEMENTATION-PLAN.md) | Customers: phase by phase implementation plan: Builder: Antigravity. Verifier: Claude. Read first: AGENTS.md, CUSTOMERS-SECTION-FINDINGS.md (what and why), CUSTOMERS-SEGMENTS-PLAN.md (the… | archived |
+| [CUSTOMERS-SECTION-FINDINGS.md](archive/plans/CUSTOMERS-SECTION-FINDINGS.md) | Customers section: Storify map, bsec gap analysis, upgrade plan: Source: the Storify code in Storify/ (behaviour reference only, never copied) read on 2026-10-03, compared with what bsec has… | archived |
+| [CUSTOMERS-SEGMENTS-PLAN.md](archive/plans/CUSTOMERS-SEGMENTS-PLAN.md) | Customer segments: manual and automatic: Builder: Antigravity. Verifier: Claude. Depends on Phase 0 of CUSTOMERS-SECTION-FINDINGS.md (truthful customer stats, guest customers, one consent… | archived |
+| [DIGITAL-PRODUCTS-PLAN.md](archive/plans/DIGITAL-PRODUCTS-PLAN.md) | Digital products: plan: A merchant can sell things the customer downloads or receives online (e-books, templates, presets, music, software, printables, course files, access links,… | archived |
+| [DISCOUNTS-PLAN.md](archive/plans/DISCOUNTS-PLAN.md) | Discounts and offers upgrade plan: Sources: Shopify discount docs (types, buy X get Y, combinations), Shopify Admin API 2026-10 Discount union, Indian checkout vendors (Shopflo, GoKwik,… | archived |
+| [EMBEDDED-CHECKOUT-PLAN.md](archive/plans/EMBEDDED-CHECKOUT-PLAN.md) | Embedded checkout plan: merchant checkout (Stripe, Razorpay) and platform billing (Razorpay, India and international): Stripe Embedded Checkout (quickstart): | archived |
+| [FINANCE-PLAN.md](archive/plans/FINANCE-PLAN.md) | Finance: double-entry ledger, expenses, reports: Hand-off plan for the Finance admin section, derived from the Storify reference app (C:/dev/bsec/Storify/, git-excluded, see coordination… | archived |
+| [GOOGLE-SIGNIN-PLAN.md](archive/plans/GOOGLE-SIGNIN-PLAN.md) | Google Sign-In: platform login for staff and store owners (Tier A) + One Tap for store customers (Tier B): Why this is right: | archived |
+| [M1-BUILD-GUIDE.md](archive/plans/M1-BUILD-GUIDE.md) | M1 build guide · Tenant isolation proven: Audience: an AI coding agent (Google Antigravity) picking up this repo cold. Read this whole | archived |
+| [M8-FIXES-PROGRESS.md](archive/plans/M8-FIXES-PROGRESS.md) | M8: Self-Service SaaS — Independent Verification & Fixes Progress Report: Branch: main | archived |
+| [MARKETING-AGENT-FIRST-PLAN.md](archive/plans/MARKETING-AGENT-FIRST-PLAN.md) | Marketing page: agent-first redesign plan: Replace the "Beam" marketing page on the marketing host with the agent-first design the owner approved as a standalone HTML prototype… | archived |
+| [MEDIA-LIBRARY-PLAN.md](archive/plans/MEDIA-LIBRARY-PLAN.md) | Media Library plan (Online Store > Media): One store-wide library where merchants upload, find, edit and reuse every image, video and document. Every place that takes media (products,… | archived |
+| [MOBILE-APP-PLAN.md](archive/plans/MOBILE-APP-PLAN.md) | Merchant mobile app: plan: What is built and how to change it: MOBILE-APP.md. A native iPhone app is parked (owner, 2026-12-13). | archived |
+| [MULTIMARKET-HANDOFF.md](archive/plans/MULTIMARKET-HANDOFF.md) | Multi-market: what is built, and the hand-off to Antigravity: Read this with docs/MULTIMARKET-PLAN.md and docs/adr/040-markets.md. Written 2026-10-28 by Claude when the owner asked to stop… | archived |
+| [MULTIMARKET-PUSH-CHECKLIST.md](archive/plans/MULTIMARKET-PUSH-CHECKLIST.md) | Multi-market: push and merge checklist: Branch: docs/multimarket-phase0 (local only). Owner rule (2026-10-28): nothing is pushed or merged until the owner says so. PRs 149 and 150 are open… | archived |
+| [NOTIFICATION-MANAGER-PLAN.md](archive/plans/NOTIFICATION-MANAGER-PLAN.md) | Notification Manager plan: Code-defined registry in packages/domain/src/notifications/catalog.ts, synced to a table. Each event: key, audience (platform \| store \| customer), category,… | archived |
+| [ORDER-TRACKING-PLAN.md](archive/plans/ORDER-TRACKING-PLAN.md) | Order tracking: plan: Related: docs/ORDERS-SETTINGS-PLAN.md, docs/ORDERS-RETURNS-PLAN.md, ADR-010 (no merchant code on servers). | archived |
+| [ORDERS-ABANDONED-CHECKOUTS-PLAN.md](archive/plans/ORDERS-ABANDONED-CHECKOUTS-PLAN.md) | Orders: Abandoned checkouts: Hand-off plan for Antigravity. Verifier: Claude. Read ORDERS-SECTIONS-OVERVIEW.md first (shared rules, nav, what not to copy). | archived |
+| [ORDERS-ALL-ORDERS-PLAN.md](archive/plans/ORDERS-ALL-ORDERS-PLAN.md) | Orders: "All orders" parity with the Storify reference: Hand-off plan for Antigravity. Verifier: Claude (checks every item against the acceptance criteria in section 8 before it is called… | archived |
+| [ORDERS-PREORDERS-PLAN.md](archive/plans/ORDERS-PREORDERS-PLAN.md) | Orders: Pre-orders (simple "ships on" model): Hand-off plan for Antigravity. Verifier: Claude. Read ORDERS-SECTIONS-OVERVIEW.md first. | archived |
+| [ORDERS-QUOTES-PLAN.md](archive/plans/ORDERS-QUOTES-PLAN.md) | Orders: Quotes (lean, industry-standard model): Hand-off plan for Antigravity. Verifier: Claude. Read ORDERS-SECTIONS-OVERVIEW.md first. | archived |
+| [ORDERS-RETURNS-PLAN.md](archive/plans/ORDERS-RETURNS-PLAN.md) | Orders: Returns and exchanges (manual review model): Hand-off plan for Antigravity. Verifier: Claude. Read ORDERS-SECTIONS-OVERVIEW.md first. | archived |
+| [ORDERS-SECTIONS-OVERVIEW.md](archive/plans/ORDERS-SECTIONS-OVERVIEW.md) | Orders sections: overview and build order: Hand-off index for Antigravity. Verifier: Claude. Read this first, then the section plan you are assigned. | archived |
+| [ORDERS-SETTINGS-PLAN.md](archive/plans/ORDERS-SETTINGS-PLAN.md) | Settings: Orders and Returns: Hand-off plan for Antigravity. Verifier: Claude. Read ORDERS-SECTIONS-OVERVIEW.md first, including its section 4 (look and feel), which is mandatory for every… | archived |
+| [PAGE-VERSION-HISTORY-PLAN.md](archive/plans/PAGE-VERSION-HISTORY-PLAN.md) | Page version history and restore (theme and page editor): Size on a live store (darjeelinghoney.com): Home about 20 KB of JSON, all 14 pages about 56 KB, 173 versions about 1.5 MB in total. | archived |
+| [PLATFORM-BILLING-PLAN.md](archive/plans/PLATFORM-BILLING-PLAN.md) | Platform billing plan: charging merchants for their plan: A merchant signs up, uses the 14-day trial (or a promotion), then pays for their plan automatically, every month or year, through… | archived |
+| [PLATFORM-BRANDING-PLAN.md](archive/plans/PLATFORM-BRANDING-PLAN.md) | Platform Branding plan: A new Branding item in the Super Admin sidebar. It is the single source of truth for the BCom platform's own identity (logos, favicon, colours, buttons). Every… | archived |
+| [PRODUCT-BULK-IO-PLAN.md](archive/plans/PRODUCT-BULK-IO-PLAN.md) | Product bulk export and import (plan): Header names are stable and also accepted on import in a case-insensitive form. | archived |
+| [PRODUCTS-CATALOG-PLAN.md](archive/plans/PRODUCTS-CATALOG-PLAN.md) | Products: categories, collections, brands, locations, reviews, indexing: Hand-off plan for Antigravity. Verifier: Claude. Phase F is unblocked (the Orders work is built; Phase F names the… | archived |
+| [PRODUCTS-SECTION-FINDINGS.md](archive/plans/PRODUCTS-SECTION-FINDINGS.md) | Products section: findings from the Storify reference: Findings only, no build instructions yet. Source: Storify's live admin (browsed read-only) and its code, compared with bsec's code.… | archived |
+| [SETTINGS-PHASES-3-8-HANDOFF.md](archive/plans/SETTINGS-PHASES-3-8-HANDOFF.md) | Store Admin Settings — Phases 3 to 8: master hand-off: For: Antigravity (builder). Verifier: Claude (primary coding agent). Owner: decides pricing, legal, providers, data deletion and… | archived |
+| [SETTINGS-REBUILD-PLAN.md](archive/plans/SETTINGS-REBUILD-PLAN.md) | Store Admin Settings rebuild plan: Rebuild Settings as the merchant's reliable operating console: a place to configure the store, safely manage sensitive capabilities, and understand what… | archived |
+| [SETTINGS-REBUILD-REMAINING-PHASES.md](archive/plans/SETTINGS-REBUILD-REMAINING-PHASES.md) | Store Admin Settings — remaining delivery plan: This is the delivery plan for the Settings features that follow the Phase 0/1 foundation described in the builder prompt. It expands the… | archived |
+| [SETTINGS-REBUILD-VERIFICATION-HANDOFF.md](archive/plans/SETTINGS-REBUILD-VERIFICATION-HANDOFF.md) | Store Admin Settings Rebuild — Phases 3 to 8: Verification Handoff for Claude: For: Claude (Primary Coding Agent & Verifier) | archived |
+| [SIGNUP-FLOW-PLAN.md](archive/plans/SIGNUP-FLOW-PLAN.md) | Signup flow plan: account first, store second, pay or skip, dashboard checklist: A visitor who clicks "Get started" reaches a store dashboard in about four screens instead of a four-step… | archived |
+| [STATE-PRICING-PLAN.md](archive/plans/STATE-PRICING-PLAN.md) | Apps framework and State Pricing: plan: Assumptions I made, to confirm: (a) the manual popup is for human visitors only (never for crawlers, so SEO sees default prices) and can be dismissed,… | archived |
+| [SUPERADMIN-DESIGN-PLAN.md](archive/plans/SUPERADMIN-DESIGN-PLAN.md) | Super Admin: move to the merchant design: phase, on the local install. No API, permission or database changes. | archived |
+| [SUPERADMIN-IMPROVEMENT-PLAN.md](archive/plans/SUPERADMIN-IMPROVEMENT-PLAN.md) | Super Admin: audit and improvement plan: The Super Admin does a lot, but it grew page by page. Three things hold it back: | archived |
+| [SUPERADMIN-REVISIONS.md](archive/plans/SUPERADMIN-REVISIONS.md) | Super Admin revisions, round 1 | archived |
+| [SUPPLIER-APPS-PLAN.md](archive/plans/SUPPLIER-APPS-PLAN.md) | Supplier apps: Supliful and Roastify: Two first-party apps (ADR-043) on one shared supplier base (ADR-078). A store connects its own supplier account with an API key, imports chosen products… | archived |
+| [THEME-TEMPLATES-PLAN.md](archive/plans/THEME-TEMPLATES-PLAN.md) | Theme and Templates plan (page set, demo store, end-to-end test): Every theme ships a complete, predesigned set of storefront pages. Each page pulls live catalog data (products, variants,… | archived |
+| [WISHLIST-PLAN.md](archive/plans/WISHLIST-PLAN.md) | Wishlist: plan: Shoppers save any product with a heart, find it again from the header and in their account, and buy from there. Merchants see what is wanted. Works for every… | archived |
+
+## docs/archive/prompts
+
+| File | What it is | State |
+|---|---|---|
+| [admin-improvements.md](archive/prompts/admin-improvements.md) | Prompt for Antigravity: Super Admin and Store Admin improvements: You are building one phase of docs/ADMIN-IMPROVEMENTS-PLAN.md. Claude verifies your work against its acceptance criteria… | archived |
+| [catalog-a-e.md](archive/prompts/catalog-a-e.md) | Task: Catalog Phases A to E (indexing, categories, collections, brands, locations, reviews): You are working in the bsec monorepo (pnpm + Turborepo, TypeScript, React 19, Tailwind 4,… | archived |
+| [catalog-f.md](archive/prompts/catalog-f.md) | Task: Catalog Phase F (product form, Catalog sidebar group, Unlisted, primary category, inventory columns): You are working in the bsec monorepo (pnpm + Turborepo, TypeScript, React 19,… | archived |
+| [catalog-revision.md](archive/prompts/catalog-revision.md) | Antigravity prompt: Catalog A to F revision (read this before any more catalog work): Claude verified your Catalog Phases A to F on branch feat/catalog-a-f and pushed fixes in commit… | archived |
+| [customers-phase0.md](archive/prompts/customers-phase0.md) | Antigravity prompt: Customers Phase 0 (foundations): You are building Phase 0 of the Customers upgrade in bsec. Read, in order: AGENTS.md (the rule book; sections 2, 4, 5, 6 are binding),… | archived |
+| [customers-phase1-zcode.md](archive/prompts/customers-phase1-zcode.md) | ZCode prompt: Customers Phase 1 (list, detail, import, delete): You are ZCode. Complete docs/prompts/zcode-onboarding.md first (read the rule book and save your note) and confirm to the… | archived |
+| [customers-phase1.md](archive/prompts/customers-phase1.md) | Antigravity prompt: Customers Phase 1 (list, detail, import, delete): Prerequisite: Phase 0 is merged and verified by Claude. Branch feat/customers-phase-1 from the latest origin/main. Read… | archived |
+| [customers-segments.md](archive/prompts/customers-segments.md) | Antigravity prompt: Customer segments (Phase 2): Prerequisite: Phases 0 and 1 are merged and verified by Claude. Branch feat/customers-segments from the latest origin/main. Read AGENTS.md,… | archived |
+| [dev-speed.md](archive/prompts/dev-speed.md) | Antigravity prompt: development speed (items 2, 3, 4), one PR: Read first: AGENTS.md (binding; sections 2, 4, 5, 6 and the Roles table), docs/FAST-LOCAL-TESTS.md,… | archived |
+| [finance-phases-0-4.md](archive/prompts/finance-phases-0-4.md) | Finance section: execution prompt for Phases 0 to 4 (one doc, step by step): You are the assigned builder for the Finance section in the bsec monorepo. This one document drives all five… | archived |
+| [media-library-phase-1-fixes.md](archive/prompts/media-library-phase-1-fixes.md) | Media Library Phase 1: fix round (send-back from Claude verification): Paste this whole file as the first message of a new session. You are fixing your own branch feat/media-library-phase-1… | archived |
+| [media-library-phase-1.md](archive/prompts/media-library-phase-1.md) | Media Library: Phase 1 builder prompt (Online Store > Media): Paste this whole file as the first message of a new coding session in the bsec repo. You are the builder for Phase 1 only.… | archived |
+| [media-library-phase-2.md](archive/prompts/media-library-phase-2.md) | Media Library Phase 2: shared picker and wiring (builder prompt) | archived |
+| [media-library-phase-3.md](archive/prompts/media-library-phase-3.md) | Media Library Phase 3: theme and page builder (builder prompt) | archived |
+| [media-library-phase-4.md](archive/prompts/media-library-phase-4.md) | Media Library Phase 4: delivery, performance and proof (builder prompt) | archived |
+| [multimarket-wp1-money-formatting.md](archive/prompts/multimarket-wp1-money-formatting.md) | Prompt for Antigravity: WP-1: Money formatting everywhere (Phase 1c): Replace hardcoded rupee signs and en-IN with the money helpers across storefront, domain messages, admin and Super… | archived |
+| [multimarket-wp1b-domain-money.md](archive/prompts/multimarket-wp1b-domain-money.md) | Prompt for Antigravity: WP-1b: domain and email money: Replace hardcoded rupee signs and en-IN in packages/domain messages, emails and finance text with the money helpers, passing the… | archived |
+| [multimarket-wp1c-admin-money-sweep.md](archive/prompts/multimarket-wp1c-admin-money-sweep.md) | Prompt for Antigravity: WP-1c: admin and Super Admin money sweep: Replace the remaining hardcoded rupee signs and en-IN in apps/admin, apps/superadmin and packages/ui with a… | archived |
+| [multimarket-wp2-markets-admin-ui.md](archive/prompts/multimarket-wp2-markets-admin-ui.md) | Prompt for Antigravity: WP-2: Markets admin UI (Settings > Markets) and PayPal connect card: Build the Settings > Markets screens on the existing admin.markets API, and the PayPal connect… | archived |
+| [multimarket-wp3-shipping-policies.md](archive/prompts/multimarket-wp3-shipping-policies.md) | Prompt for Antigravity: WP-3: Shipping, returns and policy surfaces per market: Make the shipping zone editor and its write paths market-aware (zones belong to a market, rates in the market… | archived |
+| [multimarket-wp4-signup-country-and-units.md](archive/prompts/multimarket-wp4-signup-country-and-units.md) | Prompt for Antigravity: WP-4: Signup by country and the unit-system setting (Phases 1B and 1d): Make signup and provisioning country-driven (IN, US, CA from platformcountries) and add the… | archived |
+| [multimarket-wp5-platform-billing-paypal.md](archive/prompts/multimarket-wp5-platform-billing-paypal.md) | Prompt for Antigravity: WP-5: Brand Sewa billing by PayPal for global merchants (Phase 4B) and plan limits display: Add PayPal as a third platform billing provider following the Cashfree… | archived |
+| [multimarket-wp6-seo-sitemap.md](archive/prompts/multimarket-wp6-seo-sitemap.md) | Prompt for Antigravity: WP-6: SEO and sitemap per market: Make the sitemap, canonical links and structured data market-aware, and verify hreflang. | archived |
+| [multimarket-wp7-test-round.md](archive/prompts/multimarket-wp7-test-round.md) | Prompt for Antigravity: WP-7: Test round and walkthrough: Run the full gate and the real-database suites, then walk the Indian store selling abroad, a US store and a Canadian store at 375 px… | archived |
+| [multimarket-wp8-docs-closing.md](archive/prompts/multimarket-wp8-docs-closing.md) | Prompt for Antigravity: WP-8: Docs and closing: Bring ARCHITECTURE.md, progress.md and the runbook notes up to date for the finished feature, list known gaps honestly, and prepare the single… | archived |
+| [orders-fixes.md](archive/prompts/orders-fixes.md) | Task: fix the defects found when Claude verified the Orders work (branch tip feat/orders-returns, 7a7f49f): You are working in the bsec monorepo. Read AGENTS.md first (sections 2, 4, 5, 6… | archived |
+| [orders-phase1.md](archive/prompts/orders-phase1.md) | Task: Orders Phase 1 (order numbering fix, All orders upgrades, Orders sidebar group): You are working in the bsec monorepo (pnpm + Turborepo, TypeScript, React 19, Tailwind 4, TanStack… | archived |
+| [orders-preorders.md](archive/prompts/orders-preorders.md) | Task: Pre-orders (simple "ships on" model): You are working in the bsec monorepo (pnpm + Turborepo, TypeScript, React 19, Tailwind 4, TanStack Router/Query, oRPC, Drizzle, Next.js… | archived |
+| [orders-returns.md](archive/prompts/orders-returns.md) | Task: Returns and exchanges (manual review model): You are working in the bsec monorepo (pnpm + Turborepo, TypeScript, React 19, Tailwind 4, TanStack Router/Query, oRPC, Drizzle, Next.js… | archived |
+| [owner-batch-2026-12-22.md](archive/prompts/owner-batch-2026-12-22.md) | Owner batch: updates, bug fixes and features (started 2026-12-22): Each item gets a number, a type (bug, update or feature) and the owner's description as given. Nothing is investigated yet. | archived |
+| [settings-browser-test-antigravity-followup.md](archive/prompts/settings-browser-test-antigravity-followup.md) | Follow-up brief for Antigravity: re-test three fixes (short round, about 45 minutes): Role: tester, same as your first round. Same rules: own worktree (reuse C:\dev\bsec-antigravity-test,… | archived |
+| [settings-browser-test-antigravity.md](archive/prompts/settings-browser-test-antigravity.md) | Prompt for Google Antigravity: browser test round for the Settings rebuild (phases 3-8): You are: Antigravity, acting as tester (AGENTS.md section 6, roles table). Verifier of your report:… | archived |
+| [settings-browser-test-zcode.md](archive/prompts/settings-browser-test-zcode.md) | Settings rebuild (phases 3-8): browser test checklist for ZCode: Tester: ZCode. Verifier of results: Claude. Branch: feat/settings-rebuild-phase-8 (contains phases 3-8). Claude has already… | archived |
+| [settings-rebuild-phase-0-1.md](archive/prompts/settings-rebuild-phase-0-1.md) | Builder prompt: Store Admin Settings rebuild — Phases 0 and 1: You are the assigned builder for Phases 0 and 1 only of the Store Admin Settings rebuild in the bsec monorepo. Do not begin… | archived |
+| [settings-rebuild-phase-2.md](archive/prompts/settings-rebuild-phase-2.md) | Store Admin Settings rebuild — Phase 2 builder prompt (permissions, users & accounts, activity): You are the assigned builder for Phase 2 only of the Store Admin Settings rebuild in the bsec… | archived |
+| [settings-rebuild-phase-3.md](archive/prompts/settings-rebuild-phase-3.md) | Store Admin Settings rebuild — Phase 3 builder prompt (branding, storefront, domains): Paste this whole file as the first message of a new coding session in the bsec repo. You are the… | archived |
+| [settings-rebuild-phase-4.md](archive/prompts/settings-rebuild-phase-4.md) | Store Admin Settings rebuild — Phase 4 builder prompt (checkout, customer accounts, orders and returns): Paste this whole file as the first message of a new coding session in the bsec repo.… | archived |
+| [settings-rebuild-phase-5.md](archive/prompts/settings-rebuild-phase-5.md) | Store Admin Settings rebuild — Phase 5 builder prompt (payments, plan and billing): Paste this whole file as the first message of a new coding session in the bsec repo. You are the builder… | archived |
+| [settings-rebuild-phase-6.md](archive/prompts/settings-rebuild-phase-6.md) | Store Admin Settings rebuild — Phase 6 builder prompt (shipping, delivery, taxes): Paste this whole file as the first message of a new coding session in the bsec repo. You are the builder… | archived |
+| [settings-rebuild-phase-7.md](archive/prompts/settings-rebuild-phase-7.md) | Store Admin Settings rebuild — Phase 7 builder prompt (notifications, policies, customer privacy): Paste this whole file as the first message of a new coding session in the bsec repo. You… | archived |
+| [settings-rebuild-phase-8.md](archive/prompts/settings-rebuild-phase-8.md) | Store Admin Settings rebuild — Phase 8 builder prompt (storage view, maintenance, hardening and rollout): Paste this whole file as the first message of a new coding session in the bsec repo.… | archived |
+| [superadmin-ui-migration.md](archive/prompts/superadmin-ui-migration.md) | Task: bring the Super Admin dashboard onto the new admin design system: You are working in the bsec monorepo (pnpm + turbo, TypeScript, React 19, Tailwind 4, TanStack Router/Query, oRPC).… | archived |
+
+## docs/archive/superpowers/plans
+
+| File | What it is | State |
+|---|---|---|
+| [2026-09-28-m1-tenant-isolation.md](archive/superpowers/plans/2026-09-28-m1-tenant-isolation.md) | M1: Tenant Isolation Proven Implementation Plan: Goal: Implement multi-tenant isolation across database schema, RLS policies, Better Auth instances, host/membership context resolution, oRPC… | archived |
+| [2026-09-28-m2-merchant-manages-catalog.md](archive/superpowers/plans/2026-09-28-m2-merchant-manages-catalog.md) | M2: Merchant Manages Catalog Implementation Plan: Goal: Implement M2 catalog and content capabilities allowing merchants to create and manage products, variants, options, media (R2 +… | archived |
+| [2026-09-28-m3-storefront-sells-catalog.md](archive/superpowers/plans/2026-09-28-m3-storefront-sells-catalog.md) | M3: Storefront Sells the Catalog Implementation Plan: Goal: Deliver the public storefront (M3) enabling visitors to browse the catalog, view products with variant selection and structured… | archived |
+| [2026-09-29-m4-payment-works.md](archive/superpowers/plans/2026-09-29-m4-payment-works.md) | M4: Payment Works Implementation Plan: Goal: Deliver the complete, highly-correct payment and order placement subsystem for multi-tenant stores (M4), including provider-neutral payment… | archived |
+| [2026-09-29-m5-fulfillment-works.md](archive/superpowers/plans/2026-09-29-m5-fulfillment-works.md) | M5 · Fulfillment Works Implementation Plan: Goal: Implement the full M5 Fulfillment, Shipping, GST Tax Invoices, Returns, Discounts, Transactional Email, and Admin Management subsystem for… | archived |
+
+## docs/archive/superpowers/specs
+
+| File | What it is | State |
+|---|---|---|
+| [2026-09-28-m3-storefront-sells-catalog-design.md](archive/superpowers/specs/2026-09-28-m3-storefront-sells-catalog-design.md) | M3 Design Spec: Storefront Sells the Catalog: Milestone: M3 · Storefront sells the catalog | archived |
 
 ## docs/audit
 
@@ -367,76 +446,15 @@ Change records are left out (search finds them). State comes from `doc-register.
 
 | File | What it is | State |
 |---|---|---|
-| [admin-improvements.md](prompts/admin-improvements.md) | Prompt for Antigravity: Super Admin and Store Admin improvements: You are building one phase of docs/ADMIN-IMPROVEMENTS-PLAN.md. Claude verifies your work against its acceptance criteria… | unread |
-| [catalog-a-e.md](prompts/catalog-a-e.md) | Task: Catalog Phases A to E (indexing, categories, collections, brands, locations, reviews): You are working in the bsec monorepo (pnpm + Turborepo, TypeScript, React 19, Tailwind 4,… | unread |
-| [catalog-f.md](prompts/catalog-f.md) | Task: Catalog Phase F (product form, Catalog sidebar group, Unlisted, primary category, inventory columns): You are working in the bsec monorepo (pnpm + Turborepo, TypeScript, React 19,… | unread |
-| [catalog-revision.md](prompts/catalog-revision.md) | Antigravity prompt: Catalog A to F revision (read this before any more catalog work): Claude verified your Catalog Phases A to F on branch feat/catalog-a-f and pushed fixes in commit… | unread |
-| [customers-phase0.md](prompts/customers-phase0.md) | Antigravity prompt: Customers Phase 0 (foundations): You are building Phase 0 of the Customers upgrade in bsec. Read, in order: AGENTS.md (the rule book; sections 2, 4, 5, 6 are binding),… | unread |
-| [customers-phase1-zcode.md](prompts/customers-phase1-zcode.md) | ZCode prompt: Customers Phase 1 (list, detail, import, delete): You are ZCode. Complete docs/prompts/zcode-onboarding.md first (read the rule book and save your note) and confirm to the… | unread |
-| [customers-phase1.md](prompts/customers-phase1.md) | Antigravity prompt: Customers Phase 1 (list, detail, import, delete): Prerequisite: Phase 0 is merged and verified by Claude. Branch feat/customers-phase-1 from the latest origin/main. Read… | unread |
-| [customers-segments.md](prompts/customers-segments.md) | Antigravity prompt: Customer segments (Phase 2): Prerequisite: Phases 0 and 1 are merged and verified by Claude. Branch feat/customers-segments from the latest origin/main. Read AGENTS.md,… | unread |
-| [dev-speed.md](prompts/dev-speed.md) | Antigravity prompt: development speed (items 2, 3, 4), one PR: Read first: AGENTS.md (binding; sections 2, 4, 5, 6 and the Roles table), docs/FAST-LOCAL-TESTS.md,… | unread |
-| [finance-phases-0-4.md](prompts/finance-phases-0-4.md) | Finance section: execution prompt for Phases 0 to 4 (one doc, step by step): You are the assigned builder for the Finance section in the bsec monorepo. This one document drives all five… | unread |
-| [media-library-phase-1-fixes.md](prompts/media-library-phase-1-fixes.md) | Media Library Phase 1: fix round (send-back from Claude verification): Paste this whole file as the first message of a new session. You are fixing your own branch feat/media-library-phase-1… | unread |
-| [media-library-phase-1.md](prompts/media-library-phase-1.md) | Media Library: Phase 1 builder prompt (Online Store > Media): Paste this whole file as the first message of a new coding session in the bsec repo. You are the builder for Phase 1 only.… | unread |
-| [media-library-phase-2.md](prompts/media-library-phase-2.md) | Media Library Phase 2: shared picker and wiring (builder prompt) | unread |
-| [media-library-phase-3.md](prompts/media-library-phase-3.md) | Media Library Phase 3: theme and page builder (builder prompt) | unread |
-| [media-library-phase-4.md](prompts/media-library-phase-4.md) | Media Library Phase 4: delivery, performance and proof (builder prompt) | unread |
-| [multimarket-wp1-money-formatting.md](prompts/multimarket-wp1-money-formatting.md) | Prompt for Antigravity: WP-1: Money formatting everywhere (Phase 1c): Replace hardcoded rupee signs and en-IN with the money helpers across storefront, domain messages, admin and Super… | unread |
-| [multimarket-wp1b-domain-money.md](prompts/multimarket-wp1b-domain-money.md) | Prompt for Antigravity: WP-1b: domain and email money: Replace hardcoded rupee signs and en-IN in packages/domain messages, emails and finance text with the money helpers, passing the… | unread |
-| [multimarket-wp1c-admin-money-sweep.md](prompts/multimarket-wp1c-admin-money-sweep.md) | Prompt for Antigravity: WP-1c: admin and Super Admin money sweep: Replace the remaining hardcoded rupee signs and en-IN in apps/admin, apps/superadmin and packages/ui with a… | unread |
-| [multimarket-wp2-markets-admin-ui.md](prompts/multimarket-wp2-markets-admin-ui.md) | Prompt for Antigravity: WP-2: Markets admin UI (Settings > Markets) and PayPal connect card: Build the Settings > Markets screens on the existing admin.markets API, and the PayPal connect… | unread |
-| [multimarket-wp3-shipping-policies.md](prompts/multimarket-wp3-shipping-policies.md) | Prompt for Antigravity: WP-3: Shipping, returns and policy surfaces per market: Make the shipping zone editor and its write paths market-aware (zones belong to a market, rates in the market… | unread |
-| [multimarket-wp4-signup-country-and-units.md](prompts/multimarket-wp4-signup-country-and-units.md) | Prompt for Antigravity: WP-4: Signup by country and the unit-system setting (Phases 1B and 1d): Make signup and provisioning country-driven (IN, US, CA from platformcountries) and add the… | unread |
-| [multimarket-wp5-platform-billing-paypal.md](prompts/multimarket-wp5-platform-billing-paypal.md) | Prompt for Antigravity: WP-5: Brand Sewa billing by PayPal for global merchants (Phase 4B) and plan limits display: Add PayPal as a third platform billing provider following the Cashfree… | unread |
-| [multimarket-wp6-seo-sitemap.md](prompts/multimarket-wp6-seo-sitemap.md) | Prompt for Antigravity: WP-6: SEO and sitemap per market: Make the sitemap, canonical links and structured data market-aware, and verify hreflang. | unread |
-| [multimarket-wp7-test-round.md](prompts/multimarket-wp7-test-round.md) | Prompt for Antigravity: WP-7: Test round and walkthrough: Run the full gate and the real-database suites, then walk the Indian store selling abroad, a US store and a Canadian store at 375 px… | unread |
-| [multimarket-wp8-docs-closing.md](prompts/multimarket-wp8-docs-closing.md) | Prompt for Antigravity: WP-8: Docs and closing: Bring ARCHITECTURE.md, progress.md and the runbook notes up to date for the finished feature, list known gaps honestly, and prepare the single… | unread |
-| [orders-fixes.md](prompts/orders-fixes.md) | Task: fix the defects found when Claude verified the Orders work (branch tip feat/orders-returns, 7a7f49f): You are working in the bsec monorepo. Read AGENTS.md first (sections 2, 4, 5, 6… | unread |
-| [orders-phase1.md](prompts/orders-phase1.md) | Task: Orders Phase 1 (order numbering fix, All orders upgrades, Orders sidebar group): You are working in the bsec monorepo (pnpm + Turborepo, TypeScript, React 19, Tailwind 4, TanStack… | unread |
-| [orders-preorders.md](prompts/orders-preorders.md) | Task: Pre-orders (simple "ships on" model): You are working in the bsec monorepo (pnpm + Turborepo, TypeScript, React 19, Tailwind 4, TanStack Router/Query, oRPC, Drizzle, Next.js… | unread |
-| [orders-returns.md](prompts/orders-returns.md) | Task: Returns and exchanges (manual review model): You are working in the bsec monorepo (pnpm + Turborepo, TypeScript, React 19, Tailwind 4, TanStack Router/Query, oRPC, Drizzle, Next.js… | unread |
-| [owner-batch-2026-12-22.md](prompts/owner-batch-2026-12-22.md) | Owner batch: updates, bug fixes and features (started 2026-12-22): Each item gets a number, a type (bug, update or feature) and the owner's description as given. Nothing is investigated yet. | unread |
 | [qa-auditor.md](prompts/qa-auditor.md) | Prompt: quality auditor (any agent): Copy everything below into whichever agent the owner assigns as auditor (today Google Antigravity). It needs read access to this repository, a browser,… | unread |
 | [qa-fixer.md](prompts/qa-fixer.md) | Prompt: fixer (any agent that is not the tester): Copy everything below into the agent the owner assigns as fixer. It needs write access to its own worktree, a terminal, a browser and the | unread |
-| [settings-browser-test-antigravity-followup.md](prompts/settings-browser-test-antigravity-followup.md) | Follow-up brief for Antigravity: re-test three fixes (short round, about 45 minutes): Role: tester, same as your first round. Same rules: own worktree (reuse C:\dev\bsec-antigravity-test,… | unread |
-| [settings-browser-test-antigravity.md](prompts/settings-browser-test-antigravity.md) | Prompt for Google Antigravity: browser test round for the Settings rebuild (phases 3-8): You are: Antigravity, acting as tester (AGENTS.md section 6, roles table). Verifier of your report:… | unread |
-| [settings-browser-test-zcode.md](prompts/settings-browser-test-zcode.md) | Settings rebuild (phases 3-8): browser test checklist for ZCode: Tester: ZCode. Verifier of results: Claude. Branch: feat/settings-rebuild-phase-8 (contains phases 3-8). Claude has already… | unread |
-| [settings-rebuild-phase-0-1.md](prompts/settings-rebuild-phase-0-1.md) | Builder prompt: Store Admin Settings rebuild — Phases 0 and 1: You are the assigned builder for Phases 0 and 1 only of the Store Admin Settings rebuild in the bsec monorepo. Do not begin… | unread |
-| [settings-rebuild-phase-2.md](prompts/settings-rebuild-phase-2.md) | Store Admin Settings rebuild — Phase 2 builder prompt (permissions, users & accounts, activity): You are the assigned builder for Phase 2 only of the Store Admin Settings rebuild in the bsec… | unread |
-| [settings-rebuild-phase-3.md](prompts/settings-rebuild-phase-3.md) | Store Admin Settings rebuild — Phase 3 builder prompt (branding, storefront, domains): Paste this whole file as the first message of a new coding session in the bsec repo. You are the… | unread |
-| [settings-rebuild-phase-4.md](prompts/settings-rebuild-phase-4.md) | Store Admin Settings rebuild — Phase 4 builder prompt (checkout, customer accounts, orders and returns): Paste this whole file as the first message of a new coding session in the bsec repo.… | unread |
-| [settings-rebuild-phase-5.md](prompts/settings-rebuild-phase-5.md) | Store Admin Settings rebuild — Phase 5 builder prompt (payments, plan and billing): Paste this whole file as the first message of a new coding session in the bsec repo. You are the builder… | unread |
-| [settings-rebuild-phase-6.md](prompts/settings-rebuild-phase-6.md) | Store Admin Settings rebuild — Phase 6 builder prompt (shipping, delivery, taxes): Paste this whole file as the first message of a new coding session in the bsec repo. You are the builder… | unread |
-| [settings-rebuild-phase-7.md](prompts/settings-rebuild-phase-7.md) | Store Admin Settings rebuild — Phase 7 builder prompt (notifications, policies, customer privacy): Paste this whole file as the first message of a new coding session in the bsec repo. You… | unread |
-| [settings-rebuild-phase-8.md](prompts/settings-rebuild-phase-8.md) | Store Admin Settings rebuild — Phase 8 builder prompt (storage view, maintenance, hardening and rollout): Paste this whole file as the first message of a new coding session in the bsec repo.… | unread |
-| [superadmin-ui-migration.md](prompts/superadmin-ui-migration.md) | Task: bring the Super Admin dashboard onto the new admin design system: You are working in the bsec monorepo (pnpm + turbo, TypeScript, React 19, Tailwind 4, TanStack Router/Query, oRPC).… | unread |
 | [zcode-onboarding.md](prompts/zcode-onboarding.md) | ZCode onboarding: how we work on bsec (read, then write your own permanent note): You are ZCode, a builder and tester on bsec, a multi-tenant commerce SaaS for Indian D2C stores (pnpm +… | unread |
 
 ## docs/runbooks
 
 | File | What it is | State |
 |---|---|---|
-| [capacity-policy.md](runbooks/capacity-policy.md) | Capacity policy (moved): Moved; one-line pointer to the current document. | merged |
-| [incident.md](runbooks/incident.md) | Incident runbook (moved): Moved; one-line pointer to the current document. | merged |
-| [rollback.md](runbooks/rollback.md) | Rollback runbook (moved): Moved; one-line pointer to the current document. | merged |
 | [settings-rollout.md](runbooks/settings-rollout.md) | Store Admin Settings Rebuild — Rollout & Feature Flag Runbook: Feature flags for the Settings rebuild and how stores adopt them. | read |
-
-## docs/superpowers/plans
-
-| File | What it is | State |
-|---|---|---|
-| [2026-09-28-m1-tenant-isolation.md](superpowers/plans/2026-09-28-m1-tenant-isolation.md) | M1: Tenant Isolation Proven Implementation Plan: Goal: Implement multi-tenant isolation across database schema, RLS policies, Better Auth instances, host/membership context resolution, oRPC… | unread |
-| [2026-09-28-m2-merchant-manages-catalog.md](superpowers/plans/2026-09-28-m2-merchant-manages-catalog.md) | M2: Merchant Manages Catalog Implementation Plan: Goal: Implement M2 catalog and content capabilities allowing merchants to create and manage products, variants, options, media (R2 +… | unread |
-| [2026-09-28-m3-storefront-sells-catalog.md](superpowers/plans/2026-09-28-m3-storefront-sells-catalog.md) | M3: Storefront Sells the Catalog Implementation Plan: Goal: Deliver the public storefront (M3) enabling visitors to browse the catalog, view products with variant selection and structured… | unread |
-| [2026-09-29-m4-payment-works.md](superpowers/plans/2026-09-29-m4-payment-works.md) | M4: Payment Works Implementation Plan: Goal: Deliver the complete, highly-correct payment and order placement subsystem for multi-tenant stores (M4), including provider-neutral payment… | unread |
-| [2026-09-29-m5-fulfillment-works.md](superpowers/plans/2026-09-29-m5-fulfillment-works.md) | M5 · Fulfillment Works Implementation Plan: Goal: Implement the full M5 Fulfillment, Shipping, GST Tax Invoices, Returns, Discounts, Transactional Email, and Admin Management subsystem for… | unread |
-
-## docs/superpowers/specs
-
-| File | What it is | State |
-|---|---|---|
-| [2026-09-28-m3-storefront-sells-catalog-design.md](superpowers/specs/2026-09-28-m3-storefront-sells-catalog-design.md) | M3 Design Spec: Storefront Sells the Catalog: Milestone: M3 · Storefront sells the catalog | unread |
 
 ## e2e
 

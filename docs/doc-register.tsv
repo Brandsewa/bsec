@@ -42,3 +42,186 @@ docs/audit/2026-11-A4-payments-webhooks.md	read	05-security-legal/threat-model	A
 docs/audit/2026-11-A5-A15-findings.md	read	05-security-legal/threat-model	Audit of the remaining areas.
 docs/audit/M6-security-review.md	read	05-security-legal/threat-model	Early security review; some claims corrected at its end.
 docs/ARCHITECTURE.md	read	02-architecture	Short map with the old section numbers; detail moved to docs/02-architecture/.
+docs/archive/plans/ACCOUNTS-PROFILE-PLAN.md	archived	docs/ACCOUNTS-PROFILE-PLAN.md	
+docs/ACCOUNTS-PROFILE-PLAN.md	moved	docs/archive/plans/ACCOUNTS-PROFILE-PLAN.md	Pointer.
+docs/archive/plans/ADMIN-SEARCH-MERCHANT-PLAN.md	archived	docs/ADMIN-SEARCH-MERCHANT-PLAN.md	
+docs/ADMIN-SEARCH-MERCHANT-PLAN.md	moved	docs/archive/plans/ADMIN-SEARCH-MERCHANT-PLAN.md	Pointer.
+docs/archive/plans/ADMIN-SEARCH-SUPERADMIN-PLAN.md	archived	docs/ADMIN-SEARCH-SUPERADMIN-PLAN.md	
+docs/ADMIN-SEARCH-SUPERADMIN-PLAN.md	moved	docs/archive/plans/ADMIN-SEARCH-SUPERADMIN-PLAN.md	Pointer.
+docs/archive/plans/ADMIN-SUPERADMIN-POLISH-PLAN.md	archived	docs/ADMIN-SUPERADMIN-POLISH-PLAN.md	
+docs/ADMIN-SUPERADMIN-POLISH-PLAN.md	moved	docs/archive/plans/ADMIN-SUPERADMIN-POLISH-PLAN.md	Pointer.
+docs/archive/plans/AUTH-MANAGEMENT-PLAN.md	archived	docs/AUTH-MANAGEMENT-PLAN.md	
+docs/AUTH-MANAGEMENT-PLAN.md	moved	docs/archive/plans/AUTH-MANAGEMENT-PLAN.md	Pointer.
+docs/archive/plans/AUTH-OVERHAUL-PLAN.md	archived	docs/AUTH-OVERHAUL-PLAN.md	
+docs/AUTH-OVERHAUL-PLAN.md	moved	docs/archive/plans/AUTH-OVERHAUL-PLAN.md	Pointer.
+docs/archive/plans/B2B-DESIGN-CHANGES.md	archived	docs/B2B-DESIGN-CHANGES.md	
+docs/B2B-DESIGN-CHANGES.md	moved	docs/archive/plans/B2B-DESIGN-CHANGES.md	Pointer.
+docs/archive/plans/B2B-FIX-PLAN.md	archived	docs/B2B-FIX-PLAN.md	
+docs/B2B-FIX-PLAN.md	moved	docs/archive/plans/B2B-FIX-PLAN.md	Pointer.
+docs/archive/plans/B2B-PRICE-LISTS-PLAN.md	archived	docs/B2B-PRICE-LISTS-PLAN.md	
+docs/B2B-PRICE-LISTS-PLAN.md	moved	docs/archive/plans/B2B-PRICE-LISTS-PLAN.md	Pointer.
+docs/archive/plans/BLOG-PLAN.md	archived	docs/BLOG-PLAN.md	
+docs/BLOG-PLAN.md	moved	docs/archive/plans/BLOG-PLAN.md	Pointer.
+docs/archive/plans/BOOKINGS-PLAN.md	archived	docs/BOOKINGS-PLAN.md	
+docs/BOOKINGS-PLAN.md	moved	docs/archive/plans/BOOKINGS-PLAN.md	Pointer.
+docs/archive/plans/BUILD-PLAN-M2-M9.md	archived	docs/BUILD-PLAN-M2-M9.md	
+docs/BUILD-PLAN-M2-M9.md	moved	docs/archive/plans/BUILD-PLAN-M2-M9.md	Pointer.
+docs/archive/plans/BULK-EDITOR-PLAN.md	archived	docs/BULK-EDITOR-PLAN.md	
+docs/BULK-EDITOR-PLAN.md	moved	docs/archive/plans/BULK-EDITOR-PLAN.md	Pointer.
+docs/archive/plans/CUSTOM-DOMAIN-ROUTING-PLAN.md	archived	docs/CUSTOM-DOMAIN-ROUTING-PLAN.md	
+docs/CUSTOM-DOMAIN-ROUTING-PLAN.md	moved	docs/archive/plans/CUSTOM-DOMAIN-ROUTING-PLAN.md	Pointer.
+docs/archive/plans/CUSTOMERS-IMPLEMENTATION-PLAN.md	archived	docs/CUSTOMERS-IMPLEMENTATION-PLAN.md	
+docs/CUSTOMERS-IMPLEMENTATION-PLAN.md	moved	docs/archive/plans/CUSTOMERS-IMPLEMENTATION-PLAN.md	Pointer.
+docs/archive/plans/CUSTOMERS-SECTION-FINDINGS.md	archived	docs/CUSTOMERS-SECTION-FINDINGS.md	
+docs/CUSTOMERS-SECTION-FINDINGS.md	moved	docs/archive/plans/CUSTOMERS-SECTION-FINDINGS.md	Pointer.
+docs/archive/plans/CUSTOMERS-SEGMENTS-PLAN.md	archived	docs/CUSTOMERS-SEGMENTS-PLAN.md	
+docs/CUSTOMERS-SEGMENTS-PLAN.md	moved	docs/archive/plans/CUSTOMERS-SEGMENTS-PLAN.md	Pointer.
+docs/archive/plans/DIGITAL-PRODUCTS-PLAN.md	archived	docs/DIGITAL-PRODUCTS-PLAN.md	
+docs/DIGITAL-PRODUCTS-PLAN.md	moved	docs/archive/plans/DIGITAL-PRODUCTS-PLAN.md	Pointer.
+docs/archive/plans/DISCOUNTS-PLAN.md	archived	docs/DISCOUNTS-PLAN.md	
+docs/DISCOUNTS-PLAN.md	moved	docs/archive/plans/DISCOUNTS-PLAN.md	Pointer.
+docs/archive/plans/EMBEDDED-CHECKOUT-PLAN.md	archived	docs/EMBEDDED-CHECKOUT-PLAN.md	
+docs/EMBEDDED-CHECKOUT-PLAN.md	moved	docs/archive/plans/EMBEDDED-CHECKOUT-PLAN.md	Pointer.
+docs/archive/plans/FINANCE-PLAN.md	archived	docs/FINANCE-PLAN.md	
+docs/FINANCE-PLAN.md	moved	docs/archive/plans/FINANCE-PLAN.md	Pointer.
+docs/archive/plans/GOOGLE-SIGNIN-PLAN.md	archived	docs/GOOGLE-SIGNIN-PLAN.md	
+docs/GOOGLE-SIGNIN-PLAN.md	moved	docs/archive/plans/GOOGLE-SIGNIN-PLAN.md	Pointer.
+docs/archive/plans/M1-BUILD-GUIDE.md	archived	docs/M1-BUILD-GUIDE.md	
+docs/M1-BUILD-GUIDE.md	moved	docs/archive/plans/M1-BUILD-GUIDE.md	Pointer.
+docs/archive/plans/M8-FIXES-PROGRESS.md	archived	docs/M8-FIXES-PROGRESS.md	
+docs/M8-FIXES-PROGRESS.md	moved	docs/archive/plans/M8-FIXES-PROGRESS.md	Pointer.
+docs/archive/plans/MARKETING-AGENT-FIRST-PLAN.md	archived	docs/MARKETING-AGENT-FIRST-PLAN.md	
+docs/MARKETING-AGENT-FIRST-PLAN.md	moved	docs/archive/plans/MARKETING-AGENT-FIRST-PLAN.md	Pointer.
+docs/archive/plans/MEDIA-LIBRARY-PLAN.md	archived	docs/MEDIA-LIBRARY-PLAN.md	
+docs/MEDIA-LIBRARY-PLAN.md	moved	docs/archive/plans/MEDIA-LIBRARY-PLAN.md	Pointer.
+docs/archive/plans/MOBILE-APP-PLAN.md	archived	docs/MOBILE-APP-PLAN.md	
+docs/MOBILE-APP-PLAN.md	moved	docs/archive/plans/MOBILE-APP-PLAN.md	Pointer.
+docs/archive/plans/MULTIMARKET-HANDOFF.md	archived	docs/MULTIMARKET-HANDOFF.md	
+docs/MULTIMARKET-HANDOFF.md	moved	docs/archive/plans/MULTIMARKET-HANDOFF.md	Pointer.
+docs/archive/plans/MULTIMARKET-PUSH-CHECKLIST.md	archived	docs/MULTIMARKET-PUSH-CHECKLIST.md	
+docs/MULTIMARKET-PUSH-CHECKLIST.md	moved	docs/archive/plans/MULTIMARKET-PUSH-CHECKLIST.md	Pointer.
+docs/archive/plans/NOTIFICATION-MANAGER-PLAN.md	archived	docs/NOTIFICATION-MANAGER-PLAN.md	
+docs/NOTIFICATION-MANAGER-PLAN.md	moved	docs/archive/plans/NOTIFICATION-MANAGER-PLAN.md	Pointer.
+docs/archive/plans/ORDER-TRACKING-PLAN.md	archived	docs/ORDER-TRACKING-PLAN.md	
+docs/ORDER-TRACKING-PLAN.md	moved	docs/archive/plans/ORDER-TRACKING-PLAN.md	Pointer.
+docs/archive/plans/ORDERS-ABANDONED-CHECKOUTS-PLAN.md	archived	docs/ORDERS-ABANDONED-CHECKOUTS-PLAN.md	
+docs/ORDERS-ABANDONED-CHECKOUTS-PLAN.md	moved	docs/archive/plans/ORDERS-ABANDONED-CHECKOUTS-PLAN.md	Pointer.
+docs/archive/plans/ORDERS-ALL-ORDERS-PLAN.md	archived	docs/ORDERS-ALL-ORDERS-PLAN.md	
+docs/ORDERS-ALL-ORDERS-PLAN.md	moved	docs/archive/plans/ORDERS-ALL-ORDERS-PLAN.md	Pointer.
+docs/archive/plans/ORDERS-PREORDERS-PLAN.md	archived	docs/ORDERS-PREORDERS-PLAN.md	
+docs/ORDERS-PREORDERS-PLAN.md	moved	docs/archive/plans/ORDERS-PREORDERS-PLAN.md	Pointer.
+docs/archive/plans/ORDERS-QUOTES-PLAN.md	archived	docs/ORDERS-QUOTES-PLAN.md	
+docs/ORDERS-QUOTES-PLAN.md	moved	docs/archive/plans/ORDERS-QUOTES-PLAN.md	Pointer.
+docs/archive/plans/ORDERS-RETURNS-PLAN.md	archived	docs/ORDERS-RETURNS-PLAN.md	
+docs/ORDERS-RETURNS-PLAN.md	moved	docs/archive/plans/ORDERS-RETURNS-PLAN.md	Pointer.
+docs/archive/plans/ORDERS-SECTIONS-OVERVIEW.md	archived	docs/ORDERS-SECTIONS-OVERVIEW.md	
+docs/ORDERS-SECTIONS-OVERVIEW.md	moved	docs/archive/plans/ORDERS-SECTIONS-OVERVIEW.md	Pointer.
+docs/archive/plans/ORDERS-SETTINGS-PLAN.md	archived	docs/ORDERS-SETTINGS-PLAN.md	
+docs/ORDERS-SETTINGS-PLAN.md	moved	docs/archive/plans/ORDERS-SETTINGS-PLAN.md	Pointer.
+docs/archive/plans/PAGE-VERSION-HISTORY-PLAN.md	archived	docs/PAGE-VERSION-HISTORY-PLAN.md	
+docs/PAGE-VERSION-HISTORY-PLAN.md	moved	docs/archive/plans/PAGE-VERSION-HISTORY-PLAN.md	Pointer.
+docs/archive/plans/PLATFORM-BILLING-PLAN.md	archived	docs/PLATFORM-BILLING-PLAN.md	
+docs/PLATFORM-BILLING-PLAN.md	moved	docs/archive/plans/PLATFORM-BILLING-PLAN.md	Pointer.
+docs/archive/plans/PLATFORM-BRANDING-PLAN.md	archived	docs/PLATFORM-BRANDING-PLAN.md	
+docs/PLATFORM-BRANDING-PLAN.md	moved	docs/archive/plans/PLATFORM-BRANDING-PLAN.md	Pointer.
+docs/archive/plans/PRODUCT-BULK-IO-PLAN.md	archived	docs/PRODUCT-BULK-IO-PLAN.md	
+docs/PRODUCT-BULK-IO-PLAN.md	moved	docs/archive/plans/PRODUCT-BULK-IO-PLAN.md	Pointer.
+docs/archive/plans/PRODUCTS-CATALOG-PLAN.md	archived	docs/PRODUCTS-CATALOG-PLAN.md	
+docs/PRODUCTS-CATALOG-PLAN.md	moved	docs/archive/plans/PRODUCTS-CATALOG-PLAN.md	Pointer.
+docs/archive/plans/PRODUCTS-SECTION-FINDINGS.md	archived	docs/PRODUCTS-SECTION-FINDINGS.md	
+docs/PRODUCTS-SECTION-FINDINGS.md	moved	docs/archive/plans/PRODUCTS-SECTION-FINDINGS.md	Pointer.
+docs/archive/plans/SETTINGS-PHASES-3-8-HANDOFF.md	archived	docs/SETTINGS-PHASES-3-8-HANDOFF.md	
+docs/SETTINGS-PHASES-3-8-HANDOFF.md	moved	docs/archive/plans/SETTINGS-PHASES-3-8-HANDOFF.md	Pointer.
+docs/archive/plans/SETTINGS-REBUILD-PLAN.md	archived	docs/SETTINGS-REBUILD-PLAN.md	
+docs/SETTINGS-REBUILD-PLAN.md	moved	docs/archive/plans/SETTINGS-REBUILD-PLAN.md	Pointer.
+docs/archive/plans/SETTINGS-REBUILD-REMAINING-PHASES.md	archived	docs/SETTINGS-REBUILD-REMAINING-PHASES.md	
+docs/SETTINGS-REBUILD-REMAINING-PHASES.md	moved	docs/archive/plans/SETTINGS-REBUILD-REMAINING-PHASES.md	Pointer.
+docs/archive/plans/SETTINGS-REBUILD-VERIFICATION-HANDOFF.md	archived	docs/SETTINGS-REBUILD-VERIFICATION-HANDOFF.md	
+docs/SETTINGS-REBUILD-VERIFICATION-HANDOFF.md	moved	docs/archive/plans/SETTINGS-REBUILD-VERIFICATION-HANDOFF.md	Pointer.
+docs/archive/plans/SIGNUP-FLOW-PLAN.md	archived	docs/SIGNUP-FLOW-PLAN.md	
+docs/SIGNUP-FLOW-PLAN.md	moved	docs/archive/plans/SIGNUP-FLOW-PLAN.md	Pointer.
+docs/archive/plans/STATE-PRICING-PLAN.md	archived	docs/STATE-PRICING-PLAN.md	
+docs/STATE-PRICING-PLAN.md	moved	docs/archive/plans/STATE-PRICING-PLAN.md	Pointer.
+docs/archive/plans/SUPERADMIN-DESIGN-PLAN.md	archived	docs/SUPERADMIN-DESIGN-PLAN.md	
+docs/SUPERADMIN-DESIGN-PLAN.md	moved	docs/archive/plans/SUPERADMIN-DESIGN-PLAN.md	Pointer.
+docs/archive/plans/SUPERADMIN-IMPROVEMENT-PLAN.md	archived	docs/SUPERADMIN-IMPROVEMENT-PLAN.md	
+docs/SUPERADMIN-IMPROVEMENT-PLAN.md	moved	docs/archive/plans/SUPERADMIN-IMPROVEMENT-PLAN.md	Pointer.
+docs/archive/plans/SUPERADMIN-REVISIONS.md	archived	docs/SUPERADMIN-REVISIONS.md	
+docs/SUPERADMIN-REVISIONS.md	moved	docs/archive/plans/SUPERADMIN-REVISIONS.md	Pointer.
+docs/archive/plans/SUPPLIER-APPS-PLAN.md	archived	docs/SUPPLIER-APPS-PLAN.md	
+docs/SUPPLIER-APPS-PLAN.md	moved	docs/archive/plans/SUPPLIER-APPS-PLAN.md	Pointer.
+docs/archive/plans/THEME-TEMPLATES-PLAN.md	archived	docs/THEME-TEMPLATES-PLAN.md	
+docs/THEME-TEMPLATES-PLAN.md	moved	docs/archive/plans/THEME-TEMPLATES-PLAN.md	Pointer.
+docs/archive/plans/WISHLIST-PLAN.md	archived	docs/WISHLIST-PLAN.md	
+docs/WISHLIST-PLAN.md	moved	docs/archive/plans/WISHLIST-PLAN.md	Pointer.
+docs/archive/prompts/admin-improvements.md	archived	docs/prompts/admin-improvements.md	
+docs/prompts/admin-improvements.md	moved	docs/archive/prompts/admin-improvements.md	Pointer.
+docs/archive/prompts/catalog-a-e.md	archived	docs/prompts/catalog-a-e.md	
+docs/archive/prompts/catalog-f.md	archived	docs/prompts/catalog-f.md	
+docs/archive/prompts/catalog-revision.md	archived	docs/prompts/catalog-revision.md	
+docs/prompts/catalog-revision.md	moved	docs/archive/prompts/catalog-revision.md	Pointer.
+docs/archive/prompts/customers-phase0.md	archived	docs/prompts/customers-phase0.md	
+docs/archive/prompts/customers-phase1-zcode.md	archived	docs/prompts/customers-phase1-zcode.md	
+docs/prompts/customers-phase1-zcode.md	moved	docs/archive/prompts/customers-phase1-zcode.md	Pointer.
+docs/archive/prompts/customers-phase1.md	archived	docs/prompts/customers-phase1.md	
+docs/archive/prompts/customers-segments.md	archived	docs/prompts/customers-segments.md	
+docs/archive/prompts/dev-speed.md	archived	docs/prompts/dev-speed.md	
+docs/prompts/dev-speed.md	moved	docs/archive/prompts/dev-speed.md	Pointer.
+docs/archive/prompts/finance-phases-0-4.md	archived	docs/prompts/finance-phases-0-4.md	
+docs/prompts/finance-phases-0-4.md	moved	docs/archive/prompts/finance-phases-0-4.md	Pointer.
+docs/archive/prompts/media-library-phase-1-fixes.md	archived	docs/prompts/media-library-phase-1-fixes.md	
+docs/prompts/media-library-phase-1-fixes.md	moved	docs/archive/prompts/media-library-phase-1-fixes.md	Pointer.
+docs/archive/prompts/media-library-phase-1.md	archived	docs/prompts/media-library-phase-1.md	
+docs/prompts/media-library-phase-1.md	moved	docs/archive/prompts/media-library-phase-1.md	Pointer.
+docs/archive/prompts/media-library-phase-2.md	archived	docs/prompts/media-library-phase-2.md	
+docs/prompts/media-library-phase-2.md	moved	docs/archive/prompts/media-library-phase-2.md	Pointer.
+docs/archive/prompts/media-library-phase-3.md	archived	docs/prompts/media-library-phase-3.md	
+docs/prompts/media-library-phase-3.md	moved	docs/archive/prompts/media-library-phase-3.md	Pointer.
+docs/archive/prompts/media-library-phase-4.md	archived	docs/prompts/media-library-phase-4.md	
+docs/prompts/media-library-phase-4.md	moved	docs/archive/prompts/media-library-phase-4.md	Pointer.
+docs/archive/prompts/multimarket-wp1-money-formatting.md	archived	docs/prompts/multimarket-wp1-money-formatting.md	
+docs/archive/prompts/multimarket-wp1b-domain-money.md	archived	docs/prompts/multimarket-wp1b-domain-money.md	
+docs/archive/prompts/multimarket-wp1c-admin-money-sweep.md	archived	docs/prompts/multimarket-wp1c-admin-money-sweep.md	
+docs/archive/prompts/multimarket-wp2-markets-admin-ui.md	archived	docs/prompts/multimarket-wp2-markets-admin-ui.md	
+docs/archive/prompts/multimarket-wp3-shipping-policies.md	archived	docs/prompts/multimarket-wp3-shipping-policies.md	
+docs/archive/prompts/multimarket-wp4-signup-country-and-units.md	archived	docs/prompts/multimarket-wp4-signup-country-and-units.md	
+docs/archive/prompts/multimarket-wp5-platform-billing-paypal.md	archived	docs/prompts/multimarket-wp5-platform-billing-paypal.md	
+docs/archive/prompts/multimarket-wp6-seo-sitemap.md	archived	docs/prompts/multimarket-wp6-seo-sitemap.md	
+docs/archive/prompts/multimarket-wp7-test-round.md	archived	docs/prompts/multimarket-wp7-test-round.md	
+docs/archive/prompts/multimarket-wp8-docs-closing.md	archived	docs/prompts/multimarket-wp8-docs-closing.md	
+docs/archive/prompts/orders-fixes.md	archived	docs/prompts/orders-fixes.md	
+docs/prompts/orders-fixes.md	moved	docs/archive/prompts/orders-fixes.md	Pointer.
+docs/archive/prompts/orders-phase1.md	archived	docs/prompts/orders-phase1.md	
+docs/prompts/orders-phase1.md	moved	docs/archive/prompts/orders-phase1.md	Pointer.
+docs/archive/prompts/orders-preorders.md	archived	docs/prompts/orders-preorders.md	
+docs/archive/prompts/orders-returns.md	archived	docs/prompts/orders-returns.md	
+docs/archive/prompts/owner-batch-2026-12-22.md	archived	docs/prompts/owner-batch-2026-12-22.md	
+docs/prompts/owner-batch-2026-12-22.md	moved	docs/archive/prompts/owner-batch-2026-12-22.md	Pointer.
+docs/archive/prompts/settings-browser-test-antigravity-followup.md	archived	docs/prompts/settings-browser-test-antigravity-followup.md	
+docs/prompts/settings-browser-test-antigravity-followup.md	moved	docs/archive/prompts/settings-browser-test-antigravity-followup.md	Pointer.
+docs/archive/prompts/settings-browser-test-antigravity.md	archived	docs/prompts/settings-browser-test-antigravity.md	
+docs/archive/prompts/settings-browser-test-zcode.md	archived	docs/prompts/settings-browser-test-zcode.md	
+docs/prompts/settings-browser-test-zcode.md	moved	docs/archive/prompts/settings-browser-test-zcode.md	Pointer.
+docs/archive/prompts/settings-rebuild-phase-0-1.md	archived	docs/prompts/settings-rebuild-phase-0-1.md	
+docs/prompts/settings-rebuild-phase-0-1.md	moved	docs/archive/prompts/settings-rebuild-phase-0-1.md	Pointer.
+docs/archive/prompts/settings-rebuild-phase-2.md	archived	docs/prompts/settings-rebuild-phase-2.md	
+docs/prompts/settings-rebuild-phase-2.md	moved	docs/archive/prompts/settings-rebuild-phase-2.md	Pointer.
+docs/archive/prompts/settings-rebuild-phase-3.md	archived	docs/prompts/settings-rebuild-phase-3.md	
+docs/prompts/settings-rebuild-phase-3.md	moved	docs/archive/prompts/settings-rebuild-phase-3.md	Pointer.
+docs/archive/prompts/settings-rebuild-phase-4.md	archived	docs/prompts/settings-rebuild-phase-4.md	
+docs/prompts/settings-rebuild-phase-4.md	moved	docs/archive/prompts/settings-rebuild-phase-4.md	Pointer.
+docs/archive/prompts/settings-rebuild-phase-5.md	archived	docs/prompts/settings-rebuild-phase-5.md	
+docs/prompts/settings-rebuild-phase-5.md	moved	docs/archive/prompts/settings-rebuild-phase-5.md	Pointer.
+docs/archive/prompts/settings-rebuild-phase-6.md	archived	docs/prompts/settings-rebuild-phase-6.md	
+docs/prompts/settings-rebuild-phase-6.md	moved	docs/archive/prompts/settings-rebuild-phase-6.md	Pointer.
+docs/archive/prompts/settings-rebuild-phase-7.md	archived	docs/prompts/settings-rebuild-phase-7.md	
+docs/prompts/settings-rebuild-phase-7.md	moved	docs/archive/prompts/settings-rebuild-phase-7.md	Pointer.
+docs/archive/prompts/settings-rebuild-phase-8.md	archived	docs/prompts/settings-rebuild-phase-8.md	
+docs/prompts/settings-rebuild-phase-8.md	moved	docs/archive/prompts/settings-rebuild-phase-8.md	Pointer.
+docs/archive/prompts/superadmin-ui-migration.md	archived	docs/prompts/superadmin-ui-migration.md	
+docs/archive/superpowers/plans/2026-09-28-m1-tenant-isolation.md	archived	docs/superpowers/plans/2026-09-28-m1-tenant-isolation.md	
+docs/archive/superpowers/plans/2026-09-28-m2-merchant-manages-catalog.md	archived	docs/superpowers/plans/2026-09-28-m2-merchant-manages-catalog.md	
+docs/archive/superpowers/plans/2026-09-28-m3-storefront-sells-catalog.md	archived	docs/superpowers/plans/2026-09-28-m3-storefront-sells-catalog.md	
+docs/archive/superpowers/plans/2026-09-29-m4-payment-works.md	archived	docs/superpowers/plans/2026-09-29-m4-payment-works.md	
+docs/archive/superpowers/plans/2026-09-29-m5-fulfillment-works.md	archived	docs/superpowers/plans/2026-09-29-m5-fulfillment-works.md	
+docs/archive/superpowers/specs/2026-09-28-m3-storefront-sells-catalog-design.md	archived	docs/superpowers/specs/2026-09-28-m3-storefront-sells-catalog-design.md	
