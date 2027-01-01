@@ -108,7 +108,7 @@ export const Route = createFileRoute("/_store/discounts")({
   component: DiscountsPage,
 });
 
-const benefit = (d: DiscountRow, currency = "INR") => {
+export const benefit = (d: DiscountRow, currency = "INR") => {
   const scope = d.appliesTo.type === "products" ? " on chosen products" : d.appliesTo.type === "collections" ? " on chosen collections" : "";
   if (d.levels && (d.type === "percent" || d.type === "fixed")) {
     const most = d.type === "percent" ? `${d.levels.top}%` : formatMoney(d.levels.top, currency);
@@ -362,7 +362,7 @@ export function DiscountsPage() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         <MetricCard label="Active Discounts" value={activeCount ?? "—"} icon={Tag} />
         <MetricCard label="Scheduled" value={scheduledCount ?? "—"} icon={Percent} />
-        <MetricCard label="Total Vouchers" value={totalAll ?? "—"} />
+        <MetricCard label="Total Vouchers" value={totalAll ?? "—"} className="col-span-2 lg:col-span-1" />
       </div>
 
       <ScrollTabs value={s.status} onChange={(v) => setFilter({ status: v === "all" ? undefined : v })} tabs={STATUS_TABS} />
@@ -442,12 +442,12 @@ export function DiscountsPage() {
                 </div>
                 <div className="grid min-w-0 flex-1 gap-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="rounded bg-muted px-2 py-0.5 font-mono font-medium text-foreground">{d.code ?? (d.usesCodeList ? "CODE LIST" : "AUTOMATIC")}</span>
+                    <Link to="/discounts/$id" params={{ id: d.id }} className="rounded-md border border-border-soft bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground hover:underline">{d.code ?? (d.usesCodeList ? "CODE LIST" : "AUTOMATIC")}</Link>
                     <StatusBadge status={d.status} />
                   </div>
                   <p className="truncate text-foreground">{d.title}</p>
                   <p className="text-muted-foreground">
-                    {benefit(d)} · {d.usedCount} {d.usageLimit ? `/ ${d.usageLimit}` : "used"}
+                    {benefit(d, storeCurrency)} · {d.usedCount} {d.usageLimit ? `/ ${d.usageLimit}` : "used"}
                   </p>
                 </div>
                 {rowMenu(d)}

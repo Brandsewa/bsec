@@ -16,7 +16,7 @@ import { errorMessage } from "../../lib/errors.ts";
 import { SimpleSelect } from "@bs/ui";
 import { CodeListPanel, DiscountAudienceCard, audienceFromDiscount, audienceToApi, audienceValid, type AudienceState } from "../../components/discount/discount-audience.tsx";
 import { DiscountPerformanceCard } from "../../components/discount/discount-performance.tsx";
-import { DiscountKindCards, DiscountScopeCard, buildSetup, typeForKind, scopeFromDiscount, scopeValid, type DiscountKind, type DiscountType, type ScopeState } from "../../components/discount/discount-scope.tsx";
+import { DiscountKindCards, DiscountScopeCard, buildSetup, discountSummaryBenefit, discountSummaryHeading, typeForKind, scopeFromDiscount, scopeValid, type DiscountKind, type DiscountType, type ScopeState } from "../../components/discount/discount-scope.tsx";
 
 export const Route = createFileRoute("/_store/discounts_/$id")({
   pendingComponent: () => <PageSkeleton />,
@@ -168,7 +168,7 @@ function EditDiscountForm({ discount }: { discount: LoadedDiscount }) {
           <Card>
             <CardHeader>
               <CardTitle>Discount</CardTitle>
-              <CardDescription>Leave the code empty to apply the discount automatically.</CardDescription>
+              <CardDescription>{discount.usesCodeList ? "Customers enter a unique single-use code from the list." : "Leave the code empty to apply the discount automatically."}</CardDescription>
             </CardHeader>
             <CardContent>
               <FieldGroup>
@@ -177,7 +177,7 @@ function EditDiscountForm({ discount }: { discount: LoadedDiscount }) {
                   <FieldLabel htmlFor="discount-code">Discount code</FieldLabel>
                   <Input
                     id="discount-code"
-                    className="font-mono uppercase"
+                    className="font-mono uppercase placeholder:normal-case"
                     value={code}
                     onChange={(e) => setCode(e.target.value.toUpperCase().replace(/\s/g, ""))}
                     placeholder="e.g. SUMMER50"
@@ -299,13 +299,13 @@ function EditDiscountForm({ discount }: { discount: LoadedDiscount }) {
           </Card>
         </div>
 
-        <div className="grid gap-4">
+        <div className="grid gap-4 lg:sticky lg:top-6">
           <Card>
             <CardHeader>
               <CardTitle>Summary</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3">
-              <p className="font-mono font-medium text-foreground">{code || "Automatic discount"}</p>
+              <p className="font-mono font-medium text-foreground">{discountSummaryHeading(code, discount.usesCodeList)}</p>
               <p className="text-muted-foreground">
                 {kind === "products"
                   ? scope.target === "all"
@@ -320,17 +320,7 @@ function EditDiscountForm({ discount }: { discount: LoadedDiscount }) {
                       : "Chosen in the offer"}
               </p>
               <p className="text-muted-foreground">
-                {type === "free_shipping"
-                  ? "Free shipping"
-                  : type === "buy_x_get_y"
-                    ? "Buy X get Y"
-                    : type === "bundle"
-                      ? "Bundle price"
-                      : type === "percent"
-                        ? `${value || 0}% off`
-                        : `${sym}${value || 0} off`}
-                {minSubtotal ? ` on orders over ${sym}${minSubtotal}` : ""}
-                {usageLimit ? `, first ${usageLimit} uses` : ""}.
+                {discountSummaryBenefit({ type, value, sym, scope, minSubtotal, usageLimit })}
               </p>
               {create.isError ? <Alert variant="destructive">{errorMessage(create.error)}</Alert> : null}
               <Button type="submit" size="lg" disabled={!ready || create.isPending}>

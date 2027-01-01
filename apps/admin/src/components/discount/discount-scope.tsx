@@ -284,6 +284,60 @@ function TierEditor({ type, sym, scope, set }: { type: DiscountType; sym: string
   );
 }
 
+/** Heading shown in the Create/Edit Summary card so code lists are never labelled "Automatic discount". */
+export function discountSummaryHeading(code: string, usesCodeList: boolean): string {
+  if (usesCodeList) return "Single-use code list";
+  return code.trim() || "Automatic discount";
+}
+
+/** One-line benefit description shared by the Create and Edit Summary cards. */
+export function discountSummaryBenefit({
+  type,
+  value,
+  sym,
+  scope,
+  minSubtotal,
+  usageLimit,
+}: {
+  type: DiscountType;
+  value: string;
+  sym: string;
+  scope: ScopeState;
+  minSubtotal: string;
+  usageLimit: string;
+}): string {
+  let core: string;
+  if (scope.tiersOn && (type === "percent" || type === "fixed")) {
+    core = scope.tiers
+      .map(
+        (t) =>
+          (scope.tierBy === "quantity" ? `Buy ${t.threshold || "?"}` : `Spend ${sym}${t.threshold || "?"}`) +
+          `, get ${type === "percent" ? `${t.value || "?"}%` : `${sym}${t.value || "?"}`} off`,
+      )
+      .join(" · ");
+  } else if (type === "free_shipping") {
+    core = scope.maxShipping.trim() ? `Free shipping up to ${sym}${scope.maxShipping.trim()}` : "Free shipping";
+  } else if (type === "buy_x_get_y") {
+    const buy = scope.bxgy.trigger === "quantity" ? `Buy ${scope.bxgy.buyValue || "?"}` : `Spend ${sym}${scope.bxgy.buyValue || "?"}`;
+    const eff =
+      scope.bxgy.effect === "free"
+        ? "free"
+        : scope.bxgy.effect === "percent"
+          ? `${scope.bxgy.effectValue || "?"}% off`
+          : `for ${sym}${scope.bxgy.effectValue || "?"}`;
+    core = `${buy}, get ${scope.bxgy.getQuantity || "?"} ${eff}`;
+  } else if (type === "bundle") {
+    core = `${scope.bundle.quantity || "?"} items for ${sym}${scope.bundle.price || "?"}`;
+  } else if (type === "percent") {
+    core = `${value || 0}% off`;
+  } else {
+    core = `${sym}${value || 0} off`;
+  }
+  const minPart = minSubtotal ? ` on orders over ${sym}${minSubtotal}` : "";
+  const limitPart = usageLimit ? `, first ${usageLimit} uses` : "";
+  return `${core}${minPart}${limitPart}.`;
+}
+
 /** Step two: which items (product discounts), tiers, the cap and sale items for goods discounts; shipping limits for free shipping. */
 export function DiscountScopeCard({
   kind,
@@ -307,7 +361,10 @@ export function DiscountScopeCard({
       <>
         {kind === "bxgy" ? <BxgyCard sym={sym} value={scope.bxgy} onChange={(bxgy) => set({ bxgy })} /> : <BundleCard sym={sym} value={scope.bundle} onChange={(bundle) => set({ bundle })} />}
         <Card>
-          <CardContent className="pt-6">
+          <CardHeader>
+            <CardTitle>Options</CardTitle>
+          </CardHeader>
+          <CardContent>
             <Field orientation="horizontal">
               <Checkbox id="discount-sale" checked={scope.excludeOnSale} onCheckedChange={(c) => set({ excludeOnSale: c === true })} />
               <FieldLabel htmlFor="discount-sale" className="font-normal">

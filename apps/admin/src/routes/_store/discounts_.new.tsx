@@ -14,7 +14,7 @@ import { orpc } from "../../lib/orpc.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { SimpleSelect } from "@bs/ui";
 import { DiscountAudienceCard, audienceToApi, audienceValid, emptyAudience, type AudienceState } from "../../components/discount/discount-audience.tsx";
-import { DiscountKindCards, DiscountScopeCard, buildSetup, typeForKind, emptyScope, scopeValid, type DiscountKind, type DiscountType, type ScopeState } from "../../components/discount/discount-scope.tsx";
+import { DiscountKindCards, DiscountScopeCard, buildSetup, discountSummaryBenefit, discountSummaryHeading, typeForKind, emptyScope, scopeValid, type DiscountKind, type DiscountType, type ScopeState } from "../../components/discount/discount-scope.tsx";
 
 export const Route = createFileRoute("/_store/discounts_/new")({
   pendingComponent: () => <PageSkeleton />,
@@ -132,7 +132,7 @@ function CreateDiscountPage() {
           <Card>
             <CardHeader>
               <CardTitle>Discount</CardTitle>
-              <CardDescription>Leave the code empty to apply the discount automatically.</CardDescription>
+              <CardDescription>{codeList ? "Customers enter a unique single-use code from the list." : "Leave the code empty to apply the discount automatically."}</CardDescription>
             </CardHeader>
             <CardContent>
               <FieldGroup>
@@ -141,7 +141,7 @@ function CreateDiscountPage() {
                   <FieldLabel htmlFor="discount-code">Discount code</FieldLabel>
                   <Input
                     id="discount-code"
-                    className="font-mono uppercase"
+                    className="font-mono uppercase placeholder:normal-case"
                     value={code}
                     onChange={(e) => setCode(e.target.value.toUpperCase().replace(/\s/g, ""))}
                     placeholder="e.g. SUMMER50"
@@ -265,13 +265,13 @@ function CreateDiscountPage() {
           </Card>
         </div>
 
-        <div className="grid gap-4">
+        <div className="grid gap-4 lg:sticky lg:top-6">
           <Card>
             <CardHeader>
               <CardTitle>Summary</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3">
-              <p className="font-mono font-medium text-foreground">{code || "Automatic discount"}</p>
+              <p className="font-mono font-medium text-foreground">{discountSummaryHeading(code, codeList)}</p>
               <p className="text-muted-foreground">
                 {kind === "products"
                   ? scope.target === "all"
@@ -286,19 +286,7 @@ function CreateDiscountPage() {
                       : "Chosen in the offer"}
               </p>
               <p className="text-muted-foreground">
-                {scope.tiersOn && (type === "percent" || type === "fixed")
-                  ? scope.tiers.map((t) => (scope.tierBy === "quantity" ? `Buy ${t.threshold || "?"}` : `Spend ${sym}${t.threshold || "?"}`) + `, get ${type === "percent" ? `${t.value || "?"}%` : `${sym}${t.value || "?"}`} off`).join(" · ")
-                  : type === "free_shipping"
-                  ? "Free shipping"
-                  : type === "buy_x_get_y"
-                    ? "Buy X get Y"
-                    : type === "bundle"
-                      ? "Bundle price"
-                      : type === "percent"
-                        ? `${value || 0}% off`
-                        : `${sym}${value || 0} off`}
-                {minSubtotal ? ` on orders over ${sym}${minSubtotal}` : ""}
-                {usageLimit ? `, first ${usageLimit} uses` : ""}.
+                {discountSummaryBenefit({ type, value, sym, scope, minSubtotal, usageLimit })}
               </p>
               {create.isError ? <Alert variant="destructive">{errorMessage(create.error)}</Alert> : null}
               <Button type="submit" size="lg" disabled={!ready || create.isPending}>
