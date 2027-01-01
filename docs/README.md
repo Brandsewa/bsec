@@ -20,7 +20,7 @@ Start here. The pages are being written area by area ([plan](PROJECT-DOCS-PLAN.m
 | What may I do without asking? | [Who does what](00-start-here/who-does-what.md), [`AGENTS.md`](../AGENTS.md) |
 | What are the limits and recovery targets? | [Limits and targets](01-product/limits-and-targets.md) |
 | What changed lately? | [Releases](01-product/releases.md), [`changes/`](changes/README.md) |
-| How is the system built? (not yet rewritten) | [`ARCHITECTURE.md`](ARCHITECTURE.md), [`SYSTEM-DIAGRAM.md`](SYSTEM-DIAGRAM.md), [02 architecture](02-architecture/README.md) |
+| How is the system built? | [Architecture](02-architecture/README.md), [one-page map](ARCHITECTURE.md), [system diagram](SYSTEM-DIAGRAM.md) |
 | Why was something decided? | [`adr/`](adr/README.md) |
 | How do I write and test a change? (not yet rewritten) | `AGENTS.md` sections 3 to 5, [03 engineering](03-engineering/README.md) |
 | Deploy, roll back, recover | [Operations](04-operations/README.md) |

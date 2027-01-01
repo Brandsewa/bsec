@@ -50,7 +50,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [AGENT-READINESS-CHECKLIST.md](AGENT-READINESS-CHECKLIST.md) | Store agent readiness checklist: For one merchant store. Modelled on Cloudflare's Agent Readiness scan, but it keeps only what helps a store now, in India, and adds the things that scan… | unread |
 | [AGENT-READINESS-PLAN.md](AGENT-READINESS-PLAN.md) | Agent readiness plan for merchant stores: Read on 2026-12-12. Re-check before building anything that depends on it. | unread |
 | [ANALYTICS-PLAN.md](ANALYTICS-PLAN.md) | Merchant analytics plan: N = computed from our tables (exact). E = needs the first-party event collector. G = possible with Google Analytics 4 (optional later add-on, consent-gated,… | unread |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | bsec architecture map: Reading it. Start at section 1 to know what the product is, section 3 for the file map, then jump to the section for the area you are touching. Every section… | unread |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | bsec architecture map: Short map with the old section numbers; detail moved to docs/02-architecture/. | read |
 | [AUTH-MANAGEMENT-PLAN.md](AUTH-MANAGEMENT-PLAN.md) | Auth management (essentials): Each slice is tested and committed on its own. | unread |
 | [AUTH-OVERHAUL-PLAN.md](AUTH-OVERHAUL-PLAN.md) | Auth overhaul and platform transactional email (Zoho ZeptoMail): Hand-off plan for Antigravity. Verifier: Claude (checks every item against the acceptance criteria in section 9 before it is… | unread |
 | [B2B-BACKLOG.md](B2B-BACKLOG.md) | B2B and related: pending work: Logged 13 December 2026 so it can be picked up later. Guide to the feature: B2B-GUIDE.md. Delete a row when it is done. | unread |
@@ -156,7 +156,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [glossary.md](00-start-here/glossary.md) | Glossary | unread |
 | [local-development.md](00-start-here/local-development.md) | Local development: Checked against package.json, docker-compose.yml and the Vite configs. The commands were not run end to end while writing this page. | unread |
 | [onboarding.md](00-start-here/onboarding.md) | Onboarding: For a new person or a new agent. | unread |
-| [repository-map.md](00-start-here/repository-map.md) | Repository map: A pnpm and Turborepo monorepo. The detailed version is ARCHITECTURE.md section 3. | unread |
+| [repository-map.md](00-start-here/repository-map.md) | Repository map: A pnpm and Turborepo monorepo. The detailed version is apps and packages. | unread |
 | [who-does-what.md](00-start-here/who-does-what.md) | Who does what: Summary only. The binding text is AGENTS.md. | unread |
 
 ## docs/01-product
@@ -174,7 +174,41 @@ Change records are left out (search finds them). State comes from `doc-register.
 
 | File | What it is | State |
 |---|---|---|
-| [README.md](02-architecture/README.md) | Architecture: How the system is built. Split out of ../ARCHITECTURE.md. | unread |
+| [README.md](02-architecture/README.md) | Architecture: How the system is built. The one-page map with the old section numbers is ../ARCHITECTURE.md. | unread |
+| [api.md](02-architecture/api.md) | API surface: Contracts are the single source of truth (packages/contracts); handlers are in apps/web/src/server/api.ts (store) and apps/platform/src/app.ts (platform). oRPC… | unread |
+| [auth-and-permissions.md](02-architecture/auth-and-permissions.md) | Sign-in and permissions: Store permissions and the default roles live in packages/auth/src/permissions.ts (ADR-058, defaults table in docs/STAFF-ROLES-PLAN.md). Roles: storeowner… | unread |
+| [blocks-and-themes.md](02-architecture/blocks-and-themes.md) | Blocks and themes: @bs/blocks is a versioned block registry (ADR-009): page documents are JSON; each block has a Zod schema and a view; validation is recursive (depth 6, 300… | unread |
+| [components.md](02-architecture/components.md) | Apps and packages: pnpm workspace + Turborepo. Node 26.15, pnpm 10.34.5, TypeScript 6, ESLint 10, Vitest 5. Workspaces: apps/, packages/, e2e. | unread |
+| [containers.md](02-architecture/containers.md) | Containers and deployment: Runs on GitHub-hosted ubuntu-24.04 runners (the repository is public, so minutes are free). Tests in CI are serial by design: turbo run test:fast --… | unread |
+| [data-model.md](02-architecture/data-model.md) | Data model: Read from packages/db/src/schema/ on 2027-01-01: 148 tables declared with tenantTable() (row-level security) and 77 declared with pgTable(). Some of the second… | unread |
+| [integrations.md](02-architecture/integrations.md) | Integrations: Decisions: ADR 007, 008, 037, 040, 046, 048, 067, 070, 078 in adr/. | unread |
+| [jobs-and-caching.md](02-architecture/jobs-and-caching.md) | Jobs and caching: packages/db/src/queues.ts is the queue registry (created by the migrate step, so runtime roles never need DDL). Handlers and schedules:… | unread |
+| [request-flows.md](02-architecture/request-flows.md) | Request and data flows: Storefront page (apps/web). Request hits src/middleware.ts -> it calls /api/storefront/status/evaluate?host= (store status: live / comingsoon / maintenance /… | unread |
+| [system-context.md](02-architecture/system-context.md) | System context: bsec ("Bs Commerce platform") is a multi-tenant SaaS for Indian D2C stores, run by Brand Sewa. A store is a row of data (a tenant), never a new server: many… | unread |
+| [tenancy-and-security.md](02-architecture/tenancy-and-security.md) | Tenancy and security: Read ADR-002 before touching anything here. The invariants: | unread |
+| [user-interfaces.md](02-architecture/user-interfaces.md) | Screens and routes: Storefront (apps/web/src/app): / (home), /wishlist, /wishlist/shared/[token], /account/security (devices, password, recent activity), /account/profile (verified… | unread |
+| [verification-history.md](02-architecture/verification-history.md) | Architecture verification history: The old running note of what the architecture file was checked against. Kept for the record; new entries are not added. | unread |
+
+## docs/02-architecture/modules
+
+| File | What it is | State |
+|---|---|---|
+| [ai-access.md](02-architecture/modules/ai-access.md) | AI access over MCP: A merchant on the Growth plan or above connects an AI app (Claude first) to their store and manages it in chat. The merchant chooses what the AI may do; every… | unread |
+| [analytics.md](02-architecture/modules/analytics.md) | Merchant analytics: What it is. First-party, cookieless. Sales, orders, customers, inventory and search reports are computed from the orders and catalogue tables in the store… | unread |
+| [apps-and-state-pricing.md](02-architecture/modules/apps-and-state-pricing.md) | Apps and state pricing: Apps. First-party apps are declared in packages/domain/src/apps/registry.ts (key + settings schema). platformapps is the catalog (visibility public/private with… | unread |
+| [b2b.md](02-architecture/modules/b2b.md) | B2B ordering: vouchers.ts numbers receipt and refund vouchers for money verified before the tax invoice; PDFs at /api/admin/b2b/vouchers/:id/pdf and… | unread |
+| [bookings.md](02-architecture/modules/bookings.md) | Bookings app: First-party app: online classes attached to products. Data (packages/db/src/schema/bookings.ts): bookingclasses, classsessions (taken changes only by guarded… | unread |
+| [bulk-editor.md](02-architecture/modules/bulk-editor.md) | Bulk editor: Shopify-style spreadsheet editors. Entry: the Edit button in the Products list bulk bar (ticked rows, or all matching up to 250) opens /products/bulk-edit;… | unread |
+| [delhivery.md](02-architecture/modules/delhivery.md) | Delhivery courier app: A shipment can be up to 5 boxes (extraboxes on bookings and quotes; one waybill and label each). Shipping stays courier-neutral (ADR-070). Each store switches… | unread |
+| [digital-products.md](02-architecture/modules/digital-products.md) | Digital products: A product has kind physical or digital. A digital product is delivered from the buyer's account after payment; nothing ships, nothing is returned, COD is… | unread |
+| [discounts.md](02-architecture/modules/discounts.md) | Discounts and offers: One pure engine. packages/domain/src/discounts/engine.ts (evaluateDiscounts, no database, no clock) takes the cart lines, the discounts in play, the typed… | unread |
+| [lookbook.md](02-architecture/modules/lookbook.md) | Lookbook app: packages/domain/src/lookbook/service.ts (admin), resolveLookbookBlock in themes/block-data.ts, blocks RunwayLookbook (looks on a runway carousel) and RailSlider… | unread |
+| [markets.md](02-architecture/modules/markets.md) | Multi-market stores: A store has one base market and up to plans.limits.maxextramarkets extra markets (Starter 1, Growth 2, Pro 5). A market = countries + one currency + its own… | unread |
+| [orders-and-billing.md](02-architecture/modules/orders-and-billing.md) | Order IDs, costs, delete and trial billing: A store gets a free trial (Super Admin, Platform billing, length 1 to 90 days). The owner may approve automatic payment for a plan at any time… | unread |
+| [product-bulk-io.md](02-architecture/modules/product-bulk-io.md) | Product bulk import and export: Plan: docs/PRODUCT-BULK-IO-PLAN.md. Browser-safe code in packages/contracts/src/product-bulk-io/ (column registry, row parser, description cleaner); server… | unread |
+| [search.md](02-architecture/modules/search.md) | Dashboard search: Both dashboards have a command palette (Ctrl/Cmd+K, / or the header button), G then x and C then x sequences | unread |
+| [supplier-apps.md](02-architecture/modules/supplier-apps.md) | Supplier apps: Supliful and Roastify, private apps on one base: packages/domain/src/suppliers (adapters supliful.ts, roastify.ts; catalog.ts import and sync; orders.ts… | unread |
+| [wishlist.md](02-architecture/modules/wishlist.md) | Wishlist: Per store, off by default (storesettings.wishlistsettings, /settings/wishlist). | unread |
 
 ## docs/03-engineering
 

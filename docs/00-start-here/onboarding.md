@@ -12,7 +12,7 @@ For a new person or a new agent.
 3. [`AGENTS.md`](../../AGENTS.md): the rules. Binding for people too.
 4. [Repository map](repository-map.md), then [local development](local-development.md).
 5. [Feature register](../01-product/feature-register.md): what already exists.
-6. For your area only: the sections of [`ARCHITECTURE.md`](../ARCHITECTURE.md) and its [decisions](../adr/README.md). Do not read the whole architecture file.
+6. For your area only: its [architecture pages](../02-architecture/README.md) and [decisions](../adr/README.md).
 
 Words you do not know are in the [glossary](glossary.md). To find a document: `pnpm docs:map find <words>`.
 

@@ -3,7 +3,7 @@
 - **Owner:** whoever changes the area.
 - **Status:** active. **Last checked:** 2027-01-01.
 
-A pnpm and Turborepo monorepo. The detailed version is [`ARCHITECTURE.md`](../ARCHITECTURE.md) section 3.
+A pnpm and Turborepo monorepo. The detailed version is [apps and packages](../02-architecture/components.md).
 
 ## Apps
 

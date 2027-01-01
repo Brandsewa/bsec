@@ -1,16 +1,22 @@
 # Architecture
 
-How the system is built. Split out of `../ARCHITECTURE.md`.
+How the system is built. The one-page map with the old section numbers is [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
 
-None of these pages is written yet. Until one is, read its source.
+| Page | Covers |
+|---|---|
+| [system-context](system-context.md) | users and outside systems (C4 level 1) |
+| [containers](containers.md) | apps, database, deployment (C4 level 2) |
+| [components](components.md) | apps and packages (C4 level 3) |
+| [request-flows](request-flows.md) | what happens on a page, a change, a checkout |
+| [tenancy-and-security](tenancy-and-security.md) | how stores are kept apart |
+| [data-model](data-model.md) | tables and migrations |
+| [auth-and-permissions](auth-and-permissions.md) | sign-in and roles |
+| [api](api.md) | contracts and routes |
+| [user-interfaces](user-interfaces.md) | screens by app |
+| [blocks-and-themes](blocks-and-themes.md) | page builder and themes |
+| [jobs-and-caching](jobs-and-caching.md) | queues, schedules, cache |
+| [integrations](integrations.md) | outside services |
 
-| Page | Covers | Source today |
-|---|---|---|
-| system-context | users and outside systems (C4 level 1) | `docs/SYSTEM-DIAGRAM.md` |
-| containers | apps, database, queue, storage (C4 level 2) | `docs/ARCHITECTURE.md` sections 2 to 5 |
-| tenancy-and-security | how stores are kept apart | section 6, ADR-002, `docs/audit/` |
-| data-model | tables and migrations | section 7, `docs/migrations.md` |
-| auth-and-permissions | sign-in, roles | section 12 |
-| api | contracts and surfaces | section 8, `packages/contracts` |
-| jobs-and-caching | queues, schedules, cache tags | sections 11 and 13 |
-| integrations | payments, courier, mail, domains | ADRs 007, 008, 067, 070 |
+## Modules
+
+[Multi-market stores](modules/markets.md) · [Product bulk import and export](modules/product-bulk-io.md) · [Apps and state pricing](modules/apps-and-state-pricing.md) · [Delhivery courier app](modules/delhivery.md) · [Supplier apps](modules/supplier-apps.md) · [Lookbook app](modules/lookbook.md) · [Bulk editor](modules/bulk-editor.md) · [Discounts and offers](modules/discounts.md) · [Merchant analytics](modules/analytics.md) · [AI access over MCP](modules/ai-access.md) · [Dashboard search](modules/search.md) · [Wishlist](modules/wishlist.md) · [Digital products](modules/digital-products.md) · [Order IDs, costs, delete and trial billing](modules/orders-and-billing.md) · [B2B ordering](modules/b2b.md) · [Bookings app](modules/bookings.md)

@@ -41,3 +41,4 @@ docs/audit/2026-11-A3-checkout-money.md	read	05-security-legal/threat-model	Audi
 docs/audit/2026-11-A4-payments-webhooks.md	read	05-security-legal/threat-model	Audit of payments and webhooks.
 docs/audit/2026-11-A5-A15-findings.md	read	05-security-legal/threat-model	Audit of the remaining areas.
 docs/audit/M6-security-review.md	read	05-security-legal/threat-model	Early security review; some claims corrected at its end.
+docs/ARCHITECTURE.md	read	02-architecture	Short map with the old section numbers; detail moved to docs/02-architecture/.

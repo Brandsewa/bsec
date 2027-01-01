@@ -12,13 +12,16 @@ const dirs = (p) => readdirSync(join(root, p)).filter((n) => statSync(join(root,
 const errors = [];
 const fail = (m) => errors.push(m);
 
-const arch = read("docs/ARCHITECTURE.md");
+const markdown = (dir) =>
+  readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? markdown(`${dir}/${e.name}`) : e.name.endsWith(".md") ? [`${dir}/${e.name}`] : []));
+// The architecture map and the pages it points to count as one document.
+const arch = ["docs/ARCHITECTURE.md", ...markdown("docs/02-architecture")].map(read).join("\n");
 
 // 1. Every app and package is in the architecture map.
 for (const base of ["apps", "packages"]) {
   for (const name of dirs(base)) {
     if (!existsSync(join(root, base, name, "package.json"))) continue;
-    if (!arch.includes(`\`${base}/${name}\``)) fail(`docs/ARCHITECTURE.md does not mention \`${base}/${name}\` (section 3).`);
+    if (!arch.includes(`\`${base}/${name}\``)) fail(`the architecture docs do not mention \`${base}/${name}\` (section 3).`);
   }
 }
 
@@ -30,13 +33,13 @@ const journalTags = new Set(journal.entries.map((e) => e.tag));
 for (const f of migrations) {
   const num = f.slice(0, 4);
   const tag = f.replace(/\.sql$/, "");
-  if (!arch.includes(`| ${num} |`)) fail(`docs/ARCHITECTURE.md migration table is missing ${f} (section 7).`);
+  if (!arch.includes(`| ${num} |`)) fail(`docs/02-architecture/data-model.md migration table is missing ${f}.`);
   if (!journalTags.has(tag)) fail(`packages/db/migrations/meta/_journal.json is missing migration entry for ${f}.`);
 }
 
 // 3. Every queue is documented.
 const queues = [...read("packages/db/src/queues.ts").matchAll(/name: "([a-z_.]+)"/g)].map((m) => m[1]);
-for (const q of queues) if (!arch.includes(`\`${q}\``)) fail(`docs/ARCHITECTURE.md does not list queue \`${q}\` (section 11).`);
+for (const q of queues) if (!arch.includes(`\`${q}\``)) fail(`the architecture docs do not list queue \`${q}\` (section 11).`);
 
 // 4. Every ADR file is in the ADR index.
 const adrIndex = read("docs/adr/README.md");
@@ -46,13 +49,13 @@ for (const f of readdirSync(join(root, "docs/adr")).filter((n) => /^\d{3}-.+\.md
 
 // 5. Every block type is documented.
 const blockTypes = [...read("packages/blocks/src/registry.ts").matchAll(/^\s+type: "([A-Za-z]+)"/gm)].map((m) => m[1]);
-for (const t of new Set(blockTypes)) if (!arch.includes(t)) fail(`docs/ARCHITECTURE.md does not mention block type ${t} (section 10).`);
+for (const t of new Set(blockTypes)) if (!arch.includes(t)) fail(`the architecture docs do not mention block type ${t} (section 10).`);
 
 // 6. Every store permission is documented.
 const perms = [...read("packages/auth/src/index.ts").matchAll(/^\s+"([a-z]+\.[a-z]+)",$/gm)].map((m) => m[1]);
 for (const p of new Set(perms)) {
   const [ns, verb] = p.split(".");
-  if (!arch.includes(p) && !(arch.includes(`\`${ns}.`) && arch.includes(verb))) fail(`docs/ARCHITECTURE.md does not mention permission ${p} (section 12).`);
+  if (!arch.includes(p) && !(arch.includes(`\`${ns}.`) && arch.includes(verb))) fail(`the architecture docs do not mention permission ${p} (section 12).`);
 }
 
 // 7. Change records: name pattern + required header fields.
@@ -83,7 +86,7 @@ for (const [file, needle] of [["CLAUDE.md", "AGENTS.md"], ["GEMINI.md", "AGENTS.
 
 if (errors.length) {
   console.error(`docs:check failed (${errors.length}):\n` + errors.map((e) => `  - ${e}`).join("\n"));
-  console.error("\nUpdate docs/ARCHITECTURE.md, docs/adr/README.md or docs/changes/ in the same change (AGENTS.md section 7).");
+  console.error("\nUpdate docs/02-architecture/, docs/adr/README.md or docs/changes/ in the same change (AGENTS.md section 7).");
   process.exit(1);
 }
 console.log("docs:check ok");

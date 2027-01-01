@@ -18,6 +18,7 @@ Internal only. Documentation and a developer script.
 - `docs/README.md`, folder pages `00-start-here` to `06-process` and `archive`.
 - Phase 2: the Start here and Product pages (including `01-product/feature-register.md`) and a rewritten `README.md`.
 - Phase 3: operations and security pages; `docs/ISSUE-LOG.md` (replaces `DOC-FINDINGS.md`); warnings and corrections in `infra/runbooks/INCIDENT.md`, `ROLLBACK.md`, `TENANT-RESTORE.md` and `infra/coolify/RUNBOOK.md`; three duplicate documents in `docs/runbooks/` reduced to pointers.
+- Phase 4: `docs/ARCHITECTURE.md` split into `docs/02-architecture/` (the old file is now a short map with the same section numbers); the data model table list regenerated from the schema; `scripts/check-docs.mjs` reads the new pages too; two lines in `AGENTS.md` point to them.
 - `pnpm docs:map find|build|status` (`scripts/docs-map.mjs`), `docs/MAP.md`, `docs/doc-register.tsv`, `docs/ISSUE-LOG.md`.
 
 ## Decisions and trade-offs
@@ -30,7 +31,7 @@ The map is our own small script: Graphify was tried and removed on 2026-12-23. `
 - Modern Web Guidance: not applicable.
 
 ## Docs updated
-- [ ] `docs/ARCHITECTURE.md` (not needed: no structure of the product changed)
+- [x] `docs/ARCHITECTURE.md` (split into `docs/02-architecture/`)
 - [ ] ADR not needed
 - [ ] `DEPLOYMENT.md` not needed
 - [x] `progress.md` (in flight)
@@ -39,4 +40,4 @@ The map is our own small script: Graphify was tried and removed on 2026-12-23. `
 - `docs/ISSUE-LOG.md` holds the open items. Notion was not updated.
 
 ## Definition of done
-Partial: phases 1 to 3 of the plan; not yet audited by a second agent.
+Partial: phases 1 to 4 of the plan; not yet audited by a second agent.

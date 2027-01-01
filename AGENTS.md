@@ -18,7 +18,7 @@ bsec is a multi-tenant commerce SaaS for Indian D2C stores (pnpm + Turborepo mon
 ## 1. Before you write any code (read order)
 
 1. This file.
-2. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): what the system is and where everything lives. Use it to find files instead of grepping blindly.
+2. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): a short map of the system that links to one page per area in `docs/02-architecture/`. Read the map, then only the pages for your area.
    Before changing a function other code depends on, run `pnpm code:map impact <name>` (or `callers <name>`): it lists callers and the admin procedures, screens, jobs and cache tags the change can reach. It reads the current source each run (about 15 s). It cannot see names held in variables, plain `fetch` calls, SQL or tests, so an empty answer is not proof; still search for string keys.
 3. [`docs/changes/`](docs/changes/README.md): the most recent change records (newest file names sort last). Another agent may have touched your area, or be mid-change on another branch.
 4. [`progress.md`](progress.md): milestone status, known gaps, the "In flight" list. [`CHANGELOG.md`](CHANGELOG.md): the whole product's history by month, in one read.
@@ -206,7 +206,7 @@ A change is done only when **all** apply. Copy this list into your change record
 - [ ] Code follows section 2 and 3; the gate in section 4 passes.
 - [ ] Web-platform change (section 3a): guides looked up and applied, existing primitives reused, `legacy-scan` clear, walked in a browser, guides and deviations named in the change record.
 - [ ] Tests added or updated (real-DB test for anything touching tenancy, money, auth or permissions).
-- [ ] `docs/ARCHITECTURE.md` updated if you changed structure, routes, tables, jobs, auth, blocks, env vars or gates (the trigger table is in its section 0); "Last verified" commit bumped.
+- [ ] The architecture docs updated if you changed structure, routes, tables, jobs, auth, blocks, env vars or gates (the table in `docs/ARCHITECTURE.md` section 0 says which page).
 - [ ] ADR written or updated if you made or changed an architectural decision.
 - [ ] `DEPLOYMENT.md` / `infra/coolify/RUNBOOK.md` updated if env vars, services, ports or the deploy pipeline changed.
 - [ ] A change record in `docs/changes/` (required) and `progress.md` status/known-gaps/in-flight updated if a milestone item changed state.
