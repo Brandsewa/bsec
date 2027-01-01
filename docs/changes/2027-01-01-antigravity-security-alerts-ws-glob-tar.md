@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-01
 - **Agent:** antigravity
-- **Branch:** `fix/security-alerts-ws-glob-tar` (open PR, do not merge)
+- **Branch:** `fix/security-alerts-ws-glob-tar` (merged in #512, 4d046960)
 - **Area:** dependencies (lockfile)
 - **Type:** fix
 - **Supersedes:** none
