@@ -30,7 +30,8 @@
     "db:up": "docker compose up -d postgres migrate",
     "test:db:up": "docker compose -f docker-compose.test-db.yml up -d",
     "test:db:down": "docker compose -f docker-compose.test-db.yml down",
-    "docs:map": "node scripts/docs-map.mjs"
+    "docs:map": "node scripts/docs-map.mjs",
+    "docs:publish": "node scripts/hub-publish.mjs publish"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

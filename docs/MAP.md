@@ -195,7 +195,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 |---|---|---|
 | [README.md](06-process/README.md) | Process: How work is planned, done and checked. | unread |
 | [definition-of-done.md](06-process/definition-of-done.md) | Definition of done: The binding checklist is AGENTS.md section 7; copy it into the change record. In short: | unread |
-| [documentation-rules.md](06-process/documentation-rules.md) | Documentation rules: Monthly: pick the pages with the oldest check dates, compare them with the code, and update the date. | unread |
+| [documentation-rules.md](06-process/documentation-rules.md) | Documentation rules: Weekly, and after a large round of changes, from an up-to-date main: | unread |
 | [quality-audit.md](06-process/quality-audit.md) | Quality audit: New features, major updates and visible design changes are tested by an agent that did not build them. The auditor changes no code. Small fixes, docs, CI and… | unread |
 | [templates.md](06-process/templates.md) | Templates | unread |
 | [workflow.md](06-process/workflow.md) | How work moves: Today: Agent Hub holds tasks, and Notion is still the official board until the cut-over (plan phase 7). Until then follow AGENTS.md section 6, including its… | unread |

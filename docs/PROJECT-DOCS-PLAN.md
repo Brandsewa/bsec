@@ -148,7 +148,7 @@ A third-party graph tool (Graphify) was tried and removed on 2026-12-23 because 
 
 ## 8. Weekly sync to Agent Hub
 
-Starts in phase 6. The publishing step removes internal IDs and server addresses (finding F7). Compare each published document's stamped commit with the file's latest commit, publish the ones that changed, rebuild `MAP.md`. Run it weekly, and earlier after a large round of changes. Change records are not copied one by one.
+`pnpm docs:publish` (built in phase 6, see [documentation rules](06-process/documentation-rules.md)). The publishing step removes internal IDs and server addresses (finding F7). Compare each published document's stamped commit with the file's latest commit, publish the ones that changed, rebuild `MAP.md`. Run it weekly, and earlier after a large round of changes. Change records are not copied one by one.
 
 ## 9. Keeping this plan honest
 

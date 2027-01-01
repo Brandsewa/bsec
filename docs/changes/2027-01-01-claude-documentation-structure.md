@@ -20,6 +20,7 @@ Internal only. Documentation and a developer script.
 - Phase 3: operations and security pages; `docs/ISSUE-LOG.md` (replaces `DOC-FINDINGS.md`); warnings and corrections in `infra/runbooks/INCIDENT.md`, `ROLLBACK.md`, `TENANT-RESTORE.md` and `infra/coolify/RUNBOOK.md`; three duplicate documents in `docs/runbooks/` reduced to pointers.
 - Phase 4: `docs/ARCHITECTURE.md` split into `docs/02-architecture/` (the old file is now a short map with the same section numbers); the data model table list regenerated from the schema; `scripts/check-docs.mjs` reads the new pages too; two lines in `AGENTS.md` point to them.
 - Phase 5: engineering and process pages; `CONTRIBUTING.md`; `AGENTS.md` shortened (CI, web platform and local install detail moved to linked pages that are part of the rule book; sections 2, 5, 7, 9 and 10 unchanged); 104 finished plans and prompts moved to `docs/archive/` with pointers where something still refers to them.
+- Phase 6: `scripts/hub-publish.mjs` (`pnpm docs:publish`) copies the technical documents to Agent Hub with internal identifiers removed. Tested against a throwaway local hub: 152 created, then 152 unchanged.
 - `pnpm docs:map find|build|status` (`scripts/docs-map.mjs`), `docs/MAP.md`, `docs/doc-register.tsv`, `docs/ISSUE-LOG.md`.
 
 ## Decisions and trade-offs
@@ -41,4 +42,4 @@ The map is our own small script: Graphify was tried and removed on 2026-12-23. `
 - `docs/ISSUE-LOG.md` holds the open items. Notion was not updated.
 
 ## Definition of done
-Partial: phases 1 to 5 of the plan; not yet audited by a second agent.
+Partial: phases 1 to 6 of the plan (the live publish is only partly done, issue F51); not yet audited by a second agent.
