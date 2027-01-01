@@ -1,6 +1,6 @@
 # Project documentation and management: plan
 
-Status: **approved by the owner on 2027-01-01**. Author: Claude. Progress: [`doc-register.tsv`](doc-register.tsv) (per file), [`DOC-FINDINGS.md`](DOC-FINDINGS.md) (what was wrong).
+Status: **approved by the owner on 2027-01-01**. Author: Claude. Progress: [`doc-register.tsv`](doc-register.tsv) (per file), [`ISSUE-LOG.md`](ISSUE-LOG.md) (what was wrong).
 
 Builds on [`BCOM-HUB-SETUP-PLAN.md`](BCOM-HUB-SETUP-PLAN.md) (Agent Hub spaces and tasks). It changes one thing there: section 4, "where the truth lives" (see section 4 below). Reference used: the owner's "BCOM Platform: Project Documentation and Management Plan".
 
@@ -152,7 +152,7 @@ Starts in phase 6. The publishing step removes internal IDs and server addresses
 
 ## 9. Keeping this plan honest
 
-The plan changes when reading shows it should. Each change is a row in [`DOC-FINDINGS.md`](DOC-FINDINGS.md) and an edit here in the same commit.
+The plan changes when reading shows it should. Each change is a row in [`ISSUE-LOG.md`](ISSUE-LOG.md) and an edit here in the same commit.
 
 ## 10. Phases
 

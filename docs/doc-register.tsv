@@ -12,9 +12,9 @@ DEPLOYMENT.md	read	04-operations	Environment variables per service, first-time s
 infra/coolify/RUNBOOK.md	read	04-operations	How production is set up in Coolify, the deploy flow, backups, hardening. Partly stale (F4).
 infra/runbooks/INCIDENT.md	read	04-operations/incidents	Incident triage and diagnostics (newer of two, F2).
 infra/runbooks/ROLLBACK.md	read	04-operations/rollback	Roll back images and schema (newer of two, F3). Untested.
-docs/runbooks/incident.md	read	archive	Older incident runbook (F2).
-docs/runbooks/rollback.md	read	archive	Older rollback runbook (F3).
-docs/runbooks/capacity-policy.md	read	archive	Older capacity budgets for a different server (F5).
+docs/runbooks/incident.md	merged	pointer	Moved; one-line pointer to the current document.
+docs/runbooks/rollback.md	merged	pointer	Moved; one-line pointer to the current document.
+docs/runbooks/capacity-policy.md	merged	pointer	Moved; one-line pointer to the current document.
 infra/loadtest/CAPACITY-POLICY.md	read	01-product/limits-and-targets	Local load smoke results, scale triggers, tenant quota tiers.
 docs/runbooks/settings-rollout.md	read	04-operations	Feature flags for the Settings rebuild and how stores adopt them.
 infra/backups/README.md	read	archive	Original backup draft, superseded by PGBACKREST.md (F6).
@@ -25,3 +25,19 @@ README.md	read	stays	Front page, rewritten in phase 2.
 CHANGELOG.md	read	stays	Plain-language history by month, from October 2026.
 docs/FAST-LOCAL-TESTS.md	read	03-engineering/testing	Shared local test database and test commands.
 infra/backups/PGBACKREST.md	read	04-operations/backup-restore	Live point-in-time backup setup, schedule and restore.
+infra/runbooks/REBUILD.md	read	04-operations/backup-restore	Rebuild after losing the server. Never rehearsed (F16).
+infra/runbooks/TENANT-RESTORE.md	read	04-operations/tenant-restore	One-store restore. Do not run as written (F14).
+docs/migrations.md	read	03-engineering	Who runs migrations, expand and contract, locks.
+docs/legal/dpa.md	read	05-security-legal/legal	Draft data processing agreement.
+docs/legal/dpdp-handling.md	read	05-security-legal/privacy	Draft DPDP notes (F19, F20).
+docs/legal/gst-checklist.md	read	05-security-legal/legal	GST questions for an accountant.
+docs/legal/merchant-terms.md	read	05-security-legal/legal	Draft merchant terms.
+docs/legal/subprocessors.md	read	05-security-legal/privacy	Outside services list, out of date (F18).
+docs/audit/2026-11-SUMMARY.md	read	05-security-legal/threat-model	Audit results and counts.
+docs/audit/2026-11-DECISIONS.md	read	05-security-legal/threat-model	Owner decisions raised by the audit.
+docs/audit/2026-11-A1-tenant-isolation.md	read	05-security-legal/threat-model	Audit of store isolation.
+docs/audit/2026-11-A2-auth-permissions.md	read	05-security-legal/threat-model	Audit of sign-in and permissions.
+docs/audit/2026-11-A3-checkout-money.md	read	05-security-legal/threat-model	Audit of checkout and money.
+docs/audit/2026-11-A4-payments-webhooks.md	read	05-security-legal/threat-model	Audit of payments and webhooks.
+docs/audit/2026-11-A5-A15-findings.md	read	05-security-legal/threat-model	Audit of the remaining areas.
+docs/audit/M6-security-review.md	read	05-security-legal/threat-model	Early security review; some claims corrected at its end.

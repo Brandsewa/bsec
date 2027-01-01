@@ -32,6 +32,10 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 - [ ] Owner: the SAC code for tax invoices and the live-payment lock.
 - [ ] Full churn history is not built. The income trend starts on 2026-12-23.
 
+## One-store restore has no working procedure (2027-01-01)
+
+`infra/runbooks/TENANT-RESTORE.md` must not be run as written (`docs/ISSUE-LOG.md` F14).
+
 ## In flight
 
 - Claude · `docs/project-structure` · project documentation structure, file map and reading tracker; `docs/`, `scripts/docs-map.mjs` · 2027-01-01 · plan `docs/PROJECT-DOCS-PLAN.md`

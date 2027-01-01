@@ -73,7 +73,6 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [DESIGN-SYSTEM-IMPLEMENTATION-GUIDE.md](DESIGN-SYSTEM-IMPLEMENTATION-GUIDE.md) | Design system implementation guide (single system: Super Admin, Store Admin, Customer account and auth): Builder: Google Antigravity. Verifier: Claude Code (verifies every part against its… | unread |
 | [DIGITAL-PRODUCTS-PLAN.md](DIGITAL-PRODUCTS-PLAN.md) | Digital products: plan: A merchant can sell things the customer downloads or receives online (e-books, templates, presets, music, software, printables, course files, access links,… | unread |
 | [DISCOUNTS-PLAN.md](DISCOUNTS-PLAN.md) | Discounts and offers upgrade plan: Sources: Shopify discount docs (types, buy X get Y, combinations), Shopify Admin API 2026-10 Discount union, Indian checkout vendors (Shopflo, GoKwik,… | unread |
-| [DOC-FINDINGS.md](DOC-FINDINGS.md) | Documentation findings: What reading the old documents turned up, and what to do about each. Newest at the bottom. "Open" means not yet fixed. | unread |
 | [EMBEDDED-CHECKOUT-PLAN.md](EMBEDDED-CHECKOUT-PLAN.md) | Embedded checkout plan: merchant checkout (Stripe, Razorpay) and platform billing (Razorpay, India and international): Stripe Embedded Checkout (quickstart): | unread |
 | [FAILOVER-PLAN.md](FAILOVER-PLAN.md) | Failover and resilience plan (standby server behind Cloudflare): One Hostinger VPS runs everything through Coolify and Traefik: bsec-postgres, bsec-web, bsec-platform, bsec-worker,… | unread |
 | [FAST-LOCAL-TESTS.md](FAST-LOCAL-TESTS.md) | Fast local integration tests & dev-speed workflow: Shared local test database and test commands. | read |
@@ -81,6 +80,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [FORMS-LIBRARY-PLAN.md](FORMS-LIBRARY-PLAN.md) | Saved forms (form library): plan: Every page that needs a form carries its own copy of the ContactForm block's settings. Five pages, five copies, drift between | unread |
 | [GO-LIVE-HARDENING-PLAN.md](GO-LIVE-HARDENING-PLAN.md) | Go-live hardening plan (online payments): Read from the docs and the code on 2026-11-03. Nothing was run or tested against production; items marked confirm need a live check by the owner or… | unread |
 | [GOOGLE-SIGNIN-PLAN.md](GOOGLE-SIGNIN-PLAN.md) | Google Sign-In: platform login for staff and store owners (Tier A) + One Tap for store customers (Tier B): Why this is right: | unread |
+| [ISSUE-LOG.md](ISSUE-LOG.md) | Issue log: Everything found wrong, unverified or unfinished while documenting the project. One list, worked through one by one at the end (owner, 2027-01-01). Add to the… | unread |
 | [LIVE-BILLING-TEST-GUIDE.md](LIVE-BILLING-TEST-GUIDE.md) | Live subscription and refund test guide: For the platform owner. Gateway rules behind it: Razorpay's daily plans need at least 7 days (plans); Cashfree can charge daily with UPI AutoPay (UPI… | unread |
 | [M1-BUILD-GUIDE.md](M1-BUILD-GUIDE.md) | M1 build guide · Tenant isolation proven: Audience: an AI coding agent (Google Antigravity) picking up this repo cold. Read this whole | unread |
 | [M8-FIXES-PROGRESS.md](M8-FIXES-PROGRESS.md) | M8: Self-Service SaaS — Independent Verification & Fixes Progress Report: Branch: main | unread |
@@ -146,7 +146,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [WISHLIST-PLAN.md](WISHLIST-PLAN.md) | Wishlist: plan: Shoppers save any product with a heart, find it again from the header and in their account, and buy from there. Merchants see what is wanted. Works for every… | unread |
 | [admin-ui-standards.md](admin-ui-standards.md) | Admin UI standards: Applies to apps/admin (Store Admin) and apps/superadmin (Super Admin). | unread |
 | [design-system.md](design-system.md) | bsec design system: This document is the reference guide for the unified @bs/ui design system used across apps/admin, apps/superadmin, and apps/web (customer account and auth). | unread |
-| [migrations.md](migrations.md) | Database migrations: Source: PLAN §13 (M0), §14 "Database migration safety", ADR-002, ADR-003. | unread |
+| [migrations.md](migrations.md) | Database migrations: Who runs migrations, expand and contract, locks. | read |
 
 ## docs/00-start-here
 
@@ -186,13 +186,24 @@ Change records are left out (search finds them). State comes from `doc-register.
 
 | File | What it is | State |
 |---|---|---|
-| [README.md](04-operations/README.md) | Operations: Running production. Production actions need the owner's yes (AGENTS.md section 9). | unread |
+| [README.md](04-operations/README.md) | Operations: Running production. Production actions need the owner's yes (AGENTS.md section 9). The long runbooks stay in infra/; these pages are the way in. | unread |
+| [backup-restore.md](04-operations/backup-restore.md) | Backup and restore: Purpose: know what is backed up and how to get it back. Restores need the owner's yes. Binding rules: AGENTS.md section 9. | unread |
+| [deploy.md](04-operations/deploy.md) | Deploy: Purpose: get a change to production. A merge to main does it; there is no separate button and no human approval step after the merge. | unread |
+| [environments.md](04-operations/environments.md) | Environments: There is no staging server. What CI's smoke test does not catch is first seen in production. | unread |
+| [incidents.md](04-operations/incidents.md) | Incidents: Purpose: something is broken in production. Full triage: infra/runbooks/INCIDENT.md. | unread |
+| [monitoring.md](04-operations/monitoring.md) | Monitoring and alerts | unread |
+| [rollback.md](04-operations/rollback.md) | Rollback: Purpose: undo a bad release. Full steps: infra/runbooks/ROLLBACK.md. Its commands have not been drilled on production. | unread |
+| [tenant-restore.md](04-operations/tenant-restore.md) | Restore one store: Never restore the whole database to fix one store: it rewinds every other store's orders and payments. | unread |
 
 ## docs/05-security-legal
 
 | File | What it is | State |
 |---|---|---|
 | [README.md](05-security-legal/README.md) | Security and legal: Threats, secrets, privacy and legal duties. | unread |
+| [legal.md](05-security-legal/legal.md) | Legal documents: All are drafts. None has been reviewed by a lawyer or accountant. Do not present them to customers as final. | unread |
+| [privacy.md](05-security-legal/privacy.md) | Privacy and personal data: Roles (draft terms, not lawyer-reviewed): the merchant decides what is collected and why; Brand Sewa processes it for them. | unread |
+| [secrets.md](05-security-legal/secrets.md) | Secrets: Never in the repository, logs, chat, Notion, Agent Hub, screenshots or pull requests. Names only here. | unread |
+| [threat-model.md](05-security-legal/threat-model.md) | Threat model: What could go wrong and what stops it. A first version drawn from AGENTS.md, the decision records and the audits in docs/audit/ (code read and local tests,… | unread |
 
 ## docs/06-process
 
@@ -298,25 +309,25 @@ Change records are left out (search finds them). State comes from `doc-register.
 | File | What it is | State |
 |---|---|---|
 | [2026-09-29-m3-mobile-perf-baseline.md](audit/2026-09-29-m3-mobile-perf-baseline.md) | Mobile Performance Baseline Audit (M3 Milestone): Milestone: M3 · Storefront sells the catalog | unread |
-| [2026-11-A1-tenant-isolation.md](audit/2026-11-A1-tenant-isolation.md) | Audit A1: tenant isolation and row-level security: No way for one store to read or change another store's data was found. The database layer is in good shape. Four items need attention, none… | unread |
-| [2026-11-A2-auth-permissions.md](audit/2026-11-A2-auth-permissions.md) | Audit A2: authentication, sessions and permissions: No permission bypass was found. Every admin and platform procedure is behind a sign-in guard, and role changes are guarded correctly. The… | unread |
-| [2026-11-A3-checkout-money.md](audit/2026-11-A3-checkout-money.md) | Audit A3: checkout, orders and money: Two defects are confirmed by test, one more by reading the code. A shopper cannot send a price to the server, and totals, shipping, payment method and… | unread |
-| [2026-11-A4-payments-webhooks.md](audit/2026-11-A4-payments-webhooks.md) | Audit A4: payments and webhooks (test mode only): No way to mark an order paid without a real, correctly signed payment for that order and amount was found. The settle path is well built.… | unread |
-| [2026-11-A5-A15-findings.md](audit/2026-11-A5-A15-findings.md) | Audit A5 to A15: findings: One High, two Medium and several Low defects found and fixed, each with a test. Several areas could only be checked by reading code: they are marked "not… | unread |
-| [2026-11-DECISIONS.md](audit/2026-11-DECISIONS.md) | Audit decisions log: Priority: A decide soon (security or money exposure), B decide before launch, C when convenient. | unread |
-| [2026-11-SUMMARY.md](audit/2026-11-SUMMARY.md) | Platform audit summary: Full detail in docs/audit/2026-11-A5-A15-findings.md; decisions that need the owner in docs/audit/2026-11-DECISIONS.md. | unread |
+| [2026-11-A1-tenant-isolation.md](audit/2026-11-A1-tenant-isolation.md) | Audit A1: tenant isolation and row-level security: Audit of store isolation. | read |
+| [2026-11-A2-auth-permissions.md](audit/2026-11-A2-auth-permissions.md) | Audit A2: authentication, sessions and permissions: Audit of sign-in and permissions. | read |
+| [2026-11-A3-checkout-money.md](audit/2026-11-A3-checkout-money.md) | Audit A3: checkout, orders and money: Audit of checkout and money. | read |
+| [2026-11-A4-payments-webhooks.md](audit/2026-11-A4-payments-webhooks.md) | Audit A4: payments and webhooks (test mode only): Audit of payments and webhooks. | read |
+| [2026-11-A5-A15-findings.md](audit/2026-11-A5-A15-findings.md) | Audit A5 to A15: findings: Audit of the remaining areas. | read |
+| [2026-11-DECISIONS.md](audit/2026-11-DECISIONS.md) | Audit decisions log: Owner decisions raised by the audit. | read |
+| [2026-11-SUMMARY.md](audit/2026-11-SUMMARY.md) | Platform audit summary: Audit results and counts. | read |
 | [2026-12-12-agent-readiness-ricwell.md](audit/2026-12-12-agent-readiness-ricwell.md) | Agent readiness: https://ricwell.com: Checked 2026-12-12, 20 product pages sampled. | unread |
-| [M6-security-review.md](audit/M6-security-review.md) | M6 Platform Security Review & Audit: Scope: Store #1 Production Readiness (PLAN §4, §5, §11, §13, §14, §15; ADR-008, ADR-011) | unread |
+| [M6-security-review.md](audit/M6-security-review.md) | M6 Platform Security Review & Audit: Early security review; some claims corrected at its end. | read |
 
 ## docs/legal
 
 | File | What it is | State |
 |---|---|---|
-| [dpa.md](legal/dpa.md) | Data Processing Agreement (DPA): This Data Processing Agreement ("DPA") governs the processing of personal data by Brand Sewa on behalf of the Merchant in connection with the provision of… | unread |
-| [dpdp-handling.md](legal/dpdp-handling.md) | DPDP Act 2023 Handling & Implementation Notes: The Digital Personal Data Protection Act, 2023 (DPDP Act) governs the processing of digital personal data within the territory of India. This… | unread |
-| [gst-checklist.md](legal/gst-checklist.md) | Indian Goods & Services Tax (GST) Cases Requiring Chartered Accountant Review: The following specific tax scenarios and statutory obligations must be formally reviewed, validated, and signed… | unread |
-| [merchant-terms.md](legal/merchant-terms.md) | Merchant Terms of Service: By creating an account, accessing, or using the Brand Sewa E-Commerce Platform ("Platform", bcom.si, bscommerce.in), you ("Merchant", "You") agree to be bound… | unread |
-| [subprocessors.md](legal/subprocessors.md) | Authorized Subprocessors: The following third-party service providers are utilized by Brand Sewa to deliver hosting, database, security, networking, and notification services for… | unread |
+| [dpa.md](legal/dpa.md) | Data Processing Agreement (DPA): Draft data processing agreement. | read |
+| [dpdp-handling.md](legal/dpdp-handling.md) | DPDP Act 2023 Handling & Implementation Notes: Draft DPDP notes (F19, F20). | read |
+| [gst-checklist.md](legal/gst-checklist.md) | Indian Goods & Services Tax (GST) Cases Requiring Chartered Accountant Review: GST questions for an accountant. | read |
+| [merchant-terms.md](legal/merchant-terms.md) | Merchant Terms of Service: Draft merchant terms. | read |
+| [subprocessors.md](legal/subprocessors.md) | Authorized Subprocessors: Outside services list, out of date (F18). | read |
 
 ## docs/prompts
 
@@ -372,9 +383,9 @@ Change records are left out (search finds them). State comes from `doc-register.
 
 | File | What it is | State |
 |---|---|---|
-| [capacity-policy.md](runbooks/capacity-policy.md) | Capacity & Resource Management Policy: Older capacity budgets for a different server (F5). | read |
-| [incident.md](runbooks/incident.md) | Incident Management Runbook: Older incident runbook (F2). | read |
-| [rollback.md](runbooks/rollback.md) | Rollback Runbook: Older rollback runbook (F3). | read |
+| [capacity-policy.md](runbooks/capacity-policy.md) | Capacity policy (moved): Moved; one-line pointer to the current document. | merged |
+| [incident.md](runbooks/incident.md) | Incident runbook (moved): Moved; one-line pointer to the current document. | merged |
+| [rollback.md](runbooks/rollback.md) | Rollback runbook (moved): Moved; one-line pointer to the current document. | merged |
 | [settings-rollout.md](runbooks/settings-rollout.md) | Store Admin Settings Rebuild — Rollout & Feature Flag Runbook: Feature flags for the Settings rebuild and how stores adopt them. | read |
 
 ## docs/superpowers/plans
@@ -431,9 +442,9 @@ Change records are left out (search finds them). State comes from `doc-register.
 | File | What it is | State |
 |---|---|---|
 | [INCIDENT.md](../infra/runbooks/INCIDENT.md) | Production Incident Response Runbook: Incident triage and diagnostics (newer of two, F2). | read |
-| [REBUILD.md](../infra/runbooks/REBUILD.md) | Rebuild runbook: the server is gone or unusable: Production is one shared Hostinger VPS (server.brandsewa.com) running Coolify. The repo and GHCR images are not on it, so they survive its… | unread |
+| [REBUILD.md](../infra/runbooks/REBUILD.md) | Rebuild runbook: the server is gone or unusable: Rebuild after losing the server. Never rehearsed (F16). | read |
 | [ROLLBACK.md](../infra/runbooks/ROLLBACK.md) | Production Rollback Runbook: Roll back images and schema (newer of two, F3). Untested. | read |
-| [TENANT-RESTORE.md](../infra/runbooks/TENANT-RESTORE.md) | Single-Tenant Point-in-Time Restore Runbook: Environment: Production on server.brandsewa.com (host IP <VPS IP, kept out of the public repo>). | unread |
+| [TENANT-RESTORE.md](../infra/runbooks/TENANT-RESTORE.md) | Single-Tenant Point-in-Time Restore Runbook: One-store restore. Do not run as written (F14). | read |
 
 ## infra/uptime
 

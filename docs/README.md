@@ -23,8 +23,9 @@ Start here. The pages are being written area by area ([plan](PROJECT-DOCS-PLAN.m
 | How is the system built? (not yet rewritten) | [`ARCHITECTURE.md`](ARCHITECTURE.md), [`SYSTEM-DIAGRAM.md`](SYSTEM-DIAGRAM.md), [02 architecture](02-architecture/README.md) |
 | Why was something decided? | [`adr/`](adr/README.md) |
 | How do I write and test a change? (not yet rewritten) | `AGENTS.md` sections 3 to 5, [03 engineering](03-engineering/README.md) |
-| Deploy, roll back, recover (not yet rewritten) | [`DEPLOYMENT.md`](../DEPLOYMENT.md), [`infra/runbooks/`](../infra/runbooks/), [04 operations](04-operations/README.md) |
-| Security and legal (not yet rewritten) | [`SECURITY.md`](../SECURITY.md), [`legal/`](legal/), [05](05-security-legal/README.md) |
+| Deploy, roll back, recover | [Operations](04-operations/README.md) |
+| Security, secrets, privacy, legal | [Security and legal](05-security-legal/README.md) |
+| What is wrong or unfinished? | [Issue log](ISSUE-LOG.md) |
 
 ## Rules for these pages
 

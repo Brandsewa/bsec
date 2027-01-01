@@ -1,15 +1,13 @@
 # Operations
 
-Running production. Production actions need the owner's yes (`AGENTS.md` section 9).
+Running production. Production actions need the owner's yes (`AGENTS.md` section 9). The long runbooks stay in `infra/`; these pages are the way in.
 
-None of these pages is written yet. Until one is, read its source.
-
-| Page | Covers | Source today |
-|---|---|---|
-| environments | local, CI, production | `DEPLOYMENT.md` |
-| deploy | release path | `DEPLOYMENT.md`, `infra/coolify/RUNBOOK.md` |
-| rollback | undo a bad release | `infra/runbooks/ROLLBACK.md` |
-| incidents | when something breaks | `infra/runbooks/INCIDENT.md` |
-| backup-restore | backups and recovery | `infra/backups/PGBACKREST.md`, `infra/runbooks/REBUILD.md` |
-| tenant-restore | restore one store | `infra/runbooks/TENANT-RESTORE.md` |
-| monitoring | alerts and error tracking | `DEPLOYMENT.md`, `infra/uptime/README.md` |
+| Page | Covers |
+|---|---|
+| [environments](environments.md) | local, CI, production |
+| [deploy](deploy.md) | release and check |
+| [rollback](rollback.md) | undo a bad release |
+| [incidents](incidents.md) | when something breaks |
+| [backup-restore](backup-restore.md) | backups and recovery |
+| [tenant-restore](tenant-restore.md) | one damaged store |
+| [monitoring](monitoring.md) | alerts and gaps |

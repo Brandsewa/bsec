@@ -7,6 +7,8 @@
 
 ---
 
+> **Container names.** Coolify names containers by ID, not by resource name, so `bsec-postgres`, `bsec-worker` and the rest below will not be found as written on production. Run `docker ps` first and use the name shown (the database is listed in `infra/backups/PGBACKREST.md`). None of these commands has been drilled on production; the SQL in this file's data-leak step and the queue query were checked against a local database on 2027-01-01, the rest was not. Every action on production needs the owner's yes (`AGENTS.md` section 9).
+
 ## 1. Severity Classifications & Escalation SLAs
 
 | Severity | Definition | Examples | SLA (Ack / Resolve) |
@@ -59,12 +61,13 @@ df -h /
 ```bash
 docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
 ```
-All six containers must report `Up`:
+These containers must report `Up` (`bsec-migrate` should have exited):
 - `bsec-postgres` (or `postgres` in staging/local compose)
 - `bsec-web` (or `web` in staging/local compose)
 - `bsec-platform` (or `platform` in staging/local compose)
 - `bsec-worker` (or `worker` in staging/local compose)
 - `bsec-admin` (or `admin` in staging/local compose)
+- `bsec-superadmin` (static Super Admin app)
 - `bsec-migrate` (or `migrate` in staging/local compose; should be `Exited (0)` - normal for one-shot migrate)
 
 If a container is continually restarting (`Restarting (1)`):
@@ -167,6 +170,20 @@ GROUP BY name;
 docker restart bsec-worker
 docker logs -f --tail 100 bsec-worker
 ```
+
+---
+
+### Scenario D: Suspected cross-store data leak or stolen credential
+Treat as SEV-1 and tell the owner at once.
+1. End every open support session:
+```sql
+UPDATE support_sessions SET ended_at = now() WHERE ended_at IS NULL;
+```
+2. Suspend the affected store from Super Admin (or, if Super Admin is unusable):
+```sql
+UPDATE tenants SET status = 'suspended', suspended_reason = 'Security hold' WHERE id = '<tenant_id>';
+```
+3. Plan rotation of the secrets that may be exposed (`docs/05-security-legal/secrets.md`). `TENANT_SECRETS_KEY` cannot be rotated without every store entering its credentials again.
 
 ---
 
