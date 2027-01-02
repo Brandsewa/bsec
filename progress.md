@@ -38,9 +38,6 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 
 ## In flight
 
-- Claude · `feat/account-polish` · customer account polish and header account menu; `apps/web` · 2026-12-31
-- Claude · `fix/stock-reserve-b2b` · trade quantity override in the shop, clear reserved stock button; domain, web, admin · 2026-12-30
-- Claude · `feat/admin-nav-tweaks` · dashboard polish: spacing, colours, Settings pages, notification drawer; `apps/admin`, `@bs/ui` · 2026-12-28
 - Claude · `feat/shipping-and-integrations` · shipping and shipping integrations: updates and new features (scope from the owner to follow) · 2026-12-24 · map `docs/SHIPPING-MAP.md`
 
 ## 25 December round: live (#498, 2026-12-26)
