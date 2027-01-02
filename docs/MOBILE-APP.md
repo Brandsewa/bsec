@@ -50,7 +50,7 @@ Versions: Capacitor 9.2.0 (push plugin 9.0.2), Java 21 in CI, minimum SDK 26, ta
 
 ## 4. Accounts and secrets
 
-Names and places only. Never put a value in the repository, Notion or chat.
+Names and places only. Never put a value in the repository, Agent Hub or chat.
 
 | What | Where it lives |
 |---|---|

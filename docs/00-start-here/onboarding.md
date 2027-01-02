@@ -18,7 +18,7 @@ Words you do not know are in the [glossary](glossary.md). To find a document: `p
 
 ## Your first task
 
-1. Take a task that is assigned to you, or ask for one. Work is tracked in Agent Hub; Notion is still the official board until the cut-over in the [plan](../PROJECT-DOCS-PLAN.md).
+1. Take a task that is assigned to you, or ask for one. Work is tracked in Agent Hub ([how work moves](../06-process/workflow.md)).
 2. Check who else is in that area: "In flight" in [`progress.md`](../../progress.md) and the newest files in [`changes/`](../changes/README.md).
 3. Work in your own git worktree and branch. Add your line to "In flight".
 4. Before changing shared code: `pnpm code:map impact <name>`.

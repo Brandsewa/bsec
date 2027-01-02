@@ -78,7 +78,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [PLATFORM-AUDIT-PLAN.md](PLATFORM-AUDIT-PLAN.md) | Platform audit plan: Check every essential section of bsec against its own rules (AGENTS.md section 2, the ADRs) and against common failure modes for a multi-tenant commerce SaaS,… | unread |
 | [PROJECT-DOCS-PLAN.md](PROJECT-DOCS-PLAN.md) | Project documentation and management: plan: Builds on BCOM-HUB-SETUP-PLAN.md (Agent Hub spaces and tasks). It changes one thing there: section 4, "where the truth lives" (see section 4… | unread |
 | [QA-DEC25-FIX-PLAN.md](QA-DEC25-FIX-PLAN.md) | Fix plan: 25 December test round: For: the fixer (role in docs/QA-WORKFLOW.md). Reviewer and orchestrator: Claude. Date: 2026-12-25. | unread |
-| [QA-WORKFLOW.md](QA-WORKFLOW.md) | Quality workflow: build, audit, fix, retest: before it is called finished. The one place to manage it is the Notion Quality Board (BCOM Platform OS > Quality Board). | unread |
+| [QA-WORKFLOW.md](QA-WORKFLOW.md) | Quality workflow: build, audit, fix, retest: before it is called finished. The one place to manage it is Agent Hub, space BQA, board Agent audits. | unread |
 | [README.md](README.md) | bsec documentation: Start here. The pages are being written area by area (plan). | unread |
 | [SEO-GEO-AEO-PLAN.md](SEO-GEO-AEO-PLAN.md) | SEO, GEO and AEO plan for merchant storefronts: What already works: tenant-scoped robots.txt and sitemap.xml that go empty or Disallow: / when a store is not live or "hide from search… | unread |
 | [SEO-PLATFORM-GAPS-PLAN.md](SEO-PLATFORM-GAPS-PLAN.md) | SEO platform gaps from the ricwell.com audit (plan): Source: two independent audits of ricwell.com run on 2026-12-15 (called A and B; B was the fuller crawl: 206 pages, 29 broken internal… | unread |
@@ -198,7 +198,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [documentation-rules.md](06-process/documentation-rules.md) | Documentation rules: Weekly, and after a large round of changes, from an up-to-date main: | unread |
 | [quality-audit.md](06-process/quality-audit.md) | Quality audit: New features, major updates and visible design changes are tested by an agent that did not build them. The auditor changes no code. Small fixes, docs, CI and… | unread |
 | [templates.md](06-process/templates.md) | Templates | unread |
-| [workflow.md](06-process/workflow.md) | How work moves: Today: Agent Hub holds tasks, and Notion is still the official board until the cut-over (plan phase 7). Until then follow AGENTS.md section 6, including its… | unread |
+| [workflow.md](06-process/workflow.md) | How work moves: Agent Hub is where work lives. Notion is retired: do not add to it. AGENTS.md section 6 holds the binding rules. | unread |
 
 ## docs/adr
 

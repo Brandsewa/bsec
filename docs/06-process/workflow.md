@@ -3,7 +3,7 @@
 - **Owner:** whoever changes the area.
 - **Status:** active. **Last checked:** 2027-01-01.
 
-**Today:** Agent Hub holds tasks, and **Notion is still the official board** until the cut-over ([plan](../PROJECT-DOCS-PLAN.md) phase 7). Until then follow `AGENTS.md` section 6, including its Notion steps.
+Agent Hub is where work lives. Notion is retired: do not add to it. `AGENTS.md` section 6 holds the binding rules.
 
 ## What to work on
 

@@ -41,15 +41,15 @@ Security weaknesses are not described here because this repository is public. Th
 | F22 | Low | The migration guide says to rehearse on staging; there is no staging server | `docs/migrations.md` | Change the instruction or create a way to rehearse | Open |
 | F23 | Medium | Media in storage has no second copy; backups have no copy in a second account | `REBUILD.md` section 8 | Already a hub task (BOPS-2); extend to media | Open |
 | F24 | Medium | No alert when a background job gives up; no storefront browser errors; logs are not kept | `docs/04-operations/monitoring.md` | Hub task BOPS-5 | Open |
-| F25 | Low | Recovery documents were edited without updating the Notion Backup Restore Guide, which the rules require | `AGENTS.md` section 9, rule 11 | Update at the Notion cut-over or sooner | Open |
+| F25 | Low | Recovery documents were edited without updating the Notion Backup Restore Guide, which the rules require | `AGENTS.md` section 9, rule 11 | Update at the Notion cut-over or sooner | Closed: the rule now names the repository page and the hub guide |
 | F26 | Medium | 45 features are tested in code but not checked live | `docs/01-product/feature-register.md` | Owner or auditor checks them | Open |
 | F27 | Low | The local setup commands were never run from start to finish | `docs/00-start-here/local-development.md` | A newcomer or agent follows the page and corrects it | Open |
 | F28 | Low | The new pages have not been audited by a second agent | `docs/0*/` | Audit task before merging | Open |
-| F29 | Low | Notion has not been updated for this work | Notion | At merge, or drop at cut-over | Open |
+| F29 | Low | Notion has not been updated for this work | Notion | At merge, or drop at cut-over | Closed: Notion retired |
 | F30 | Low | Owner answers missing: target merchants, first problem to solve, success numbers, availability target, expected traffic | `users-and-journeys.md`, `limits-and-targets.md` | Owner | Open |
 | F31 | Medium | Pricing strategy and audit findings are in the public repository | `docs/PLANS-AND-PRICING-STRATEGY.md`, `docs/audit/` | Owner decides whether to remove or make the repository private | Open |
 | F32 | Low | Most old documents are still unread | `docs/doc-register.tsv` | Read in the remaining phases | Open |
-| F33 | High | Agent Hub has no proven off-server backup, which blocks leaving Notion | hub task BOPS-1 | Before phase 7 | Open |
+| F33 | High | Agent Hub has no proven off-server backup, which blocks leaving Notion | hub task BOPS-1 | Before phase 7 | Open: restore proven 2027-01-02; no scheduled off-server copy yet (BOPS-1, F62) |
 | F34 | Low | The owner's main folder holds uncommitted copies of two plans, one an older draft, and several other uncommitted documents | main checkout | Owner decides; avoid a clash at merge | Open |
 | F35 | High | Draft pull request 507 (marketplace) edits the old architecture file, which is now split; it will conflict, and other open branches may too | PR 507 | Whoever merges second moves their additions into `docs/02-architecture/` | Open |
 | F36 | Medium | The architecture file had gone stale: latest migration 0074 (actual 0177), 32 block types (37), next ADR number 022 (080), shopper sign-in shown as phone code only, cash on delivery called the only payment method | old `docs/ARCHITECTURE.md` | Countable errors corrected while splitting | Fixed |
@@ -64,7 +64,7 @@ Security weaknesses are not described here because this repository is public. Th
 | F45 | Medium | Archived plans still hold unticked boxes and "later" items that nobody has checked against the feature register or hub tasks | `docs/archive/plans/` | Sweep them and raise hub tasks for anything still wanted | Open |
 | F46 | Low | 79 one-line pointers remain at old paths, so the `docs/` folder still looks crowded | `docs/` | Owner: keep, or delete them and accept dead links in old change records | Open |
 | F47 | Medium | `AGENTS.md` was shortened; open branches that edit the moved parts will conflict, and agents on old branches still follow the old file | `AGENTS.md` | Merge soon; tell agents with work in flight | Open |
-| F48 | Low | The quality workflow still runs on the Notion board while Agent Hub has a space for it | `docs/QA-WORKFLOW.md` | Switch at the cut-over | Open |
+| F48 | Low | The quality workflow still runs on the Notion board while Agent Hub has a space for it | `docs/QA-WORKFLOW.md` | Switch at the cut-over | Fixed 2027-01-02 |
 | F49 | Low | Plans kept in `docs/` because work is still open or they are referenced as rules: admin improvements, Delhivery, multi-market, analytics, forms, marketing CMS, tax, storefront audit, design-system guide and others | `docs/` | Archive each when its open items are closed | Open |
 | F50 | Low | Three markdown files already had broken links before this work | repository | Find and fix with a link check | Open |
 | F51 | Medium | The weekly sync had no sign-in for the live hub. Fixed: the owner created a publishing agent and `pnpm docs:publish` ran against the live hub (0 created, 4 updated, 148 unchanged, 0 failed). The sign-in is typed per terminal session | `scripts/hub-publish.mjs` | None | Fixed 2027-01-01 |

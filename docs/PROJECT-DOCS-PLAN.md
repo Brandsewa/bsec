@@ -167,7 +167,7 @@ Each phase is one pull request (hub-only phases: a set of hub tasks), built by o
 | 4. Architecture | Split `ARCHITECTURE.md`, checked against the code as it moves; C4 diagrams; tenancy, data, auth, API, jobs | Questions 4 and 6 answered |
 | 5. Process and tidy | Engineering and process pages, `CONTRIBUTING.md`, shorter `AGENTS.md`; archive finished plans | Questions 8, 9 and 10 answered |
 | 6. Publish to the hub | Documents into their spaces; publishing step; register and release notes | Hub copies match the repository |
-| 7. Notion cut-over | Only after one hub restore is proven: move what is left, change the rules, mark Notion read-only | No rule tells an agent to use Notion |
+| 7. Notion cut-over (rules changed 2027-01-02, on the branch) | Only after one hub restore is proven: move what is left, change the rules, mark Notion read-only | No rule tells an agent to use Notion |
 | 8. Keep it true | Docs part of definition of done; monthly review of owners and stale dates | Ten-question test passes with a fresh agent |
 
 Order changed on 2027-01-01: operations now comes before architecture, because reading showed runbooks that contradict each other (F2, F3), which matters during an incident.

@@ -7,4 +7,4 @@ New features, major updates and visible design changes are tested by an agent th
 
 Full flow, checklists and finding format: [`QA-WORKFLOW.md`](../QA-WORKFLOW.md). Prompts to give an agent: [auditor](../prompts/qa-auditor.md), [fixer](../prompts/qa-fixer.md).
 
-That file uses the Notion Quality Board, which remains in use until the cut-over; Agent Hub's `BQA` space is its replacement.
+Audit tasks live in Agent Hub, space `BQA`.
