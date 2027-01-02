@@ -187,8 +187,8 @@ function CheckoutSettingsForm({
           title="Customer accounts & contact"
           description="Account requirements, phone verification, and form field display"
         >
-          <div className="grid gap-3 xl:grid-cols-2">
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+          <div className="grid gap-4 xl:grid-cols-2">
+            <div className="flex items-center justify-between gap-4 py-1">
               <div className="space-y-0.5">
                 <label htmlFor="guest-checkout" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <UserCheck className="h-4 w-4 text-muted-foreground" />
@@ -205,7 +205,7 @@ function CheckoutSettingsForm({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+            <div className="flex items-center justify-between gap-4 py-1">
               <div className="space-y-0.5">
                 <label htmlFor="phone-required" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <Phone className="h-4 w-4 text-muted-foreground" />
@@ -293,8 +293,8 @@ function CheckoutSettingsForm({
           title="Consent at checkout"
           description="Terms agreement and promotional marketing opt-in options"
         >
-          <div className="grid items-start gap-3 xl:grid-cols-2">
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+          <div className="grid items-start gap-4 xl:grid-cols-2">
+            <div className="flex items-center justify-between gap-4 py-1">
               <div className="space-y-0.5">
                 <label htmlFor="terms-consent" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <FileText className="h-4 w-4 text-muted-foreground" />
@@ -311,7 +311,7 @@ function CheckoutSettingsForm({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+            <div className="flex items-center justify-between gap-4 py-1">
               <div className="space-y-0.5">
                 <label htmlFor="marketing-enabled" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <Mail className="h-4 w-4 text-muted-foreground" />
@@ -329,7 +329,7 @@ function CheckoutSettingsForm({
             </div>
 
             {form.marketingEmailEnabled && (
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3 xl:col-span-2">
+              <div className="pt-1 xl:col-span-2">
                 <Field
                   id="marketing-label"
                   label="Opt-in checkbox label"
@@ -352,7 +352,7 @@ function CheckoutSettingsForm({
           description="Email shoppers who leave with items in their cart"
         >
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+            <div className="flex items-center justify-between gap-4 py-1">
               <div className="space-y-0.5">
                 <label htmlFor="recovery-enabled" className="text-sm font-medium text-foreground cursor-pointer flex items-center gap-2">
                   <Mail className="h-4 w-4 text-muted-foreground" />

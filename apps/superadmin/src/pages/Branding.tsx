@@ -163,7 +163,7 @@ export function Branding() {
         description="The platform's own identity. Used across the website, dashboards, sign-in pages and platform emails."
         aside={
           canEdit ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <BrandHistory canEdit={canEdit} currentVersion={data.version} />
               <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setDraft(structuredClone(data.defaults) as Tokens)}>
                 <RotateCcw className="size-3.5" /> Reset to defaults

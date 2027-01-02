@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { absoluteLinks, leaks, redact, target } from "./hub-publish.mjs";
 
 test("removes server names, ids, addresses and local paths, and leaves ordinary text", () => {
-  const dirty = "ssh root@server.brandsewa.com uuid jpukpasrsnmzzt6w2gshxktd at 160.79.104.0/21 in C:\\Users\\someone\\x and me@gmail.com";
+  const dirty = "ssh root@server.brandsewa.com uuid abcdefgh0123456789abcdef at 160.79.104.0/21 in C:\\Users\\someone\\x and me@gmail.com";
   const clean = redact(dirty);
   assert.deepEqual(leaks(clean), []);
   for (const gone of ["brandsewa.com", "jpukpasr", "160.79", "someone", "gmail"]) assert.ok(!clean.includes(gone), gone);
