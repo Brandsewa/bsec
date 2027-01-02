@@ -1,190 +1,102 @@
-# Single-Tenant Point-in-Time Restore Runbook
+# One-store restore
 
-**Environment:** Production on `server.brandsewa.com` (host IP `<VPS IP, kept out of the public repo>`).  
-**Plan Reference:** PLAN §14 ("Backups and disaster recovery: single-tenant restore without touching other tenants").
+Puts one store's data back to how it was at a chosen moment, without touching other stores. **Never restore the whole database over the live one to fix one store:** every other store would lose its work since that moment.
 
----
+> **State of this procedure.** The tool is tested against real PostgreSQL (`packages/db/test/tenant-restore.int.test.ts`). **The steps below have not been drilled on the production server.** Every action there needs the owner's yes (`AGENTS.md` section 9). Drill it once on a test store before you depend on it.
 
-> ## Do not run sections 2.3 to 2.6 as written (checked 2027-01-01)
-> - The database has **169 tables with a `tenant_id`**; this procedure copies 26 and deletes only 16 of those. Carts, forms, bookings, B2B, finance, media, wishlist and many more would be lost or left inconsistent.
-> - It imports into tables it never cleared (for example `store_settings`, `customers`), so the import would collide with existing rows.
-> - `session_replication_role = 'replica'` switches off foreign-key checks, so mistakes are not caught.
-> - The line in section 3 saying point-in-time recovery is not configured is out of date: it has been live since 2026-11-25 (`infra/backups/PGBACKREST.md`).
->
-> The rule in section 1 still holds: **never restore the whole database to fix one store.** If one store's data is damaged, stop, take a backup, tell the owner, and extract into a scratch copy. A correct procedure still has to be written and rehearsed.
+## How it works
 
-## 1. Why a Full Database Restore is Prohibited for Single-Tenant Incidents
+1. A **scratch copy** of the whole database is restored to the moment before the damage (point-in-time recovery).
+2. `tenant-restore` compares the store's rows in the copy and in the live database, in every store table, which it finds in the database itself.
+3. It replaces the rows of the tables that differ, in one transaction, checks that every reference holds and every row matches the copy, and only then commits. Without `--apply` it does all of this and rolls back.
 
-In a multi-tenant shared PostgreSQL cluster (PLAN §4, §14), every table contains data from multiple stores partitioned by `tenant_id`.
+## What is not restored
 
-> [!CAUTION]
-> **NEVER restore a full cluster backup over the live `bsec` database to fix a single store.**  
-> Doing so would roll back all transactions, checkouts, payments, and order fulfillment events for every other innocent tenant on the platform.
+| Left as it is | Why |
+|---|---|
+| Platform records about the store: billing, audit logs, messages sent, domains, support sessions, limits, access tokens and similar (the tool prints the list) | They record what really happened, or the platform owns them |
+| The store's own row (name, status) and user accounts | Not store tables. A deleted account shows as a broken reference |
+| Uploaded files in storage | Not in the database. A file deleted from storage stays deleted |
+| Money at payment providers, emails and messages already sent, courier bookings | Outside the database |
+| Queued background jobs | They may act on rows that changed. Watch the worker log afterwards |
 
-A single-tenant restore must always follow the **Sidecar Extraction Pattern**:
-```
-Live Production Cluster (Untouched)
-          ▲
-          │ 4. Surgical Insert / Merge
-          │
-Scratch Postgres Container (Ephemeral)
-  ◄── 1. Restore Full Point-In-Time Backup (pgBackRest / pg_dump)
-  ──► 2. Extract Target Tenant Rows in Dependency Order (tenant_id = $ID)
-  ──► 3. Validate Row Counts & Integrity Checksums
-```
+**Everything the store did after the chosen moment is removed**, orders included. The dry run counts it. Decide with the owner and the merchant before applying.
 
----
+## Steps
 
-## 2. Step-by-Step Single-Tenant Restore Protocol
+All times are UTC (IST is UTC+5:30). Commands run in Coolify > Terminal, `localhost` entry. Write down when the damage happened; the target is just before it.
 
-### Step 1: Set Target Tenant to Maintenance Mode
-Prevent incoming customer checkouts or staff modifications while restoration is in progress:
+### 1. Stop writes and take a backup
+
+Suspend the store in Super Admin (the tool refuses to apply otherwise). Then:
+
 ```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "
-UPDATE store_status
-   SET mode = 'maintenance',
-       headline = 'Scheduled Maintenance',
-       message_json = '{\"text\": \"We are performing a brief maintenance window. Please check back shortly.\"}'::jsonb
- WHERE tenant_id = '<TARGET_TENANT_ID>';
-"
+bsec() {  # container name of one service: bsec web, bsec postgres, bsec worker ...
+  docker ps -aq | xargs -r docker inspect -f '{{.Name}} {{.Config.Image}}' |
+    awk -v re="/bsec-$1(:|@|\$)" '$2 ~ re { sub("^/", "", $1); print $1; exit }'
+}
+docker exec -u postgres "$(bsec postgres)" pgbackrest --stanza=bsec backup --type=diff --annotation=reason="before one-store restore"
 ```
 
-### Step 2: Spin Up an Ephemeral Scratch Postgres Container
-On the production host (or staging environment), spin up a temporary scratch Postgres 18 instance:
+### 2. Restore a scratch copy
+
+Use the **read-only** repository token and the cipher passphrase from the password manager, typed at hidden prompts. The copy starts with archiving forced off, so it cannot write into the backup repository (`AGENTS.md` section 9, rule 7). Check free disk space first (`df -h /`): the copy is the size of the database.
+
 ```bash
-docker run -d --name bsec-restore-scratch \
-  -e POSTGRES_PASSWORD=restore_temp_pw \
-  -e POSTGRES_DB=bsec_restore \
-  postgres:18
+IMAGE=$(docker inspect -f '{{.Config.Image}}' "$(bsec postgres)")
+NET=coolify
+read -rp  'R2 endpoint (no https://): ' PGBACKREST_REPO1_S3_ENDPOINT
+read -rsp 'Read-only key id: ' PGBACKREST_REPO1_S3_KEY; echo
+read -rsp 'Read-only key secret: ' PGBACKREST_REPO1_S3_KEY_SECRET; echo
+read -rsp 'Cipher passphrase: ' PGBACKREST_REPO1_CIPHER_PASS; echo
+export PGBACKREST_REPO1_S3_ENDPOINT PGBACKREST_REPO1_S3_KEY PGBACKREST_REPO1_S3_KEY_SECRET PGBACKREST_REPO1_CIPHER_PASS
+export PGBACKREST_REPO1_S3_BUCKET=bsec-pgbackrest
+E="-e PGBACKREST_REPO1_S3_ENDPOINT -e PGBACKREST_REPO1_S3_BUCKET -e PGBACKREST_REPO1_S3_KEY -e PGBACKREST_REPO1_S3_KEY_SECRET -e PGBACKREST_REPO1_CIPHER_PASS"
+TARGET='2027-01-01 10:00:00.000+00'   # change this: just before the damage, no space before +00
 
-# Restore the target backup into bsec_restore
-# From pg_dump:
-cat /var/backups/bsec/bsec_backup_YYYYMMDD_HHMM.dump | \
-  docker exec -i bsec-restore-scratch pg_restore -U postgres -d bsec_restore --no-owner --role=postgres
-
-# (Or from pgBackRest PITR target time - see infra/backups/README.md)
+docker volume create bsec-restore-scratch
+docker run --rm -v bsec-restore-scratch:/var/lib/postgresql $E --entrypoint sh "$IMAGE" -c \
+  "mkdir -p /var/lib/postgresql/18/docker && chown -R postgres:postgres /var/lib/postgresql && chmod 700 /var/lib/postgresql/18/docker && gosu postgres pgbackrest --stanza=bsec restore --type=time '--target=$TARGET' --target-action=promote"
+docker run -d --name bsec-restore-scratch --network "$NET" -v bsec-restore-scratch:/var/lib/postgresql $E \
+  --entrypoint docker-entrypoint.sh "$IMAGE" postgres -c archive_mode=off
+docker exec bsec-restore-scratch psql -U postgres -d bsec -tAc 'SELECT pg_is_in_recovery()'   # repeat until it prints f
 ```
 
-### Step 3: Extract Target Tenant Tables in Topological Dependency Order
-Tables must be extracted respecting foreign key constraints:
+### 3. Dry run
+
+The tool ships in the migration image. Its two addresses are the live database's "Postgres URL (internal)" from Coolify, and the same address with `bsec-restore-scratch` as the host (the copy has the same password). Type them at hidden prompts; do not paste them into a file or a chat.
+
 ```bash
-TENANT_ID="<TARGET_TENANT_ID>"
-EXPORT_DIR="/tmp/tenant_restore_${TENANT_ID}"
-mkdir -p "${EXPORT_DIR}"
-
-# List of tenant-scoped tables in strict dependency order:
-TABLES=(
-  "store_settings"
-  "store_status"
-  "roles"
-  "memberships"
-  "brands"
-  "locations"
-  "categories"
-  "products"
-  "product_options"
-  "variants"
-  "inventory_levels"
-  "inventory_movements"
-  "customers"
-  "customer_addresses"
-  "orders"
-  "order_items"
-  "order_events"
-  "payment_intents"
-  "payment_attempts"
-  "refunds"
-  "invoices"
-  "fulfillments"
-  "fulfillment_items"
-  "discounts"
-  "shipping_zones"
-  "shipping_rates"
-)
-
-for tbl in "${TABLES[@]}"; do
-  echo "Exporting ${tbl} for tenant ${TENANT_ID}..."
-  docker exec -i bsec-restore-scratch psql -U postgres -d bsec_restore -c "
-    COPY (SELECT * FROM \"${tbl}\" WHERE tenant_id = '${TENANT_ID}') TO STDOUT WITH (FORMAT CSV, HEADER);
-  " > "${EXPORT_DIR}/${tbl}.csv"
-done
+read -rsp 'Live database URL: ' RESTORE_TARGET_URL; echo
+read -rsp 'Scratch copy URL: ' RESTORE_SOURCE_URL; echo
+export RESTORE_TARGET_URL RESTORE_SOURCE_URL
+STORE='<store id>'
+restore() {
+  docker run --rm --network "$NET" -e RESTORE_SOURCE_URL -e RESTORE_TARGET_URL \
+    "$(docker inspect -f '{{.Config.Image}}' "$(bsec migrate)")" node dist/tenant-restore.js "$STORE" "$@"
+}
+restore
 ```
 
-### Step 4: Validate Extracted Data Integrity
-Inspect row counts and verify against pre-incident expected counts:
+Read the table it prints: **removed** are rows the store has now and the copy does not, **returned** are rows the copy brings back, **changed** are rows that differ. Check that these match the damage. Any "broken references" line means a real run would refuse.
+
+If it says the migrations differ, migrate the **scratch copy** with the same image (`node dist/migrate.js` with `DATABASE_URL_OWNER` pointing at the scratch copy), then run again.
+
+### 4. Apply
+
+Only with the owner's yes, after reading the dry run.
+
 ```bash
-for tbl in "${TABLES[@]}"; do
-  ROWS=$(wc -l < "${EXPORT_DIR}/${tbl}.csv")
-  echo "${tbl}: $((ROWS - 1)) rows extracted"
-done
+restore --apply
 ```
 
-### Step 5: Surgically Merge / Re-Import into Live Production Database
-Perform the replacement inside an explicit transactional block on production:
+Then run `restore` once more: it must report that the rows already match. Check the storefront and admin of the store, unsuspend it in Super Admin, and watch the worker log.
+
+### 5. Clean up and record
+
 ```bash
-# In production Postgres (bsec-postgres):
-docker exec -i bsec-postgres psql -U postgres -d bsec <<EOF
-BEGIN;
-
--- Disable triggers or constraints temporarily for clean import if necessary
--- Note: set session_replication_role = 'replica' bypasses FK and RLS checks during surgical restore
-SET session_replication_role = 'replica';
-
--- Delete existing corrupted rows for target tenant only (in reverse dependency order)
-DELETE FROM shipping_rates WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM shipping_zones WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM fulfillment_items WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM fulfillments WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM invoices WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM refunds WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM payment_attempts WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM payment_intents WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM order_events WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM order_items WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM orders WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM inventory_movements WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM inventory_levels WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM variants WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM product_options WHERE tenant_id = '${TENANT_ID}';
-DELETE FROM products WHERE tenant_id = '${TENANT_ID}';
-
-COMMIT;
-EOF
-```
-Stream the CSVs into live tables:
-```bash
-for tbl in "${TABLES[@]}"; do
-  if [ -s "${EXPORT_DIR}/${tbl}.csv" ]; then
-    echo "Importing ${tbl}..."
-    docker exec -i bsec-postgres psql -U postgres -d bsec -c "
-      SET session_replication_role = 'replica';
-      COPY \"${tbl}\" FROM STDIN WITH (FORMAT CSV, HEADER);
-    " < "${EXPORT_DIR}/${tbl}.csv"
-  fi
-done
+docker rm -f bsec-restore-scratch && docker volume rm bsec-restore-scratch
+unset RESTORE_TARGET_URL RESTORE_SOURCE_URL PGBACKREST_REPO1_S3_ENDPOINT PGBACKREST_REPO1_S3_KEY PGBACKREST_REPO1_S3_KEY_SECRET PGBACKREST_REPO1_CIPHER_PASS
 ```
 
-### Step 6: Verify and Release Maintenance Mode
-```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "
-SET session_replication_role = 'origin';
-
--- Verify counts
-SELECT count(*) FROM products WHERE tenant_id = '${TENANT_ID}';
-SELECT count(*) FROM orders WHERE tenant_id = '${TENANT_ID}';
-
--- Return store to live operation
-UPDATE store_status SET mode = 'live' WHERE tenant_id = '${TENANT_ID}';
-"
-
-# Clean up ephemeral scratch container
-docker rm -f bsec-restore-scratch
-rm -rf "${EXPORT_DIR}"
-```
-
----
-
-## 3. Operational Verification Status
-
-- **Status:** **Untested procedure against production** (verified only on local scratch database container; see `infra/backups/RESTORE-DRILL-M7.md`). Always verify and dry-run on a staging/scratch container prior to production use.
-- **Production PITR:** Continuous WAL archiving and PITR via pgBackRest/WAL-G are **NOT** configured in production yet. Production currently relies on daily scheduled full logical dumps (`pg_dump` via Coolify to Cloudflare R2). Point-in-time recovery is unavailable until continuous WAL archiving is configured post-M9.
+Write a `docs/changes/` record: what was damaged, the target time, the counts the tool printed, and what was lost.
