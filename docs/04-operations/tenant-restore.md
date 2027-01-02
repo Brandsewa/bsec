@@ -7,4 +7,4 @@
 
 Use [`infra/runbooks/TENANT-RESTORE.md`](../../infra/runbooks/TENANT-RESTORE.md). In short: restore a scratch copy of the database to just before the damage, run `tenant-restore` as a dry run, read what it would remove and bring back, then apply with the owner's yes.
 
-**Not yet drilled on production.** Drill it on a test store before depending on it (issue log F14).
+**Drilled on production on 2027-01-02** with the demo store. Allow 30 to 45 minutes.

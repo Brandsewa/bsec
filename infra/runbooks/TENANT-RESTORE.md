@@ -2,7 +2,7 @@
 
 Puts one store's data back to how it was at a chosen moment, without touching other stores. **Never restore the whole database over the live one to fix one store:** every other store would lose its work since that moment.
 
-> **State of this procedure.** The tool is tested against real PostgreSQL (`packages/db/test/tenant-restore.int.test.ts`). **The steps below have not been drilled on the production server.** Every action there needs the owner's yes (`AGENTS.md` section 9). Drill it once on a test store before you depend on it.
+> **State of this procedure.** Drilled on the production server on 2027-01-02 with the demo store: one renamed product was put back, and a second comparison matched the copy. Every action on production needs the owner's yes (`AGENTS.md` section 9). Allow **30 to 45 minutes**: restoring the copy and replaying nine hours of changes took about 15 minutes.
 
 ## How it works
 
@@ -62,13 +62,19 @@ docker run -d --name bsec-restore-scratch --network "$NET" -v bsec-restore-scrat
 docker exec bsec-restore-scratch psql -U postgres -d bsec -tAc 'SELECT pg_is_in_recovery()'   # repeat until it prints f
 ```
 
+Expect several minutes with no output. The web terminal can also stop updating while the command is still running; `bsec-restore-scratch` appearing in the Terminal page's container list means the restore part has finished.
+
+```bash
+docker exec bsec-restore-scratch psql -U postgres -d bsec -tAc 'SHOW archive_mode'   # must print off
+```
+
 ### 3. Dry run
 
-The tool ships in the migration image. Its two addresses are the live database's "Postgres URL (internal)" from Coolify, and the same address with `bsec-restore-scratch` as the host (the copy has the same password). Type them at hidden prompts; do not paste them into a file or a chat.
+The tool ships in the migration image. It needs the live database's "Postgres URL (internal)" from Coolify (copy it from another tab, so the terminal session stays). Paste it at the hidden prompt; do not put it in a file or a chat.
 
 ```bash
 read -rsp 'Live database URL: ' RESTORE_TARGET_URL; echo
-read -rsp 'Scratch copy URL: ' RESTORE_SOURCE_URL; echo
+RESTORE_SOURCE_URL=$(printf %s "$RESTORE_TARGET_URL" | sed 's#@[^:/]*#@bsec-restore-scratch#')   # same password, the copy's host
 export RESTORE_TARGET_URL RESTORE_SOURCE_URL
 STORE='<store id>'
 restore() {
@@ -78,7 +84,7 @@ restore() {
 restore
 ```
 
-Read the table it prints: **removed** are rows the store has now and the copy does not, **returned** are rows the copy brings back, **changed** are rows that differ. Check that these match the damage. Any "broken references" line means a real run would refuse.
+Read the table it prints: **removed** are rows the store has now and the copy does not, **returned** are rows the copy brings back, **changed** are rows that differ. Check that these match the damage. A few rows of automatic activity since the target time are normal (carts, visit analytics, onboarding progress). Any "broken references" line means a real run would refuse.
 
 If it says the migrations differ, migrate the **scratch copy** with the same image (`node dist/migrate.js` with `DATABASE_URL_OWNER` pointing at the scratch copy), then run again.
 
@@ -89,6 +95,8 @@ Only with the owner's yes, after reading the dry run.
 ```bash
 restore --apply
 ```
+
+The read-only keys and passphrase are typed by a person. An agent driving the terminal can prepare the hidden prompts but does not enter them.
 
 Then run `restore` once more: it must report that the rows already match. Check the storefront and admin of the store, unsuspend it in Super Admin, and watch the worker log.
 
