@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-01
 - **Agent:** antigravity
-- **Branch:** `fix/tar-8-2-2-and-close-512` (open PR, do not merge)
+- **Branch:** `fix/tar-8-2-2-and-close-512` (merged in #514, 83c3995e)
 - **Area:** dependencies (lockfile), docs
 - **Type:** fix
 - **Supersedes:** none

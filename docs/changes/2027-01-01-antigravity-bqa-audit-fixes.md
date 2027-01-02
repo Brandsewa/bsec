@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-01
 - **Agent:** Antigravity
-- **Branch:** `fix/bqa-audit-fixes` (open PR, not merged)
+- **Branch:** `fix/bqa-audit-fixes` (merged in #516, ff7b4d73)
 - **Type:** fix
 - **Task:** `BUILD-20`
 - **Area:** `apps/admin`, `apps/superadmin`, `packages/ui`, `packages/domain/test`
