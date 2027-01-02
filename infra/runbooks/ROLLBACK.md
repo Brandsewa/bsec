@@ -11,6 +11,8 @@
 
 ---
 
+> **Before you use this.** Coolify names containers by ID, so `docker exec bsec-postgres` will not work as written: take the name from `docker ps`. The Super Admin app (`bsec-superadmin`) is a fifth service to roll back if the release touched it. Every step needs the owner's yes (`AGENTS.md` section 9).
+
 ## 1. The Core Invariant: The Expand / Contract Rule
 
 Per PLAN §14, all changes follow **expand -> migrate -> contract**:
@@ -42,6 +44,8 @@ When a new release introduces regressions (e.g. 500 errors, checkout failure, me
    - Click **Save** and **Deploy**.
 4. Check Runtime Logs to confirm image is pulled and running.
 
+> **Afterwards, put the tag back.** Apps normally run `:main`. While a resource is pinned to an old `sha-` tag, later deploys will keep starting that old image. Once the fix is merged and built, set the image back to `:main` and deploy.
+
 ### Step 3: Trigger Rollback via Coolify API (Headless Emergency CLI)
 If Coolify UI is unavailable, use the Coolify API bearer token from GitHub Secrets (`COOLIFY_TOKEN`):
 ```bash
@@ -70,6 +74,8 @@ curl -X POST "${COOLIFY_API_URL}/deploy?uuid=7wuzc3xhtzhxud3315pjutnd&force=true
 - **Exception (Corrupted Schema or Table Lock Bug):** If and only if a migration introduced an invalid table constraint, lock deadlock, or data corruption that prevents the old code from operating.
 
 ### Step-by-Step Emergency DB Schema Correction
+
+> Hand-editing production is a last resort and conflicts with "never hand-edit the schema" in `infra/coolify/RUNBOOK.md` section 7. It needs the owner's yes for each statement and a backup taken first (`AGENTS.md` section 9, rule 6).
 1. SSH into the production host:
 ```bash
 ssh root@server.brandsewa.com
@@ -98,6 +104,12 @@ docker exec -i bsec-postgres psql -U postgres -d bsec -c "
 DELETE FROM \"drizzle\".\"__drizzle_migrations\" WHERE id = <latest_id>;
 "
 ```
+
+---
+
+### If an environment value was changed by mistake
+- `TENANT_SECRETS_KEY`: restore the previous value from the password manager. Never overwrite it without keeping the old one: stored store credentials become unreadable.
+- `BETTER_AUTH_SECRET`: restoring the old value is safe; changing it signs everyone out.
 
 ---
 

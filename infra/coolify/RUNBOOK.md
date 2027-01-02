@@ -75,8 +75,9 @@ One Coolify "Docker Image" resource per image (see the table above for images/po
 ### Domains
 - `bcom.si` / `www.bcom.si` -> `bsec-web`. **Live.** (Previously served the old single-store app; that Coolify project has been deleted.)
 - `admin.bcom.si` -> `bsec-admin`. **Live.** No `www.` variant (not needed for an admin/API subdomain).
-- `platform.bcom.si` -> `bsec-platform`. **Live.** No `www.` variant. Note PLAN section 14 wants the platform API behind Cloudflare Access or otherwise non-public - right now it's a public HTTPS endpoint requiring platform_staff auth at the application layer only (which doesn't exist yet - M1). Don't point real traffic at it until that's decided; consider adding Cloudflare Access in front of it.
+- `platform.bcom.si` -> `bsec-platform`. **Live.** No `www.` variant. Note PLAN section 14 wants the platform API behind Cloudflare Access or otherwise non-public - right now it's a public HTTPS endpoint requiring platform_staff auth at the application layer only (platform staff sign-in with an authenticator now exists). Don't point real traffic at it until that's decided; consider adding Cloudflare Access in front of it.
 - **Gotcha (2026-09-28):** when `admin.bcom.si` was first added through Coolify's "Add Domain" dialog, a pre-filled/stale value in the input wasn't cleared before typing, so the saved value became the literal string `admin.bcom.siadmin.bcom.si` - Traefik had no router for the real hostname, giving a 503 until it was caught (from a screenshot) and fixed. Always reload and re-read a freshly-typed domain value in this UI before trusting it. The auto-added `www.admin.bcom.si` / `www.platform.bcom.si` entries were also removed as unneeded. While cleaning those up, `bsec-platform`'s auto-generated `sslip.io` fallback domain was accidentally deleted too (stale UI element reference) - harmless, it was only a diagnostic convenience.
+- `superadmin.bcom.si` -> `bsec-superadmin`.
 - `bsec-worker`: no domain (internal only; its `/health` is reachable over the `coolify` network, not the public internet).
 
 ### Resource limits
@@ -134,7 +135,7 @@ Each app's `/health` returns `{"status":"ok","service":"...","db":{"ok":true,"ro
 ## 9. Observability
 - Sentry: **live since 2026-11-25** (organisation `brand-sewa`, US region). Projects `bsec-web`, `bsec-platform`, `bsec-worker` take `SENTRY_DSN` from each Coolify resource's environment (restart to apply); `bsec-admin` serves both SPAs through the GitHub secret `VITE_SENTRY_DSN` (build time). Default email alert on high priority issues, 300 errors per hour per key. Details and test recipe: `DEPLOYMENT.md` "Error tracking (Sentry)".
 - Logs: pino JSON on stdout with `request_id` (`tenant_id` populated from M1). Not yet shipped anywhere durable - only visible via Coolify's Runtime Logs, which don't persist long. Better Stack log drain still to do.
-- Uptime: not set up yet. Once it is: `https://bcom.si/api/health`, `https://admin.bcom.si/health`, `https://platform.bcom.si/health`.
+- Uptime: live in Better Stack since 2026-10-02 (`infra/uptime/README.md`). It watches `https://bcom.si/api/health`, `https://admin.bcom.si/health`, `https://platform.bcom.si/health`.
 
 ## 10. Gotchas (specific to this VPS/Coolify install, learned the hard way)
 - Only publish Postgres on the internal network; ufw does not protect Docker-published ports.

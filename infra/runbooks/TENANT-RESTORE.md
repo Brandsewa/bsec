@@ -5,6 +5,14 @@
 
 ---
 
+> ## Do not run sections 2.3 to 2.6 as written (checked 2027-01-01)
+> - The database has **169 tables with a `tenant_id`**; this procedure copies 26 and deletes only 16 of those. Carts, forms, bookings, B2B, finance, media, wishlist and many more would be lost or left inconsistent.
+> - It imports into tables it never cleared (for example `store_settings`, `customers`), so the import would collide with existing rows.
+> - `session_replication_role = 'replica'` switches off foreign-key checks, so mistakes are not caught.
+> - The line in section 3 saying point-in-time recovery is not configured is out of date: it has been live since 2026-11-25 (`infra/backups/PGBACKREST.md`).
+>
+> The rule in section 1 still holds: **never restore the whole database to fix one store.** If one store's data is damaged, stop, take a backup, tell the owner, and extract into a scratch copy. A correct procedure still has to be written and rehearsed.
+
 ## 1. Why a Full Database Restore is Prohibited for Single-Tenant Incidents
 
 In a multi-tenant shared PostgreSQL cluster (PLAN §4, §14), every table contains data from multiple stores partitioned by `tenant_id`.
