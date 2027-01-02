@@ -36,7 +36,7 @@ export function DropshipTab() {
   if (query.isError) return <p role="alert" className="text-sm text-destructive">{errorMessage(query.error)}</p>;
   const data = query.data;
   if (data.buying.length === 0 && data.selling.length === 0 && data.storage.length === 0) {
-    return <p className="rounded-md border border-border p-6 text-sm text-muted-foreground">Nothing yet. Join a seller for dropship, or publish a price list as dropship under Selling.</p>;
+    return <p className="rounded-(--radius-card) border border-border-soft bg-card p-6 text-sm text-muted-foreground">Nothing yet. Join a seller for dropship, or publish a price list as dropship under Selling.</p>;
   }
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">

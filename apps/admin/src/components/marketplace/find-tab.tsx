@@ -55,7 +55,7 @@ export function FindTab() {
 
       {query.isPending ? <TableSkeleton rows={4} columns={4} /> : null}
       {query.isError ? <p role="alert" className="text-sm text-destructive">{errorMessage(query.error)}</p> : null}
-      {data && data.items.length === 0 ? <p className="rounded-md border border-border p-6 text-sm text-muted-foreground">Nothing found. Try another category or way of buying.</p> : null}
+      {data && data.items.length === 0 ? <p className="rounded-(--radius-card) border border-border-soft bg-card p-6 text-sm text-muted-foreground">Nothing found. Try another category or way of buying.</p> : null}
       {data && data.items.length > 0 ? (
         <>
           <p className="text-sm text-muted-foreground" role="status">{data.total} {data.total === 1 ? "product" : "products"}</p>

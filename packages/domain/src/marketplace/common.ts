@@ -75,9 +75,9 @@ export async function sellerMissing(tx: Tx, tenantId: string): Promise<string[]>
   if (facts.country !== "IN") missing.push("The marketplace is for stores in India for now");
   if (!(await b2bPlanIncluded(tx, tenantId))) missing.push("A plan that includes B2B (Growth or above)");
   if (!(await readB2bSettings(tx, tenantId)).enabled) missing.push("Switch on trade orders in Settings > B2B");
-  if (!facts.gstin) missing.push("A verified GSTIN in Settings > Business details");
-  if (facts.sellsFood === null) missing.push("Answer whether you sell food in Settings > Business details");
-  else if (facts.sellsFood && !facts.fssaiOk) missing.push("A verified, unexpired FSSAI number in Settings > Business details");
+  if (!facts.gstin) missing.push("A verified GSTIN in Settings > GSTIN and FSSAI");
+  if (facts.sellsFood === null) missing.push("Answer whether you sell food in Settings > GSTIN and FSSAI");
+  else if (facts.sellsFood && !facts.fssaiOk) missing.push("A verified, unexpired FSSAI number in Settings > GSTIN and FSSAI");
   if (!(await fullAdvanceTermId(tx, tenantId))) missing.push("A B2B payment term with 100% advance before dispatch");
   return missing;
 }

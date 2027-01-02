@@ -156,3 +156,17 @@ Verification: typecheck, lint, build, `docs:check`, `test:fast` pass; marketplac
 Marketplace was already hidden until a store is added under Super Admin > Marketplace > "Who sees it". Now it also cannot be opened to every store, and removing a store from the list switches it off for that store (`GRANT_ONLY_APPS`).
 
 A removed store's published lists are paused by the worker's next pass, not at once. A removed store can no longer use its Marketplace screens, including shipping dropship parcels and settling courier money, so settle those before removing it.
+
+## Design and function audit (BQA-17, 2027-01-02)
+
+Audit by Antigravity, findings F1 to F5, all fixed.
+
+| # | Fix |
+|---|---|
+| F1 | A store without the app sees one message with a link to Apps, and no tabs |
+| F2 | What is still to do links to its page, names the settings page "GSTIN and FSSAI", and the profile fields share one row |
+| F3 | The Open and Manage buttons on Apps no longer raise a console error |
+| F4 | Empty states in Find products and Dropship use the same card as the other tabs |
+| F5 | The buttons on app cards line up |
+
+Verification: checked in a browser on a temporary local database (a store with the app and one without; 375 px for Selling). Modern Web Guidance legacy scan of the changed folders: no findings. No test was added for these screen changes. Dark mode and keyboard use were not rechecked.

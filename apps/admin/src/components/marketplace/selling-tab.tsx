@@ -11,6 +11,17 @@ import { LABEL_STAGE, MODE_LABEL, sellerCode } from "./labels.ts";
 type Selling = Awaited<ReturnType<typeof client.admin.marketplace.selling>>;
 const paise = (rupeeText: string) => Math.round((Number(rupeeText) || 0) * 100);
 
+/** Where each thing still to do is done, found by words in the message. */
+const FIX_AT = [
+  ["GSTIN", "/settings/business-details"],
+  ["FSSAI", "/settings/business-details"],
+  ["sell food", "/settings/business-details"],
+  ["Settings > B2B", "/settings/b2b"],
+  ["payment term", "/settings/b2b"],
+  ["plan that includes", "/settings/plan-and-billing"],
+  ["Install the Marketplace", "/apps"],
+] as const;
+
 const SELLER_STATUS = {
   pending: "Waiting for approval. Your products appear to other stores once approved.",
   approved: "Approved. Other stores can find your published lists.",
@@ -28,7 +39,12 @@ export function SellingTab({ priceListId }: { priceListId: string | undefined })
       {data.missing.length > 0 ? (
         <Alert role="status">
           <p className="font-medium">Before you can publish:</p>
-          <ul className="list-disc pl-5">{data.missing.map((m) => <li key={m}>{m}</li>)}</ul>
+          <ul className="list-disc pl-5">
+            {data.missing.map((m) => {
+              const href = FIX_AT.find(([words]) => m.includes(words))?.[1];
+              return <li key={m}>{href ? <Link to={href} className="underline underline-offset-2">{m}</Link> : m}</li>;
+            })}
+          </ul>
         </Alert>
       ) : null}
       {data.seller ? <Alert role="status">{SELLER_STATUS[data.seller.status]}{data.seller.reason ? ` Reason: ${data.seller.reason}` : ""} Seller ID {sellerCode(data.seller.storeNumber)}.</Alert> : null}
@@ -68,7 +84,7 @@ function Profile({ seller }: { seller: Selling["seller"] }) {
     <SectionCard title="Seller profile">
       <p className="mb-3 text-sm text-muted-foreground">What other stores see. Your phone, email and street address are not shown.</p>
       <form
-        className="grid gap-3 sm:grid-cols-2"
+        className="grid gap-3 sm:grid-cols-3"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           if (!state) toast.error("Choose your state");
@@ -84,12 +100,12 @@ function Profile({ seller }: { seller: Selling["seller"] }) {
         <Field id="mk-state" label="State">
           <SimpleSelect id="mk-state" value={state} onChange={setState} options={INDIAN_STATES.map((s) => ({ value: s, label: s }))} />
         </Field>
-        <div className="sm:col-span-2">
+        <div className="sm:col-span-3">
           <Field id="mk-about" label="About your business">
             <Textarea id="mk-about" name="about" value={about} onChange={(e) => setAbout(e.target.value)} maxLength={1000} rows={3} />
           </Field>
         </div>
-        <div>
+        <div className="sm:col-span-3">
           <Button type="submit" size="sm" variant="outline" disabled={save.isPending || !can("settings.write")}>Save profile</Button>
         </div>
       </form>

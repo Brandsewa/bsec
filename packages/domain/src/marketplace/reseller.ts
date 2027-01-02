@@ -143,7 +143,7 @@ export async function joinSeller(
     if (facts.country !== "IN") throw precondition("The marketplace is for stores in India for now");
     // An unregistered store may only buy wholesale from a seller in its own state (plan section 12).
     const sameState = facts.gstState.trim().toLowerCase() === listing.sellerState.trim().toLowerCase() && facts.gstState !== "";
-    if (!facts.gstin && !(listing.mode === "wholesale" && sameState)) throw precondition("Add and verify your GSTIN in Settings > Business details first");
+    if (!facts.gstin && !(listing.mode === "wholesale" && sameState)) throw precondition("Add and verify your GSTIN in Settings > GSTIN and FSSAI first");
     // Dropship customers pay online: cash on delivery is never offered for goods the seller ships.
     if (listing.mode === "dropship") {
       const online = (await getTenantPaymentMethods(tx, ctx.tenantId)).some((m) => m.provider !== "cod" && m.status === "active");
