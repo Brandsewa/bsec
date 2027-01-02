@@ -37,6 +37,14 @@ for (const f of migrations) {
   if (!journalTags.has(tag)) fail(`packages/db/migrations/meta/_journal.json is missing migration entry for ${f}.`);
 }
 
+// Every database table is named in the data model page.
+const dataModel = read("docs/02-architecture/data-model.md");
+for (const f of readdirSync(join(root, "packages/db/src/schema")).filter((n) => n.endsWith(".ts"))) {
+  for (const [, table] of read(`packages/db/src/schema/${f}`).matchAll(/\b(?:tenantTable|pgTable)\(\s*"([a-z0-9_]+)"/g)) {
+    if (!dataModel.includes(`\`${table}\``)) fail(`docs/02-architecture/data-model.md does not list the table \`${table}\` (packages/db/src/schema/${f}).`);
+  }
+}
+
 // 3. Every queue is documented.
 const queues = [...read("packages/db/src/queues.ts").matchAll(/name: "([a-z_.]+)"/g)].map((m) => m[1]);
 for (const q of queues) if (!arch.includes(`\`${q}\``)) fail(`the architecture docs do not list queue \`${q}\` (section 11).`);

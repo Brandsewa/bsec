@@ -63,7 +63,7 @@ Admin > Forms, the `Form` block, builder, pop-up, subscribe and lead forms. Plan
 
 Merged in #150 (a23f5a7); the first two `main` runs failed at the staging smoke test and the production deploy was skipped by the pipeline both times, so production never saw a broken build. Fixes: #155 (e2e sign-in helper), #156 (CI seed creates a base market). The `main` run for #156 passed the smoke test and deployed. Full story, decisions and lessons: [`docs/changes/2026-10-30-claude-multimarket-release.md`](docs/changes/2026-10-30-claude-multimarket-release.md). Plan `docs/MULTIMARKET-PLAN.md`, decision `docs/adr/040-markets.md`, system description `docs/ARCHITECTURE.md` section 19, hand-off `docs/MULTIMARKET-HANDOFF.md`.
 
-**What exists:** base and extra markets with plan limits (Starter 1, Growth 2, Enterprise 5 extra), per-market currency, derived/fixed prices, catalog, gateways (Razorpay, Stripe, PayPal; sandbox/test only), shipping zones, returns text, merchant-entered tax, country-aware signup and addresses, metric/imperial units, `/us`-style URL prefixes with a switcher and suggestion banner, hreflang and market sitemap, currency-aware money everywhere, Brand Sewa PayPal billing (USD) for non-India merchants.
+**What exists:** base and extra markets with plan limits (Starter 1, Growth 2, Pro 5 extra), per-market currency, derived/fixed prices, catalog, gateways (Razorpay, Stripe, PayPal; sandbox/test only), shipping zones, returns text, merchant-entered tax, country-aware signup and addresses, metric/imperial units, `/us`-style URL prefixes with a switcher and suggestion banner, hreflang and market sitemap, currency-aware money everywhere, Brand Sewa PayPal billing (USD) for non-India merchants.
 
 **Known gaps (not claimed done)**
 - [ ] Owner is walking the live admin and storefront; defects go to new fix PRs. No screenshot walkthrough exists in the repo.
@@ -114,7 +114,7 @@ Branch `feat/theme-builder-layout`. Change records:
 ### 5. Button Widget, Typography & Markdown Text
 - [x] **Comprehensive Button Widget**: Supports `theme` preset, `normal` (solid), `line` (outline), and `text` (ghost) style types, icon picker with left/right position and custom gap, custom colors and hover states (`buttonColor`, `textColor`, `hoverButtonColor`, `hoverTextColor`), size, full width, and target link options.
 - [x] **Responsive Typography System**: Integrated font family, responsive size, weight (300-800), line height, letter spacing, and text transform across Heading, Text, and Button blocks, deprecating legacy preset `size` dropdowns.
-- [x] **Markdown Text Widget**: Retired `RichText` from the inserter palette; upgraded `Text` block with a lightweight formatting toolbar supporting **bold**, *italics*, [links](url), bullet lists, and numbered lists, fully sanitized with `sanitizeRichText`.
+- [x] **Markdown Text Widget**: Retired `RichText` from the inserter palette; upgraded `Text` block with a lightweight formatting toolbar supporting **bold**, *italics*, `[links](url)`, bullet lists, and numbered lists, fully sanitized with `sanitizeRichText`.
 - [x] **Style Tab UX**: In all widget Style tabs, accordion sections start closed/collapsed by default.
 
 ### 6. Verification
@@ -408,7 +408,7 @@ Design and rationale: [`docs/adr/018-visual-theme-editor.md`](docs/adr/018-visua
 - [ ] Next dev warning: homepage `generateMetadata` reads uncached data (pre-existing).
 - [ ] More themes and widgets (Phase 2): FAQ/brand-logo/social blocks, advanced styling, theme versioning and upgrade flow.
 
-## Current milestone: M0 · Platform boots
+## Milestone table (historical: as of 2026-10-01)
 
 ## Status at 2026-10-01
 
@@ -477,7 +477,7 @@ Cached "not found" never cleared after a draft product was published; Add to Car
 - Mobile app (owner, 2026-12-13): Android only for now; the native iPhone app is parked (`docs/MOBILE-APP.md` section 9).
 - Razorpay, Shiprocket and Resend keys, Sentry and uptime accounts: set up at the very end (2026-09-29).
 - Payment gateways (owner, 2026-10-08): Razorpay and Stripe only, test mode only. Super Admin enables a gateway for the platform and separately allows live mode; each store then connects its own keys and activates it (`docs/ADMIN-IMPROVEMENTS-PLAN.md` 6.4). PayPal, shipping, live keys and online checkout wiring are still deferred.
-- Multi-market (owner, 2026-10-28, `docs/MULTIMARKET-PLAN.md`, ADR-040): PayPal joins Razorpay and Stripe (sandbox only; Brand Sewa billing of global merchants by PayPal in USD, Indian merchants stay on Razorpay in INR); manual exchange rates; merchant-entered taxes; duties not collected; subfolder markets only; market limits are extra markets on top of the base (Starter 1, Growth 2, Enterprise 5); merchant is seller of record and uses their own gateway accounts; first pilot is the Indian store selling abroad; built and verified one phase at a time.
+- Multi-market (owner, 2026-10-28, `docs/MULTIMARKET-PLAN.md`, ADR-040): PayPal joins Razorpay and Stripe (sandbox only; Brand Sewa billing of global merchants by PayPal in USD, Indian merchants stay on Razorpay in INR); manual exchange rates; merchant-entered taxes; duties not collected; subfolder markets only; market limits are extra markets on top of the base (Starter 1, Growth 2, Pro 5; recorded then as "Enterprise"); merchant is seller of record and uses their own gateway accounts; first pilot is the Indian store selling abroad; built and verified one phase at a time.
 - Multi-market answers (owner, 2026-10-28): sandbox first for PayPal; plan limits count extra markets on top of the base; Brand Sewa prices INR for India (Razorpay) and USD for global merchants (PayPal, USD only); first pilot is the Indian store selling abroad; push and merge once at the end.
 - SMS and WhatsApp (owner, 2026-10-08): Zoho CPaaS, configured but not enrolled.
 - Hardening and load testing: after all phases are built (2026-09-29).

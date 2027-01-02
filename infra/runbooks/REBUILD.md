@@ -104,9 +104,9 @@ Goal: prove this runbook and measure the real recovery time, without touching pr
 - Newest order or audit-log row in the restored database against what you expect (how much did the recovery lose?).
 - Write the change record: start time, finish time, data lost, secrets rotated, what to fix in this runbook.
 
-## 8. Known gaps (as of 2026-11-25)
+## 8. Known gaps (as of 2027-01-02)
 - Not rehearsed end to end; times are estimates.
-- No read-only token for pgBackRest drills yet (create it before the first rebuild test).
+- The point-in-time drill with a read-only token passed on 2026-11-26; it has not been part of a full rebuild.
 - The second copy of the backups in another Cloudflare account does not exist yet: if the Cloudflare account is locked or compromised, the R2 buckets go with it. `bsec-media` also has no second copy.
 - The Coolify configuration is not exported anywhere outside the server and the weekly snapshot. After each release that changes resources or variables, record the change in `infra/coolify/RUNBOOK.md` so section 5 stays true.
-- Origin lockdown (Cloudflare-only 80/443), Cloudflare Access for the admin hosts, Sentry and the log drain are still to do (`docs/BACKUP-DR-PLAN.md` G9).
+- Origin lockdown (Cloudflare-only 80/443), Cloudflare Access for the admin hosts and the log drain are still to do (Sentry has been live since 2026-11-25; check the others before relying on this line) (`docs/BACKUP-DR-PLAN.md` G9).

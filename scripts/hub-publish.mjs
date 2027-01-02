@@ -104,7 +104,9 @@ function copies() {
     const key = `${space}/${slug}`;
     if (slugs.has(key)) throw new Error(`${path} and ${slugs.get(key)} would both publish to ${key}`);
     slugs.set(key, path);
-    const title = (text.match(/^# (.+)$/m)?.[1] ?? slug).replace(/[*_`]/g, "").slice(0, 120);
+    // A tool-managed block (Turborepo writes one at the top of AGENTS.md) has its own heading: not the title.
+    const own = text.replace(/<!-- BEGIN:[\s\S]*?<!-- END:[^>]*-->/g, "");
+    const title = (own.match(/^# (.+)$/m)?.[1] ?? slug).replace(/[*_`]/g, "").slice(0, 120);
     const commit = git("log", "-1", "--format=%h", "--", path);
     const stamp = `> **Copy** of \`${path}\` at commit \`${commit}\`. The repository is the master: edit there, not here. Links open on GitHub \`main\`.`;
     const body = `${stamp}\n\n${redact(absoluteLinks(text, path)).trim()}\n`;

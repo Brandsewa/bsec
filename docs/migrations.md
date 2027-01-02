@@ -39,7 +39,7 @@ Rules:
 - Indexes on existing tables: `CREATE INDEX CONCURRENTLY` in a custom migration (one statement per file, no transaction).
 - Never rename or drop in the same release that stops using the thing.
 - Rollback = redeploy the previous image tag; the schema is still compatible because contract steps lag by ≥1 release.
-- Rehearse non-trivial migrations on staging against a restored production snapshot first.
+- Rehearse non-trivial migrations against a scratch copy restored from a backup first (there is no staging server): archiving off, as in `infra/backups/PGBACKREST.md`.
 
 ## Locks on busy tables
 A migration that alters a table needs a moment of exclusive access. While it waits, every later query on that table waits behind it, so a long wait takes the site down. This happened on 2026-11-02 (`docs/changes/2026-11-02-claude-migration-lock-outage.md`).

@@ -40,8 +40,8 @@ export interface StorePaymentProviderView {
   webhookPath: string;
   tenantId: string;
   /**
-   * Whether checkout can take payments through this provider today. Only Razorpay is wired into checkout
-   * (payments/razorpay-checkout.ts); Stripe and Cashfree keys can be saved but shoppers are not offered them yet.
+   * Whether checkout can take payments through this provider today. Razorpay (payments/razorpay-checkout.ts), Stripe and PayPal
+   * (payments/online-checkout.ts) are; Cashfree keys can be saved but shoppers are not offered it yet.
    */
   checkoutLive: boolean;
 }

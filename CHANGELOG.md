@@ -109,7 +109,7 @@ There are no version numbers or git tags yet, so entries are grouped by month. K
 - Settings rebuilt into groups (store, branding, domains, checkout, payments, shipping, taxes, notifications, privacy).
 - Finance: double-entry accounting, reports, expenses.
 - Media library; blog; navigation builder.
-- Online payments at checkout: Razorpay, Stripe, Cashfree; orders appear only once paid.
+- Online payments at checkout: Razorpay, Stripe, PayPal; orders appear only once paid.
 - Multi-market stores (currency, shipping, SEO per market; PayPal for international).
 - Notification manager; Google sign-in for owners and customers.
 - Visual page builder: responsive per-device controls, global colours, Button widget; new widgets (Multi card, Collection products, Blog slider, Trust strip) and an icon library.
