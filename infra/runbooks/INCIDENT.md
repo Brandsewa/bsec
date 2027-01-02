@@ -80,6 +80,8 @@ docker logs --tail 200 "$(bsec worker)"
 
 ## 3. Subsystem Incident Triage
 
+> Any statement below that changes data is a hand edit: use the product's own screen if it works, and otherwise take a backup first and get the owner's yes for that statement (`AGENTS.md` section 9, rule 13).
+
 ### Scenario A: PostgreSQL Saturation or Deadlocks (DB Connections > 70%)
 **Signal:** Alerts `DBConnectionPoolWarning` or `DBConnectionPoolSaturation`.
 1. Inspect active Postgres connections:

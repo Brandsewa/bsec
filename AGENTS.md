@@ -220,6 +220,7 @@ These apply to every agent and human. They exist because the platform's only dat
 10. **CI and deploys:** a merge to `main` deploys the apps. Never merge a second pull request while a `main` run is in progress, and after each merge confirm that a run actually started (once it did not). Keep every change small enough to roll back.
 11. **Keep the docs true:** any change to the schedules, buckets, tokens, image procedure or recovery steps updates `infra/backups/PGBACKREST.md` (and `REBUILD.md` if relevant), `progress.md`, a change record, `docs/04-operations/backup-restore.md` and the Agent Hub guide `BOPS/backup-restore-guide`, in the same piece of work.
 12. **When unsure, stop and ask the owner.** Do not guess on anything in this section.
+13. **Changing the production database by hand is a last resort (owner, 2027-01-02).** Use a forward migration or the product's own screens first. A hand-typed statement that changes data or schema needs the owner's yes for that statement, after a backup taken as in rule 6, and goes into the change record. This includes the emergency SQL in the incident and rollback runbooks.
 
 ## 10. Incidents and the Sentry MCP: strict rules for every session
 

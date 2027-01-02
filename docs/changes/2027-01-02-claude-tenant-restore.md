@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-02
 - **Agent:** claude
-- **Branch:** `feat/tenant-restore`
+- **Branch:** `feat/tenant-restore` (merged in #520, 95a9a0f0)
 - **Area:** db tooling, infra runbooks
 - **Type:** feat
 - **Supersedes:** none

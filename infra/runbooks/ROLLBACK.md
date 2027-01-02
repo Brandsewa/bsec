@@ -79,7 +79,7 @@ curl -X POST "${COOLIFY_API_URL}/deploy?uuid=7wuzc3xhtzhxud3315pjutnd&force=true
 
 ### Step-by-Step Emergency DB Schema Correction
 
-> Hand-editing production is a last resort and conflicts with "never hand-edit the schema" in `infra/coolify/RUNBOOK.md` section 7. It needs the owner's yes for each statement and a backup taken first (`AGENTS.md` section 9, rule 6).
+> **Last resort only** (owner, 2027-01-02; `AGENTS.md` section 9, rule 13): try a forward migration first. Each changing statement below needs the owner's yes for that statement and a backup taken first. Write what you ran into the change record.
 1. SSH into the production host:
 ```bash
 ssh root@server.brandsewa.com
