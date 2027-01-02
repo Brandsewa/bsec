@@ -4,14 +4,18 @@
 **Coolify Project:** Bs Commerce Platform -> Environment `production`.  
 **Plan Reference:** PLAN §14 ("Database migration safety: expand -> migrate -> contract").
 
-> **UNTESTED:** none of the commands below have been run against the production Coolify server. The Coolify API call in
-> section 3, the image tag/SHA values, and the container names used with `docker exec` (`bsec-postgres`, `bsec-worker`) are assumptions
-> from the runbook author, not verified facts: Coolify names containers by UUID, and there is no SSH access from the development
-> environment. Verify each step in Coolify's UI (Deployments > Rollback) before relying on it in an incident.
+> **UNTESTED on production.** None of this has been drilled on the production server. On 2027-01-02 the container lookup was tested on a local Docker and the SQL was run against a scratch database; the Coolify steps and API calls were checked only against Coolify's documentation.
+>
+> Coolify names containers by ID: paste the `bsec` function below before any `docker` command. The Super Admin app is a fifth service to roll back if the release touched it. Every step needs the owner's yes (`AGENTS.md` section 9).
+
+```bash
+bsec() {  # container name of one service: bsec web, bsec postgres, bsec worker ...
+  docker ps -aq | xargs -r docker inspect -f '{{.Name}} {{.Config.Image}}' |
+    awk -v re="/bsec-$1(:|@|\$)" '$2 ~ re { sub("^/", "", $1); print $1; exit }'
+}
+```
 
 ---
-
-> **Before you use this.** Coolify names containers by ID, so `docker exec bsec-postgres` will not work as written: take the name from `docker ps`. The Super Admin app (`bsec-superadmin`) is a fifth service to roll back if the release touched it. Every step needs the owner's yes (`AGENTS.md` section 9).
 
 ## 1. The Core Invariant: The Expand / Contract Rule
 
@@ -38,7 +42,7 @@ When a new release introduces regressions (e.g. 500 errors, checkout failure, me
 ### Step 2: Trigger Rollback via Coolify UI
 1. Navigate to Coolify (`https://server.brandsewa.com`).
 2. Go to **Bs Commerce Platform** -> **production**.
-3. For each affected service (`bsec-web`, `bsec-worker`, `bsec-platform`, `bsec-admin`):
+3. For each affected service (`bsec-web`, `bsec-worker`, `bsec-platform`, `bsec-admin`, `bsec-superadmin`):
    - Open resource -> **Configuration** -> **Docker Image**.
    - Change image tag from `ghcr.io/brandsewa/bsec-<service>:sha-<bad-sha>` to `ghcr.io/brandsewa/bsec-<service>:sha-<good-sha>`.
    - Click **Save** and **Deploy**.
@@ -47,18 +51,18 @@ When a new release introduces regressions (e.g. 500 errors, checkout failure, me
 > **Afterwards, put the tag back.** Apps normally run `:main`. While a resource is pinned to an old `sha-` tag, later deploys will keep starting that old image. Once the fix is merged and built, set the image back to `:main` and deploy.
 
 ### Step 3: Trigger Rollback via Coolify API (Headless Emergency CLI)
-If Coolify UI is unavailable, use the Coolify API bearer token from GitHub Secrets (`COOLIFY_TOKEN`):
+If the Coolify web page is unusable but its API answers, use an API token with write and deploy permission, created by the owner in Coolify. The token CI uses cannot do this: GitHub does not show stored secrets again, and it may only deploy. Application IDs are in `infra/coolify/RUNBOOK.md` section 1.
 ```bash
 # Set parameters
 COOLIFY_API_URL="https://server.brandsewa.com/api/v1"
 BEARER_TOKEN="<COOLIFY_API_TOKEN>"
 PREV_SHA="sha-6e78ac7f0123456789abcdef0123456789abcdef"
 
-# Update web resource image tag
+# Set the web application's image tag (put it back to "main" afterwards, as above)
 curl -X PATCH "${COOLIFY_API_URL}/applications/7wuzc3xhtzhxud3315pjutnd" \
   -H "Authorization: Bearer ${BEARER_TOKEN}" \
   -H "Content-Type: application/json" \
-  -d "{\"custom_docker_run_options\": \"\", \"image\": \"ghcr.io/brandsewa/bsec-web:${PREV_SHA}\"}"
+  -d "{\"docker_registry_image_tag\": \"${PREV_SHA}\"}"
 
 # Trigger immediate deploy
 curl -X POST "${COOLIFY_API_URL}/deploy?uuid=7wuzc3xhtzhxud3315pjutnd&force=true" \
@@ -82,25 +86,25 @@ ssh root@server.brandsewa.com
 ```
 2. Inspect the latest applied migration in Drizzle metadata journal:
 ```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "
+docker exec -i "$(bsec postgres)" psql -U postgres -d bsec -c "
 SELECT id, hash, created_at FROM \"drizzle\".\"__drizzle_migrations\" ORDER BY id DESC LIMIT 5;
 "
 ```
 3. If an index is causing locking or performance degradation, drop it concurrently (zero downtime):
 ```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "
+docker exec -i "$(bsec postgres)" psql -U postgres -d bsec -c "
 DROP INDEX CONCURRENTLY IF EXISTS <problematic_index_name>;
 "
 ```
 4. If a check constraint or foreign key constraint is incorrectly blocking writes:
 ```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "
+docker exec -i "$(bsec postgres)" psql -U postgres -d bsec -c "
 ALTER TABLE <table_name> DROP CONSTRAINT <constraint_name>;
 "
 ```
 5. If a migration row in `__drizzle_migrations` must be removed so the fixed migration can re-run:
 ```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "
+docker exec -i "$(bsec postgres)" psql -U postgres -d bsec -c "
 DELETE FROM \"drizzle\".\"__drizzle_migrations\" WHERE id = <latest_id>;
 "
 ```
@@ -121,5 +125,5 @@ Immediately after rollback completes, verify the following in sequence:
 - [ ] **Database Connection Health:** `curl -sS https://bcom.si/api/health | jq .db` returns `{"ok": true, "role": "app_rw"}`.
 - [ ] **Storefront Smoke Test:** Load home page `https://bcom.si/` and a product page. Verify HTTP 200 and valid rendered HTML.
 - [ ] **Admin Smoke Test:** Open `https://admin.bcom.si/` and log in. Verify order list loads cleanly.
-- [ ] **Background Worker Logs:** Check `docker logs --tail 50 bsec-worker` to verify pg-boss consumers are processing jobs without errors.
+- [ ] **Background Worker Logs:** Check `docker logs --tail 50 "$(bsec worker)"` to verify pg-boss consumers are processing jobs without errors.
 - [ ] **Git Alignment:** Open a revert PR on GitHub (`git revert <bad_commit>`) to keep git `main` aligned with the deployed state.

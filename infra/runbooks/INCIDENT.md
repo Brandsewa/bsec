@@ -7,7 +7,7 @@
 
 ---
 
-> **Container names.** Coolify names containers by ID, not by resource name, so `bsec-postgres`, `bsec-worker` and the rest below will not be found as written on production. Run `docker ps` first and use the name shown (the database is listed in `infra/backups/PGBACKREST.md`). None of these commands has been drilled on production; the SQL in this file's data-leak step and the queue query were checked against a local database on 2027-01-01, the rest was not. Every action on production needs the owner's yes (`AGENTS.md` section 9).
+> **Container names.** Coolify names containers by ID, so look the name up with the `bsec` function in step 3 (it matches the image a container runs). The lookup was tested on a local Docker on 2027-01-02, and every SQL statement here was run against a scratch database with all migrations that day. **Nothing here has been drilled on production.** Every action on production needs the owner's yes (`AGENTS.md` section 9).
 
 ## 1. Severity Classifications & Escalation SLAs
 
@@ -58,22 +58,22 @@ df -h /
 - **If disk is full:** Docker overlay2 logs may need truncation: `truncate -s 0 /var/lib/docker/containers/*/*-json.log`.
 
 ### Step 3: Container Liveness & Docker Status
+Paste this first, in every new shell. The commands below use it.
 ```bash
-docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+bsec() {  # container name of one service: bsec web, bsec postgres, bsec worker ...
+  docker ps -aq | xargs -r docker inspect -f '{{.Name}} {{.Config.Image}}' |
+    awk -v re="/bsec-$1(:|@|\$)" '$2 ~ re { sub("^/", "", $1); print $1; exit }'
+}
 ```
-These containers must report `Up` (`bsec-migrate` should have exited):
-- `bsec-postgres` (or `postgres` in staging/local compose)
-- `bsec-web` (or `web` in staging/local compose)
-- `bsec-platform` (or `platform` in staging/local compose)
-- `bsec-worker` (or `worker` in staging/local compose)
-- `bsec-admin` (or `admin` in staging/local compose)
-- `bsec-superadmin` (static Super Admin app)
-- `bsec-migrate` (or `migrate` in staging/local compose; should be `Exited (0)` - normal for one-shot migrate)
-
-If a container is continually restarting (`Restarting (1)`):
 ```bash
-docker logs --tail 200 bsec-web
-docker logs --tail 200 bsec-worker
+docker ps -aq | xargs -r docker inspect -f '{{.Config.Image}}  {{.State.Status}}  restarts={{.RestartCount}}  {{.Name}}' | grep bsec- | sort
+```
+`postgres`, `web`, `platform`, `worker`, `admin` and `superadmin` must be `running`. `migrate` runs once and exits; a rising restart count on it is a known Coolify habit, so judge it by its log ending in `migrations ok`. If `bsec <service>` prints nothing, that service has no container.
+
+If a container is continually restarting:
+```bash
+docker logs --tail 200 "$(bsec web)"
+docker logs --tail 200 "$(bsec worker)"
 ```
 
 ---
@@ -84,7 +84,7 @@ docker logs --tail 200 bsec-worker
 **Signal:** Alerts `DBConnectionPoolWarning` or `DBConnectionPoolSaturation`.
 1. Inspect active Postgres connections:
 ```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "
+docker exec -i "$(bsec postgres)" psql -U postgres -d bsec -c "
 SELECT pid, usename, client_addr, state, wait_event_type, wait_event, now() - query_start AS duration, query
 FROM pg_stat_activity
 WHERE state != 'idle'
@@ -94,7 +94,7 @@ LIMIT 10;
 ```
 2. If queries are stuck on locks:
 ```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "
+docker exec -i "$(bsec postgres)" psql -U postgres -d bsec -c "
 SELECT blocked_locks.pid AS blocked_pid,
        blocked_activity.usename AS blocked_user,
        blocking_locks.pid AS blocking_pid,
@@ -120,16 +120,16 @@ WHERE NOT blocked_locks.granted;
 ```
 3. Terminate a pathological rogue query blocking transactions:
 ```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "SELECT pg_cancel_backend(<pid>);"
+docker exec -i "$(bsec postgres)" psql -U postgres -d bsec -c "SELECT pg_cancel_backend(<pid>);"
 # If cancel does not release after 10s:
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "SELECT pg_terminate_backend(<pid>);"
+docker exec -i "$(bsec postgres)" psql -U postgres -d bsec -c "SELECT pg_terminate_backend(<pid>);"
 ```
 
 ### Scenario B: Noisy Neighbour Monopolizing Capacity (> 25% Load Share)
 **Signal:** Alert `SingleStoreLoadShareScaleTrigger`.
 1. Identify the offending tenant ID:
 ```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "
+docker exec -i "$(bsec postgres)" psql -U postgres -d bsec -c "
 SELECT split_part(key, ':', 4) as tenant_id, sum(count) as total_requests
 FROM rate_limit_counters
 WHERE key LIKE 'rate:storefront:tenant:%' OR key LIKE 'rate:admin:tenant:%'
@@ -140,16 +140,16 @@ LIMIT 5;
 ```
 2. Verify tenant details:
 ```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "
+docker exec -i "$(bsec postgres)" psql -U postgres -d bsec -c "
 SELECT id, slug, name FROM tenants WHERE id = '<tenant_id>';
 "
 ```
-3. Apply temporary protective override on the tenant's quota (PLAN §14 / §15):
+3. Apply a temporary limit on the store. Use Super Admin (the store's Limits, with an end date and a reason): it is written to the audit log. Only if Super Admin is unusable, use SQL, and record what you did, because it writes no audit row. The change takes up to a minute to apply (the limit is cached):
 ```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "
+docker exec -i "$(bsec postgres)" psql -U postgres -d bsec -c "
 INSERT INTO tenant_quota_overrides (tenant_id, quota_key, value, reason, expires_at)
 VALUES ('<tenant_id>', 'uncached_storefront_rpm', 60, 'Throttling noisy neighbour under incident response', now() + interval '2 hours')
-ON CONFLICT (tenant_id, quota_key) DO UPDATE SET value = 60, expires_at = now() + interval '2 hours';
+ON CONFLICT (tenant_id, quota_key) DO UPDATE SET value = 60, reason = excluded.reason, expires_at = excluded.expires_at;
 "
 ```
 
@@ -157,7 +157,7 @@ ON CONFLICT (tenant_id, quota_key) DO UPDATE SET value = 60, expires_at = now() 
 **Signal:** Alert `BackgroundJobLagScaleTrigger`.
 1. Check queue size and oldest pending job:
 ```bash
-docker exec -i bsec-postgres psql -U postgres -d bsec -c "
+docker exec -i "$(bsec postgres)" psql -U postgres -d bsec -c "
 SELECT name, count(*) as pending_count,
        coalesce(max(extract(epoch from (now() - created_on))), 0)::int as oldest_age_seconds
 FROM pgboss.job
@@ -165,10 +165,10 @@ WHERE state = 'created'
 GROUP BY name;
 "
 ```
-2. Restart `bsec-worker` container via Coolify or Docker if stuck on dead connection:
+2. Restart the worker via Coolify or Docker if it is stuck on a dead connection:
 ```bash
-docker restart bsec-worker
-docker logs -f --tail 100 bsec-worker
+docker restart "$(bsec worker)"
+docker logs -f --tail 100 "$(bsec worker)"
 ```
 
 ---
