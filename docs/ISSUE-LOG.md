@@ -10,7 +10,6 @@ Severity: **High** could lose data, take stores down or block recovery; **Medium
 
 - F14: the one-store restore tool is not yet drilled on the server.
 - F13: incident and rollback commands are corrected but not drilled on the server.
-- F33: Agent Hub has no proven backup.
 
 Security weaknesses are not described here because this repository is public. They are kept in a private file on the owner's machine, `bsec-local-notes/security-open-items.md`, and move to Agent Hub.
 
@@ -48,7 +47,7 @@ Security weaknesses are not described here because this repository is public. Th
 | F30 | Low | Owner answers missing: target merchants, first problem to solve, success numbers, availability target, expected traffic | `users-and-journeys.md`, `limits-and-targets.md` | Owner | Open |
 | F31 | Medium | Pricing strategy and audit findings are in the public repository | `docs/PLANS-AND-PRICING-STRATEGY.md`, `docs/audit/` | Owner decides whether to remove or make the repository private | Open |
 | F32 | Low | Most old documents are still unread | `docs/doc-register.tsv` | Read in the remaining phases | Open |
-| F33 | High | Agent Hub has no proven off-server backup, which blocks leaving Notion | hub task BOPS-1 | Before phase 7 | Open: restore proven 2027-01-02; no scheduled off-server copy yet (BOPS-1, F62) |
+| F33 | High | Agent Hub has no proven off-server backup, which blocks leaving Notion | hub task BOPS-1 | Weekly scheduled backup to the owner's PC, restore-checked (backup page) | Fixed 2027-01-02 |
 | F34 | Low | The owner's main folder holds uncommitted copies of two plans, one an older draft, and several other uncommitted documents | main checkout | Owner decides; avoid a clash at merge | Open |
 | F35 | High | Draft pull request 507 (marketplace) edits the old architecture file, which is now split; it will conflict, and other open branches may too | PR 507 | Whoever merges second moves their additions into `docs/02-architecture/` | Open |
 | F36 | Medium | The architecture file had gone stale: latest migration 0074 (actual 0177), 32 block types (37), next ADR number 022 (080), shopper sign-in shown as phone code only, cash on delivery called the only payment method | old `docs/ARCHITECTURE.md` | Countable errors corrected while splitting | Fixed |
@@ -77,6 +76,6 @@ Security weaknesses are not described here because this repository is public. Th
 | F59 | Low | The table at the top of the verification history is broken: rows run together on one line and two are repeated | `docs/02-architecture/verification-history.md` | Repair the table | Open |
 | F60 | Low | The hub copy of the rule book is titled "This is NOT the Turborepo you know", because the publish script takes the first heading | `scripts/hub-publish.mjs`, `BUILD/agents` | Skip the Turborepo block when choosing the title | Open |
 | F61 | High | `ahub backup` saved the database only, so attachments were lost on restore. Fixed in the new Agent Hub build: one archive with the database and files; a live backup restored with every file hash matching | Agent Hub backup | None | Fixed 2027-01-02 |
-| F62 | Medium | One live backup was restored on 2027-01-02 (159 documents, 66 tasks; the 152 repository copies identical). Who takes backups, how often and where copies are kept is still not written down | Agent Hub | Write the routine in the backup page; owner decides how often | Open |
+| F62 | Medium | One live backup was restored on 2027-01-02 (159 documents, 66 tasks; the 152 repository copies identical). Who takes backups, how often and where copies are kept is still not written down | Agent Hub | Routine written in the backup page; owner chose weekly | Fixed 2027-01-02 |
 | F63 | Low | Decision records 046 and 048 still say unpaid online orders are not expired. The code now releases their stock and deletes the hold after a day (read in code; the test was not run). The matching Notion risk is still marked open | `docs/adr/046`, `docs/adr/048`, Notion Risks and Gaps | Add a dated note to both records; close the Notion risk or let it go at the cut-over | Open |
 | F64 | High | A per-store limit with an end date never ended for storefront, admin and AI limits: both lookups ignored `expires_at`, so a temporary throttle (Super Admin or the incident runbook) stayed | `packages/domain/src/system/rate-limit.ts`, `ai/limits.ts` | Fixed with a database test. After deploy, any override already past its end date stops applying | Fixed 2027-01-02 |
