@@ -8,7 +8,7 @@ Severity: **High** could lose data, take stores down or block recovery; **Medium
 
 ## Fix these first
 
-- F14: there is no working way to restore one damaged store.
+- F14: the one-store restore tool is not yet drilled on the server.
 - F13: incident and rollback commands are corrected but not drilled on the server.
 - F3: rollback steps and the rule on hand-editing the database disagree.
 - F33: Agent Hub has no proven backup.
@@ -30,7 +30,7 @@ Security weaknesses are not described here because this repository is public. Th
 | F11 | Low | The status board still says "current milestone M0", and its October table says online payment is not built; the architecture file's stage line says email is not live | `progress.md`, `docs/ARCHITECTURE.md` section 1 | Trim when these files are reworked | Open |
 | F12 | Medium | 16 of 71 features have no recorded check at all | `docs/01-product/feature-register.md` | Owner or auditor works through them as hub test tasks | Open |
 | F13 | High | Incident and rollback commands name containers `bsec-postgres` and so on; Coolify names them by ID, so they fail as written | `infra/runbooks/` | Commands now look names up by image; lookup and SQL tested locally 2027-01-02. Drill on the server (owner's yes) | Partly |
-| F14 | High | The one-store restore procedure covers 26 of 169 store tables, deletes 16, and imports over existing rows. There is no working way to restore one store | `infra/runbooks/TENANT-RESTORE.md` | Warning added. Write and rehearse a real procedure | Open |
+| F14 | High | The one-store restore procedure covers 26 of 169 store tables, deletes 16, and imports over existing rows. There is no working way to restore one store | `infra/runbooks/TENANT-RESTORE.md` | `tenant-restore` tool and new runbook, tested locally 2027-01-02. Drill on the server with a test store (owner's yes) | Partly |
 | F15 | Low | The older incident SQL failed against the schema (wrong column name, text where an ID is required, missing schema name) | `docs/runbooks/incident.md`, `rollback.md` | Replaced; the corrected statements were checked locally | Fixed |
 | F16 | Medium | A full server rebuild has never been rehearsed, and the runbook says no read-only drill token and no Sentry exist, which is out of date | `infra/runbooks/REBUILD.md` | Rehearse; correct the gap list | Open |
 | F17 | Medium | The monthly restore drill has one recorded pass (2026-11-26) | Super Admin > Backups | Run it and record it; check the log there | Open |

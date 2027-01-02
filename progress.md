@@ -32,14 +32,14 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 - [ ] Owner: the SAC code for tax invoices and the live-payment lock.
 - [ ] Full churn history is not built. The income trend starts on 2026-12-23.
 
-## One-store restore has no working procedure (2027-01-01)
+## One-store restore: tool ready, not drilled (2027-01-02)
 
-`infra/runbooks/TENANT-RESTORE.md` must not be run as written (`docs/ISSUE-LOG.md` F14).
+`tenant-restore` and `infra/runbooks/TENANT-RESTORE.md`. Drill it on production with a test store (owner's yes; `docs/ISSUE-LOG.md` F14).
 
 ## In flight
 
 - Claude · `feat/marketplace-phase-1` · Marketplace app phases 1 to 4: publish price lists, join, wholesale, private label, dropship (ADR-080, ADR-081, `docs/MARKETPLACE-PLAN.md`) · 2026-12-31
-- Claude · `docs/fix-urgent-runbooks` · urgent issue-log fixes: incident and rollback runbooks, store limit end dates; `infra/runbooks/`, `packages/domain` limits · 2027-01-02
+- Claude · `feat/tenant-restore` · one-store restore tool and runbook; `packages/db/src/scripts/`, `infra/runbooks/TENANT-RESTORE.md` · 2027-01-02
 - Antigravity · `fix/discounts-admin-ui` · fix Discounts admin UI bugs from BUILD-10 (BUILD-18); `apps/admin` · 2027-01-01
 - Antigravity · `fix/tar-8-2-2-and-close-512` · update tar to 8.2.2 (alert 95) and close out PR #512 (BUILD-19); lockfile · 2027-01-01
 - Claude · `feat/account-polish` · customer account polish and header account menu; `apps/web` · 2026-12-31

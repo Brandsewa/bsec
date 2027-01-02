@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-02
 - **Agent:** claude
-- **Branch:** `docs/fix-urgent-runbooks`
+- **Branch:** `docs/fix-urgent-runbooks` (merged in #519, 422d8fd1)
 - **Area:** infra runbooks, domain (limits)
 - **Type:** fix
 - **Supersedes:** none
