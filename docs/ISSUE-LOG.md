@@ -10,7 +10,6 @@ Severity: **High** could lose data, take stores down or block recovery; **Medium
 
 - F14: the one-store restore tool is not yet drilled on the server.
 - F13: incident and rollback commands are corrected but not drilled on the server.
-- F3: rollback steps and the rule on hand-editing the database disagree.
 - F33: Agent Hub has no proven backup.
 
 Security weaknesses are not described here because this repository is public. They are kept in a private file on the owner's machine, `bsec-local-notes/security-open-items.md`, and move to Agent Hub.
@@ -19,7 +18,7 @@ Security weaknesses are not described here because this repository is public. Th
 |---|---|---|---|---|---|
 | F1 | Low | The front page omits Super Admin, the mobile app and several packages, and calls the September plan the source of truth | `README.md` | Rewritten in phase 2 | Fixed |
 | F2 | Medium | Two incident runbooks disagree: four severity levels against three, different response times, and they query different pg-boss column names | `docs/runbooks/incident.md`, `infra/runbooks/INCIDENT.md` | Merged into `infra/runbooks/INCIDENT.md`; the old file is a pointer | Fixed |
-| F3 | High | Two rollback runbooks. Both show hand-editing the production schema, which the Coolify runbook forbids. The newer one says none of its commands were tested (both also missed that a pinned image blocks later releases, and Super Admin) | `docs/runbooks/rollback.md`, `infra/runbooks/ROLLBACK.md` | Merged and warned. Owner still decides whether hand edits are ever allowed | Partly |
+| F3 | High | Two rollback runbooks. Both show hand-editing the production schema, which the Coolify runbook forbids. The newer one says none of its commands were tested (both also missed that a pinned image blocks later releases, and Super Admin) | `docs/runbooks/rollback.md`, `infra/runbooks/ROLLBACK.md` | Owner decided 2027-01-02: last resort only, per-statement yes and backup first. Recorded in the rules and runbooks | Fixed 2027-01-02 |
 | F4 | Low | Stale statements: uptime "not set up" (it is live); platform sign-in "does not exist yet"; repository treated as private in the approval note; Super Admin missing from the deploy and container lists; two sections numbered 9 | `infra/coolify/RUNBOOK.md`, `infra/runbooks/INCIDENT.md` | Uptime, platform sign-in and Super Admin lines corrected. Approval note and duplicate section number left | Partly |
 | F5 | Low | Three sets of capacity numbers; one assumes a 16 to 32 GB server, another a 2 vCPU, 4 GB one | `docs/runbooks/capacity-policy.md`, `infra/loadtest/CAPACITY-POLICY.md` | Old file is now a pointer. Real server size and one set of numbers still to confirm | Partly |
 | F6 | Low | Backups are described in three places, with an old draft still present | `infra/backups/README.md`, `infra/coolify/RUNBOOK.md` section 8, `infra/backups/PGBACKREST.md` | One page with both the daily dump and point-in-time restore; `PGBACKREST.md` still to be read | Open |

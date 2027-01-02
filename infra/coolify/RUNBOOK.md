@@ -119,7 +119,7 @@ Each app's `/health` returns `{"status":"ok","service":"...","db":{"ok":true,"ro
 
 ## 7. Rollback
 - App: in Coolify, redeploy the previous `:<sha>` tag for the affected resource(s) (Container Image -> Tag, or via the API with an explicit tag). Schema stays compatible thanks to expand/contract (`docs/migrations.md`).
-- Never hand-edit the schema in production. Write a forward migration.
+- Do not hand-edit the production schema: write a forward migration. Only as a last resort, with the owner's yes for each statement and a backup first (`AGENTS.md` section 9, rule 13).
 - Data: restore from a `bsec-postgres` backup (section 8).
 
 ## 8. Backups
