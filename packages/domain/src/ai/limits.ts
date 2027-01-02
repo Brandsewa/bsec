@@ -54,7 +54,7 @@ export function localDay(timezone: string, now = new Date()): { date: string; se
  * it is M or L > the tier its plan maps to (Growth is M, Pro is L) > M.
  */
 export async function resolveAiQuota(db: Db, tenantId: string, key: QuotaKey): Promise<number> {
-  const override = await db.execute<{ value: number }>(sql`SELECT value FROM tenant_quota_overrides WHERE tenant_id = ${tenantId} AND quota_key = ${key} LIMIT 1`);
+  const override = await db.execute<{ value: number }>(sql`SELECT value FROM tenant_quota_overrides WHERE tenant_id = ${tenantId} AND quota_key = ${key} AND (expires_at IS NULL OR expires_at > now()) LIMIT 1`);
   if (override.rows[0]) return Number(override.rows[0].value);
 
   const tierRow = await db.execute<{ tier: string }>(sql`SELECT tier FROM tenant_size_tiers WHERE tenant_id = ${tenantId} LIMIT 1`);

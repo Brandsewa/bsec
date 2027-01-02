@@ -193,6 +193,7 @@ async function resolveTenantQuotaUncached(
   const overrideRes = await db.execute<{ value: number }>(sql`
     SELECT value FROM tenant_quota_overrides
     WHERE tenant_id = ${tenantId} AND quota_key = ${quotaKey}
+      AND (expires_at IS NULL OR expires_at > now())
     LIMIT 1;
   `);
   if (overrideRes.rows[0]?.value !== undefined) {
