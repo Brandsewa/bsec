@@ -1,4 +1,5 @@
 import { assertB2bDispatchAllowed } from "../b2b/money.ts";
+import { assertLabelApproved } from "../marketplace/labels.ts";
 import { generateInvoice } from "./invoices.ts";
 import { eq, and, sql } from "drizzle-orm";
 import {
@@ -105,6 +106,8 @@ export async function transitionFulfillment(
     // A B2B order may not leave before the money its terms require is confirmed (ADR-062). Returns are always allowed.
     if (event.type !== "fulfillment.rto") {
       const trade = await assertB2bDispatchAllowed(db, ctx.tenantId, fulfillment.orderId);
+      // A private label order also needs the reseller's approved proof (marketplace); cancelling is always allowed.
+      if (trade && event.type !== "fulfillment.cancel") await assertLabelApproved(db, ctx.tenantId, fulfillment.orderId);
       // A trade order is invoiced as it leaves (one invoice per order, so later steps change nothing).
       if (trade && event.type === "fulfillment.create_label") await generateInvoice(rt, ctx, { orderId: fulfillment.orderId }, db);
     }

@@ -74,7 +74,7 @@ function AppsHome() {
                   </div>
                   <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{app.description}</p>
                   <p className="mt-2 text-xs capitalize text-muted-foreground">{app.category} · Free</p>
-                  <div className="mt-3 flex gap-2">
+                  <div className="mt-auto flex gap-2 pt-3">
                     {app.suspended ? null : !app.installed ? (
                       canManage ? (
                         <Button size="sm" disabled={busy === app.key} onClick={() => void install(app.key, app.name)}>
@@ -82,12 +82,12 @@ function AppsHome() {
                         </Button>
                       ) : null
                     ) : href && on ? (
-                      <Button size="sm" asChild>
-                        <Link to={href}>Open</Link>
+                      <Button size="sm" nativeButton={false} render={<Link to={href} />}>
+                        Open
                       </Button>
                     ) : (
-                      <Button size="sm" variant="outline" asChild>
-                        <Link to="/settings/apps">Manage</Link>
+                      <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/apps" />}>
+                        Manage
                       </Button>
                     )}
                   </div>

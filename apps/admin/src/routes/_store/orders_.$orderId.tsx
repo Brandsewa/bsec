@@ -1,4 +1,5 @@
 import { DelhiveryCard } from "../../components/order/delhivery-card.tsx";
+import { SellerUnits } from "../../components/order/seller-units.tsx";
 import { useAccess } from "../../lib/use-can.ts";
 import { createFileRoute, Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, BadgeIndianRupee, CheckCircle2, ChevronDown, Clock, Download, FileText, MoreHorizontal, PackageCheck, Trash2, Truck, Undo2, XCircle, ExternalLink, Image as ImageIcon } from "lucide-react";
@@ -118,12 +119,15 @@ function OrderDetailPage() {
   const [deleteTypedText, setDeleteTypedText] = useState("");
 
   const detail = useQuery(orpc.admin.orders.get.queryOptions({ input: { id: orderId } }));
+  // Empty for a store that does not dropship.
+  const split = useQuery(orpc.admin.marketplace.orderSplit.queryOptions({ input: { orderId } }));
   // staff without the settings permission just get the standard carrier list
   const trackingSettings = useQuery(orpc.admin.orderSettings.get.queryOptions()).data?.tracking;
   const carrierOptions = trackingSettings && trackingSettings.carriers.length > 0 ? trackingSettings.carriers.map((c) => c.name) : [...CARRIERS];
   const carrierHasLink = Boolean(trackingSettings?.carriers.find((c) => c.name === carrier && c.urlTemplate));
 
   const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: orpc.admin.marketplace.orderSplit.key() });
     void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.list.key() });
     void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.get.key({ input: { id: orderId } }) });
     void queryClient.invalidateQueries({ queryKey: orpc.admin.orders.profit.key({ input: { id: orderId } }) });
@@ -300,8 +304,15 @@ function OrderDetailPage() {
   const today = new Date().toISOString().slice(0, 10);
   const isPreorderHold = Boolean(order.shipsOn && order.shipsOn > today && !order.preorderReleasedAt);
   const remaining = items.filter((it) => it.quantity - it.fulfilledQty > 0);
+  // Units a marketplace seller sends are not the store's to ship.
+  const sellerUnits = (itemId: string) => {
+    const l = split.data?.lines.find((x) => x.orderItemId === itemId);
+    return l ? l.units + l.waiting + l.review + l.refunded : 0;
+  };
+  const sellerSending = remaining.reduce((n, it) => n + sellerUnits(it.id), 0);
+  const ownUnits = (it: (typeof remaining)[number]) => Math.max(0, it.quantity - it.fulfilledQty - sellerUnits(it.id));
   const openFulfil = () => {
-    setPick(Object.fromEntries(remaining.map((it) => [it.id, { on: true, qty: it.quantity - it.fulfilledQty }])));
+    setPick(Object.fromEntries(remaining.map((it) => [it.id, { on: ownUnits(it) > 0, qty: ownUnits(it) || it.quantity - it.fulfilledQty }])));
     setCarrier(carrierOptions[0] ?? CARRIERS[0]);
     setOtherCarrier("");
     setAwb("");
@@ -568,6 +579,7 @@ function OrderDetailPage() {
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid gap-4">
+          <SellerUnits orderId={orderId} split={split.data?.lines ?? []} items={items} canSend={can("orders.write")} />
           {order.shipsOn ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-soft p-4 text-warning">
               <div className="flex items-center gap-3">
@@ -774,6 +786,11 @@ function OrderDetailPage() {
             <DialogTitle>Fulfill items</DialogTitle>
             <DialogDescription>Choose what is in this parcel. Anything left out can be shipped later with its own tracking number.</DialogDescription>
           </DialogHeader>
+          {sellerSending > 0 ? (
+            <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm text-foreground">
+              {sellerSending} {sellerSending === 1 ? "unit is" : "units are"} with your marketplace seller or left out as refunded, so {sellerSending === 1 ? "it is" : "they are"} not ticked here. Only add {sellerSending === 1 ? "it" : "them"} if you are sending {sellerSending === 1 ? "it" : "them"} yourself.
+            </p>
+          ) : null}
           <div className="grid gap-2">
             {remaining.map((it) => {
               const left = it.quantity - it.fulfilledQty;

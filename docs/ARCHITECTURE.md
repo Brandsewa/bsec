@@ -176,6 +176,10 @@ See [b2b](02-architecture/modules/b2b.md).
 
 See [bookings](02-architecture/modules/bookings.md).
 
+## 31. Marketplace between stores (ADR-080, ADR-081, plan `docs/MARKETPLACE-PLAN.md`)
+
+See [marketplace](02-architecture/modules/marketplace.md).
+
 ## Product bulk export and import
 
 See [product-bulk-io](02-architecture/modules/product-bulk-io.md).

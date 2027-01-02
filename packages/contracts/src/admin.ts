@@ -9,6 +9,7 @@ import { lookbooksContract } from "./lookbooks.ts";
 import { aiContract } from "./ai.ts";
 import { WhatsNew } from "./changelog.ts";
 import { complianceAdminContract } from "./compliance.ts";
+import { marketplaceAdminContract } from "./marketplace.ts";
 import { z } from "zod";
 import { PublicPlanCompareGroup } from "./plan-content.ts";
 import { financeContract } from "./finance.ts";
@@ -5815,6 +5816,7 @@ export const adminContract = {
 
   // GSTIN and FSSAI for stores in India (ADR-077).
   compliance: complianceAdminContract,
+  marketplace: marketplaceAdminContract,
 
   planAndBilling: {
     get: oc

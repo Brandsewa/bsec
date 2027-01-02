@@ -39,6 +39,7 @@ import { Domains } from "./pages/Domains.tsx";
 import { Promotions } from "./pages/Promotions.tsx";
 import { Changelog } from "./pages/Changelog.tsx";
 import { Compliance } from "./pages/Compliance.tsx";
+import { MarketplaceSellers } from "./pages/MarketplaceSellers.tsx";
 import { Refunds } from "./pages/Refunds.tsx";
 import { Marketplace } from "./pages/Marketplace.tsx";
 import { Signups } from "./pages/Signups.tsx";
@@ -248,6 +249,7 @@ const refundsRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: 
 const plansRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/plans", component: PlansAndLimits, pendingComponent: cardsPending });
 const changelogRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/changelog", component: Changelog, pendingComponent: listPending(5) });
 const complianceRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/business-documents", component: Compliance, pendingComponent: listPending(5) });
+const marketplaceSellersRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/marketplace-sellers", component: MarketplaceSellers, pendingComponent: listPending(5) });
 const promotionsRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/promotions", component: Promotions, pendingComponent: listPending(6) });
 const billingSettingsRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/settings", component: BillingSettings, pendingComponent: cardsPending });
 const gatewayRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: "/billing/settings/$gateway", component: GatewaySettings, pendingComponent: cardsPending });
@@ -759,6 +761,7 @@ export const routeTree = rootRoute.addChildren([
     promotionsRoute,
     changelogRoute,
     complianceRoute,
+    marketplaceSellersRoute,
     refundsRoute,
     marketplaceRoute,
     signupsRoute,

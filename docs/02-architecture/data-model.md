@@ -5,7 +5,7 @@
 
 ## Tables
 
-Read from `packages/db/src/schema/` on 2027-01-01: **148 tables declared with `tenantTable()`** (row-level security) and **77 declared with `pgTable()`**. Some of the second group also carry a `tenant_id` without a policy (audit A1-01). Column details are in the schema files. This list goes stale when a table is added; regenerate or add the row.
+Read from `packages/db/src/schema/` on 2027-01-01: **151 tables declared with `tenantTable()`** (row-level security) and **89 declared with `pgTable()`**. Some of the second group also carry a `tenant_id` without a policy (audit A1-01). Column details are in the schema files. This list goes stale when a table is added; regenerate or add the row.
 
 | Schema file | Tenant tables | Other tables |
 |---|---|---|
@@ -30,6 +30,7 @@ Read from `packages/db/src/schema/` on 2027-01-01: **148 tables declared with `t
 | `inventory-reservations.ts` | `inventory_reservations` |  |
 | `lookbooks.ts` | `lookbooks` |  |
 | `marketing.ts` | `newsletter_subscribers`, `forms`, `form_submissions`, `discounts`, `discount_redemptions`, `order_discount_applications`, `discount_codes` |  |
+| `marketplace.ts` | `marketplace_imports`, `marketplace_receipts`, `marketplace_dropship_variants` | `marketplace_categories`, `marketplace_sellers`, `marketplace_listings`, `marketplace_listing_products`, `marketplace_listing_prices`, `marketplace_memberships`, `marketplace_purchases`, `marketplace_reviews`, `marketplace_label_jobs`, `marketplace_held_stock`, `marketplace_courier_entries`, `marketplace_dispatches` |
 | `markets-config.ts` | `market_prices`, `market_fx_history`, `market_products`, `market_payment_methods`, `market_policies`, `market_tax_rules` |  |
 | `markets.ts` | `markets`, `market_countries` | `platform_countries` |
 | `notifications.ts` | `notification_tenant_rules`, `store_email_branding`, `notifications` | `notification_rules`, `platform_email_branding`, `platform_notifications` |
@@ -277,6 +278,12 @@ What some tables are for, as written before. **Incomplete**: the generated list 
 | 0175 | `supplier_apps` | Supliful and Roastify apps (ADR-078): `supplier_products`, `supplier_orders`, `supplier_shipments` (tenant, forced RLS), two private marketplace apps. Expand-only |
 | 0176 | `lookbook` | Lookbook app (ADR-079): `lookbooks` (tenant, forced RLS), `lookbook` media owner type, one private marketplace app. Expand-only |
 | 0177 | `changelog_draft_fixes` | Data fix for draft changelog rows only (`status = 'draft'`): corrects 3 `try_path` links, spelling `"Customize"`, area of `promo-codes-apply-at-payment`, and adds 2–4 sentence bodies from `CHANGELOG.md` (7-F2). |
+| 0178 | `marketplace` | Marketplace phase 1 (ADR-080, ADR-081): `marketplace_categories` (platform), `marketplace_sellers`, `marketplace_listings`, `marketplace_listing_products`, `marketplace_listing_prices`, `marketplace_memberships` (owned by `tenant_id`, readable across stores by their own forced RLS policies), private `marketplace` app. Expand-only |
+| 0179 | `marketplace_wholesale` | Marketplace phase 2: `marketplace_purchases`, `marketplace_reviews` (shared, own forced RLS policies and a reply-only trigger), `marketplace_imports`, `marketplace_receipts` (tenant), `marketplace_listing_products.details`. Expand-only |
+| 0180 | `marketplace_private_label` | Marketplace phase 3: `marketplace_label_jobs` (shared by two stores, forced RLS, a trigger that lets each side change only its own columns) |
+| 0181 | `marketplace_dropship` | Marketplace phase 4: `marketplace_held_stock`, `marketplace_courier_entries`, `marketplace_dispatches` (shared, forced RLS, ownership triggers), `marketplace_dropship_variants` (tenant), storage days on listing products |
+| 0182 | `marketplace_declined_units` | `marketplace_dispatches.declined`: held units the reseller left out of a request because they were refunded |
+| 0183 | `marketplace_declined_guard` | The dispatch guard also keeps the seller from rewriting `declined` |
 | 0165 | `platform_refunds_billing_test` | `platform_refunds` (ADR-068), gateway ids on `platform_invoices`, test-plan columns on `plans`, `live_test_lock`, `subscriptions.pending_plan_id` |
 
 How to write one (expand, migrate, contract; `forceRlsSql`): `docs/migrations.md`. **Never edit an applied migration.** The docs check fails if a migration file is missing from this table.

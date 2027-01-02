@@ -51,6 +51,10 @@ import {
   publishChangelogEntry,
   unpublishChangelogEntry,
   deleteChangelogEntry,
+  listMarketplaceReviews,
+  setMarketplaceReviewHidden,
+  listMarketplaceSellers,
+  reviewMarketplaceSeller,
   listComplianceForReview,
   getCertificateForReview,
   reviewCompliance,
@@ -959,6 +963,16 @@ export const platformRouter = os.router({
     publish: os.changelog.publish.use(requireStaff("platform_admin")).handler(({ context, input }) => publishChangelogEntry(context.rt, actor(context), input, context.meta)),
     unpublish: os.changelog.unpublish.use(requireStaff("platform_admin")).handler(({ context, input }) => unpublishChangelogEntry(context.rt, actor(context), input.id, context.meta)),
     delete: os.changelog.delete.use(requireStaff("platform_admin")).handler(({ context, input }) => deleteChangelogEntry(context.rt, actor(context), input.id, context.meta)),
+  },
+  marketplaceSellers: {
+    listReviews: os.marketplaceSellers.listReviews.use(requirePlatformStaff).handler(({ context }) => listMarketplaceReviews(context.rt, actor(context))),
+    setReviewHidden: os.marketplaceSellers.setReviewHidden.use(requireStaff("platform_admin")).handler(({ context, input }) => setMarketplaceReviewHidden(context.rt, actor(context), input, context.meta).catch((e) => {
+      throw mapPlatformError(e);
+    })),
+    listSellers: os.marketplaceSellers.listSellers.use(requirePlatformStaff).handler(({ context, input }) => listMarketplaceSellers(context.rt, actor(context), input?.status)),
+    review: os.marketplaceSellers.review.use(requireStaff("platform_admin")).handler(({ context, input }) => reviewMarketplaceSeller(context.rt, actor(context), input, context.meta).catch((e) => {
+      throw mapPlatformError(e);
+    })),
   },
   compliance: {
     list: os.compliance.list.use(requirePlatformStaff).handler(({ context, input }) => listComplianceForReview(context.rt, actor(context), input?.status)),

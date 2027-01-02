@@ -103,6 +103,7 @@ export const PlatformAppRecord = z.object({
   category: z.string(),
   visibility: z.enum(["public", "private"]),
   allowedTenantIds: z.array(Uuid),
+  grantOnly: z.boolean(),
   enabled: z.boolean(),
   installCount: z.number().int(),
   installs: z.array(z.object({ tenantId: Uuid, tenantSlug: z.string(), storeName: z.string(), /** Main address of the store. */ hostname: z.string(), status: z.string(), suspended: z.boolean() })),

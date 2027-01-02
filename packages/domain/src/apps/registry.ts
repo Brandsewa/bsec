@@ -52,6 +52,14 @@ export const supplierSettingsSchema = z.object({
 /** Lookbook app (ADR-079): no settings; its content is in the `lookbooks` table. */
 export const LOOKBOOK_APP = "lookbook";
 
+export const MARKETPLACE_APP = "marketplace";
+
+/**
+ * Apps a store gets only by being named in Super Admin (owner, 2026-12-31): they cannot be opened to every store, and
+ * removing a store from the list switches the app off for it.
+ */
+export const GRANT_ONLY_APPS: ReadonlySet<string> = new Set([MARKETPLACE_APP]);
+
 export interface AppManifest {
   key: string;
   settingsSchema: z.ZodType<Record<string, unknown>>;
@@ -59,6 +67,11 @@ export interface AppManifest {
 }
 
 export const APP_MANIFESTS: Readonly<Record<string, AppManifest>> = {
+  [MARKETPLACE_APP]: {
+    key: MARKETPLACE_APP,
+    settingsSchema: z.object({}) as unknown as z.ZodType<Record<string, unknown>>,
+    defaultSettings: {},
+  },
   [LOOKBOOK_APP]: {
     key: LOOKBOOK_APP,
     settingsSchema: z.object({}) as unknown as z.ZodType<Record<string, unknown>>,

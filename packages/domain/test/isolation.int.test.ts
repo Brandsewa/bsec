@@ -496,6 +496,41 @@ import {
   getStoreClosure,
   closeStore,
   reactivateStore,
+  addToStore,
+  createReview,
+  listPurchases,
+  receiveStock,
+  replyToReview,
+  decideProof,
+  getLabelFileUrl,
+  getLabelJob,
+  requestLabelUpload,
+  sendProof,
+  setProduction,
+  submitLabel,
+  getDropshipOverview,
+  holdStock,
+  setStorage,
+  addDeposit,
+  decideDeposit,
+  refundBalance,
+  sendNow,
+  shipDispatch,
+  finishDispatch,
+  releaseStock,
+  restockReturn,
+  getOrderSplit, sendRefundedOrder,
+  getSelling,
+  saveSellerProfile,
+  publishListing,
+  unpublishListing,
+  syncListing,
+  decideRequest,
+  searchMarketplace,
+  getSellerProfile,
+  joinSeller,
+  leaveSeller,
+  listMySellers,
   getCompliance,
   setSellsFood,
   requestCertificateUpload,
@@ -2068,6 +2103,81 @@ async function executeAdminProcedure(procPath: string, rt: Runtime, ctx: TenantC
         return await closeStore(rtPlatform, asOwner(ctx), { confirmName: "not-the-store-name", password: "x", reasonCode: "other" }).catch(notAvailable);
       case "storeClosure.reactivate":
         return await reactivateStore(rtPlatform, asOwner(ctx)).catch(notAvailable);
+
+      // --- Marketplace (ADR-080). The harness stores have not installed the app, so every call is refused before it reads
+      // anything; cross-store rules are proved in marketplace.int.test.ts.
+      case "marketplace.selling":
+        return await getSelling(rt, ctx).catch(notAvailable);
+      case "marketplace.saveProfile":
+        return await saveSellerProfile(rt, ctx, { displayName: "Iso", about: "", city: "Pune", state: "Maharashtra" }).catch(notAvailable);
+      case "marketplace.publish":
+        return await publishListing(rt, ctx, { priceListId: missingId, mode: "wholesale", joinPolicy: "open", categoryCode: "other", terms: { returns: "", cancellation: "", notes: "" } }).catch(aiNotEntitled);
+      case "marketplace.unpublish":
+        return await unpublishListing(rt, ctx, { id: missingId }).catch(notAvailable);
+      case "marketplace.sync":
+        return await syncListing(rt, ctx, { id: missingId }).catch(notAvailable);
+      case "marketplace.decide":
+        return await decideRequest(rt, ctx, { id: missingId, decision: "approve" }).catch(notAvailable);
+      case "marketplace.search":
+        return await searchMarketplace(rt, ctx, { mode: "wholesale" }).catch(notAvailable);
+      case "marketplace.seller":
+        return await getSellerProfile(rt, ctx, { id: missingId }).catch(notAvailable);
+      case "marketplace.join":
+        return await joinSeller(rt, ctx, { sellerId: missingId, listingId: missingId, contact: { email: "iso@example.test", name: "Iso" } }).catch(notAvailable);
+      case "marketplace.leave":
+        return await leaveSeller(rt, ctx, { sellerId: missingId }).catch(notAvailable);
+      case "marketplace.mySellers":
+        return await listMySellers(rt, ctx).catch(notAvailable);
+      case "marketplace.addToStore":
+        return await addToStore(rt, ctx, { sellerId: missingId, listingProductIds: [missingId] }).catch(notAvailable);
+      case "marketplace.purchases":
+        return await listPurchases(rt, ctx).catch(notAvailable);
+      case "marketplace.receive":
+        return await receiveStock(rt, ctx, { sellerId: missingId, b2bOrderId: missingId }).catch(notAvailable);
+      case "marketplace.review":
+        return await createReview(rt, ctx, { sellerId: missingId, b2bOrderId: missingId, rating: 5, body: "" }).catch(notAvailable);
+      case "marketplace.label":
+        return await getLabelJob(rt, ctx, { sellerId: missingId, b2bOrderId: missingId }).catch(notAvailable);
+      case "marketplace.labelUpload":
+        return await requestLabelUpload(rt, ctx, { sellerId: missingId, b2bOrderId: missingId, mime: "application/pdf", bytes: 10 }).catch(notAvailable);
+      case "marketplace.labelSubmit":
+        return await submitLabel(rt, ctx, { sellerId: missingId, b2bOrderId: missingId, brandName: "x", contactLine: "", notes: "", artwork: [] }).catch(notAvailable);
+      case "marketplace.labelProof":
+        return await sendProof(rt, ctx, { b2bOrderId: missingId, files: [{ key: "x", name: "x" }], note: "" }).catch(notAvailable);
+      case "marketplace.labelDecide":
+        return await decideProof(rt, ctx, { sellerId: missingId, b2bOrderId: missingId, version: 1, decision: "approve", note: "" }).catch(notAvailable);
+      case "marketplace.labelProduction":
+        return await setProduction(rt, ctx, { b2bOrderId: missingId, stage: "in_production" }).catch(notAvailable);
+      case "marketplace.labelFile":
+        return await getLabelFileUrl(rt, ctx, { sellerId: missingId, b2bOrderId: missingId, key: "x" }).catch(notAvailable);
+      case "marketplace.dropship":
+        return await getDropshipOverview(rt, ctx).catch(notAvailable);
+      case "marketplace.holdStock":
+        return await holdStock(rt, ctx, { b2bOrderId: missingId }).catch(notAvailable);
+      case "marketplace.setStorage":
+        return await setStorage(rt, ctx, { listingProductId: missingId, storageDays: 1, warnDays: 1 }).catch(notAvailable);
+      case "marketplace.deposit":
+        return await addDeposit(rt, ctx, { sellerId: missingId, amount: 1000, reference: "x" }).catch(notAvailable);
+      case "marketplace.decideDeposit":
+        return await decideDeposit(rt, ctx, { id: missingId, decision: "confirm" }).catch(notAvailable);
+      case "marketplace.refundDeposit":
+        return await refundBalance(rt, ctx, { resellerId: missingId, amount: 1, reference: "x" }).catch(notAvailable);
+      case "marketplace.releaseStock":
+        return await releaseStock(rt, ctx, { sellerId: missingId }).catch(notAvailable);
+      case "marketplace.orderSplit":
+        return await getOrderSplit(rt, ctx, { orderId: missingId }).catch(notAvailable);
+      case "marketplace.restockReturn":
+        return await restockReturn(rt, ctx, { id: missingId, add: true }).catch(notAvailable);
+      case "marketplace.sendRefunded":
+        return await sendRefundedOrder(rt, ctx, { orderId: missingId, lines: [] }).catch(notAvailable);
+      case "marketplace.sendNow":
+        return await sendNow(rt, ctx).catch(notAvailable);
+      case "marketplace.shipParcel":
+        return await shipDispatch(rt, ctx, { id: missingId, carrier: "x", trackingNumber: "x" }).catch(notAvailable);
+      case "marketplace.finishParcel":
+        return await finishDispatch(rt, ctx, { id: missingId, outcome: "delivered" }).catch(notAvailable);
+      case "marketplace.reply":
+        return await replyToReview(rt, ctx, { id: missingId, reply: "x" }).catch(notAvailable);
 
       // --- Business compliance (ADR-077). Each call is refused or reads only this store; uploads have no bucket here.
       case "compliance.get":

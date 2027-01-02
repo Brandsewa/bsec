@@ -302,6 +302,7 @@ export * from "./markets/scope.ts";
 export * from "./apps/regions.ts";
 export * from "./apps/registry.ts";
 export * from "./apps/service.ts";
+export * from "./marketplace/index.ts";
 export * from "./apps/state-pricing.ts";
 export * from "./apps/platform.ts";
 export * from "./apps/pincodes.ts";

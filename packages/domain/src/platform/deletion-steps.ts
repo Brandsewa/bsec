@@ -1,5 +1,5 @@
 import { DeleteObjectsCommand } from "@aws-sdk/client-s3";
-import { eq, sql } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import { schema, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { writePlatformAudit } from "../platform-services.ts";
@@ -27,7 +27,7 @@ export interface DeletionDeps {
  * private bucket is configured every key is deleted from the public bucket, as before.
  */
 /** Return photos, digital product files (ADR-060) and business certificates (ADR-077) live in the private bucket. */
-const isPrivateKey = (k: string) => k.includes("/returns/") || k.startsWith("digital/") || k.startsWith("compliance/");
+const isPrivateKey = (k: string) => k.includes("/returns/") || k.startsWith("digital/") || k.startsWith("compliance/") || k.startsWith("marketplace-labels/");
 
 export function splitMediaKeysByBucket(keys: string[], privateBucketConfigured: boolean): { publicKeys: string[]; privateKeys: string[] } {
   if (!privateBucketConfigured) return { publicKeys: keys, privateKeys: [] };
@@ -128,7 +128,10 @@ export async function stepScheduleMedia(rt: Runtime, d: DeletionRow, deps: Delet
   const media = await db.select({ key: schema.media.storageKey }).from(schema.media).where(eq(schema.media.tenantId, d.tenantId));
   const digital = await db.select({ key: schema.digitalAssets.storageKey }).from(schema.digitalAssets).where(eq(schema.digitalAssets.tenantId, d.tenantId));
   const certificates = await db.select({ key: schema.complianceDocuments.certificateKey }).from(schema.complianceDocuments).where(eq(schema.complianceDocuments.tenantId, d.tenantId));
-  const keys = [...media.map((m) => m.key), ...digital.map((a) => a.key).filter((k): k is string => Boolean(k)), ...certificates.map((c) => c.key)];
+  const l = schema.marketplaceLabelJobs;
+  const labels = await db.select({ artwork: l.artwork, proof: l.proof }).from(l).where(or(eq(l.tenantId, d.tenantId), eq(l.resellerTenantId, d.tenantId)));
+  const labelKeys = labels.flatMap((j) => [...j.artwork, ...j.proof].map((f) => f.key));
+  const keys = [...labelKeys, ...media.map((m) => m.key), ...digital.map((a) => a.key).filter((k): k is string => Boolean(k)), ...certificates.map((c) => c.key)];
   const cfg = getR2Config();
   const configured = Boolean(deps.deleteMediaObjects) || Boolean(cfg.accessKeyId && cfg.secretAccessKey);
   let deleted = 0;
@@ -146,6 +149,14 @@ export async function stepScheduleMedia(rt: Runtime, d: DeletionRow, deps: Delet
 
 /** Step 5: every row of the store is removed; the workflow's own records, invoices and audit trail stay. */
 export async function stepPurgeData(rt: Runtime, d: DeletionRow): Promise<void> {
+  // Rows this store holds as a reseller belong to the seller by tenant_id, so the generic purge misses them.
+  await rt._db.db.delete(schema.marketplaceMemberships).where(eq(schema.marketplaceMemberships.resellerTenantId, d.tenantId));
+  await rt._db.db.delete(schema.marketplacePurchases).where(eq(schema.marketplacePurchases.resellerTenantId, d.tenantId));
+  await rt._db.db.delete(schema.marketplaceReviews).where(eq(schema.marketplaceReviews.resellerTenantId, d.tenantId));
+  await rt._db.db.delete(schema.marketplaceLabelJobs).where(eq(schema.marketplaceLabelJobs.resellerTenantId, d.tenantId));
+  for (const table of [schema.marketplaceHeldStock, schema.marketplaceCourierEntries, schema.marketplaceDispatches]) {
+    await rt._db.db.delete(table).where(eq(table.resellerTenantId, d.tenantId));
+  }
   const purged = await purgeTenantData(rt._db.db, d.tenantId);
   await rt._db.db.transaction((tx) => advance(tx, d, "db_purged", { deletedRows: purged.deleted }));
 }

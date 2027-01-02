@@ -86,5 +86,7 @@ New decisions get an ADR **before** code (PLAN §15). Copy `template.md`, take t
 | [077](077-business-compliance.md) | GSTIN and FSSAI for stores in India | Accepted |
 | [078](078-supplier-apps.md) | Supplier apps (Supliful, Roastify) on one shared base | Accepted |
 | [079](079-lookbook-app.md) | Lookbook app: looks and a wardrobe rail shown by two blocks | Accepted |
+| [080](080-data-shared-between-stores.md) | Data shared between stores: listed and two-party tables | Accepted |
+| [081](081-marketplace-on-b2b.md) | The marketplace sells through B2B | Accepted |
 
-**Next number: 080.**
+**Next number: 082.**

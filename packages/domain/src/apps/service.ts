@@ -8,7 +8,7 @@ import { schema, withTenant, type Db } from "@bs/db";
 import type { Runtime } from "../runtime.ts";
 import { assertPermission, type TenantContext } from "../context.ts";
 import { invalidateCache } from "../cache-invalidation.ts";
-import { manifestFor } from "./registry.ts";
+import { GRANT_ONLY_APPS, manifestFor } from "./registry.ts";
 
 function fail(kind: "Conflict" | "Bad Request" | "Not Found" | "Forbidden", message: string): never {
   throw new Error(`${kind}: ${message}`);
@@ -38,7 +38,7 @@ export interface StoreAppRecord {
 type CatalogRow = typeof schema.platformApps.$inferSelect;
 
 function visibleTo(app: CatalogRow, tenantId: string): boolean {
-  return app.enabled && (app.visibility === "public" || app.allowedTenantIds.includes(tenantId));
+  return app.enabled && ((app.visibility === "public" && !GRANT_ONLY_APPS.has(app.key)) || app.allowedTenantIds.includes(tenantId));
 }
 
 async function audit(tx: Db, ctx: TenantContext, action: string, key: string, diff: Record<string, unknown>): Promise<void> {
@@ -85,6 +85,7 @@ export async function listStoreApps(rt: Runtime, ctx: TenantContext): Promise<St
 export async function readActiveApp(tx: Db, tenantId: string, key: string): Promise<{ active: boolean; settings: Record<string, unknown> }> {
   const [cat] = await tx.select().from(schema.platformApps).where(eq(schema.platformApps.key, key)).limit(1);
   if (!cat || !cat.enabled) return { active: false, settings: {} };
+  if (GRANT_ONLY_APPS.has(key) && !cat.allowedTenantIds.includes(tenantId)) return { active: false, settings: {} };
   const [inst] = await tx
     .select()
     .from(schema.tenantApps)

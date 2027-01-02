@@ -1205,6 +1205,48 @@
       "when": 1800628800000,
       "tag": "0177_changelog_draft_fixes",
       "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1800715200000,
+      "tag": "0178_marketplace",
+      "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1800801600000,
+      "tag": "0179_marketplace_wholesale",
+      "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1800888000000,
+      "tag": "0180_marketplace_private_label",
+      "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1800974400000,
+      "tag": "0181_marketplace_dropship",
+      "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1800974401000,
+      "tag": "0182_marketplace_declined_units",
+      "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1800974402000,
+      "tag": "0183_marketplace_declined_guard",
+      "breakpoints": true
     }
   ]
 }
