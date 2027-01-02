@@ -113,6 +113,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [limits-and-targets.md](01-product/limits-and-targets.md) | Limits and targets: What is set in code or decided, and what is not set yet. | unread |
 | [overview.md](01-product/overview.md) | Product overview: bsec (sold as bcom.si) is a multi-tenant commerce platform run by Brand Sewa for Indian direct-to-consumer stores, with support for selling in other countries.… | unread |
 | [releases.md](01-product/releases.md) | Releases: There are no version numbers or tags. A merge to main that passes CI is a release: it deploys to production. | unread |
+| [set-aside-in-plans.md](01-product/set-aside-in-plans.md) | Set aside in earlier plans: Not checked against the code. Some of these have been built since. Look in the feature register before raising a task. | unread |
 | [users-and-journeys.md](01-product/users-and-journeys.md) | Users and journeys: No formal user research has been done. These are role-level descriptions. | unread |
 
 ## docs/02-architecture
