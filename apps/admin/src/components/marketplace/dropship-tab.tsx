@@ -250,7 +250,7 @@ function Buying({ seller }: { seller: Data["buying"][number] }) {
         ) : null}
         {can("inventory.write") && heldUnits > 0 ? (
           <div>
-            <Button size="sm" variant="ghost" onClick={() => setReleasing(true)}>I have my unsold stock back</Button>
+            <Button size="sm" variant="outline" onClick={() => setReleasing(true)}>I have my unsold stock back</Button>
           </div>
         ) : null}
         <ConfirmDialog
@@ -274,7 +274,7 @@ function Buying({ seller }: { seller: Data["buying"][number] }) {
                   d.status === "returned" && !d.restocked ? (
                     <span className="inline-flex gap-2">
                       <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => client.admin.marketplace.restockReturn({ id: d.id, add: true }))}>Add back to stock</Button>
-                      <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate(() => client.admin.marketplace.restockReturn({ id: d.id, add: false }))}>Already there</Button>
+                      <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => client.admin.marketplace.restockReturn({ id: d.id, add: false }))}>Already there</Button>
                     </span>
                   ) : null,
               }
@@ -318,7 +318,7 @@ function Selling({ reseller }: { reseller: Data["selling"][number] }) {
                   ) : d.status === "shipped" ? (
                     <span className="inline-flex gap-2">
                       <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => setFinishing({ d, outcome: "delivered" })}>Delivered</Button>
-                      <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => setFinishing({ d, outcome: "returned" })}>Came back</Button>
+                      <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => setFinishing({ d, outcome: "returned" })}>Came back</Button>
                     </span>
                   ) : null,
               }
@@ -347,7 +347,7 @@ function Selling({ reseller }: { reseller: Data["selling"][number] }) {
                 actions: (e) => (
                   <span className="inline-flex gap-2">
                     <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => client.admin.marketplace.decideDeposit({ id: e.id, decision: "confirm" }))}>Money received</Button>
-                    <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate(() => client.admin.marketplace.decideDeposit({ id: e.id, decision: "reject" }))}>Not received</Button>
+                    <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => client.admin.marketplace.decideDeposit({ id: e.id, decision: "reject" }))}>Not received</Button>
                   </span>
                 ),
               }
@@ -391,7 +391,7 @@ function ShipForm({ dispatch, onDone }: { dispatch: Dispatch; onDone: () => void
       </Field>
       <div className="flex gap-2 sm:col-span-3">
         <Button type="submit" size="sm" disabled={act.isPending}>Mark {dispatch.orderNumber} shipped</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
+        <Button type="button" size="sm" variant="outline" onClick={onDone}>Cancel</Button>
       </div>
     </form>
   );

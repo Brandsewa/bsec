@@ -316,7 +316,7 @@ function Listings({ data }: { data: Selling }) {
               <TableCell className="text-right">
                 {can("products.write") && l.status === "published" ? (
                   <span className="inline-flex gap-2">
-                    <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate({ id: l.id, action: "sync" })}>Sync now</Button>
+                    <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate({ id: l.id, action: "sync" })}>Sync now</Button>
                     <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate({ id: l.id, action: "unpublish" })}>Unpublish</Button>
                   </span>
                 ) : null}
@@ -371,10 +371,10 @@ function Requests({ data }: { data: Selling }) {
                     {r.status === "requested" ? (
                       <>
                         <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "approve" })}>Approve</Button>
-                        <Button size="sm" variant="ghost" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "reject" })}>Decline</Button>
+                        <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "reject" })}>Decline</Button>
                       </>
                     ) : null}
-                    <Button size="sm" variant="ghost" onClick={() => setBlocking({ id: r.id, name: r.resellerName })}>Block</Button>
+                    <Button size="sm" variant="outline" onClick={() => setBlocking({ id: r.id, name: r.resellerName })}>Block</Button>
                   </span>
                 ) : null}
               </TableCell>

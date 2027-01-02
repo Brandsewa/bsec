@@ -8,7 +8,7 @@ import { escapeLikePattern } from "../media-services.ts";
 import { assertMarketplaceActive, bad, categories, dbOf, inStore, notFound, precondition, readStoreFacts, resolveTenantPrimaryUrl, writeAudit, type Tx } from "./common.ts";
 import { sellerReviews } from "./purchases.ts";
 import { getTenantPaymentMethods } from "../admin/payment-methods.ts";
-import { companyWithGstin, deactivateMember, provisionMember } from "./provision.ts";
+import { activateMember, companyWithGstin, deactivateMember, provisionMember } from "./provision.ts";
 import { dropshipOpen, openPurchases } from "./open-items.ts";
 
 const sellers = schema.marketplaceSellers;
@@ -152,7 +152,7 @@ export async function joinSeller(
     const current = await membershipWith(tx, ctx.tenantId, input.sellerId);
     if (current && current.status === "blocked") throw precondition("This seller is not accepting your requests");
     if (current && (current.status === "active" || current.status === "requested")) {
-      if (current.listingId === listing.id) return { id: current.id, status: current.status as MarketplaceMembershipStatus, done: true as const };
+      if (current.listingId === listing.id) return { id: current.id, status: current.status as MarketplaceMembershipStatus, listing, facts, current, done: true as const };
       throw precondition("You already buy from this seller another way. Leave that first");
     }
     return { listing, facts, current, done: false as const };
@@ -160,17 +160,22 @@ export async function joinSeller(
   if (mine.done) {
     // A retry after a failure part way: finish setting up the account.
     if (mine.status === "active") await provisionMember(rt, input.sellerId, mine.id);
+    else if (mine.listing.joinPolicy === "open") {
+      // Still waiting on an open listing: either the set-up failed, or the seller has to agree to link a company.
+      const linking = mine.current.createdCompany ? null : await withTenant(dbOf(rt), input.sellerId, (tx) => companyWithGstin(tx, input.sellerId, mine.facts.gstin));
+      if (!linking && (await activateMember(rt, input.sellerId, mine.id))) return { status: "active" as const };
+    }
     return { status: mine.status };
   }
 
   const { listing, facts, current } = mine;
   // Read as the seller: a company they already have with this GSTIN means they decide whether to link it.
   const known = current?.companyId ? null : await withTenant(dbOf(rt), input.sellerId, (tx) => companyWithGstin(tx, input.sellerId, facts.gstin));
-  const status = listing.joinPolicy === "open" && !known ? "active" : "requested";
+  const opens = listing.joinPolicy === "open" && !known;
   const values = {
     listingId: listing.id,
     mode: listing.mode,
-    status,
+    status: "requested" as const,
     resellerName: facts.legalName ?? facts.name,
     resellerGstin: facts.gstin,
     resellerState: facts.gstState,
@@ -184,11 +189,11 @@ export async function joinSeller(
       ? await tx.update(members).set(values).where(and(eq(members.resellerTenantId, ctx.tenantId), eq(members.id, current.id))).returning({ id: members.id })
       : await tx.insert(members).values({ tenantId: input.sellerId, resellerTenantId: ctx.tenantId, ...values }).returning({ id: members.id });
     if (!row) throw new Error("The request could not be saved");
-    await writeAudit(tx, ctx, "marketplace.join", row.id, { sellerId: input.sellerId, mode: listing.mode, status });
+    await writeAudit(tx, ctx, "marketplace.join", row.id, { sellerId: input.sellerId, mode: listing.mode, open: opens });
     return row.id;
   });
-  if (status === "active") await provisionMember(rt, input.sellerId, id);
-  return { status };
+  const joined = opens && (await activateMember(rt, input.sellerId, id));
+  return { status: joined ? ("active" as const) : ("requested" as const) };
 }
 
 export async function leaveSeller(rt: Runtime, ctx: TenantContext, input: { sellerId: string }): Promise<{ ok: true }> {

@@ -170,3 +170,13 @@ Audit by Antigravity, findings F1 to F5, all fixed.
 | F5 | The buttons on app cards line up |
 
 Verification: checked in a browser on a temporary local database (a store with the app and one without; 375 px for Selling). Modern Web Guidance legacy scan of the changed folders: no findings. No test was added for these screen changes. Dark mode and keyboard use were not rechecked.
+
+## Second round of the design and function audit (BQA-17, 2027-01-02)
+
+| # | Fix |
+|---|---|
+| F6 | A join is marked active only after the buyer account in the seller's store is set up; a failure leaves it as a request. Same for joining an open list, and pressing Join again finishes it |
+| F7 | The multi-select list is as wide as its button (shared `@bs/ui` component, so every screen that uses it) |
+| F8 | Row buttons in Selling and Dropship all have the same bordered style |
+
+Verification: `marketplace.int.test.ts` 29 pass, with a new test for F6. F7 and F8 were not opened in a browser; they are for the retest.

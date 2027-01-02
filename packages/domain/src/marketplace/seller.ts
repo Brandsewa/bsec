@@ -6,7 +6,7 @@ import { assertPermission, type TenantContext } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
 import { assertB2bPlan } from "../b2b/entitlement.ts";
 import { assertMarketplaceActive, bad, categories, inStore, notFound, precondition, readStoreFacts, sellerMissing, writeAudit, type Tx } from "./common.ts";
-import { companyWithGstin, deactivateMember, provisionMember } from "./provision.ts";
+import { activateMember, companyWithGstin, deactivateMember } from "./provision.ts";
 import { rebuildListing } from "./sync.ts";
 import { sellerReviews } from "./purchases.ts";
 import { sellerLabelOrders } from "./labels.ts";
@@ -153,15 +153,23 @@ export async function syncListing(rt: Runtime, ctx: TenantContext, input: { id: 
 
 export async function decideRequest(rt: Runtime, ctx: TenantContext, input: { id: string; decision: "approve" | "reject" | "block" }): Promise<{ ok: true }> {
   assertPermission(ctx, "customers.write");
-  await inStore(rt, ctx.tenantId, async (tx) => {
+  const answered = "Conflict: this request was already answered";
+  const row = await inStore(rt, ctx.tenantId, async (tx) => {
     const [row] = await tx.select().from(members).where(and(eq(members.tenantId, ctx.tenantId), eq(members.id, input.id))).for("update").limit(1);
     if (!row) throw notFound("Request");
-    if (input.decision !== "block" && row.status !== "requested") throw new Error("Conflict: this request was already answered");
-    const status = input.decision === "approve" ? "active" : input.decision === "reject" ? "rejected" : "blocked";
-    await tx.update(members).set({ status, updatedAt: new Date() }).where(and(eq(members.tenantId, ctx.tenantId), eq(members.id, row.id)));
-    await writeAudit(tx, ctx, `marketplace.request_${input.decision}`, row.id, { resellerTenantId: row.resellerTenantId });
+    if (input.decision !== "block" && row.status !== "requested") throw new Error(answered);
+    if (input.decision !== "approve") {
+      await tx.update(members).set({ status: input.decision === "reject" ? "rejected" : "blocked", updatedAt: new Date() }).where(and(eq(members.tenantId, ctx.tenantId), eq(members.id, row.id)));
+      await writeAudit(tx, ctx, `marketplace.request_${input.decision}`, row.id, { resellerTenantId: row.resellerTenantId });
+    }
+    return row;
   });
-  if (input.decision === "approve") await provisionMember(rt, ctx.tenantId, input.id);
-  if (input.decision === "block") await deactivateMember(rt, ctx.tenantId, input.id, true);
+  if (input.decision === "approve") {
+    const done = await activateMember(rt, ctx.tenantId, row.id, (tx) => writeAudit(tx, ctx, "marketplace.request_approve", row.id, { resellerTenantId: row.resellerTenantId }));
+    if (!done) throw new Error(answered);
+  } else {
+    // Declining also switches off an account left by an approval that failed part way.
+    await deactivateMember(rt, ctx.tenantId, row.id, input.decision === "block");
+  }
   return { ok: true };
 }

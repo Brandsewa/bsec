@@ -25,12 +25,13 @@ export async function companyWithGstin(tx: Tx, tenantId: string, gstin: string |
   return row ?? null;
 }
 
+/** Sets up the account. Also run for a request that is still waiting, so it is only called joined once this has worked. */
 export async function provisionMember(rt: Runtime, sellerId: string, membershipId: string): Promise<void> {
   const m = schema.marketplaceMemberships;
   const db = dbOf(rt);
   const found = await withTenant(db, sellerId, async (tx) => {
     const [membership] = await tx.select().from(m).where(and(eq(m.tenantId, sellerId), eq(m.id, membershipId))).limit(1);
-    if (!membership || membership.status !== "active") return null;
+    if (!membership || (membership.status !== "active" && membership.status !== "requested")) return null;
     const l = schema.marketplaceListings;
     const [listing] = await tx.select().from(l).where(and(eq(l.tenantId, sellerId), eq(l.id, membership.listingId))).limit(1);
     if (!listing) return null;
@@ -75,6 +76,22 @@ export async function provisionMember(rt: Runtime, sellerId: string, membershipI
   await addContact(rt, ctx, { companyId, email: membership.contactEmail, name: membership.contactName }).catch((e: unknown) => {
     if (!(e instanceof Error) || !e.message.includes("already a contact")) throw e;
   });
+}
+
+/**
+ * Turns a waiting request into a membership: the account first, the status last. A failure part way leaves the request
+ * waiting, to be answered again. False when it was no longer waiting, for example withdrawn in the meantime.
+ */
+export async function activateMember(rt: Runtime, sellerId: string, membershipId: string, audit?: (tx: Tx) => Promise<void>): Promise<boolean> {
+  await provisionMember(rt, sellerId, membershipId);
+  const done = await withTenant(dbOf(rt), sellerId, async (tx) => {
+    const m = schema.marketplaceMemberships;
+    const [row] = await tx.update(m).set({ status: "active", updatedAt: new Date() }).where(and(eq(m.tenantId, sellerId), eq(m.id, membershipId), eq(m.status, "requested"))).returning({ id: m.id });
+    if (row) await audit?.(tx);
+    return Boolean(row);
+  });
+  if (!done) await deactivateMember(rt, sellerId, membershipId, false);
+  return done;
 }
 
 /** Switches off the company the marketplace created (or any company, when the seller blocks). */

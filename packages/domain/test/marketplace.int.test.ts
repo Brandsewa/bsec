@@ -238,6 +238,24 @@ describe("joining", () => {
     expect(await errorOf(join(buyer, seller))).toMatch(/not accepting/);
   });
 
+  it("stays a request when the buyer account cannot be set up, and joins once it can", async () => {
+    const seller = await makeSeller("request");
+    await approve(seller.id);
+    const buyer = await makeStore({ gstin: GSTIN_B });
+    await join(buyer, seller);
+    const [request] = (await getSelling(web, seller.ctx)).requests;
+    const terms = await getB2bSettings(web, seller.ctx);
+    await saveB2bSettings(web, seller.ctx, { ...terms, paymentTerms: terms.paymentTerms.filter((t) => t.advancePercent !== 100) });
+    expect(await errorOf(decideRequest(web, seller.ctx, { id: request!.id, decision: "approve" }))).toMatch(/full advance/);
+    expect((await getSelling(web, seller.ctx)).requests[0]).toMatchObject({ id: request!.id, status: "requested" });
+    expect((await found(buyer, seller.id))[0]!.fromPrice).toBeNull();
+
+    await saveB2bSettings(web, seller.ctx, terms);
+    await decideRequest(web, seller.ctx, { id: request!.id, decision: "approve" });
+    expect((await found(buyer, seller.id))[0]!.fromPrice).toBe(80_000);
+    expect(await companiesOf(seller.id)).toHaveLength(1);
+  });
+
   it("asks the seller first when they already have a company with that GSTIN, and keeps its price list", async () => {
     const seller = await makeSeller();
     await approve(seller.id);
