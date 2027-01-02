@@ -20,6 +20,7 @@ bsec is a multi-tenant commerce SaaS for Indian D2C stores (pnpm + Turborepo mon
 New here? [`docs/00-start-here/onboarding.md`](docs/00-start-here/onboarding.md) is the guided version; [`docs/README.md`](docs/README.md) is the index.
 
 1. This file.
+   Then the **handover page** in Agent Hub, `PLAN/handover`: what earlier sessions left pending (section 6, rule 10). If you cannot reach the hub, say so.
 2. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): a short map of the system that links to one page per area in `docs/02-architecture/`. Read the map, then only the pages for your area.
    Before changing a function other code depends on, run `pnpm code:map impact <name>` (or `callers <name>`): it lists callers and the admin procedures, screens, jobs and cache tags the change can reach. It reads the current source each run (about 15 s). It cannot see names held in variables, plain `fetch` calls, SQL or tests, so an empty answer is not proof; still search for string keys.
 3. [`docs/changes/`](docs/changes/README.md): the most recent change records (newest file names sort last). Another agent may have touched your area, or be mid-change on another branch.
@@ -166,6 +167,8 @@ Rules for every agent, ZCode included (these came from real failures):
 6. Plan docs and prompts for any agent go in `docs/*-PLAN.md` or `docs/prompts/`.
 
 9. **Quality Board (owner, 2026-12-25).** Every new feature or major update gets an audit task in Agent Hub (`BQA`) and is audited by an agent that did not build it: the builder raises it `ready`, the auditor writes findings and changes no code, the builder fixes, the auditor retests. Follow [`docs/QA-WORKFLOW.md`](docs/QA-WORKFLOW.md).
+
+10. **Keep the handover page short and current (owner, 2027-01-02).** `PLAN/handover` in Agent Hub holds only what is still pending: checks not done, decisions waiting on the owner, known gaps and loose ends, with pointers to the task, issue or file. Read it at the start of a session. Before you finish, remove what you completed and add what you left, then date it. It is not a diary: what was done goes in the change records, and the rules of rule 7 on what never goes into the hub apply.
 
 ## 7. Definition of done
 
