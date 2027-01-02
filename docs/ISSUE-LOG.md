@@ -35,7 +35,7 @@ Security weaknesses are not described here because this repository is public. Th
 | F18 | Medium | The published list of outside services names Hetzner and Resend and omits Hostinger, ZeptoMail, Stripe, PayPal, Google and others | `docs/legal/subprocessors.md` | Owner and lawyer correct it before merchants rely on it | Open |
 | F19 | Medium | The privacy notes say consent notices are multilingual; the site is English only. Terms, DPA and GST list are unreviewed drafts, and the GST list still names Hetzner and Resend | `docs/legal/` | Professional review | Open |
 | F20 | Medium | How long personal data is kept is not set, and no grievance officer is named | audit decision D4, `dpdp-handling.md` | Owner decides with accountant and lawyer | Open |
-| F21 | Medium | Audit records still say "PR pending" and list open items nobody has re-checked since November | `docs/audit/` | Re-check each and update; details tracked privately | Open |
+| F21 | Medium | Audit records still say "PR pending" and list open items nobody has re-checked since November | `docs/audit/` | Merged fixes marked in the summary 2027-01-02. Open and unconfirmed findings still to be rechecked | Partly |
 | F22 | Low | The migration guide says to rehearse on staging; there is no staging server | `docs/migrations.md` | Now says to rehearse on a scratch copy restored from a backup | Fixed 2027-01-02 |
 | F23 | Medium | Media in storage has no second copy; backups have no copy in a second account | `REBUILD.md` section 8 | Already a hub task (BOPS-2); extend to media | Open |
 | F24 | Medium | No alert when a background job gives up; no storefront browser errors; logs are not kept | `docs/04-operations/monitoring.md` | Hub task BOPS-5 | Open |
@@ -46,7 +46,7 @@ Security weaknesses are not described here because this repository is public. Th
 | F29 | Low | Notion has not been updated for this work | Notion | At merge, or drop at cut-over | Closed: Notion retired |
 | F30 | Low | Owner answers missing: target merchants, first problem to solve, success numbers, availability target, expected traffic | `users-and-journeys.md`, `limits-and-targets.md` | Owner | Open |
 | F31 | Medium | Pricing strategy and audit findings are in the public repository | `docs/PLANS-AND-PRICING-STRATEGY.md`, `docs/audit/` | Owner decides whether to remove or make the repository private | Open |
-| F32 | Low | Most old documents are still unread | `docs/doc-register.tsv` | Read in the remaining phases | Open |
+| F32 | Low | Most old documents are still unread | `docs/doc-register.tsv` | Every document still in use is read or moved; archived plans are history and were not read in detail | Fixed 2027-01-02 |
 | F33 | High | Agent Hub has no proven off-server backup, which blocks leaving Notion | hub task BOPS-1 | Weekly scheduled backup to the owner's PC, restore-checked (backup page) | Fixed 2027-01-02 |
 | F34 | Low | The owner's main folder holds uncommitted copies of two plans, one an older draft, and several other uncommitted documents | main checkout | Owner decides; avoid a clash at merge | Open |
 | F35 | High | Draft pull request 507 (marketplace) edits the old architecture file, which is now split; it will conflict, and other open branches may too | PR 507 | Whoever merges second moves their additions into `docs/02-architecture/` | Open |
@@ -59,7 +59,7 @@ Security weaknesses are not described here because this repository is public. Th
 | F42 | Low | The two new architecture diagrams have not been viewed rendered | `system-context.md`, `containers.md` | Open them on GitHub or in the hub | Open |
 | F43 | Low | The plan gave the engineering pages to no phase; they were written in phase 5 | `PROJECT-DOCS-PLAN.md` section 10 | Done | Fixed |
 | F44 | Medium | Many plan headers still say "plan, not started" or "not merged" for work that is live | archived plans | Archived with a warning banner; headers not rewritten | Partly |
-| F45 | Medium | Archived plans still hold unticked boxes and "later" items that nobody has checked against the feature register or hub tasks | `docs/archive/plans/` | Sweep them and raise hub tasks for anything still wanted | Open |
+| F45 | Medium | Archived plans still hold unticked boxes and "later" items that nobody has checked against the feature register or hub tasks | `docs/archive/plans/` | Collected in `docs/01-product/set-aside-in-plans.md`. Owner picks what is still wanted; not checked against the code | Partly |
 | F46 | Low | 79 one-line pointers remain at old paths, so the `docs/` folder still looks crowded | `docs/` | Owner: keep, or delete them and accept dead links in old change records | Open |
 | F47 | Medium | `AGENTS.md` was shortened; open branches that edit the moved parts will conflict, and agents on old branches still follow the old file | `AGENTS.md` | Merge soon; tell agents with work in flight | Open |
 | F48 | Low | The quality workflow still runs on the Notion board while Agent Hub has a space for it | `docs/QA-WORKFLOW.md` | Switch at the cut-over | Fixed 2027-01-02 |
@@ -68,7 +68,7 @@ Security weaknesses are not described here because this repository is public. Th
 | F51 | Medium | The weekly sync had no sign-in for the live hub. Fixed: the owner created a publishing agent and `pnpm docs:publish` ran against the live hub (0 created, 4 updated, 148 unchanged, 0 failed). The sign-in is typed per terminal session | `scripts/hub-publish.mjs` | None | Fixed 2027-01-01 |
 | F52 | Medium | Links in the hub copies point at GitHub `main`, so pages added on this branch give "not found" until it is merged | hub copies | Merge the branch, then publish | Open |
 | F53 | Medium | The weekly sync is not scheduled and nothing warns when the copies fall behind | `documentation-rules.md` | Schedule it once the sign-in exists | Open |
-| F54 | Medium | Older hub pages written by hand on 31 December are out of date: the workspace "Where every document lives" and "How we work" pages, architecture and tenancy summaries, decisions and feature-plan indexes | Agent Hub | The publish replaces the ones with the same address; rewrite or delete the rest | Open |
+| F54 | Medium | Older hub pages written by hand on 31 December are out of date: the workspace "Where every document lives" and "How we work" pages, architecture and tenancy summaries, decisions and feature-plan indexes | Agent Hub | Stale hand-written pages updated 2027-01-02 | Fixed 2027-01-02 |
 | F55 | Low | The tool cannot set a document category, and about 80 decision records land flat in the BUILD space | `ahub doc put` | Ask for a category option in Agent Hub | Open |
 | F56 | Low | A hub agent profile for Claude is half set up: the tool looks for a token its main configuration does not have | `ahub` on the owner's machine | Reconnect it, or remove the profile | Open |
 | F57 | Low | Hub pages sent over MCP were typed by hand. Fixed: the publish run found 148 of 152 already identical and rewrote the other 4 | Agent Hub | None | Fixed 2027-01-01 |

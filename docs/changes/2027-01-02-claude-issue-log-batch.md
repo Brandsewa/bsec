@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-02
 - **Agent:** claude
-- **Branch:** `docs/issue-log-batch`
+- **Branch:** `docs/issue-log-batch` (merged in #523)
 - **Area:** docs, scripts
 - **Type:** fix
 - **Supersedes:** none
