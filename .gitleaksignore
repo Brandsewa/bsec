@@ -1,0 +1,3 @@
+# One finding, one line each. Owner approved 2027-01-02: a made-up Stripe key in the first version of the publish
+# script's test, which is already in pushed history. Never add a real secret here: rotate it instead.
+14ae7d605b8f7785f869f32b0bc5255e483368e3:scripts/hub-publish.test.mjs:stripe-access-token:14

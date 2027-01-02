@@ -16,8 +16,6 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [README.md](../README.md) | Bs Commerce platform (bsec): Front page, rewritten in phase 2. | read |
 | [SECURITY.md](../SECURITY.md) | Security policy: How to report a vulnerability. | read |
 | [progress.md](../progress.md) | Progress: Source of truth: docs/PLAN.html v2.0 (build order in docs/BUILD-PLAN-M2-M9.md). Items are ticked only after verification; the evidence is noted next to each.… | unread |
-| [progress.md](../progress.md) | Progress: Source of truth: docs/PLAN.html v2.0 (build order in docs/BUILD-PLAN-M2-M9.md). Items are ticked only after verification; the evidence is noted next to each.… | unread |
-| [progress.md](../progress.md) | Progress: Source of truth: docs/PLAN.html v2.0 (build order in docs/BUILD-PLAN-M2-M9.md). Items are ticked only after verification; the evidence is noted next to each.… | unread |
 
 ## .github
 

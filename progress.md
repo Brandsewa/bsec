@@ -38,7 +38,6 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 
 ## In flight
 
-- Claude · `docs/project-structure` · project documentation structure, file map and reading tracker; `docs/`, `scripts/docs-map.mjs` · 2027-01-01 · plan `docs/PROJECT-DOCS-PLAN.md`
 - Antigravity · `fix/discounts-admin-ui` · fix Discounts admin UI bugs from BUILD-10 (BUILD-18); `apps/admin` · 2027-01-01
 - Antigravity · `fix/tar-8-2-2-and-close-512` · update tar to 8.2.2 (alert 95) and close out PR #512 (BUILD-19); lockfile · 2027-01-01
 - Claude · `feat/account-polish` · customer account polish and header account menu; `apps/web` · 2026-12-31

@@ -11,7 +11,7 @@ test("removes server names, ids, addresses and local paths, and leaves ordinary 
 });
 
 test("refuses a copy that holds a secret", () => {
-  assert.deepEqual(leaks("key sk_live_abcdefgh12345678"), ["a secret"]);
+  assert.deepEqual(leaks(`key ${"sk_live"}_abcdefgh12345678`), ["a secret"]);
 });
 
 test("points relative links at GitHub and maps files to spaces", () => {
