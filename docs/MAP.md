@@ -496,7 +496,7 @@ Change records are left out (search finds them). State comes from `doc-register.
 | [INCIDENT.md](../infra/runbooks/INCIDENT.md) | Production Incident Response Runbook: Incident triage and diagnostics (newer of two, F2). | read |
 | [REBUILD.md](../infra/runbooks/REBUILD.md) | Rebuild runbook: the server is gone or unusable: Rebuild after losing the server. Never rehearsed (F16). | read |
 | [ROLLBACK.md](../infra/runbooks/ROLLBACK.md) | Production Rollback Runbook: Roll back images and schema (newer of two, F3). Untested. | read |
-| [TENANT-RESTORE.md](../infra/runbooks/TENANT-RESTORE.md) | Single-Tenant Point-in-Time Restore Runbook: One-store restore. Do not run as written (F14). | read |
+| [TENANT-RESTORE.md](../infra/runbooks/TENANT-RESTORE.md) | One-store restore: One-store restore. Do not run as written (F14). | read |
 
 ## infra/uptime
 
