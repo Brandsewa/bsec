@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-02
 - **Agent:** claude
-- **Branch:** `docs/restore-drill`
+- **Branch:** `docs/restore-drill` (merged in #525)
 - **Area:** operations
 - **Type:** test
 - **Supersedes:** none
