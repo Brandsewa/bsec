@@ -32,9 +32,9 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 - [ ] Owner: the SAC code for tax invoices and the live-payment lock.
 - [ ] Full churn history is not built. The income trend starts on 2026-12-23.
 
-## One-store restore: tool ready, not drilled (2027-01-02)
+## One-store restore: drilled (2027-01-02)
 
-`tenant-restore` and `infra/runbooks/TENANT-RESTORE.md`. Drill it on production with a test store (owner's yes; `docs/ISSUE-LOG.md` F14).
+`infra/runbooks/TENANT-RESTORE.md`, drilled on production with the demo store. Still open: the independent audit (`BQA-18`).
 
 ## In flight
 
