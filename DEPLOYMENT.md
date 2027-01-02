@@ -72,7 +72,7 @@ Until step 3 the site works normally; only the self-service endpoints answer 503
 ### Other deployment settings that change behaviour
 - `PLATFORM_DOMAIN` (default `bcom.si`): root domain for store subdomains; it and its subdomains can never be claimed as custom domains.
 - `PREVIEW_BASE_URL` (platform, optional): where theme preview links point, with no trailing slash. Default `https://<MARKETING_HOST or PLATFORM_DOMAIN>`; set it for local development (for example `http://localhost:3000`). The preview page itself is served by the web app on the marketing host at `/preview/<code>`.
-- `ADMIN_HOST` (default `admin.<PLATFORM_DOMAIN>`) and `MARKETING_HOST` (default `PLATFORM_DOMAIN`): also reserved; `MARKETING_HOST` is the only host that serves `/signup` and `/api/saas/*`.
+- `ADMIN_HOST` (default `admin.<PLATFORM_DOMAIN>`) and `MARKETING_HOST` (default `PLATFORM_DOMAIN`): also reserved; `MARKETING_HOST` is the only host that serves `/get-started` (and the `/signup` redirect to it) and `/api/saas/*`.
 - `PLATFORM_RESET_ENABLED` (platform, default off): set to `true` only while using Super Admin > System > "Reset platform data", which deletes every store and non-staff account. Remove it again afterwards.
 - `CUSTOM_DOMAIN_CNAME_TARGET` (default `stores.<PLATFORM_DOMAIN>`): the hostname customers point their domain at; it must exist in the Cloudflare zone.
 - `CUSTOM_DOMAIN_A_TARGETS` (optional, comma list, web + worker): pins the A/AAAA addresses shown to merchants who connect a bare domain. Unset (default) they are read live from `CUSTOM_DOMAIN_CNAME_TARGET` every 10 minutes, because Cloudflare gives no fixed IP on this plan.

@@ -125,7 +125,7 @@ Each app's `/health` returns `{"status":"ok","service":"...","db":{"ok":true,"ro
 ## 8. Backups
 **Update 2026-11-25:** pgBackRest (continuous WAL, point-in-time restore) is now live next to the daily dump described below: `infra/backups/PGBACKREST.md`. If the whole server is lost, follow `infra/runbooks/REBUILD.md`; this file's sections 3 to 6 are the build recipe it points back to, so keep them current when resources, variables or images change.
 
-**Using Coolify's native scheduled `pg_dump` backups**, not pgBackRest (`infra/backups/` is now superseded by this for the current stage - simpler, and needs no VPS shell access). Configured on `bsec-postgres` -> Backups:
+**The daily dump: Coolify's native scheduled `pg_dump` backups.** Configured on `bsec-postgres` -> Backups:
 - Schedule: daily, cron `30 2 * * *` (02:30 UTC), database `bsec`, timeout 3600s.
 - Local retention: 14 backups / 14 days / 5 GB cap.
 - Offsite: Cloudflare R2, bucket `bsec-backups` (Standard class, Asia-Pacific auto location). S3 storage destination `bsec-backups-r2` added in Coolify (Settings -> S3 Storage), endpoint `https://7a0533854a8ded58696db809f403f26c.r2.cloudflarestorage.com`, region `auto`, credentials from a Cloudflare Account API Token scoped **only** to this bucket (Object Read & Write) - same pattern as the account's other per-project R2 tokens. Attached to `bsec-postgres`'s schedule with "Keep local backup" also on, so both copies exist.

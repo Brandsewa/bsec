@@ -18,7 +18,7 @@ Stripe at the store checkout redirected shoppers to stripe.com. Razorpay already
 ## Consequences
 - Razorpay must enable international payments and recurring cards on the platform account before the USD path can charge; until then PayPal remains the only international path (open question Q1 in the plan).
 - The Stripe.js train and `STRIPE_API_VERSION` must be changed together.
-- Unpaid online orders are not yet expired automatically (a late payment on an expired order needs a provider-side check first); follow-up.
+- Unpaid online orders are not yet expired automatically (a late payment on an expired order needs a provider-side check first); follow-up. *(Update 2027-01-02: no longer true. An unpaid online order is a hold whose stock is released when it expires, and the hold is deleted after a day; checked by reading the code.)*
 
 ## Alternatives considered
 - Razorpay Magic Checkout or custom card fields: more PCI scope and onboarding, no gain over the window.

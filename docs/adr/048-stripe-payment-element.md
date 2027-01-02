@@ -19,7 +19,7 @@ ADR-046 put Stripe's Embedded Checkout in a panel that opened after Place Order.
 - The merchant's Stripe webhook must also send `payment_intent.succeeded` (DEPLOYMENT.md updated).
 - The deferred amount must match the PaymentIntent. A difference (a rate that changed between page load and Place Order) makes Stripe refuse the confirm; the shopper sees the message and the order is held.
 - Orders placed with the Embedded Checkout panel (ADR-046) and still unpaid keep working: their saved id starts with `cs_`, so "Pay now" creates a PaymentIntent for them.
-- Unpaid online orders are still not expired automatically (R1).
+- Unpaid online orders are still not expired automatically (R1). *(Update 2027-01-02: no longer true. An unpaid online order is a hold whose stock is released when it expires, and the hold is deleted after a day; checked by reading the code.)*
 
 ## Alternatives considered
 - Keep Embedded Checkout: simpler code, but a panel and a second order summary.
