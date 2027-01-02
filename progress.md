@@ -32,6 +32,10 @@ Merged in #484 (7d4aa40a), #485 (649254dc) and #486 (ac14fc48). New menu with Ac
 - [ ] Owner: the SAC code for tax invoices and the live-payment lock.
 - [ ] Full churn history is not built. The income trend starts on 2026-12-23.
 
+## One-store restore has no working procedure (2027-01-01)
+
+`infra/runbooks/TENANT-RESTORE.md` must not be run as written (`docs/ISSUE-LOG.md` F14).
+
 ## In flight
 
 - Claude · `feat/marketplace-phase-1` · Marketplace app phases 1 to 4: publish price lists, join, wholesale, private label, dropship (ADR-080, ADR-081, `docs/MARKETPLACE-PLAN.md`) · 2026-12-31
@@ -124,7 +128,7 @@ Branch `feat/theme-builder-layout`. Change records:
 
 ## M13 · Admin and Super Admin polish round (2026-10-17): built, not yet checked in a browser
 
-Plan [`docs/ADMIN-SUPERADMIN-POLISH-PLAN.md`](docs/ADMIN-SUPERADMIN-POLISH-PLAN.md) (owner decisions in section 3a), decisions [`ADR-034`](docs/adr/034-custom-fields.md) and [`ADR-035`](docs/adr/035-promotions-and-free-periods.md), change records `docs/changes/2026-10-17-claude-admin-polish-phase-1.md` and `...-phases-2-3.md`. Migrations 0062 to 0067.
+Plan [`docs/ADMIN-SUPERADMIN-POLISH-PLAN.md`](docs/archive/plans/ADMIN-SUPERADMIN-POLISH-PLAN.md) (owner decisions in section 3a), decisions [`ADR-034`](docs/adr/034-custom-fields.md) and [`ADR-035`](docs/adr/035-promotions-and-free-periods.md), change records `docs/changes/2026-10-17-claude-admin-polish-phase-1.md` and `...-phases-2-3.md`. Migrations 0062 to 0067.
 
 - [x] Built and verified by typecheck, lint, build, docs check and automated tests (unit and real-database): the 31 items of the owner's issue log, grouped as quick fixes, features and four larger modules (variant builder, shipping zones and tiers, custom fields, promotions).
 - [ ] **Not verified live:** no screen of this round was driven in a browser; owner to walk the admin and Super Admin pages, then merge. Nothing was run against production data.
@@ -132,7 +136,7 @@ Plan [`docs/ADMIN-SUPERADMIN-POLISH-PLAN.md`](docs/ADMIN-SUPERADMIN-POLISH-PLAN.
 
 ## M12 · Theme page set and storefront redesign — shipped to production 2026-10-15
 
-Plan [`docs/THEME-TEMPLATES-PLAN.md`](docs/THEME-TEMPLATES-PLAN.md), decision [`ADR-032`](docs/adr/032-theme-page-set.md), full log [`docs/changes/2026-10-15-claude-theme-page-set.md`](docs/changes/2026-10-15-claude-theme-page-set.md). Merged in PR #77 (feature) and #78 (seed tool bundled).
+Plan [`docs/THEME-TEMPLATES-PLAN.md`](docs/archive/plans/THEME-TEMPLATES-PLAN.md), decision [`ADR-032`](docs/adr/032-theme-page-set.md), full log [`docs/changes/2026-10-15-claude-theme-page-set.md`](docs/changes/2026-10-15-claude-theme-page-set.md). Merged in PR #77 (feature) and #78 (seed tool bundled).
 
 - [x] Collection archive, collection listing (filters, grid/list, load more, quick buy), product page (gallery, options, info tabs, delivery estimate), mini cart, checkout (business order, separate shipping address, saved addresses, optional account creation), customer account with sidebar, themed default pages, collection descriptions (migration 0060). Verified: typecheck, lint, build, unit suites and domain real-database suite (109 files / 2122 tests) green in CI.
 - [x] Production: the "Modern Commerce" theme draft was created with `node dist/seed-templates.js` and opens in the Super Admin editor. **Not published, not activated for any store.** Taste of Hills still runs its saved Essential Commerce pages.
@@ -467,8 +471,9 @@ Cached "not found" never cleared after a draft product was published; Add to Car
 - Load, noisy-neighbour and capacity tests, second restore drill, security penetration test: deferred.
 
 ### Decisions on record
+- Work tracking (owner, 2027-01-02): Agent Hub replaces Notion. The repository stays the master for technical documents; the hub holds copies.
 - Merchant design (owner, 2026-12-25, ADR-071): `docs/MERCHANT-DESIGN-SYSTEM.md` is the standing style for all merchant admin and sign-in UI; Super Admin is next.
-- Quality audit (owner, 2026-12-25): every new feature or major update is tested by an agent other than the builder, which changes no code (`docs/QA-WORKFLOW.md`, Notion Quality Board). The auditor can be any agent; today Antigravity.
+- Quality audit (owner, 2026-12-25): every new feature or major update is tested by an agent other than the builder, which changes no code (`docs/QA-WORKFLOW.md`, Agent Hub `BQA`). The auditor can be any agent; today Antigravity.
 - Mobile app (owner, 2026-12-13): Android only for now; the native iPhone app is parked (`docs/MOBILE-APP.md` section 9).
 - Razorpay, Shiprocket and Resend keys, Sentry and uptime accounts: set up at the very end (2026-09-29).
 - Payment gateways (owner, 2026-10-08): Razorpay and Stripe only, test mode only. Super Admin enables a gateway for the platform and separately allows live mode; each store then connects its own keys and activates it (`docs/ADMIN-IMPROVEMENTS-PLAN.md` 6.4). PayPal, shipping, live keys and online checkout wiring are still deferred.

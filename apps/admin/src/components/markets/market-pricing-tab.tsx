@@ -46,6 +46,7 @@ export function MarketPricingTab({
 
   async function handleSaveRate(e: React.FormEvent) {
     e.preventDefault();
+    if (market.isBase) return;
     if (isCrossCurrency && (!fxRate || Number(fxRate) <= 0)) {
       toast.error("Please enter a valid exchange rate above 0");
       return;
@@ -206,7 +207,12 @@ export function MarketPricingTab({
 
   return (
     <div className="space-y-6 text-xs">
-      {/* Rate & Adjustment Form */}
+      {/* Rate & Adjustment Form (the base market keeps store prices unchanged) */}
+      {market.isBase ? (
+        <div className="rounded-lg border border-border-soft p-4 bg-muted/10 text-muted-foreground">
+          The base market uses the store currency ({baseCurrency}) and keeps your product prices unchanged. Edit prices on each product or in Store settings.
+        </div>
+      ) : (
       <form onSubmit={handleSaveRate} className="rounded-lg border border-border p-4 bg-muted/10 space-y-4">
         <div>
           <h3 className="font-medium text-foreground text-sm">Exchange Rate & Price Adjustment</h3>
@@ -267,6 +273,7 @@ export function MarketPricingTab({
           </Button>
         </div>
       </form>
+      )}
 
       {/* Variant Prices Table */}
       <div className="space-y-3">
@@ -284,10 +291,8 @@ export function MarketPricingTab({
             </Button>
             <label className="cursor-pointer">
               <input type="file" accept=".csv" className="hidden" onChange={handleImportCsv} />
-              <Button size="sm" variant="outline" asChild>
-                <span>
-                  <Upload className="mr-1.5 size-3.5" /> Import CSV
-                </span>
+              <Button size="sm" variant="outline" nativeButton={false} render={<span />}>
+                <Upload className="mr-1.5 size-3.5" /> Import CSV
               </Button>
             </label>
           </div>

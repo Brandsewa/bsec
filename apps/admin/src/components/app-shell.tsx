@@ -95,7 +95,7 @@ function SidebarFoot({ onSignOut }: { onSignOut?: (() => void) | undefined }) {
 /** Pulls the search left by half the sidebar, so on wide screens it sits in the middle of the window, not of the page area. */
 function CentredInWindow({ children }: { children: ReactNode }) {
   const { state } = useSidebar();
-  return <div className={`ml-auto flex min-w-0 shrink items-center md:ml-0 md:flex-1 md:justify-center xl:relative xl:flex-none xl:shrink-0 ${state === "collapsed" ? "xl:right-6" : "xl:right-26"}`}>{children}</div>;
+  return <div className={`ml-auto flex min-w-0 shrink items-center md:ml-0 md:flex-1 md:justify-start lg:justify-center xl:relative xl:flex-none xl:shrink-0 ${state === "collapsed" ? "xl:right-6" : "xl:right-26"}`}>{children}</div>;
 }
 
 export function AppShell({

@@ -75,7 +75,7 @@ function AppsSettingsPage() {
         <TabsContent value="installed" className="mt-4">
           <SettingsCard>
             {installed.length === 0 ? (
-              <EmptyState title="No apps installed" description="Browse the app home to find apps for your store." action={<Button asChild><Link to="/apps">Browse apps</Link></Button>} />
+              <EmptyState title="No apps installed" description="Browse the app home to find apps for your store." action={<Button nativeButton={false} render={<Link to="/apps" />}>Browse apps</Button>} />
             ) : (
               <ul className="divide-y divide-border">
                 {installed.map((app) => {
