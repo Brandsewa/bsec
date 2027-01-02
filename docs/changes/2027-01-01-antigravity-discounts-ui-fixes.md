@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-01
 - **Agent:** antigravity
-- **Branch:** `fix/discounts-admin-ui` (open PR, do not merge)
+- **Branch:** `fix/discounts-admin-ui` (merged in #513, 3de5dc06)
 - **Area:** `apps/admin` (discounts list, create, edit, scope card)
 - **Type:** fix
 - **Supersedes:** none (fixes findings from `2027-01-01-antigravity-discounts-ui-check.md`, included in this branch)
